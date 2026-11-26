@@ -48,7 +48,7 @@ class FirstComeCouponIT : AbstractIntegrationTest() {
         (1L..2L).forEach { enter(t, it).status shouldBe 202 }
         eventually { issuedCount(t) shouldBe 2 }
         // 장애 조치로 응모 기록·순번을 잃고 한도만 다시 열린 상황
-        Env.redis.execInContainer("redis-cli", "DEL", "fc:$t:entries", "fc:$t:count")
+        Env.redis.execInContainer("redis-cli", "DEL", "fc:{$t}:entries", "fc:{$t}:count")
         (3L..4L).forEach { enter(t, it).status shouldBe 202 }
         eventually { entry(t, 3) shouldBe "REJECTED"; entry(t, 4) shouldBe "REJECTED" }
         issuedCount(t) shouldBe 2
@@ -59,8 +59,8 @@ class FirstComeCouponIT : AbstractIntegrationTest() {
     fun `당첨됐는데 큐에 못 들어간 응모는 재발행 배치가 다시 보내 발급한다`() {
         val t = template(maxIssue = 5, firstCome = true)
         // 판정은 됐는데 큐에 넣기 전에 서버가 죽은 상황: Redis에만 당첨 기록이 있고 Kafka에는 없음
-        Env.redis.execInContainer("redis-cli", "HSET", "fc:$t:entries", "9", "${commerce.system.support.TestClock.instant().minusSeconds(120).toEpochMilli()}")
-        Env.redis.execInContainer("redis-cli", "INCR", "fc:$t:count")
+        Env.redis.execInContainer("redis-cli", "HSET", "fc:{$t}:entries", "9", "${commerce.system.support.TestClock.instant().minusSeconds(120).toEpochMilli()}")
+        Env.redis.execInContainer("redis-cli", "INCR", "fc:{$t}:count")
         entry(t, 9) shouldBe "PENDING"
         Env.couponApp.getBean(RepublishFirstComeService::class.java)() shouldBe 1
         eventually { entry(t, 9) shouldBe "ISSUED" }

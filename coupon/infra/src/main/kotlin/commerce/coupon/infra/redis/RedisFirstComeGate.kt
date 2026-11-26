@@ -16,9 +16,10 @@ import java.time.Instant
  */
 @Component
 class RedisFirstComeGate(private val redis: StringRedisTemplate) : FirstComeGatePort {
-    private fun max(t: Long) = "fc:$t:max"
-    private fun entries(t: Long) = "fc:$t:entries"
-    private fun count(t: Long) = "fc:$t:count"
+    // 해시태그 {템플릿}: Redis Cluster로 옮겨도 Lua가 쓰는 세 키가 같은 슬롯에 있어야 함(아니면 CROSSSLOT 오류)
+    private fun max(t: Long) = "fc:{$t}:max"
+    private fun entries(t: Long) = "fc:{$t}:entries"
+    private fun count(t: Long) = "fc:{$t}:count"
     private val open = "fc:open"
 
     private val enterScript = DefaultRedisScript(
