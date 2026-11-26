@@ -116,7 +116,10 @@ class CommerceEndToEndTest {
         val c = couponFor(u)
         val orderId = (placeOrder(1, u, p, 1).map["orderId"] as Number).toLong()
         confirm(0, u, orderId, prepare(1, u, orderId, c)).status shouldBe 200
-        eventually { couponStatus(u, c) shouldBe "USED" }
+        eventually {
+            couponStatus(u, c) shouldBe "USED"
+            notifications(u).map { it["status"] } shouldBe listOf("SENT") // 결제 알림이 나간 뒤 취소(안 나갔으면 더 새 취소 알림이 대체함)
+        }
 
         order(0, u).post("/orders/$orderId/cancel", mapOf<String, Any?>()).map["refund"] shouldBe 17_000
         env.pg.canceledAmount(orderView(u, orderId)["activeAttemptId"] as String) shouldBe 17_000L // 토스 쪽 환불
