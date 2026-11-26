@@ -10,7 +10,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer
 
 /**
  * 서버별 속도 제한(로드맵 3단계): 선착순 경로는 서버 한 대가 1초에 정해진 수만 받고 넘치면 429.
- * 대기열이 뒤를 지키고, 이것은 대기열·Redis 자체를 지킵니다(JD 618의 서버별 토큰 버킷과 같은 자리).
+ * 대기열이 뒤를 지키고, 이것은 대기열·Redis 자체를 지킵니다(Cloudflare Waiting Room이 입장 한도를 Worker별 몫으로 나눠 각자 판정하는 것과 같은 생각).
  * shortcut: 1초 고정 창이라 창 경계에 최대 2배가 몰릴 수 있음, 경계 몰림이 문제되면 토큰 버킷으로.
  */
 class FixedWindowLimiter(private val perSecond: Int, private val nowNanos: () -> Long = System::nanoTime) {
