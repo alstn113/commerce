@@ -37,8 +37,11 @@ enum class ReconIssue {
 object Reconciliation {
     fun compare(ours: OurPayment?, pg: PgPayment?): ReconIssue? {
         val pgApproved = pg?.outcome == PaymentOutcome.APPROVED
-        val oursApproved = ours?.approvedAt != null
+        // 승인 시각이 비어 있어도 상태가 승인이면 승인으로 봅니다(시각을 채우기 전 데이터에 망취소가 나가지 않게).
+        val oursApproved = ours != null && (ours.approvedAt != null || ours.status in setOf(AttemptStatus.APPROVED, AttemptStatus.CANCELED))
         return when {
+            // 이미 전액 취소된 PG 결제(망취소 끝남 등)는 우리가 승인을 기록하지 않았어도 더 할 일이 없음
+            pgApproved && !oursApproved && pg!!.canceledAmount >= pg.totalAmount -> null
             pgApproved && ours == null -> ReconIssue.UNKNOWN_PAYMENT
             pgApproved && !oursApproved -> if (ours!!.status.awaitingPgResult) ReconIssue.APPLY_APPROVAL else ReconIssue.NET_CANCEL
             oursApproved && !pgApproved -> ReconIssue.MISSING_AT_PG

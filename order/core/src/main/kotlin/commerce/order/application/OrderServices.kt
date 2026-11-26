@@ -28,10 +28,12 @@ class PlaceOrderService(
 ) {
     @Transactional
     operator fun invoke(userId: Long): Long {
-        val lines = cart.lines(userId)
+        // 잠금 순서 장바구니 → 주문 → 상품. 장바구니 행 잠금이 같은 사용자의 동시 주문을 한 줄로 세웁니다
+        // (READ COMMITTED에는 갭 잠금이 없어 "PENDING 주문 FOR UPDATE"만으로는 PENDING이 없을 때 아무것도 안 잠김).
+        val lines = cart.lockLines(userId)
         if (lines.isEmpty()) throw ApiException(400, "CART_EMPTY")
         val now = clock.instant()
-        orders.pendingIds(userId).forEach { expiry.expire(it, now, superseded = true) } // 잠금 순서 orders → products
+        orders.pendingIds(userId).forEach { expiry.expire(it, now, superseded = true) }
         lines.forEach { if (!products.tryDecreaseStock(it.productId, it.quantity)) throw ApiException(409, "OUT_OF_STOCK") }
         return orders.insert(userId, lines.sumOf { it.price * it.quantity }, now.plus(policy.payLimit), lines, now)
     }

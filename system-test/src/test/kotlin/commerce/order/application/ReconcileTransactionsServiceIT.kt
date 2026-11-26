@@ -61,4 +61,27 @@ class ReconcileTransactionsServiceIT : AbstractIntegrationTest() {
         pg.cancel(paymentKey(r.attemptId!!), "고객 요청", 10_000, "cancel:x") // PG 취소는 됐는데 우리 커밋이 실패한 상황
         reconcile().issues shouldBe mapOf(ReconIssue.CANCEL_MISMATCH to 1)
     }
+
+    @Test
+    fun `승인 시각 도입 전에 승인된 결제를 나중에 부분 취소해도 망취소하지 않는다`() {
+        val o = orderOf(1, product(10_000) to 2)
+        val r = pay(o, 1)
+        db.sql("UPDATE payment_attempts SET approved_at = NULL WHERE id = ?").param(r.attemptId).update() // V5 이전 데이터 흉내
+        cancelOrder(o, 1, mapOf((units(o).first()["itemId"] as Long) to 1), "CUSTOMER") // PG CANCEL 거래가 후보로 끌어옴
+        reconcile().issues shouldBe emptyMap()
+        pg.canceledAmount(r.attemptId!!) shouldBe 10_000L // 부분 취소한 만큼만
+    }
+
+    @Test
+    fun `망취소한 결제는 다음 회차에 다시 경보하지 않는다`() {
+        val o = orderOf(1, product(20_000) to 1)
+        val prep = preparePayment(o, 1, null)
+        widget(prep)
+        TestClock.advance(Duration.ofMinutes(16))
+        expireUnpaidOrders()
+        pg.forceApprove(prep.attemptId!!)
+        reconcile().issues shouldBe mapOf(ReconIssue.NET_CANCEL to 1)
+        reconcile().issues shouldBe emptyMap()
+        items().size shouldBe 1
+    }
 }

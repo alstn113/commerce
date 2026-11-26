@@ -43,7 +43,7 @@ class CancelOrderService(
 
         val now = clock.instant()
         orders.cancelUnits(chosen.map { it.id }, now)
-        chosen.groupingBy { it.productId }.eachCount().forEach { (productId, n) -> products.increaseStock(productId, n) }
+        chosen.groupingBy { it.productId }.eachCount().toSortedMap().forEach { (productId, n) -> products.increaseStock(productId, n) } // 상품 ID 순서(교착 방지)
         if (chosen.size == active.size) {
             orders.markCanceled(orderId, now, fault)
             attempts.move(paid.attemptId, setOf(AttemptStatus.APPROVED), AttemptStatus.CANCELED, now)

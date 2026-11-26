@@ -23,6 +23,13 @@ class ReconciliationTest : DescribeSpec({
             }
         }
         it("우리 장부에 없으면 사람에게 넘긴다") { Reconciliation.compare(null, pg(PaymentOutcome.APPROVED)) shouldBe ReconIssue.UNKNOWN_PAYMENT }
+        it("승인 시각이 비어 있어도 상태가 승인이면 망취소하지 않는다(시각 도입 전 데이터)") {
+            Reconciliation.compare(ours(AttemptStatus.APPROVED), pg(PaymentOutcome.APPROVED)) shouldBe null
+            Reconciliation.compare(ours(AttemptStatus.CANCELED, canceled = 17_000), pg(PaymentOutcome.APPROVED, canceled = 17_000)) shouldBe null
+        }
+        it("이미 전액 취소된 PG 결제는 다시 망취소하거나 경보하지 않는다") {
+            Reconciliation.compare(ours(AttemptStatus.CLOSED), pg(PaymentOutcome.APPROVED, canceled = 17_000)) shouldBe null
+        }
     }
 
     describe("우리는 승인") {

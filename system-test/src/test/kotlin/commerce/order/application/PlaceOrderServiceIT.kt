@@ -120,4 +120,13 @@ class PlaceOrderServiceIT : AbstractIntegrationTest() {
         placeOrder(1)
         orderStatus(first) shouldBe "PAYING"
     }
+
+    @Test
+    fun `같은 사용자가 주문하기를 동시에 여러 번 눌러도 결제 대기 주문은 하나이고 재고도 한 번만 잡힌다`() {
+        val p = product(10_000, stock = 10)
+        addCartItem(1, p, 2)
+        concurrently(5) { placeOrder(1) }
+        db.sql("SELECT COUNT(*) FROM orders WHERE user_id = 1 AND status = 'PENDING'").query(Int::class.java).single() shouldBe 1
+        stock(p) shouldBe 8
+    }
 }

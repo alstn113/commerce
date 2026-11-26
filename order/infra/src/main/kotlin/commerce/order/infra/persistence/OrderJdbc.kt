@@ -60,15 +60,21 @@ class JdbcCartRepository(private val db: JdbcClient) : CartRepository {
                WHERE c.user_id = ? ORDER BY p.id""",
         ).param(userId).query { rs, _ -> CartLine(rs.getLong(1), rs.getString(2), rs.getLong(3), rs.getInt(4)) }.list()
 
+    override fun lockLines(userId: Long): List<CartLine> {
+        db.sql("SELECT product_id FROM cart_items WHERE user_id = ? ORDER BY product_id FOR UPDATE").param(userId).query(Long::class.java).list()
+        return lines(userId)
+    }
+
     override fun clear(userId: Long) {
         db.sql("DELETE FROM cart_items WHERE user_id = ?").param(userId).update()
     }
 
     override fun removePurchased(userId: Long, quantities: Map<Long, Int>) {
-        quantities.forEach { (productId, q) ->
+        // 상품 ID 순서로, 산 상품 행만 건드립니다(같은 사용자의 두 결제가 동시에 끝나도 교착하지 않게).
+        quantities.toSortedMap().forEach { (productId, q) ->
             db.sql("UPDATE cart_items SET quantity = quantity - ? WHERE user_id = ? AND product_id = ?").params(q, userId, productId).update()
+            db.sql("DELETE FROM cart_items WHERE user_id = ? AND product_id = ? AND quantity <= 0").params(userId, productId).update()
         }
-        db.sql("DELETE FROM cart_items WHERE user_id = ? AND quantity <= 0").param(userId).update()
     }
 }
 
@@ -177,12 +183,11 @@ class JdbcOrderRepository(private val db: JdbcClient) : OrderRepository {
         db.sql("UPDATE order_units SET canceled_at = :t WHERE id IN (:ids)").param("t", now.ts()).param("ids", unitIds).update()
     }
 
+    /** 상품 ID 순서로 한 줄씩: 주문 생성의 재고 차감(같은 순서)과 교착하지 않게. */
     override fun restockActiveUnits(orderId: Long) {
-        db.sql(
-            """UPDATE products p JOIN (SELECT product_id, COUNT(*) q FROM order_units
-                 WHERE order_id = ? AND canceled_at IS NULL GROUP BY product_id) u ON u.product_id = p.id
-               SET p.stock = p.stock + u.q""",
-        ).param(orderId).update()
+        db.sql("SELECT product_id, COUNT(*) FROM order_units WHERE order_id = ? AND canceled_at IS NULL GROUP BY product_id ORDER BY product_id")
+            .param(orderId).query { rs, _ -> rs.getLong(1) to rs.getInt(2) }.list()
+            .forEach { (productId, q) -> db.sql("UPDATE products SET stock = stock + ? WHERE id = ?").params(q, productId).update() }
     }
 
     override fun view(orderId: Long): Map<String, Any?>? {
