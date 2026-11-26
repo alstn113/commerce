@@ -30,16 +30,21 @@ class NotificationApplication {
      *   그동안 그 파티션은 멈추지만 유실은 없습니다(DB가 살아나면 이어서 처리).
      */
     @Bean
-    fun errorHandler(kafka: KafkaTemplate<Any, Any>) = DefaultErrorHandler(
+    fun errorHandler(kafka: KafkaTemplate<Any, Any>): DefaultErrorHandler {
         // 이름을 명시(버전마다 기본 접미사가 다름), 파티션 -1 = DLT 파티션 수와 상관없이 Kafka가 고름
-        DeadLetterPublishingRecoverer(kafka) { r, _ -> org.apache.kafka.common.TopicPartition("${r.topic()}.DLT", -1) },
+        val toDlt = DeadLetterPublishingRecoverer(kafka) { r, _ -> org.apache.kafka.common.TopicPartition("${r.topic()}.DLT", -1) }
+        // DLT로 간 사건은 그 주문의 알림 하나가 빠진다는 뜻이라 사람이 봐야 합니다.
+        val log = org.slf4j.LoggerFactory.getLogger("commerce.notification.Dlt")
+        return DefaultErrorHandler(
+        { r, e -> log.error("ALERT event moved to DLT topic={} partition={} offset={} key={}: {}", r.topic(), r.partition(), r.offset(), r.key(), e.message); toDlt.accept(r, e) },
         org.springframework.util.backoff.ExponentialBackOff(500, 2.0).apply { maxInterval = 30_000 }, // 최대 시도 횟수 없음
-    ).apply {
-        addNotRetryableExceptions(
-            com.fasterxml.jackson.core.JsonProcessingException::class.java,
-            IllegalArgumentException::class.java,
-            java.time.format.DateTimeParseException::class.java,
-        )
+        ).apply {
+            addNotRetryableExceptions(
+                com.fasterxml.jackson.core.JsonProcessingException::class.java,
+                IllegalArgumentException::class.java,
+                java.time.format.DateTimeParseException::class.java,
+            )
+        }
     }
 
     /** DLT를 직접 만들어 둡니다. 브로커 자동 생성이 꺼져 있으면 DLT 발행이 실패해 파티션이 영원히 막히기 때문입니다. */

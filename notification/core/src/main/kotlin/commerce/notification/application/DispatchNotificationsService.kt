@@ -31,6 +31,13 @@ class DispatchNotificationsService(
             // 임대는 묶음 전체에 하나입니다. 남은 임대가 발송 한 번 시간보다 짧으면 멈춥니다: 남은 행은 기한이 지나면
             // 다른 인스턴스가 집는데, 그 뒤에 내가 보내면 같은 알림이 두 번 나갑니다.
             if (clock.instant().plus(SEND_TIMEOUT).isAfter(leaseUntil)) break
+            // 알림은 순서를 보장하지 않는 채널입니다(FCM·SMS도 순서 보장 없음). 대신 너무 늦은 알림은 보내지 않습니다:
+            // 업체 장애로 30분 뒤에 "결제 완료"가 가면 그사이 취소된 주문과 엇갈려 혼란만 줍니다(Uber RAMEN TTL, LinkedIn ATC 만료 폐기).
+            if (n.occurredAt != null && n.occurredAt.plus(TTL).isBefore(clock.instant())) {
+                log.warn("notification {} dropped: {} old, not sent", n.id, Duration.between(n.occurredAt, clock.instant()))
+                notifications.markFailed(n.id, token, NotificationStatus.DEAD, clock.instant(), "STALE")
+                continue
+            }
             val error = try { sender.send(n.userId, n.message, "notification-${n.id}"); null } catch (e: Exception) { e.message ?: "error" }
             val now = clock.instant()
             val recorded = if (error == null) {
@@ -49,5 +56,7 @@ class DispatchNotificationsService(
         val LEASE: Duration = Duration.ofSeconds(30)
         /** 실제 업체 어댑터의 요청 제한 시간은 이 값 이하여야 합니다(임대 안에서 끝나게). */
         val SEND_TIMEOUT: Duration = Duration.ofSeconds(5)
+        /** 사건 뒤 이만큼 지나도 못 보냈으면 버림 */
+        val TTL: Duration = Duration.ofMinutes(30)
     }
 }

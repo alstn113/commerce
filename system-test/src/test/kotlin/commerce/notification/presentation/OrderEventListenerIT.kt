@@ -60,7 +60,8 @@ class OrderEventListenerIT : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `읽을 수 없는 메시지는 DLT로 옮기고 뒤의 사건을 계속 처리한다`() {
+    @org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension::class)
+    fun `읽을 수 없는 메시지는 경보를 남기고 DLT로 옮기고 뒤의 사건을 계속 처리한다`(out: org.springframework.boot.test.system.CapturedOutput) {
         val o = orderOf(1, product(20_000) to 1)
         pay(o, 1)
         val poisonKey = "poison-${UUID.randomUUID()}"
@@ -80,6 +81,7 @@ class OrderEventListenerIT : AbstractIntegrationTest() {
             while (values.none { it == "{깨진 JSON" } && System.currentTimeMillis() < end) c.poll(Duration.ofMillis(500)).forEach { values += it.value() }
             values.contains("{깨진 JSON") shouldBe true
         }
+        out.all shouldContain "ALERT event moved to DLT"
     }
 
     @Test

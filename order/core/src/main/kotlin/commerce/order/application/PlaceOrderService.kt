@@ -27,11 +27,20 @@ class PlaceOrderService(
         if (lines.isEmpty()) throw ApiException(400, "CART_EMPTY")
         val now = clock.instant()
         val pending = orders.pendingIds(userId) // FOR UPDATE
-        // 이전 주문의 재고 반환과 새 주문의 차감이 건드릴 상품 전부를 먼저 한 번에 잠급니다.
-        // 나눠 잠그면 "P2 반환 → P1 차감"인 사용자와 "P1 → P2"인 사용자가 서로를 기다립니다.
-        products.lockAll((pending.flatMap { id -> orders.activeUnits(id).map { it.productId } } + lines.map { it.productId }).toSortedSet())
+        val returning = pending.flatMap { orders.activeUnits(it) }.groupingBy { it.productId }.eachCount() // 이전 주문이 돌려줄 수량
+
+        // 인기 상품의 상한은 "상품 행 잠금을 쥐는 시간"이 정합니다(한 행 갱신은 한 줄로 섬). 그래서 잠금 안에서는 차감만 합니다.
+        // ① 잠그기 전 거르기: 잠금 없이 읽어 모자라면 바로 품절. 품절 뒤 몰린 요청이 잠금 줄에 서지 않습니다.
+        //    (늦게 반영된 취소 때문에 드물게 "품절"이 일찍 나올 수 있지만, 팔면 안 되는 것을 파는 일은 없음: 판정은 ③)
+        val stock = products.stockOf(lines.map { it.productId })
+        if (lines.any { (stock[it.productId] ?: 0) + (returning[it.productId] ?: 0) < it.quantity }) throw ApiException(409, "OUT_OF_STOCK")
+        // ② 주문 행 쓰기(수량마다 한 행)는 잠그기 전에. 같은 트랜잭션이라 ③에서 품절이면 함께 롤백됩니다.
+        val orderId = orders.insert(userId, lines.sumOf { it.price * it.quantity }, now.plus(policy.payLimit), lines, now)
+        // ③ 이전 주문의 재고 반환과 새 주문의 차감이 건드릴 상품 전부를 ID 순서로 한 번에 잠그고 차감.
+        //    나눠 잠그면 "P2 반환 → P1 차감"인 사용자와 "P1 → P2"인 사용자가 서로를 기다립니다.
+        products.lockAll((returning.keys + lines.map { it.productId }).toSortedSet())
         pending.forEach { expiry.expire(it, now, superseded = true) }
         lines.forEach { if (!products.tryDecreaseStock(it.productId, it.quantity)) throw ApiException(409, "OUT_OF_STOCK") }
-        return orders.insert(userId, lines.sumOf { it.price * it.quantity }, now.plus(policy.payLimit), lines, now)
+        return orderId
     }
 }

@@ -38,4 +38,26 @@ class DispatchNotificationsServiceTest : DescribeSpec({
             sends shouldBe 3
         }
     }
+
+    describe("늦은 알림") {
+        it("사건 뒤 30분이 지나도록 못 보낸 알림은 보내지 않고 닫는다") {
+            val now = Instant.parse("2026-11-26T01:00:00Z")
+            val clock = MovingClock(now)
+            val repo = mockk<NotificationRepository>(relaxed = true)
+            every { repo.claim(any(), any(), any(), any()) } returns listOf(
+                PendingNotification(1, 1, "늦음", 3, now.minus(Duration.ofMinutes(31))),
+                PendingNotification(2, 1, "제때", 0, now.minus(Duration.ofMinutes(1))),
+            )
+            every { repo.markSent(any(), any(), any()) } returns true
+            val sent = mutableListOf<String>()
+            val vendor = object : MessageSenderPort { override fun send(userId: Long, message: String, idempotencyKey: String) { sent += message } }
+            val tx = mockk<TransactionTemplate>()
+            every { tx.execute(any<TransactionCallback<Any>>()) } answers { firstArg<TransactionCallback<Any>>().doInTransaction(mockk()) }
+
+            DispatchNotificationsService(repo, vendor, clock, tx, DispatchPolicy(5))()
+
+            sent shouldBe listOf("제때")
+            io.mockk.verify { repo.markFailed(1, any(), commerce.notification.domain.NotificationStatus.DEAD, any(), "STALE") }
+        }
+    }
 })

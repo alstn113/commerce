@@ -11,7 +11,8 @@ interface InboxRepository {
     fun purge(before: Instant, limit: Int): Int
 }
 
-data class PendingNotification(val id: Long, val userId: Long, val message: String, val attempts: Int)
+/** @param occurredAt 사건 시각(없으면 기한 없음) */
+data class PendingNotification(val id: Long, val userId: Long, val message: String, val attempts: Int, val occurredAt: java.time.Instant? = null)
 data class NotificationView(val id: Long, val orderId: Long, val type: String, val message: String, val status: String)
 
 interface NotificationRepository {

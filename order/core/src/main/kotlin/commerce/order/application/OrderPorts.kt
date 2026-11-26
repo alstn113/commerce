@@ -16,6 +16,8 @@ interface ProductRepository {
     fun increaseStock(productId: Long, quantity: Int)
     /** 여러 상품 행을 ID 순서로 한 번에 잠급니다(교착 방지: 잠금을 두 번에 나눠 잡으면 순서가 섞임). */
     fun lockAll(productIds: Collection<Long>)
+    /** 잠그지 않고 읽은 재고(잠그기 전 거르기용). */
+    fun stockOf(productIds: Collection<Long>): Map<Long, Int>
 }
 
 interface CartRepository {
