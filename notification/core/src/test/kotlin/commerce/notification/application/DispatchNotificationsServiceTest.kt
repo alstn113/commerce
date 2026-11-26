@@ -1,0 +1,41 @@
+package commerce.notification.application
+
+import io.kotest.core.spec.style.DescribeSpec
+import io.kotest.matchers.shouldBe
+import io.mockk.every
+import io.mockk.mockk
+import org.springframework.transaction.support.TransactionCallback
+import org.springframework.transaction.support.TransactionTemplate
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
+
+class DispatchNotificationsServiceTest : DescribeSpec({
+    class MovingClock(var now: Instant) : Clock() {
+        override fun instant() = now
+        override fun getZone(): ZoneId = ZoneOffset.UTC
+        override fun withZone(zone: ZoneId?) = this
+    }
+
+    describe("묶음 임대") {
+        it("남은 임대가 발송 한 번보다 짧으면 멈춰, 다른 인스턴스가 다시 집은 행을 또 보내지 않는다") {
+            val clock = MovingClock(Instant.parse("2026-11-26T00:00:00Z"))
+            val repo = mockk<NotificationRepository>(relaxed = true)
+            every { repo.claim(any(), any(), any(), any()) } returns (1L..5L).map { PendingNotification(it, 1, "m", 0) }
+            every { repo.markSent(any(), any(), any()) } returns true
+            var sends = 0
+            val slowVendor = object : MessageSenderPort {
+                override fun send(userId: Long, message: String, idempotencyKey: String) { sends++; clock.now = clock.now.plus(Duration.ofSeconds(10)) }
+            }
+            val tx = mockk<TransactionTemplate>()
+            every { tx.execute(any<TransactionCallback<Any>>()) } answers { firstArg<TransactionCallback<Any>>().doInTransaction(mockk()) }
+
+            DispatchNotificationsService(repo, slowVendor, clock, tx, DispatchPolicy(5))()
+
+            // 임대 30초, 발송 10초씩: 0·10·20초에 보내고, 30초에는 남은 임대(0초)가 제한 시간(5초)보다 짧아 멈춤
+            sends shouldBe 3
+        }
+    }
+})

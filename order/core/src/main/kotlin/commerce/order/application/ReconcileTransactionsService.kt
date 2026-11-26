@@ -2,6 +2,7 @@ package commerce.order.application
 
 import commerce.order.domain.PaymentOutcome
 import commerce.order.domain.PgPayment
+import commerce.order.domain.PgTransaction
 import commerce.order.domain.ReconIssue
 import commerce.order.domain.Reconciliation
 import org.slf4j.LoggerFactory
@@ -31,11 +32,31 @@ class ReconcileTransactionsService(
 
     data class Summary(val runId: Long, val checked: Int, val issues: Map<ReconIssue, Int>)
 
-    operator fun invoke(from: Instant, to: Instant): Summary {
-        val runId = runs.startRun("TRANSACTION", from, to, clock.instant())
-        val candidates = (pg.transactions(from, to).map { it.attemptId } + attempts.approvedBetween(from, to) + attempts.canceledBetween(from, to)).toSortedSet()
+    companion object {
+        const val KIND = "TRANSACTION"
+        val OVERLAP: java.time.Duration = java.time.Duration.ofHours(2)
+    }
+
+    /**
+     * @param from null이면 정기 회차: 보통은 최근 2시간(늦게 목록에 뜬 거래도 다음 회차가 잡도록 겹침).
+     *   앞 회차가 밀려 그보다 앞에서 끝났으면 거기서부터 이어서 봅니다: 고정 2시간만 보면 밀린 동안의 구간이 영영 안 보입니다.
+     */
+    operator fun invoke(from: Instant? = null, to: Instant = clock.instant()): Summary {
+        val normal = to.minus(OVERLAP)
+        val last = runs.lastFinishedTo(KIND)
+        return run(from ?: if (last != null && last.isBefore(normal)) last else normal, to)
+    }
+
+    private fun run(from: Instant, to: Instant): Summary {
+        val runId = runs.startRun(KIND, from, to, clock.instant())
+        val txs = pg.transactions(from, to)
+        val canceledByUs = attempts.canceledBetween(from, to).toSet()
+        val candidates = (txs.map { it.attemptId } + attempts.approvedBetween(from, to) + canceledByUs).toSortedSet()
+        val ledgers = attempts.ledgers(candidates)
+        val pgApproved = txs.filter { it.kind == PgTransaction.Kind.APPROVE }.associate { it.attemptId to it.amount }
+        val pgCanceled = txs.filter { it.kind == PgTransaction.Kind.CANCEL }.map { it.attemptId }.toSet()
         val issues = mutableMapOf<ReconIssue, Int>()
-        candidates.forEach { id ->
+        candidates.filter { Reconciliation.needsDetail(ledgers[it], pgApproved[it], it in pgCanceled || it in canceledByUs) }.forEach { id ->
             runCatching { checkOne(runId, id) }
                 .onSuccess { issue -> if (issue != null) issues.merge(issue, 1, Int::plus) }
                 .onFailure { log.warn("reconcile {} failed, next round", id, it) }

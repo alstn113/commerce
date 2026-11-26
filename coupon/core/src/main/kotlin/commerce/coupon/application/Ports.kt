@@ -9,6 +9,8 @@ import java.time.Instant
 
 interface TemplateRepository {
     fun create(name: String, policy: DiscountPolicy, maxIssueCount: Int, validDays: Int): Long
+    /** 잠그지 않고 읽은 발급 수(잠금 전 거르기용). 없으면 null. */
+    fun issueCount(templateId: Long): Int?
     /** 통계 행을 잠그고 발급 수를 읽습니다(49: 발급의 핫로우). 없으면 null. */
     fun lockIssueCount(templateId: Long): Int?
     fun find(templateId: Long): CouponTemplate
@@ -48,4 +50,6 @@ interface CommandLogRepository {
     fun find(usageId: String, seq: Int): StoredReply?
     fun save(usageId: String, seq: Int, command: String, requestHash: String, code: Int, body: Map<String, Any?>, now: Instant)
     fun list(usageId: String): List<CommandRecord>
+    /** 끝난 사용 건(closed) 중 before 이전에 끝난 것의 명령 기록을 최대 limit건(사용 건 단위) 지웁니다. 사용 건 행은 남깁니다. */
+    fun purgeClosed(before: Instant, limit: Int): Int
 }

@@ -1,0 +1,14 @@
+package commerce.coupon.presentation
+
+import commerce.coupon.application.PurgeCommandLogsService
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
+import org.springframework.scheduling.annotation.EnableScheduling
+import org.springframework.scheduling.annotation.Scheduled
+import org.springframework.stereotype.Component
+
+@Component
+@EnableScheduling
+@ConditionalOnProperty("coupon.jobs-enabled", havingValue = "true")
+class CouponJobs(private val purgeCommandLogs: PurgeCommandLogsService) {
+    @Scheduled(fixedDelay = 3_600_000) fun purge() { while (purgeCommandLogs() == PurgeCommandLogsService.BATCH) Unit }
+}

@@ -41,7 +41,7 @@ object Env {
     val couponApp: ServletWebServerApplicationContext = SpringApplicationBuilder(CouponApplication::class.java)
         .properties("spring.config.name=coupon")
         .initializers(ApplicationContextInitializer<GenericApplicationContext> { it.beanFactory.registerSingleton("clock", TestClock) })
-        .run("--server.port=0", "--spring.datasource.url=${url("coupon_db")}") as ServletWebServerApplicationContext
+        .run("--server.port=0", "--spring.datasource.url=${url("coupon_db")}", "--coupon.jobs-enabled=false") as ServletWebServerApplicationContext
 
     val couponUrl = "http://localhost:${couponApp.webServer.port}"
 

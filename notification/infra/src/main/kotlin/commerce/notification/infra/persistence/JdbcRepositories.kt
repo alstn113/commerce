@@ -22,6 +22,9 @@ class JdbcInboxRepository(private val db: JdbcClient) : InboxRepository {
     } catch (dup: DuplicateKeyException) {
         false // MySQL은 이 문장만 실패시키고 트랜잭션은 살아 있음
     }
+
+    override fun purge(before: Instant, limit: Int) =
+        db.sql("DELETE FROM inbox WHERE received_at < ? LIMIT ?").params(before.ts(), limit).update()
 }
 
 @Repository
@@ -46,19 +49,20 @@ class JdbcNotificationRepository(private val db: JdbcClient) : NotificationRepos
         return rows
     }
 
-    override fun markSent(id: Long, token: String, now: Instant) {
+    override fun markSent(id: Long, token: String, now: Instant) =
         db.sql("UPDATE notifications SET status = 'SENT', attempts = attempts + 1, sent_at = ?, lease_token = NULL WHERE id = ? AND lease_token = ?")
-            .params(now.ts(), id, token).update()
-    }
+            .params(now.ts(), id, token).update() == 1
 
-    override fun markFailed(id: Long, token: String, status: NotificationStatus, nextAttemptAt: Instant, error: String) {
+    override fun markFailed(id: Long, token: String, status: NotificationStatus, nextAttemptAt: Instant, error: String) =
         db.sql(
             """UPDATE notifications SET status = ?, attempts = attempts + 1, next_attempt_at = ?, last_error = ?, lease_token = NULL
                WHERE id = ? AND lease_token = ?""",
-        ).params(status.name, nextAttemptAt.ts(), error, id, token).update()
-    }
+        ).params(status.name, nextAttemptAt.ts(), error, id, token).update() == 1
 
     override fun listByUser(userId: Long) =
         db.sql("SELECT id, order_id, type, message, status FROM notifications WHERE user_id = ? ORDER BY id").param(userId)
             .query { rs, _ -> NotificationView(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getString(4), rs.getString(5)) }.list()
+
+    override fun purgeFinished(before: Instant, limit: Int) =
+        db.sql("DELETE FROM notifications WHERE status IN ('SENT', 'DEAD') AND next_attempt_at < ? LIMIT ?").params(before.ts(), limit).update()
 }

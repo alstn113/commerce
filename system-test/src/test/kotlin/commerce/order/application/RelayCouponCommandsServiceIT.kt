@@ -145,4 +145,24 @@ class RelayCouponCommandsServiceIT : AbstractIntegrationTest() {
         couponStatus(c) shouldBe "USED"
         db.sql("SELECT status FROM outbox WHERE usage_id = 'x_1'").query(String::class.java).single() shouldBe "FAILED"
     }
+
+    @Test
+    @org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension::class)
+    fun `해제가 계속 실패하면 닫지 않고 다시 보내되 10번째부터 경보를 남긴다`(out: org.springframework.boot.test.system.CapturedOutput) {
+        val c = issued(template(), 1)
+        val o = orderOf(1, product(20_000) to 1)
+        preparePayment(o, 1, c).code shouldBe "READY"
+        TestClock.advance(Duration.ofMinutes(16))
+        expireUnpaidOrders()
+        repeat(10) {
+            couponFaults.fail("/release", Mode.FAIL_BEFORE)
+            relayCouponCommands()
+            TestClock.advance(Duration.ofSeconds(61))
+        }
+        outboxRows().single().second shouldBe "PENDING"
+        out.all shouldContain "retried 10 times"
+        out.all.contains("retried 9 times") shouldBe false
+        relayAll()
+        couponStatus(c) shouldBe "ISSUED"
+    }
 }

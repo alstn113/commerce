@@ -67,6 +67,10 @@ class CouponController(
      * 같은 사용 건을 두 트랜잭션이 동시에 처음 만들면(예약과 묘비 해제) 한쪽이 UNIQUE에 걸려 통째로 롤백됩니다.
      * 트랜잭션 밖에서 한 번 다시 실행하면 이번에는 먼저 커밋된 행을 보고 그 기준으로 답합니다.
      */
+    /** 잘못된 템플릿 값(require 실패)은 500이 아니라 400. */
+    @org.springframework.web.bind.annotation.ExceptionHandler(IllegalArgumentException::class)
+    fun badRequest(e: IllegalArgumentException) = ResponseEntity.badRequest().body(mapOf("code" to "BAD_REQUEST", "field" to e.message))
+
     private fun respond(block: () -> Reply): ResponseEntity<Map<String, Any?>> {
         val r = try { block() } catch (e: DuplicateKeyException) { block() }
         return ResponseEntity.status(r.code).body(r.body)

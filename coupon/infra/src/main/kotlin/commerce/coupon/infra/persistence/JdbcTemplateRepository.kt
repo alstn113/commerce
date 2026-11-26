@@ -18,6 +18,9 @@ class JdbcTemplateRepository(private val db: JdbcClient) : TemplateRepository {
         return id
     }
 
+    override fun issueCount(templateId: Long): Int? =
+        db.sql("SELECT issue_count FROM coupon_template_stats WHERE template_id = ?").param(templateId).query(Int::class.java).optional().orElse(null)
+
     override fun lockIssueCount(templateId: Long): Int? =
         db.sql("SELECT issue_count FROM coupon_template_stats WHERE template_id = ? FOR UPDATE")
             .param(templateId).query(Int::class.java).optional().orElse(null)

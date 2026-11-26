@@ -15,8 +15,11 @@ data class CreateTemplateCommand(
 @Service
 class CreateTemplateService(private val templates: TemplateRepository) {
     @Transactional
-    operator fun invoke(c: CreateTemplateCommand): Long =
-        templates.create(c.name, DiscountPolicy(c.discountType, c.discountValue, c.maxDiscount, c.minOrderAmount), c.maxIssueCount, c.validDays)
+    operator fun invoke(c: CreateTemplateCommand): Long {
+        require(c.maxIssueCount > 0) { "maxIssueCount" }
+        require(c.validDays > 0) { "validDays" }
+        return templates.create(c.name, DiscountPolicy(c.discountType, c.discountValue, c.maxDiscount, c.minOrderAmount), c.maxIssueCount, c.validDays)
+    }
 }
 
 /**
@@ -28,10 +31,16 @@ class CreateTemplateService(private val templates: TemplateRepository) {
 class IssueCouponService(private val templates: TemplateRepository, private val coupons: UserCouponRepository, private val clock: Clock) {
     @Transactional
     operator fun invoke(templateId: Long, userId: Long): Reply {
-        val issued = templates.lockIssueCount(templateId) ?: return Reply.error(Reply.NOT_FOUND, "TEMPLATE_NOT_FOUND")
-        val now = clock.instant() // 잠금을 얻은 뒤 읽습니다(49 §4-2 "알려진 차이"를 여기서는 처음부터 피함)
-        val t = templates.find(templateId)
         val issueKey = issueKeyOf(userId, templateId)
+        // 잠금 전 거르기: 발급 수는 늘기만 하고 발급된 쿠폰은 지워지지 않으므로, 잠그지 않고 읽어도 "매진·이미 발급"은 틀리지 않습니다.
+        // 매진 뒤 몰린 요청이 통계 행 잠금 줄에 서서 커넥션을 쥐지 않게 합니다.
+        val seen = templates.issueCount(templateId) ?: return Reply.error(Reply.NOT_FOUND, "TEMPLATE_NOT_FOUND")
+        val t = templates.find(templateId)
+        coupons.findIdByIssueKey(issueKey)?.let { return Reply.error(Reply.CONFLICT, "ALREADY_ISSUED", "userCouponId" to it) }
+        if (seen >= t.maxIssueCount) return Reply.error(Reply.CONFLICT, "SOLD_OUT")
+
+        val issued = templates.lockIssueCount(templateId)!!
+        val now = clock.instant() // 잠금을 얻은 뒤 읽습니다(49 §4-2 "알려진 차이"를 여기서는 처음부터 피함)
         coupons.findIdByIssueKey(issueKey)?.let { return Reply.error(Reply.CONFLICT, "ALREADY_ISSUED", "userCouponId" to it) }
         if (issued >= t.maxIssueCount) return Reply.error(Reply.CONFLICT, "SOLD_OUT")
         templates.incrementIssueCount(templateId)

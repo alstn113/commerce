@@ -12,3 +12,5 @@ spring:
       transaction-isolation: TRANSACTION_READ_COMMITTED
   flyway:
     locations: classpath:db/coupon
+coupon:
+  jobs-enabled: true

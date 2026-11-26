@@ -2,6 +2,7 @@ package commerce.notification.presentation
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import commerce.notification.application.DispatchNotificationsService
+import commerce.notification.application.PurgeNotificationsService
 import commerce.notification.application.ListNotificationsService
 import commerce.notification.application.ReceiveOrderEventService
 import commerce.notification.domain.OrderEvent
@@ -49,6 +50,7 @@ class NotificationController(private val list: ListNotificationsService) {
 @Component
 @EnableScheduling
 @ConditionalOnProperty("notification.jobs-enabled", havingValue = "true")
-class NotificationJobs(private val dispatchNotifications: DispatchNotificationsService) {
+class NotificationJobs(private val dispatchNotifications: DispatchNotificationsService, private val purgeNotifications: PurgeNotificationsService) {
     @Scheduled(fixedDelay = 1000) fun dispatch() { while (dispatchNotifications() == 50) Unit }
+    @Scheduled(fixedDelay = 3_600_000) fun purge() { while (purgeNotifications() > 0) Unit }
 }

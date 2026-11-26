@@ -51,7 +51,7 @@ class JdbcPaymentAttemptRepository(private val db: JdbcClient) : PaymentAttemptR
         db.sql("SELECT payment_key FROM payment_attempts WHERE id = ?").param(id).query(String::class.java).optional().orElse(null)
 
     override fun stuck(updatedBefore: Instant) = db.sql(
-        "SELECT id, payment_key, amount, created_at FROM payment_attempts WHERE status IN ('PAYING', 'UNKNOWN') AND updated_at <= ?",
+        "SELECT id, payment_key, amount, created_at FROM payment_attempts WHERE status IN ('PAYING', 'UNKNOWN') AND updated_at <= ? ORDER BY updated_at LIMIT 200",
     ).param(updatedBefore.ts()).query { rs, _ -> StuckAttempt(rs.getString(1), rs.getString(2), rs.getLong(3), rs.getTimestamp(4).toInstant()) }.list()
 
     override fun approve(id: String, from: AttemptStatus, now: Instant) =
@@ -66,6 +66,12 @@ class JdbcPaymentAttemptRepository(private val db: JdbcClient) : PaymentAttemptR
     ).param(id).query { rs, _ ->
         OurPayment(rs.getString(1), AttemptStatus.valueOf(rs.getString(2)), rs.getTimestamp(3)?.toInstant(), rs.getObject(4)?.let { (it as Number).toLong() }, rs.getLong(5))
     }.optional().orElse(null)
+
+    override fun ledgers(ids: Collection<String>): Map<String, OurPayment> = ids.chunked(1000).flatMap { chunk ->
+        db.sql("SELECT a.id, a.status, a.approved_at, a.amount, $canceledSum) FROM payment_attempts a WHERE a.id IN (:ids)").param("ids", chunk)
+            .query { rs, _ -> OurPayment(rs.getString(1), AttemptStatus.valueOf(rs.getString(2)), rs.getTimestamp(3)?.toInstant(), rs.getObject(4)?.let { (it as Number).toLong() }, rs.getLong(5)) }
+            .list()
+    }.associateBy { it.attemptId }
 
     override fun approvedBetween(from: Instant, to: Instant): List<String> =
         db.sql("SELECT id FROM payment_attempts WHERE approved_at >= ? AND approved_at < ?").params(from.ts(), to.ts()).query(String::class.java).list()

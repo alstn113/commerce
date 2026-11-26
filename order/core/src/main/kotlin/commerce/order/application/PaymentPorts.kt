@@ -27,6 +27,8 @@ interface PaymentAttemptRepository {
 
     // ---- 대사용 장부 ----
     fun ledger(id: String): OurPayment?
+    /** 여러 건을 한 번에(대사 후보마다 쿼리하지 않게). 없는 ID는 빠집니다. */
+    fun ledgers(ids: Collection<String>): Map<String, OurPayment>
     fun approvedBetween(from: Instant, to: Instant): List<String>
     fun canceledBetween(from: Instant, to: Instant): List<String>
     /** 그날(구간) 이 시도의 순매출: 그날 승인했으면 승인액, 그날 취소한 실결제액을 뺌 */

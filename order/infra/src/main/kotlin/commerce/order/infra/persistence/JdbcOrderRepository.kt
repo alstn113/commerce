@@ -74,7 +74,7 @@ class JdbcOrderRepository(private val db: JdbcClient) : OrderRepository {
     }
 
     override fun expiredPendingIds(now: Instant): List<Long> =
-        db.sql("SELECT id FROM orders WHERE status = 'PENDING' AND pay_deadline <= ?").param(now.ts()).query(Long::class.java).list()
+        db.sql("SELECT id FROM orders WHERE status = 'PENDING' AND pay_deadline <= ? ORDER BY id LIMIT 500").param(now.ts()).query(Long::class.java).list()
 
     override fun pendingIds(userId: Long): List<Long> =
         db.sql("SELECT id FROM orders WHERE user_id = ? AND status = 'PENDING' ORDER BY id FOR UPDATE").param(userId).query(Long::class.java).list()

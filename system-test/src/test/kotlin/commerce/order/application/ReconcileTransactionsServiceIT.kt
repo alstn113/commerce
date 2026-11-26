@@ -84,4 +84,28 @@ class ReconcileTransactionsServiceIT : AbstractIntegrationTest() {
         reconcile().issues shouldBe emptyMap()
         items().size shouldBe 1
     }
+
+    @Test
+    fun `일치하는 승인은 PG 거래 목록으로 확인하고 건마다 조회하지 않는다`() {
+        repeat(3) { pay(orderOf(1, product(10_000) to 1), 1) }
+        pg.lookups.set(0)
+        reconcile().issues shouldBe emptyMap()
+        pg.lookups.get() shouldBe 0
+    }
+
+    @Test
+    fun `앞 회차가 밀려 오래전에 끝났으면 그 끝부터 이어서 본다`() {
+        val stale = TestClock.instant().minus(Duration.ofHours(5))
+        db.sql("INSERT INTO reconciliation_runs(kind, window_from, window_to, started_at, finished_at) VALUES ('TRANSACTION', ?, ?, ?, ?)")
+            .params(stale.minus(Duration.ofHours(2)).ts(), stale.ts(), stale.ts(), stale.ts()).update()
+        reconcileTransactions()
+        db.sql("SELECT window_from FROM reconciliation_runs ORDER BY id DESC LIMIT 1").query { rs, _ -> rs.getTimestamp(1).toInstant() }.single() shouldBe stale
+    }
+
+    @Test
+    fun `밀리지 않았으면 최근 2시간을 본다`() {
+        reconcileTransactions()
+        db.sql("SELECT window_from FROM reconciliation_runs ORDER BY id DESC LIMIT 1").query { rs, _ -> rs.getTimestamp(1).toInstant() }.single() shouldBe
+            TestClock.instant().minus(Duration.ofHours(2))
+    }
 }

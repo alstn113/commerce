@@ -2,6 +2,7 @@ package commerce.order.presentation
 
 import commerce.order.application.CancelHeldOrdersService
 import commerce.order.application.ExpireUnpaidOrdersService
+import commerce.order.application.JobLockPort
 import commerce.order.application.PurgeOrderEventsService
 import commerce.order.application.ReconcilePaymentsService
 import commerce.order.application.RelayCouponCommandsService
@@ -28,6 +29,7 @@ class Jobs(
     private val reconcileTransactions: ReconcileTransactionsService,
     private val reconcileSettlements: ReconcileSettlementsService,
     private val clock: java.time.Clock,
+    private val lock: JobLockPort,
     @Value("\${commerce.relay-workers:1}") private val workers: Int,
 ) {
     private val pool = Executors.newFixedThreadPool(workers)
@@ -37,19 +39,19 @@ class Jobs(
         (1..workers).map { pool.submit { while (relayCouponCommands() == 20) kotlin.Unit } }.forEach { it.get() }
     }
     @Scheduled(fixedDelay = 500) fun events() { while (relayOrderEvents() == 50) kotlin.Unit }
-    @Scheduled(fixedDelay = 3_600_000) fun purge() { purgeOrderEvents() }
-    @Scheduled(fixedDelay = 10_000) fun expire() { expireUnpaidOrders() }
-    @Scheduled(fixedDelay = 10_000) fun reconcile() { reconcilePayments() }
-    @Scheduled(fixedDelay = 10_000) fun hold() { cancelHeldOrders() }
+    // 아래는 인스턴스 중 한 대만: 릴레이와 달리 행을 임대로 나눠 집지 않아, 모두 돌면 같은 일을 N번 하고 대사 기록·경보도 N벌이 됩니다.
+    @Scheduled(fixedDelay = 3_600_000) fun purge() = alone("purge") { while (purgeOrderEvents() == 1000) kotlin.Unit } // 1000줄씩, 남으면 계속
+    @Scheduled(fixedDelay = 10_000) fun expire() = alone("expire") { while (expireUnpaidOrders() == 500) kotlin.Unit } // 한 번에 500건 집음
+    @Scheduled(fixedDelay = 10_000) fun reconcile() = alone("reconcile") { reconcilePayments() } // 오래된 것부터 200건
+    @Scheduled(fixedDelay = 10_000) fun hold() = alone("hold") { cancelHeldOrders() }
 
-    /** 거래 대사: 10분마다 최근 2시간을 겹쳐서(늦게 온 거래도 다음 회차가 잡음). 일치하면 아무것도 안 하므로 겹쳐도 안전. */
-    @Scheduled(fixedDelay = 600_000) fun reconcile10m() {
-        val now = clock.instant()
-        reconcileTransactions(now.minus(java.time.Duration.ofHours(2)), now)
-    }
+    /** 거래 대사: 10분마다. 구간은 서비스가 정합니다(보통 최근 2시간, 밀렸으면 지난 회차 끝부터). */
+    @Scheduled(fixedDelay = 600_000) fun reconcile10m() = alone("reconcile-transactions") { reconcileTransactions() }
 
     /** 정산 대사: 정산은 결제 다음 날부터 조회되므로 매일 아침 어제 것을 봅니다. */
-    @Scheduled(cron = "0 0 7 * * *", zone = "Asia/Seoul") fun settle() {
+    @Scheduled(cron = "0 0 7 * * *", zone = "Asia/Seoul") fun settle() = alone("reconcile-settlements") {
         reconcileSettlements(java.time.LocalDate.now(clock.withZone(java.time.ZoneId.of("Asia/Seoul"))).minusDays(1))
     }
+
+    private fun alone(name: String, block: () -> Unit) { lock.runAlone("order-job:$name", block) }
 }

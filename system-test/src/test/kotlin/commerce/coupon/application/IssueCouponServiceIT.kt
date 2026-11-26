@@ -68,4 +68,17 @@ class IssueCouponServiceIT : AbstractIntegrationTest() {
             res.body["code"] shouldBe "SOLD_OUT" // 잠금을 얻은 뒤 최신 값(1)으로 판정
         }
     }
+
+    @Test
+    fun `매진된 템플릿은 통계 행 잠금을 기다리지 않고 바로 SOLD_OUT을 준다`() {
+        val t = template(maxIssue = 1)
+        issue(t, 1).ok shouldBe true
+        DriverManager.getConnection(Env.url("coupon_db"), "root", "root").use { holder ->
+            holder.autoCommit = false
+            holder.createStatement().executeQuery("SELECT issue_count FROM coupon_template_stats WHERE template_id = $t FOR UPDATE").close()
+            // 누가 통계 행을 쥐고 있어도 매진 판정은 잠금 없이 끝납니다
+            CompletableFuture.supplyAsync { issue(t, 2) }.get(3, TimeUnit.SECONDS).body["code"] shouldBe "SOLD_OUT"
+            holder.rollback()
+        }
+    }
 }

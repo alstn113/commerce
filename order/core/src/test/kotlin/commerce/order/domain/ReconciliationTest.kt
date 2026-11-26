@@ -49,4 +49,19 @@ class ReconciliationTest : DescribeSpec({
         Reconciliation.compare(ours(AttemptStatus.CLOSED), pg(PaymentOutcome.DECLINED)) shouldBe null
         Reconciliation.compare(ours(AttemptStatus.CLOSED), null) shouldBe null
     }
+
+    describe("건마다 PG를 조회해야 하나") {
+        it("PG 승인과 우리 승인 금액이 같고 취소가 없으면 조회하지 않는다") {
+            Reconciliation.needsDetail(ours(AttemptStatus.APPROVED, approved = true), 17_000, hadCancel = false) shouldBe false
+        }
+        it("취소가 있으면 누계를 봐야 하므로 조회한다") {
+            Reconciliation.needsDetail(ours(AttemptStatus.APPROVED, approved = true), 17_000, hadCancel = true) shouldBe true
+        }
+        it("PG 목록에 승인이 없거나, 우리가 승인 전이거나, 금액이 다르면 조회한다") {
+            Reconciliation.needsDetail(ours(AttemptStatus.APPROVED, approved = true), null, false) shouldBe true
+            Reconciliation.needsDetail(ours(AttemptStatus.PAYING), 17_000, false) shouldBe true
+            Reconciliation.needsDetail(null, 17_000, false) shouldBe true
+            Reconciliation.needsDetail(ours(AttemptStatus.APPROVED, approved = true, amount = 16_000), 17_000, false) shouldBe true
+        }
+    }
 })

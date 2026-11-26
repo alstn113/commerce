@@ -16,6 +16,10 @@ class JdbcReconciliationRepository(private val db: JdbcClient) : commerce.order.
             .params(runId, item.attemptId, item.issue.name, item.ours.take(500), item.pg.take(500), item.action.take(200), now.ts()).update()
     }
 
+    override fun lastFinishedTo(kind: String): Instant? =
+        db.sql("SELECT window_to FROM reconciliation_runs WHERE kind = ? AND finished_at IS NOT NULL ORDER BY window_to DESC LIMIT 1").param(kind)
+            .query { rs, _ -> rs.getTimestamp(1).toInstant() }.optional().orElse(null)
+
     override fun finishRun(runId: Long, checked: Int, mismatched: Int, summary: String, now: Instant) {
         db.sql("UPDATE reconciliation_runs SET finished_at = ?, checked = ?, mismatched = ?, summary = ? WHERE id = ?")
             .params(now.ts(), checked, mismatched, summary.take(500), runId).update()

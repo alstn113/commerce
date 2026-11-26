@@ -9,12 +9,13 @@ spring:
     password: root
     hikari:
       transaction-isolation: TRANSACTION_READ_COMMITTED
+      maximum-pool-size: 20 # 기본 10. 한 대만 도는 배치가 잠금용 커넥션을 하나씩 쥐므로(MySqlJobLock) 요청 몫을 남김
   flyway:
     locations: classpath:db/order
   task:
     scheduling:
       pool:
-        size: 4   # 배치(릴레이·사건·만료·대조·HOLD)가 서로를 막지 않게. 기본 1이면 Kafka 장애가 만료 배치까지 멈춤
+        size: 8   # 배치 8개가 서로를 막지 않게(하나가 PG·Kafka 장애로 묶여도 나머지는 돎). 기본 1이면 Kafka 장애가 만료 배치까지 멈춤
   kafka:
     bootstrap-servers: localhost:9092
     producer:

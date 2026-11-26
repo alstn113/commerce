@@ -45,12 +45,14 @@ class FakeTossPayments(
     private val idem = ConcurrentHashMap<String, Result<TossPayment>>() // "POST path|key" → 첫 응답
     private val faults = ConcurrentLinkedQueue<Fault>()
     val confirmCalls = AtomicInteger()
+    /** 결제 조회 호출 수(대사가 건마다 조회하지 않는지 보려고) */
+    val lookups = AtomicInteger()
     /** true면 토스에 아예 닿지 않음(모든 호출이 타임아웃) */
     @Volatile var down = false
 
     fun inject(vararg f: Fault) = faults.addAll(f)
     fun canceledAmount(orderId: String) = byOrderId[orderId]?.canceled ?: 0
-    fun reset() { byOrderId.clear(); idem.clear(); faults.clear(); txs.clear(); confirmCalls.set(0); down = false }
+    fun reset() { byOrderId.clear(); idem.clear(); faults.clear(); txs.clear(); confirmCalls.set(0); lookups.set(0); down = false }
 
     /** 테스트 전용: 카드사 결론이 남(지연됐던 승인 요청의 결과) */
     @Synchronized
@@ -114,7 +116,10 @@ class FakeTossPayments(
         return p.view()
     }
 
-    override fun getByOrderId(orderId: String): TossPayment? = if (down) throw PgTimeoutException() else byOrderId[orderId]?.also { expireIfLate(it) }?.view()
+    override fun getByOrderId(orderId: String): TossPayment? {
+        lookups.incrementAndGet()
+        return if (down) throw PgTimeoutException() else byOrderId[orderId]?.also { expireIfLate(it) }?.view()
+    }
 
     @Synchronized
     override fun cancel(paymentKey: String, cancelReason: String, cancelAmount: Long, idempotencyKey: String): TossPayment =

@@ -11,4 +11,6 @@ interface ReconciliationRepository {
     fun startRun(kind: String, from: Instant, to: Instant, now: Instant): Long
     fun addItem(runId: Long, item: ReconItem, now: Instant)
     fun finishRun(runId: Long, checked: Int, mismatched: Int, summary: String, now: Instant)
+    /** 이 종류의 마지막으로 끝난 회차의 구간 끝. 없으면 null. */
+    fun lastFinishedTo(kind: String): Instant?
 }

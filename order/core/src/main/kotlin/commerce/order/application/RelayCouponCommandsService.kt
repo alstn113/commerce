@@ -89,6 +89,14 @@ class RelayCouponCommandsService(
     }
 
     private fun retry(row: OutboxRow, token: String, why: String, now: Instant) {
+        // 425(확정 대기)·장애는 기다리면 풀리므로 FAILED로 닫지 않습니다. 대신 오래 걸리면 사람이 보게 경보를 남깁니다:
+        // 해제가 끝나지 않으면 그 주문은 "시도 진행 중"에 갇혀 다시 결제할 수 없습니다.
+        if (row.attempts + 1 >= ALERT_AFTER) log.error("ALERT outbox {} {} order={} usage={} retried {} times: {}", row.id, row.command?.name, row.orderId, row.usageId, row.attempts + 1, why)
         outbox.retry(row.id, token, now.plusSeconds(backoffSeconds(row.attempts)), why.take(200))
+    }
+
+    companion object {
+        /** 백오프 최대 60초라 10번째 재시도는 처음부터 대략 5~10분 뒤 */
+        const val ALERT_AFTER = 10
     }
 }
