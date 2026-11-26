@@ -83,7 +83,7 @@ class FaultyCouponClient(private val delegate: CouponClient) : CouponClient {
 class TestBeans {
     @Bean @Primary fun testClock(): Clock = TestClock
     @Bean @Primary fun testCouponClient(props: CommerceProps) = FaultyCouponClient(HttpCouponClient(props.couponBaseUrl))
-    @Bean @Primary fun testPaymentGateway() = FakePaymentGateway()
+    @Bean @Primary fun testPaymentGateway() = FakePaymentGateway(TestClock)
 }
 
 @SpringBootTest(properties = ["commerce.jobs-enabled=false"])
@@ -158,12 +158,18 @@ abstract class IntegrationTest {
     @Suppress("UNCHECKED_CAST")
     fun attempts(orderId: Long) = orders.order(orderId)["attempts"] as List<Map<String, Any?>>
 
+    /** 사용자가 토스 결제창에서 인증을 마침 → successUrl로 받는 paymentKey */
+    fun widget(p: PayResult): String = pg.authenticate(p.attemptId!!, p.amount!!)
+
     /** 결제창을 거쳐 confirm까지(사용자가 결제창에서 바로 성공했다고 가정). */
     fun pay(orderId: Long, userId: Long, userCouponId: Long? = null): PayResult {
         val p = payments.prepare(orderId, userId, userCouponId)
         if (p.status != 200) return p
-        return payments.confirm(orderId, userId, p.attemptId!!, "pk-${p.attemptId}", p.amount!!)
+        return payments.confirm(orderId, userId, p.attemptId!!, widget(p), p.amount!!)
     }
+
+    fun paymentKey(attemptId: String) =
+        db.sql("SELECT payment_key FROM payment_attempts WHERE id = ?").param(attemptId).query(String::class.java).single()
 
     /** outbox가 빌 때까지 릴레이(재시도 대기 중인 행은 시간을 돌려야 나갑니다). */
     fun relayAll() { repeat(10) { if (relay.relayOnce() == 0) return } }

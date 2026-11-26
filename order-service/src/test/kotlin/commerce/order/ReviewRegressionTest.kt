@@ -17,7 +17,7 @@ class ReviewRegressionTest : IntegrationTest() {
         val attemptId = pay(o, 1).attemptId!!
         val first = units(o).last()
         // 1번 수량 환불은 PG에서 됐는데 우리 커밋이 실패한 상황
-        pg.cancel("pk-$attemptId", "cancel:${first["unitId"]}", first["paid"] as Long)
+        pg.cancel(paymentKey(attemptId), "고객 요청", first["paid"] as Long, "cancel:${first["unitId"]}")
 
         cancels.cancel(o, 1, null, "CUSTOMER") shouldBe 3_000L
         pg.canceledAmount(attemptId) shouldBe 3_000L // 4,000이 아님

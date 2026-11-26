@@ -23,7 +23,7 @@ class PaymentFlowTest : IntegrationTest() {
         couponStatus(c) shouldBe "RESERVED"
         orderStatus(o) shouldBe "PENDING" // 결제창에 있는 동안은 아직 PENDING
 
-        payments.confirm(o, 1, prep.attemptId!!, "pk", 17_000).code shouldBe "PAID"
+        payments.confirm(o, 1, prep.attemptId!!, widget(prep), 17_000).code shouldBe "PAID"
         couponStatus(c) shouldBe "RESERVED" // 확정은 outbox가 보냄
         relayAll()
         couponStatus(c) shouldBe "USED"
@@ -43,8 +43,9 @@ class PaymentFlowTest : IntegrationTest() {
     fun `successUrl 새로고침으로 confirm이 두 번 와도 PG 승인은 한 번`() {
         val o = orderOf(1, product(20_000) to 1)
         val prep = payments.prepare(o, 1, null)
-        payments.confirm(o, 1, prep.attemptId!!, "pk", 20_000).code shouldBe "PAID"
-        payments.confirm(o, 1, prep.attemptId!!, "pk", 20_000).code shouldBe "ATTEMPT_NOT_READY"
+        val key = widget(prep)
+        payments.confirm(o, 1, prep.attemptId!!, key, 20_000).code shouldBe "PAID"
+        payments.confirm(o, 1, prep.attemptId!!, key, 20_000).code shouldBe "ATTEMPT_NOT_READY"
         pg.confirmCalls.get() shouldBe 1
     }
 
@@ -105,12 +106,16 @@ class PaymentFlowTest : IntegrationTest() {
     }
 
     @Test
-    fun `PG 결과를 끝내 모름 - 대사 담당자 인계, 쿠폰은 예약 상태로 남음`() {
+    fun `PG 결과를 끝내 모름(토스 장애) - 대사 담당자 인계, 쿠폰은 예약 상태로 남음`() {
         val c = issued(template(), 1)
         val o = orderOf(1, product(20_000) to 1)
-        pg.inject(Fault.TIMEOUT_BEFORE, Fault.TIMEOUT_BEFORE)
+        pg.inject(Fault.TIMEOUT_BEFORE)
         pay(o, 1, c).code shouldBe "PAYMENT_UNKNOWN"
-        TestClock.advance(Duration.ofMinutes(31))
+        pg.down = true
+        TestClock.advance(Duration.ofMinutes(2))
+        payments.reconcile()
+        attempts(o).single()["status"] shouldBe "UNKNOWN" // 아직 인계 전: 다음 회차에 다시 대조
+        TestClock.advance(Duration.ofMinutes(30))
         payments.reconcile()
         attempts(o).single()["status"] shouldBe "MANUAL_REVIEW"
         couponStatus(c) shouldBe "RESERVED"
@@ -130,7 +135,7 @@ class PaymentFlowTest : IntegrationTest() {
         relayAll()
         couponStatus(c) shouldBe "ISSUED"
 
-        payments.confirm(o, 1, prep.attemptId!!, "pk", prep.amount!!).code shouldBe "ATTEMPT_NOT_READY"
+        payments.confirm(o, 1, prep.attemptId!!, widget(prep), prep.amount!!).code shouldBe "ATTEMPT_NOT_READY"
         pg.confirmCalls.get() shouldBe 0
     }
 
@@ -141,7 +146,7 @@ class PaymentFlowTest : IntegrationTest() {
         val prep = payments.prepare(o, 1, c)
         TestClock.advance(Duration.ofMinutes(16)) // 배치는 아직 안 돎
 
-        payments.confirm(o, 1, prep.attemptId!!, "pk", prep.amount!!).code shouldBe "ORDER_EXPIRED"
+        payments.confirm(o, 1, prep.attemptId!!, widget(prep), prep.amount!!).code shouldBe "ORDER_EXPIRED"
         pg.confirmCalls.get() shouldBe 0
         orders.expireUnpaid() shouldBe 1
         relayAll()

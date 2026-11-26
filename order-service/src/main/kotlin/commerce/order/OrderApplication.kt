@@ -32,7 +32,7 @@ class OrderApplication {
 
     @Bean
     @ConditionalOnMissingBean
-    fun paymentGateway(): PaymentGateway = FakePaymentGateway()
+    fun paymentGateway(clock: Clock): PaymentGateway = FakePaymentGateway(clock)
 }
 
 fun main(args: Array<String>) {

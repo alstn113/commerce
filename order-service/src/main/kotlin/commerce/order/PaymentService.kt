@@ -90,21 +90,42 @@ class PaymentService(
     }
 
     private fun reconcileOne(s: Stuck, now: java.time.Instant) {
-        run {
-            var r = pg.query(s.id)
-            if (r == PgResult.NOT_FOUND) {
-                // 토스에 기록이 없음 = confirm이 닿지 않았거나 아직 길 위. 같은 멱등키로 다시 보내면 중복 승인 없이 결론이 납니다.
-                r = try { pg.confirm(s.paymentKey, s.id, s.amount) } catch (e: PgTimeoutException) {
-                    if (!s.createdAt.isAfter(now.minus(props.manualReviewAfter))) {
-                        db.sql("UPDATE payment_attempts SET status = 'MANUAL_REVIEW', updated_at = ? WHERE id = ? AND status IN ('PAYING','UNKNOWN')")
-                            .params(now.ts(), s.id).update()
-                        log.error("ALERT attempt {} unresolved, handed to manual review (coupon stays RESERVED)", s.id)
-                    }
-                    return
-                }
-            }
-            apply(s.id, r)
+        // 토스에 orderId(=attemptId)로 묻습니다. DONE이면 승인, ABORTED·EXPIRED면 최종 실패.
+        // 아직 승인 전(READY·IN_PROGRESS·없음)이면 같은 멱등키로 승인을 다시 보냅니다: 이미 처리됐으면 첫 응답이 오고, 10분이 지났으면 EXPIRED로 끝납니다.
+        val r = try {
+            TossCodes.ofStatus(pg.getByOrderId(s.id)?.status) ?: classify { pg.confirm(s.paymentKey, s.id, s.amount, s.id) }
+        } catch (e: Exception) {
+            PgResult.UNKNOWN // 조회조차 안 됨(토스 장애·네트워크)
         }
+        if (r == PgResult.UNKNOWN) {
+            if (!s.createdAt.isAfter(now.minus(props.manualReviewAfter))) {
+                db.sql("UPDATE payment_attempts SET status = 'MANUAL_REVIEW', updated_at = ? WHERE id = ? AND status IN ('PAYING','UNKNOWN')")
+                    .params(now.ts(), s.id).update()
+                log.error("ALERT attempt {} unresolved, handed to manual review (coupon stays RESERVED)", s.id)
+            }
+            return
+        }
+        apply(s.id, r)
+    }
+
+    /**
+     * 웹훅 PAYMENT_STATUS_CHANGED. 본문은 믿지 않고 orderId만 꺼내 조회 API로 다시 확인합니다(토스 웹훅 가이드 권장).
+     * 같은 웹훅이 여러 번 와도(최대 7회 재전송) apply가 시도 상태로 한 번만 반영합니다.
+     */
+    fun onWebhook(orderId: String) {
+        val r = TossCodes.ofStatus(pg.getByOrderId(orderId)?.status) ?: return
+        val exists = db.sql("SELECT COUNT(*) FROM payment_attempts WHERE id = ?").param(orderId).query(Int::class.java).single() > 0
+        if (exists) apply(orderId, r)
+    }
+
+    /** 토스 승인 호출 결과를 세 갈래로. 문서 59 §6 매핑. */
+    private fun classify(call: () -> TossPayment): PgResult = try {
+        TossCodes.ofStatus(call().status) ?: PgResult.UNKNOWN
+    } catch (e: TossApiException) {
+        if (e.code in TossCodes.FINAL_FAILURE) PgResult.DECLINED
+        else PgResult.UNKNOWN.also { log.warn("toss confirm {} → treat as unknown", e.message) } // ALREADY_PROCESSED·PROCESSING·PROVIDER_ERROR·5xx
+    } catch (e: PgTimeoutException) {
+        PgResult.UNKNOWN
     }
 
     /** 확정이 거절돼 이행을 멈춘 주문(HOLD): 승인 취소 → CANCELED + release(APPROVAL_CANCELED). 51 §4-3. */
@@ -125,7 +146,7 @@ class PaymentService(
                 ).param(id).query { rs, _ -> listOf(rs.getString(1), rs.getString(2), rs.getString(3), rs.getLong(4)) }
                     .optional().orElse(null) ?: return@execute
                 val attemptId = o[0] as String
-                if (o[3] as Long > 0) pg.cancel(o[1] as String, "hold:$attemptId", o[3] as Long) // 같은 키면 토스가 한 번만 취소
+                if (o[3] as Long > 0) pg.cancel(o[1] as String, "쿠폰 확정 실패로 주문 취소", o[3] as Long, "hold:$attemptId") // 같은 키면 토스가 한 번만 취소
                 val now = clock.instant()
                 orders.restockAll(id)
                 db.sql("UPDATE order_units SET canceled_at = ? WHERE order_id = ? AND canceled_at IS NULL").params(now.ts(), id).update()
@@ -202,9 +223,8 @@ class PaymentService(
     }
 
     private fun callConfirm(attemptId: String, paymentKey: String, amount: Long): PayResult {
-        val r = try {
-            pg.confirm(paymentKey, attemptId, amount)
-        } catch (e: PgTimeoutException) {
+        val r = classify { pg.confirm(paymentKey, attemptId, amount, idempotencyKey = attemptId) }
+        if (r == PgResult.UNKNOWN) {
             // 승인됐는지 모름. 쿠폰 예약은 그대로 두고(풀면 "할인 없이 승인된 주문"이 생길 수 있음) 대조로 넘깁니다.
             db.sql("UPDATE payment_attempts SET status = 'UNKNOWN', updated_at = ? WHERE id = ? AND status = 'PAYING'")
                 .params(clock.instant().ts(), attemptId).update()
@@ -216,7 +236,7 @@ class PaymentService(
 
     /** PG 결론을 주문에 반영합니다. 요청 스레드와 대조 배치가 동시에 와도 시도 행 잠금으로 한 번만 반영됩니다. */
     private fun apply(attemptId: String, r: PgResult) {
-        if (r == PgResult.NOT_FOUND) return
+        if (r == PgResult.UNKNOWN) return
         tx.execute {
             val owner = db.sql("SELECT order_id FROM payment_attempts WHERE id = ?").param(attemptId).query(Long::class.java).single()
             db.sql("SELECT id FROM orders WHERE id = ? FOR UPDATE").param(owner).query(Long::class.java).single() // orders 먼저

@@ -66,6 +66,15 @@ class OrderController(
     fun cancel(@PathVariable orderId: Long, @RequestBody r: CancelRequest) =
         mapOf("refund" to cancels.cancel(orderId, r.userId, r.quantities, r.fault))
 
+    /** 토스 웹훅. 10초 안에 200을 줘야 재전송이 멈춥니다(최대 7회). 처리는 조회로 재확인하는 짧은 일만. */
+    @PostMapping("/webhooks/toss")
+    fun tossWebhook(@RequestBody body: Map<String, Any?>): ResponseEntity<Unit> {
+        @Suppress("UNCHECKED_CAST")
+        val orderId = (body["data"] as? Map<String, Any?>)?.get("orderId") as? String
+        if (body["eventType"] == "PAYMENT_STATUS_CHANGED" && orderId != null) payments.onWebhook(orderId)
+        return ResponseEntity.ok().build()
+    }
+
     @ExceptionHandler(ApiException::class)
     fun handle(e: ApiException) = ResponseEntity.status(e.status).body(mapOf("code" to e.code))
 }

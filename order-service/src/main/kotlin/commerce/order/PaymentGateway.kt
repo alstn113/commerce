@@ -1,75 +1,132 @@
 package commerce.order
 
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * PG 포트. 토스페이먼츠 결제 승인 API 모양을 따릅니다.
- * - confirm  = POST /v1/payments/confirm {paymentKey, orderId, amount}, Idempotency-Key = orderId(= paymentAttemptId)
- * - query    = GET  /v1/payments/orders/{orderId}
- * - cancel   = POST /v1/payments/{paymentKey}/cancel {cancelAmount}, Idempotency-Key = cancelKey
- * 토스의 orderId는 "결제 한 번"마다 고유해야 하므로 우리 주문 ID가 아니라 paymentAttemptId를 넣습니다.
+ * PG 포트. 토스페이먼츠 코어 API 모양을 그대로 따릅니다(2026-11-26 확인, 문서 59 §6).
+ * - confirm      = POST /v1/payments/confirm {paymentKey, orderId, amount} + Idempotency-Key
+ * - getByOrderId = GET  /v1/payments/orders/{orderId}   (없으면 null)
+ * - cancel       = POST /v1/payments/{paymentKey}/cancel {cancelReason, cancelAmount} + Idempotency-Key
+ * 토스 orderId는 결제마다 고유해야 하므로 우리 주문 ID가 아니라 paymentAttemptId를 넣습니다.
+ * 출처: https://docs.tosspayments.com/reference , https://docs.tosspayments.com/reference/using-api/idempotency-key
  */
 interface PaymentGateway {
-    /** @throws PgTimeoutException 결과를 모름 (승인됐을 수도, 안 됐을 수도) */
-    fun confirm(paymentKey: String, orderId: String, amount: Long): PgResult
-    fun query(orderId: String): PgResult
-    fun cancel(paymentKey: String, cancelKey: String, cancelAmount: Long)
+    /** @throws TossApiException 토스가 오류로 답함 @throws PgTimeoutException 응답을 못 받음(결과 모름) */
+    fun confirm(paymentKey: String, orderId: String, amount: Long, idempotencyKey: String): TossPayment
+    fun getByOrderId(orderId: String): TossPayment?
+    fun cancel(paymentKey: String, cancelReason: String, cancelAmount: Long, idempotencyKey: String): TossPayment
 }
 
-enum class PgResult { APPROVED, DECLINED, NOT_FOUND }
+/** Payment 객체 중 쓰는 필드. status: READY, IN_PROGRESS, DONE, CANCELED, PARTIAL_CANCELED, ABORTED, EXPIRED */
+data class TossPayment(val paymentKey: String, val orderId: String, val status: String, val totalAmount: Long, val balanceAmount: Long)
+
+class TossApiException(val httpStatus: Int, val code: String) : RuntimeException("$httpStatus $code")
 
 class PgTimeoutException : RuntimeException("PG timeout")
 
-/**
- * 메모리 가짜 토스. 다음 confirm 호출에 실패를 주입할 수 있습니다.
- * - DECLINE: 카드 거절(결과 저장, 같은 키 재요청도 거절)
- * - TIMEOUT_BEFORE: PG에 닿기 전에 끊김(아무것도 저장 안 됨)
- * - TIMEOUT_AFTER_APPROVE: 승인은 됐는데 응답이 유실됨
- */
-class FakePaymentGateway : PaymentGateway {
-    enum class Fault { DECLINE, TIMEOUT_BEFORE, TIMEOUT_AFTER_APPROVE }
+/** 토스 응답을 사가가 쓰는 세 갈래로 나눕니다. 애매하면 UNKNOWN(예약 유지 + 같은 키로 대조)이 안전한 쪽입니다. */
+enum class PgResult { APPROVED, DECLINED, UNKNOWN }
 
-    private data class Payment(val paymentKey: String, val amount: Long, val result: PgResult, var canceled: Long = 0)
+object TossCodes {
+    /** 돈이 나가지 않았고, 같은 orderId로는 다시 승인될 수 없음 → 쿠폰 해제 */
+    val FINAL_FAILURE = setOf("REJECT_CARD_PAYMENT", "NOT_FOUND_PAYMENT_SESSION")
+
+    fun ofStatus(status: String?): PgResult? = when (status) {
+        "DONE", "CANCELED", "PARTIAL_CANCELED" -> PgResult.APPROVED
+        "ABORTED", "EXPIRED" -> PgResult.DECLINED
+        else -> null // READY / IN_PROGRESS / 없음: 아직 승인 안 됨, 같은 키로 승인을 다시 보낼 수 있음
+    }
+}
+
+/**
+ * 메모리 가짜 토스. 문서에서 확인한 동작만 흉내 냅니다.
+ * - 결제창 인증(authenticate) 뒤 10분 안에 confirm하지 않으면 EXPIRED, 승인은 404 NOT_FOUND_PAYMENT_SESSION
+ * - 같은 Idempotency-Key 재요청은 첫 응답 그대로(오류 응답 포함), 처리 중이면 409 IDEMPOTENT_REQUEST_PROCESSING
+ * - 이미 DONE인 결제를 새 키로 다시 승인하면 400 ALREADY_PROCESSED_PAYMENT
+ * 가정(문서에서 확인 못 함): 같은 키·다른 본문은 400 INVALID_REQUEST로 거절. 금액 불일치도 400 INVALID_REQUEST.
+ */
+class FakePaymentGateway(private val clock: Clock) : PaymentGateway {
+    enum class Fault { DECLINE, TIMEOUT_BEFORE, TIMEOUT_AFTER_APPROVE, PROCESSING, PROVIDER_ERROR }
+
+    private class Payment(val paymentKey: String, val orderId: String, val amount: Long, val authAt: Instant) {
+        var status = "IN_PROGRESS"
+        var canceled = 0L
+        fun view() = TossPayment(paymentKey, orderId, status, amount, amount - canceled)
+    }
 
     private val byOrderId = ConcurrentHashMap<String, Payment>()
-    private val cancels = ConcurrentHashMap<String, Long>()
+    private val idem = ConcurrentHashMap<String, Result<TossPayment>>() // "POST path|key" → 첫 응답
     private val faults = ConcurrentLinkedQueue<Fault>()
     val confirmCalls = AtomicInteger()
+    /** true면 토스에 아예 닿지 않음(모든 호출이 타임아웃) */
+    @Volatile var down = false
 
     fun inject(vararg f: Fault) = faults.addAll(f)
     fun canceledAmount(orderId: String) = byOrderId[orderId]?.canceled ?: 0
-    fun reset() { byOrderId.clear(); cancels.clear(); faults.clear(); confirmCalls.set(0) }
+    fun reset() { byOrderId.clear(); idem.clear(); faults.clear(); confirmCalls.set(0); down = false }
 
-    @Synchronized
-    override fun confirm(paymentKey: String, orderId: String, amount: Long): PgResult {
-        confirmCalls.incrementAndGet()
-        byOrderId[orderId]?.let {
-            // 같은 멱등키 재요청: 처음 결과를 그대로. 본문이 다르면 토스도 오류를 줍니다.
-            require(it.amount == amount && it.paymentKey == paymentKey) { "같은 멱등키에 다른 요청" }
-            return it.result
-        }
-        return when (faults.poll()) {
-            Fault.DECLINE -> PgResult.DECLINED.also { byOrderId[orderId] = Payment(paymentKey, amount, it) }
-            Fault.TIMEOUT_BEFORE -> throw PgTimeoutException()
-            Fault.TIMEOUT_AFTER_APPROVE -> {
-                byOrderId[orderId] = Payment(paymentKey, amount, PgResult.APPROVED)
-                throw PgTimeoutException()
-            }
-            null -> PgResult.APPROVED.also { byOrderId[orderId] = Payment(paymentKey, amount, it) }
-        }
+    /** 테스트 전용: 사용자가 결제창에서 인증을 마침 → successUrl로 받을 paymentKey */
+    fun authenticate(orderId: String, amount: Long): String {
+        val key = "tpk_" + UUID.randomUUID().toString().replace("-", "")
+        byOrderId[orderId] = Payment(key, orderId, amount, clock.instant())
+        return key
     }
 
-    override fun query(orderId: String) = byOrderId[orderId]?.result ?: PgResult.NOT_FOUND
+    @Synchronized
+    override fun confirm(paymentKey: String, orderId: String, amount: Long, idempotencyKey: String): TossPayment {
+        confirmCalls.incrementAndGet()
+        if (down) throw PgTimeoutException()
+        val idemKey = "confirm|$idempotencyKey"
+        idem[idemKey]?.let { return it.getOrThrow() }
+        when (faults.poll()) {
+            Fault.TIMEOUT_BEFORE -> throw PgTimeoutException()
+            Fault.PROCESSING -> throw TossApiException(409, "IDEMPOTENT_REQUEST_PROCESSING")
+            Fault.PROVIDER_ERROR -> throw TossApiException(400, "PROVIDER_ERROR") // 일시 오류: 결제는 IN_PROGRESS 그대로
+            Fault.DECLINE -> return remember(idemKey) { byOrderId[orderId]?.status = "ABORTED"; throw TossApiException(403, "REJECT_CARD_PAYMENT") }
+            Fault.TIMEOUT_AFTER_APPROVE -> { remember(idemKey) { approve(paymentKey, orderId, amount) }; throw PgTimeoutException() }
+            null -> {}
+        }
+        return remember(idemKey) { approve(paymentKey, orderId, amount) }
+    }
+
+    private fun approve(paymentKey: String, orderId: String, amount: Long): TossPayment {
+        val p = byOrderId[orderId]?.takeIf { it.paymentKey == paymentKey } ?: throw TossApiException(404, "NOT_FOUND_PAYMENT_SESSION")
+        expireIfLate(p)
+        if (p.status == "EXPIRED") throw TossApiException(404, "NOT_FOUND_PAYMENT_SESSION")
+        if (p.status != "IN_PROGRESS") throw TossApiException(400, "ALREADY_PROCESSED_PAYMENT")
+        if (p.amount != amount) throw TossApiException(400, "INVALID_REQUEST")
+        p.status = "DONE"
+        return p.view()
+    }
+
+    override fun getByOrderId(orderId: String): TossPayment? = if (down) throw PgTimeoutException() else byOrderId[orderId]?.also { expireIfLate(it) }?.view()
 
     @Synchronized
-    override fun cancel(paymentKey: String, cancelKey: String, cancelAmount: Long) {
-        if (cancels.containsKey(cancelKey)) return
-        val p = byOrderId.values.firstOrNull { it.paymentKey == paymentKey }
-        check(p != null && p.result == PgResult.APPROVED) { "승인 없음" }
-        check(p.canceled + cancelAmount <= p.amount) { "취소 금액 초과" }
-        p.canceled += cancelAmount
-        cancels[cancelKey] = cancelAmount
+    override fun cancel(paymentKey: String, cancelReason: String, cancelAmount: Long, idempotencyKey: String): TossPayment =
+        idem["cancel|$idempotencyKey"]?.getOrThrow() ?: remember("cancel|$idempotencyKey") {
+            require(cancelReason.isNotBlank())
+            val p = byOrderId.values.firstOrNull { it.paymentKey == paymentKey } ?: throw TossApiException(404, "NOT_FOUND_PAYMENT")
+            if (p.status !in setOf("DONE", "PARTIAL_CANCELED")) throw TossApiException(400, "NOT_CANCELABLE_PAYMENT")
+            if (p.canceled + cancelAmount > p.amount) throw TossApiException(400, "NOT_CANCELABLE_AMOUNT")
+            p.canceled += cancelAmount
+            p.status = if (p.canceled == p.amount) "CANCELED" else "PARTIAL_CANCELED"
+            p.view()
+        }
+
+    /** 인증 후 10분 안에 승인하지 않으면 만료(토스 reference·웹훅 문서). */
+    private fun expireIfLate(p: Payment) {
+        if (p.status == "IN_PROGRESS" && clock.instant().isAfter(p.authAt.plus(Duration.ofMinutes(10)))) p.status = "EXPIRED"
+    }
+
+    private fun remember(key: String, block: () -> TossPayment): TossPayment {
+        val r = runCatching(block)
+        idem[key] = r
+        return r.getOrThrow()
     }
 }
