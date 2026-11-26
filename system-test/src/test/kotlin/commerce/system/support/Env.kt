@@ -26,10 +26,6 @@ object Env {
             it.createStatement().execute("CREATE DATABASE notification_db")
         } }
 
-    /** 재고 게이트(로드맵 2단계)용. 테스트마다 비웁니다. */
-    val redis: org.testcontainers.containers.GenericContainer<*> = org.testcontainers.containers.GenericContainer("redis:7.4-alpine")
-        .withExposedPorts(6379).also { it.start() }
-
     val kafka: org.testcontainers.kafka.KafkaContainer = org.testcontainers.kafka.KafkaContainer("apache/kafka:4.1.1").also { k ->
         k.start()
         // 토픽을 먼저 만들어 둬야 소비자가 처음부터 파티션 3개를 받습니다(운영에서는 주문 서비스의 NewTopic이 만듦).

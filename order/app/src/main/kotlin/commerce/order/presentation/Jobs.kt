@@ -3,7 +3,6 @@ package commerce.order.presentation
 import commerce.order.application.CancelHeldOrdersService
 import commerce.order.application.ExpireUnpaidOrdersService
 import commerce.order.application.JobLockPort
-import commerce.order.application.SyncStockGateService
 import commerce.order.application.PurgeOrderEventsService
 import commerce.order.application.ReconcilePaymentsService
 import commerce.order.application.RelayCouponCommandsService
@@ -31,7 +30,6 @@ class Jobs(
     private val reconcileSettlements: ReconcileSettlementsService,
     private val clock: java.time.Clock,
     private val lock: JobLockPort,
-    private val syncStockGate: SyncStockGateService,
     @Value("\${commerce.relay-workers:1}") private val workers: Int,
 ) {
     private val pool = Executors.newFixedThreadPool(workers)
@@ -44,9 +42,13 @@ class Jobs(
     // 아래는 인스턴스 중 한 대만: 릴레이와 달리 행을 임대로 나눠 집지 않아, 모두 돌면 같은 일을 N번 하고 대사 기록·경보도 N벌이 됩니다.
     @Scheduled(fixedDelay = 3_600_000) fun purge() = alone("purge") { while (purgeOrderEvents() == 1000) kotlin.Unit } // 1000줄씩, 남으면 계속
     @Scheduled(fixedDelay = 10_000) fun expire() = alone("expire") { while (expireUnpaidOrders() > 0) kotlin.Unit } // 한 번에 500건씩, 줄어드는 동안 계속
-    @Scheduled(fixedDelay = 10_000) fun reconcile() = alone("reconcile") { while (reconcilePayments() == 200) kotlin.Unit } // 200건씩, 밀려 있으면 이어서(10초에 200건이면 초당 20건 상한)
+    @Scheduled(fixedDelay = 10_000) fun reconcile() = alone("reconcile") {
+        // 200건씩, 밀려 있으면 이어서(한 번만 돌면 초당 20건 상한). 다만 한 번에 최대 10바퀴: 결과 반영이 계속 실패하면
+        // 같은 200건을 다시 집어 끝나지 않을 수 있으니 다음 회차(10초 뒤)로 넘깁니다.
+        var rounds = 0
+        while (rounds++ < 10 && reconcilePayments() == 200) kotlin.Unit
+    }
     @Scheduled(fixedDelay = 10_000) fun hold() = alone("hold") { cancelHeldOrders() }
-    @Scheduled(fixedDelay = 1_000) fun stockGate() = alone("stock-gate") { syncStockGate() } // 게이트 값을 DB 재고로
 
     /** 거래 대사: 10분마다. 구간은 서비스가 정합니다(보통 최근 2시간, 밀렸으면 지난 회차 끝부터). */
     @Scheduled(fixedDelay = 600_000) fun reconcile10m() = alone("reconcile-transactions") { reconcileTransactions() }

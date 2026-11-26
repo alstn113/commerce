@@ -22,9 +22,6 @@ class JdbcProductRepository(private val db: JdbcClient) : ProductRepository {
         if (productIds.isEmpty()) emptyMap()
         else db.sql("SELECT id, stock FROM products WHERE id IN (:ids)").param("ids", productIds).query { rs, _ -> rs.getLong(1) to rs.getInt(2) }.list().toMap()
 
-    override fun allStocks(): Map<Long, Int> =
-        db.sql("SELECT id, stock FROM products").query { rs, _ -> rs.getLong(1) to rs.getInt(2) }.list().toMap()
-
     override fun lockAll(productIds: Collection<Long>) {
         if (productIds.isEmpty()) return
         db.sql("SELECT id FROM products WHERE id IN (:ids) ORDER BY id FOR UPDATE").param("ids", productIds).query(Long::class.java).list()

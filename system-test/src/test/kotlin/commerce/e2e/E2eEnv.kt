@@ -18,7 +18,7 @@ import java.time.Duration
  * E2E 환경: 운영처럼 서비스 넷을 따로 띄웁니다. 주문 서버 2대 + 쿠폰 + 알림, 배치(스케줄러)는 모두 켬, 시계는 진짜.
  * 다른 통합 테스트(Env)와 토픽·DB가 섞이지 않게 MySQL과 Kafka도 따로 씁니다.
  * 바뀌는 시간 설정만 줄였습니다: 결제 제한 20초(만료 흐름, 기계가 바빠도 다른 흐름이 먼저 만료되지 않을 만큼), 결과 불명 재조회 2초.
- * 가짜 토스는 한 벌을 두 주문 서버가 함께 씁니다(진짜 토스도 서버가 몇 대든 하나). 재고 게이트(Redis)도 켜서 1초 동기화 배치까지 돌립니다.
+ * 가짜 토스는 한 벌을 두 주문 서버가 함께 씁니다(진짜 토스도 서버가 몇 대든 하나).
  */
 object E2eEnv {
     val mysql: MySQLContainer<*> = MySQLContainer("mysql:8.4").withDatabaseName("order_db").withUsername("root").withPassword("root")
@@ -34,9 +34,6 @@ object E2eEnv {
             it.createTopics(listOf(org.apache.kafka.clients.admin.NewTopic("order-events", 3, 1))).all().get()
         }
     }
-
-    val redis: org.testcontainers.containers.GenericContainer<*> = org.testcontainers.containers.GenericContainer("redis:7.4-alpine")
-        .withExposedPorts(6379).also { it.start() }
 
     private fun url(db: String) = mysql.jdbcUrl.replace("/order_db", "/$db") +
         (if (mysql.jdbcUrl.contains('?')) "&" else "?") + "connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true"
@@ -60,7 +57,6 @@ object E2eEnv {
                 "--server.port=0", "--spring.datasource.url=${url("order_db")}", "--spring.kafka.bootstrap-servers=${kafka.bootstrapServers}",
                 "--commerce.coupon-base-url=$coupon", "--commerce.dev-endpoints=true",
                 "--commerce.pay-limit=20s", "--commerce.reconcile-after=2s", "--commerce.relay-workers=2",
-                "--commerce.stock-gate=redis", "--spring.data.redis.host=${redis.host}", "--spring.data.redis.port=${redis.getMappedPort(6379)}",
             ) as ServletWebServerApplicationContext)
     }
 }

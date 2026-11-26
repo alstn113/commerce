@@ -18,8 +18,6 @@ interface ProductRepository {
     fun lockAll(productIds: Collection<Long>)
     /** 잠그지 않고 읽은 재고(잠그기 전 거르기용). */
     fun stockOf(productIds: Collection<Long>): Map<Long, Int>
-    /** 모든 상품의 재고(게이트 동기화용). shortcut: 상품 수만 개까지. 넘으면 최근 주문된 상품만 고름. */
-    fun allStocks(): Map<Long, Int>
 }
 
 interface CartRepository {

@@ -41,10 +41,17 @@ class ReconcileSettlementsServiceIT : AbstractIntegrationTest() {
 
     @Test
     fun `놓친 정산일이 있으면 마지막으로 끝난 날 다음부터 어제까지 하루씩 따라잡는다`() {
-        val today = java.time.LocalDate.now(TestClock.withZone(ZoneId.of("Asia/Seoul")))
         reconcileSettlements(today.minusDays(4)) // 4일 전까지는 했고, 3·2·1일 전을 놓침
         val done = generateSequence { reconcileSettlements() }.map { it.runId }.toList()
         done.size shouldBe 3
         reconcileSettlements() shouldBe null // 어제까지 끝남
+    }
+
+    @Test
+    fun `31일보다 오래 멈춰 있었으면 경보를 남기고 31일 전부터 따라잡는다`() {
+        val yesterday = LocalDate.ofInstant(TestClock.instant(), ZoneId.of("Asia/Seoul")).minusDays(1)
+        reconcileSettlements(yesterday.minusDays(40))
+        val days = generateSequence { reconcileSettlements() }.count()
+        days shouldBe 31
     }
 }
