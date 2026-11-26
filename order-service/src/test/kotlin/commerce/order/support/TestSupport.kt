@@ -1,11 +1,13 @@
-package commerce.order
+package commerce.order.support
 
 import commerce.coupon.CouponApplication
+import commerce.order.CommerceProps
 import commerce.order.application.*
 import commerce.order.domain.*
 import commerce.order.infra.coupon.*
 import commerce.order.infra.toss.*
 import commerce.order.infra.kafka.*
+import commerce.order.presentation.*
 import org.junit.jupiter.api.BeforeEach
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.builder.SpringApplicationBuilder
@@ -133,9 +135,14 @@ class TestBeans {
     @Bean @Primary fun testTossPayments() = FakeTossPayments(TestClock)
 }
 
-@SpringBootTest(properties = ["commerce.jobs-enabled=false"])
+/**
+ * 서버 전체 컨텍스트를 쓰는 테스트의 맨 위 기반 클래스(heymoa testing 규칙).
+ * 애노테이션·@DynamicPropertySource는 여기에만 둡니다. 하위 클래스에 달면 컨텍스트 캐시 키가 갈라져 한 벌 더 뜹니다.
+ * 포트를 열어(RANDOM_PORT) IT·ApiTest·AcceptanceTest가 같은 컨텍스트 하나를 나눕니다.
+ */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = ["commerce.jobs-enabled=false"])
 @Import(TestBeans::class)
-abstract class IntegrationTest {
+abstract class AbstractIntegrationTest {
     @Autowired lateinit var db: JdbcClient
     @Autowired lateinit var createProduct: CreateProductService
     @Autowired lateinit var changeProductPrice: ChangeProductPriceService
@@ -177,13 +184,11 @@ abstract class IntegrationTest {
 
     @BeforeEach
     fun clean() {
-        listOf("products", "cart_items", "orders", "order_items", "order_units", "payment_attempts", "outbox", "order_events")
-            .forEach { db.sql("TRUNCATE TABLE $it").update() }
+        DataCleaner.clean(db)
         // 테스트마다 주문 ID를 새 구간에서 시작: 앞 테스트의 사건이 늦게 소비돼도 이번 테스트의 주문과 섞이지 않게
         db.sql("ALTER TABLE orders AUTO_INCREMENT = ${orderIdBase.addAndGet(1_000_000)}").update()
-        listOf("inbox", "notifications").forEach { Env.notificationDb.sql("TRUNCATE TABLE $it").update() }
-        listOf("coupon_templates", "coupon_template_stats", "user_coupons", "coupon_usages", "coupon_usage_commands")
-            .forEach { Env.couponDb.sql("TRUNCATE TABLE $it").update() }
+        DataCleaner.clean(Env.notificationDb)
+        DataCleaner.clean(Env.couponDb)
         TestClock.reset()
         couponFaults.reset()
         pg.reset()
@@ -261,6 +266,40 @@ abstract class IntegrationTest {
 
     fun notificationStatus(orderId: Long) = Env.notificationDb.sql("SELECT type, status FROM notifications WHERE order_id = ? ORDER BY id")
         .param(orderId).query { rs, _ -> rs.getString(1) to rs.getString(2) }.list()
+
+    /** 같은 시작선에 세운 뒤 동시에 출발(시한 있음). "진짜 경합했는지"는 lockWaiters로 따로 증명합니다. */
+    fun <T> concurrently(n: Int, task: (Int) -> T): List<T> {
+        val start = java.util.concurrent.CountDownLatch(1)
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(n)
+        val fs = (0 until n).map { i -> pool.submit<T> { start.await(); task(i) } }
+        start.countDown()
+        return fs.map { it.get(30, java.util.concurrent.TimeUnit.SECONDS) }.also { pool.shutdown() }
+    }
+
+    /** 지금 이 테이블의 잠금을 기다리는 트랜잭션 수(쿠폰 DB). heymoa의 awaitLockWaiters를 MySQL로. */
+    fun lockWaiters(table: String) = Env.couponDb.sql(
+        "SELECT COUNT(*) FROM performance_schema.data_lock_waits w JOIN performance_schema.data_locks l ON l.ENGINE_LOCK_ID = w.BLOCKING_ENGINE_LOCK_ID WHERE l.OBJECT_NAME = ?",
+    ).param(table).query(Int::class.java).single()
+
+    fun rawProducer() = org.apache.kafka.clients.producer.KafkaProducer<String, String>(mapOf(
+        "bootstrap.servers" to Env.kafka.bootstrapServers,
+        "key.serializer" to org.apache.kafka.common.serialization.StringSerializer::class.java,
+        "value.serializer" to org.apache.kafka.common.serialization.StringSerializer::class.java,
+    ))
+
+    fun stock(productId: Long) = db.sql("SELECT stock FROM products WHERE id = ?").param(productId).query(Int::class.java).single()
+
+    @Suppress("UNCHECKED_CAST")
+    fun units(orderId: Long) = getOrder(orderId)["units"] as List<Map<String, Any?>>
+
+    /** 결제 완료까지 마친 주문과 그 사용 건 ID */
+    fun paidOrder(userCouponId: Long?, vararg lines: Pair<Long, Int>): Pair<Long, String> {
+        val o = orderOf(1, *lines)
+        val r = pay(o, 1, userCouponId)
+        check(r.code == "PAID") { r }
+        relayAll()
+        return o to "${r.attemptId}_$userCouponId"
+    }
 
     fun outboxRows() = db.sql("SELECT command, status, attempts FROM outbox ORDER BY id")
         .query { rs, _ -> Triple(rs.getString(1), rs.getString(2), rs.getInt(3)) }.list()

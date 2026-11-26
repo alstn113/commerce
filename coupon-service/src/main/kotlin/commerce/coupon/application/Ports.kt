@@ -41,11 +41,11 @@ interface UsageRepository {
     fun findByUsageOrAttempt(usageId: String?, attemptId: String?): List<CouponUsage>
 }
 
-data class StoredReply(val requestHash: String, val code: Int, val body: String)
+data class StoredReply(val requestHash: String, val code: Int, val body: Map<String, Any?>)
 data class CommandRecord(val seq: Int, val command: String, val code: Int)
 
 interface CommandLogRepository {
     fun find(usageId: String, seq: Int): StoredReply?
-    fun save(usageId: String, seq: Int, command: String, requestHash: String, code: Int, body: String, now: Instant)
+    fun save(usageId: String, seq: Int, command: String, requestHash: String, code: Int, body: Map<String, Any?>, now: Instant)
     fun list(usageId: String): List<CommandRecord>
 }

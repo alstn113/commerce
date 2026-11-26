@@ -1,55 +1,58 @@
-package commerce.order
+package commerce.order.application
 
 import commerce.order.application.*
 import commerce.order.domain.*
 import commerce.order.infra.coupon.*
 import commerce.order.infra.toss.*
-import commerce.order.presentation.*
-import commerce.order.FaultyCouponHttp.Mode
+import commerce.order.infra.toss.FakeTossPayments.Fault
+import commerce.order.support.*
+import commerce.order.support.FaultyCouponHttp.Mode
+import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
+import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
+import org.apache.kafka.clients.consumer.ConsumerConfig
+import org.apache.kafka.clients.consumer.KafkaConsumer
+import org.apache.kafka.clients.producer.ProducerRecord
+import org.apache.kafka.common.serialization.StringDeserializer
 import org.junit.jupiter.api.Test
+import org.springframework.kafka.config.KafkaListenerEndpointRegistry
+import java.sql.DriverManager
 import java.time.Duration
+import java.util.UUID
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 
-/** 독립 리뷰에서 찾은 부분 실패 경로. 고치기 전에는 깨졌던 것들입니다. */
-class ReviewRegressionTest : IntegrationTest() {
-
-    @Suppress("UNCHECKED_CAST")
-    private fun units(o: Long) = getOrder(o)["units"] as List<Map<String, Any?>>
-
-    @Test
-    fun `부분 취소 커밋 실패 뒤 다른 묶음으로 재취소해도 같은 수량은 한 번만 환불`() {
-        val o = orderOf(1, product(1_000) to 3)
-        val attemptId = pay(o, 1).attemptId!!
-        val first = units(o).last()
-        // 1번 수량 환불은 PG에서 됐는데 우리 커밋이 실패한 상황
-        pg.cancel(paymentKey(attemptId), "고객 요청", first["paid"] as Long, "cancel:${first["unitId"]}")
-
-        cancelOrder(o, 1, null, "CUSTOMER") shouldBe 3_000L
-        pg.canceledAmount(attemptId) shouldBe 3_000L // 4,000이 아님
-    }
+/** 쿠폰 명령 릴레이: 순서 회복(425), 부분 실패, 임대. */
+class RelayCouponCommandsServiceIT : AbstractIntegrationTest() {
 
     @Test
-    fun `확정 재시도 중 부분 취소된 주문이 HOLD가 되면 남은 금액만 승인 취소`() {
-        val c = issued(template(value = 3_000), 1)
-        val o = orderOf(1, product(10_000) to 2)
+    fun `확정보다 복원이 먼저 도착하면 미뤘다가 순서를 회복한다`() {
+        val c = issued(template(), 1)
+        val o = orderOf(1, product(20_000) to 1)
         couponFaults.fail("/confirm", Mode.FAIL_BEFORE)
-        val r = pay(o, 1, c)
-        relayAll() // confirm 일시 실패
-        val item = units(o).first()["itemId"] as Long
-        val refunded = cancelOrder(o, 1, mapOf(item to 1), "CUSTOMER")
-        db.sql("UPDATE outbox SET payload = '{\"discountAmount\":1,\"seq\":2}' WHERE command = 'confirm'").update()
-        TestClock.advance(Duration.ofMinutes(1))
-        relayAll()
-        orderStatus(o) shouldBe "HOLD"
+        pay(o, 1, c).code shouldBe "PAID"
+        relayAll()                              // confirm 실패 → 재시도 대기
+        cancelOrder(o, 1, null, "CUSTOMER")  // 바로 취소
+        relayAll()                              // restore가 먼저 도착 → 425
+        val restore = outboxRows().last()
+        restore.first shouldBe "restore"
+        restore.second shouldBe "PENDING"
+        db.sql("SELECT last_result FROM outbox WHERE command = 'restore'").query(String::class.java).single() shouldBe "425 CONFIRM_PENDING"
 
-        cancelHeldOrders()
-        orderStatus(o) shouldBe "CANCELED"
-        pg.canceledAmount(r.attemptId!!) shouldBe 17_000L
-        refunded shouldBe 8_500L
+        TestClock.advance(Duration.ofMinutes(1))
+        relayAll()                              // confirm(먼저 쌓인 행) → restore 순서로 성공
+        outboxRows().map { it.second } shouldBe listOf("DONE", "DONE")
+        couponStatus(c) shouldBe "ISSUED"
+        getOrder(o)["couponResult"] shouldBe "RESTORED"
     }
 
     @Test
-    fun `릴레이 중 예상 밖 예외 - 그 행만 미루고 다음 행은 나간다`() {
+    fun `예상 밖 예외가 난 행만 미루고 다음 행은 보낸다`() {
         val c1 = issued(template(), 1)
         val c2 = issued(template(), 2)
         val o1 = orderOf(1, product(20_000) to 1)
@@ -66,7 +69,7 @@ class ReviewRegressionTest : IntegrationTest() {
     }
 
     @Test
-    fun `해제가 거절되면 시도가 RELEASING에 갇히지 않고 MANUAL_REVIEW로 보인다`() {
+    fun `해제가 거절되면 시도를 사람이 볼 상태로 옮긴다`() {
         val c = issued(template(), 1)
         val o = orderOf(1, product(20_000) to 1)
         val r = pay(o, 1, c)
@@ -84,7 +87,7 @@ class ReviewRegressionTest : IntegrationTest() {
     }
 
     @Test
-    fun `릴레이가 보내다 죽음 - 임대 기한이 지나면 다른 작업자가 다시 보낸다`() {
+    fun `보내다 죽은 작업자의 행은 임대 기한이 지나면 다시 보낸다`() {
         val c = issued(template(), 1)
         val o = orderOf(1, product(20_000) to 1)
         pay(o, 1, c)

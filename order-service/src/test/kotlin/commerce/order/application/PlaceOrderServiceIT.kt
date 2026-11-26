@@ -1,21 +1,37 @@
-package commerce.order
+package commerce.order.application
 
 import commerce.order.application.*
 import commerce.order.domain.*
 import commerce.order.infra.coupon.*
 import commerce.order.infra.toss.*
-import commerce.order.presentation.*
+import commerce.order.infra.toss.FakeTossPayments.Fault
+import commerce.order.support.*
+import commerce.order.support.FaultyCouponHttp.Mode
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
+import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
+import org.apache.kafka.clients.consumer.ConsumerConfig
+import org.apache.kafka.clients.consumer.KafkaConsumer
+import org.apache.kafka.clients.producer.ProducerRecord
+import org.apache.kafka.common.serialization.StringDeserializer
 import org.junit.jupiter.api.Test
+import org.springframework.kafka.config.KafkaListenerEndpointRegistry
+import java.sql.DriverManager
+import java.time.Duration
+import java.util.UUID
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 
-class CartOrderTest : IntegrationTest() {
+/** 장바구니 → 주문: 가격 스냅샷과 선착순 재고(조건부 차감). */
+class PlaceOrderServiceIT : AbstractIntegrationTest() {
 
     @Test
-    fun `장바구니는 가격을 저장하지 않는다 - 주문 시점 가격으로 스냅샷`() {
+    fun `주문 시점의 상품 가격으로 스냅샷한다`() {
         val p = product(10_000)
         addCartItem(1, p, 1)
         addCartItem(1, p, 2) // 담기 = 더하기
@@ -30,7 +46,7 @@ class CartOrderTest : IntegrationTest() {
     }
 
     @Test
-    fun `수량 0으로 바꾸면 삭제, 빈 장바구니는 주문 불가`() {
+    fun `수량을 0으로 바꾸면 담은 상품을 지우고 빈 장바구니는 주문을 거부한다`() {
         val p = product(1_000)
         addCartItem(1, p, 1)
         changeCartItemQuantity(1, p, 0)
@@ -38,7 +54,7 @@ class CartOrderTest : IntegrationTest() {
     }
 
     @Test
-    fun `선착순 재고 - 재고 1개에 10명이 동시에 주문하면 1명만 성공`() {
+    fun `재고 1개에 10명이 동시에 주문하면 1명만 성공한다`() {
         val p = product(1_000, stock = 1)
         (1L..10L).forEach { addCartItem(it, p, 1) }
         val start = CountDownLatch(1)
@@ -55,7 +71,7 @@ class CartOrderTest : IntegrationTest() {
     }
 
     @Test
-    fun `여러 상품 중 하나라도 재고가 모자라면 전체 롤백`() {
+    fun `상품 하나라도 재고가 모자라면 주문 전체를 롤백한다`() {
         val a = product(1_000, stock = 5)
         val b = product(2_000, stock = 0)
         addCartItem(1, a, 1)
