@@ -17,7 +17,7 @@ class CancelOrderService(
     private val orders: OrderRepository,
     private val attempts: PaymentAttemptRepository,
     private val products: ProductRepository,
-    private val pg: PaymentGatewayPort,
+    private val pgCancel: PgCancelHandler,
     private val outbox: CouponOutboxRepository,
     private val events: OrderEventRecorder,
     private val clock: Clock,
@@ -39,7 +39,7 @@ class CancelOrderService(
         // 취소 멱등키는 수량 하나마다 하나. 커밋이 실패한 뒤 다른 묶음으로 다시 취소해도 같은 수량은 한 번만 환불됩니다.
         // shortcut: PG 취소를 트랜잭션 안에서 부름. 수량이 많은 주문이면 "취소 요청 행 → 커밋 → PG → 결과 기록"으로 나눕니다.
         val reason = if (fault == CancelFault.SELLER) "판매자 사정" else "고객 요청"
-        chosen.filter { it.paid > 0 }.forEach { pg.cancel(paid.paymentKey, reason, it.paid, "cancel:${it.id}") }
+        chosen.filter { it.paid > 0 }.forEach { pgCancel.cancel("cancel:${it.id}", paid.attemptId, paid.paymentKey, it.paid, reason) }
 
         val now = clock.instant()
         orders.cancelUnits(chosen.map { it.id }, now)

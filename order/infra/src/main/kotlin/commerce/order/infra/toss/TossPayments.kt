@@ -154,6 +154,7 @@ class FakeTossPayments(
         idem["cancel|$idempotencyKey"]?.getOrThrow() ?: remember("cancel|$idempotencyKey") {
             require(cancelReason.isNotBlank())
             val p = byOrderId.values.firstOrNull { it.paymentKey == paymentKey } ?: throw TossApiException(404, "NOT_FOUND_PAYMENT")
+            if (p.status == "CANCELED") throw TossApiException(400, "ALREADY_CANCELED_PAYMENT")
             if (p.status !in setOf("DONE", "PARTIAL_CANCELED")) throw TossApiException(400, "NOT_CANCELABLE_PAYMENT")
             if (p.canceled + cancelAmount > p.amount) throw TossApiException(400, "NOT_CANCELABLE_AMOUNT")
             p.canceled += cancelAmount

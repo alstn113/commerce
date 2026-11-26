@@ -213,7 +213,7 @@ class HandlePaymentWebhookService(private val attempts: PaymentAttemptRepository
 @Service
 class CancelHeldOrdersService(
     private val orders: OrderRepository,
-    private val pg: PaymentGatewayPort,
+    private val pgCancel: PgCancelHandler,
     private val releaser: AttemptReleaseHandler,
     private val events: OrderEventRecorder,
     private val clock: Clock,
@@ -231,7 +231,8 @@ class CancelHeldOrdersService(
         tx.execute {
             // 확정 재시도 중에 일부 수량이 이미 취소됐을 수 있으니, 남은 실결제액만 취소합니다.
             val h = orders.lockHeld(id) ?: return@execute
-            if (h.remainingPaid > 0) pg.cancel(h.paymentKey, "쿠폰 확정 실패로 주문 취소", h.remainingPaid, "hold:${h.attemptId}")
+            // 남은 금액 전부 취소는 망취소와 같은 키(void:)를 씁니다: 어느 경로로 오든 한 결제의 전액 취소는 한 번
+            if (h.remainingPaid > 0) pgCancel.cancel("void:${h.attemptId}", h.attemptId, h.paymentKey, h.remainingPaid, "쿠폰 확정 실패로 주문 취소")
             val now = clock.instant()
             orders.restockActiveUnits(id)
             orders.cancelUnits(orders.activeUnits(id).map { it.id }, now)

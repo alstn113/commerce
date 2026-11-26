@@ -70,4 +70,18 @@ class CancelHeldOrdersServiceIT : AbstractIntegrationTest() {
         pg.canceledAmount(r.attemptId!!) shouldBe 17_000L
         refunded shouldBe 8_500L
     }
+
+    @Test
+    fun `다른 경로가 이미 전액 취소한 결제는 보류 취소가 성공으로 보고 주문을 닫는다`() {
+        val c = issued(template(), 1)
+        val o = orderOf(1, product(20_000) to 1)
+        val r = pay(o, 1, c)
+        db.sql("UPDATE outbox SET payload = '{\"discountAmount\":1,\"seq\":2}' WHERE command = 'confirm'").update()
+        relayAll()
+        orderStatus(o) shouldBe "HOLD"
+        pg.cancel(paymentKey(r.attemptId!!), "운영자 수동 취소", 17_000, "manual:1") // 운영자가 먼저 전액 취소
+        cancelHeldOrders()
+        orderStatus(o) shouldBe "CANCELED"
+        pg.canceledAmount(r.attemptId!!) shouldBe 17_000L
+    }
 }

@@ -32,7 +32,12 @@ class TossPaymentAdapter(private val toss: TossPaymentsClient) : PaymentGatewayP
     override fun outcomeOf(attemptId: String): PaymentOutcome? = ofStatus(toss.getByOrderId(attemptId)?.status)
 
     override fun cancel(paymentKey: String, reason: String, amount: Long, idempotencyKey: String) {
-        toss.cancel(paymentKey, reason, amount, idempotencyKey)
+        try {
+            toss.cancel(paymentKey, reason, amount, idempotencyKey)
+        } catch (e: TossApiException) {
+            // 이미 전액 취소된 결제: 우리가 원하는 결과와 같으므로 성공으로 봅니다(다른 경로가 먼저 취소함).
+            if (e.code != "ALREADY_CANCELED_PAYMENT") throw e
+        }
     }
 
     override fun snapshot(attemptId: String): PgPayment? = toss.getByOrderId(attemptId)?.let {

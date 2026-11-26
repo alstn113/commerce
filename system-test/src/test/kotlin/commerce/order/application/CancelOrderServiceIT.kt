@@ -133,4 +133,39 @@ class CancelOrderServiceIT : AbstractIntegrationTest() {
         cancelOrder(o, 1, null, "CUSTOMER") shouldBe 3_000L
         pg.canceledAmount(attemptId) shouldBe 3_000L // 4,000이 아님
     }
+
+    @org.springframework.beans.factory.annotation.Autowired lateinit var pgCancel: PgCancelHandler
+
+    @Test
+    fun `같은 키로 다시 보내면 처음 저장한 금액과 사유를 그대로 쓴다`() {
+        val o = orderOf(1, product(10_000) to 2)
+        val r = pay(o, 1)
+        val key = paymentKey(r.attemptId!!)
+        pgCancel.cancel("cancel:test", r.attemptId!!, key, 10_000, "고객 요청")
+        pgCancel.cancel("cancel:test", r.attemptId!!, key, 20_000, "다른 사유") // 버그로 금액이 바뀐 재전송
+        pg.canceledAmount(r.attemptId!!) shouldBe 10_000L
+        db.sql("SELECT amount FROM pg_cancel_requests WHERE idempotency_key = 'cancel:test'").query(Long::class.java).single() shouldBe 10_000L
+    }
+
+    @Test
+    fun `첫 전송 뒤 14일이 지난 취소는 다시 보내지 않고 사람 확인으로 넘긴다`() {
+        val o = orderOf(1, product(10_000) to 1)
+        val r = pay(o, 1)
+        val unitId = units(o).single()["unitId"] as Long
+        // 15일 전에 보냈는데 우리 커밋이 실패했던 취소(토스 멱등키는 이미 만료)
+        db.sql("""INSERT INTO pg_cancel_requests(idempotency_key, attempt_id, payment_key, amount, reason, first_sent_at)
+                  VALUES (?, ?, ?, 10000, '고객 요청', ?)""")
+            .params("cancel:$unitId", r.attemptId, paymentKey(r.attemptId!!), TestClock.instant().minus(Duration.ofDays(15)).ts()).update()
+        shouldThrow<ApiException> { cancelOrder(o, 1, null, "CUSTOMER") }.code shouldBe "CANCEL_NEEDS_REVIEW"
+        pg.canceledAmount(r.attemptId!!) shouldBe 0L
+        orderStatus(o) shouldBe "PAID"
+    }
+
+    @Test
+    fun `취소 요청은 토스를 부르기 전에 남아 부르는 쪽이 실패해도 기록이 있다`() {
+        val o = orderOf(1, product(10_000) to 1)
+        pay(o, 1)
+        cancelOrder(o, 1, null, "CUSTOMER")
+        db.sql("SELECT COUNT(*) FROM pg_cancel_requests WHERE completed_at IS NOT NULL").query(Int::class.java).single() shouldBe 1
+    }
 }

@@ -24,6 +24,9 @@ class ReconcileTransactionsService(
     private val attempts: PaymentAttemptRepository,
     private val results: PaymentResultHandler,
     private val runs: ReconciliationRepository,
+    private val orders: OrderRepository,
+    private val pgCancel: PgCancelHandler,
+    private val tx: org.springframework.transaction.support.TransactionTemplate,
     private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -56,10 +59,19 @@ class ReconcileTransactionsService(
         return issue
     }
 
-    /** 우리가 이미 끝낸 주문의 승인: 남은 금액 전부를 취소합니다. 키가 시도마다 고정이라 겹쳐 돌려도 한 번만. */
+    /**
+     * 우리가 이미 끝낸 주문의 승인: 남은 금액 전부를 취소합니다. 키(void:)가 시도마다 고정이라 겹쳐 돌려도 한 번만.
+     * 주문 행을 잠그고 부릅니다: 같은 결제의 다른 취소(사용자 취소·보류 취소)와 한 번에 하나씩.
+     */
     private fun netCancel(id: String, p: PgPayment) {
         val balance = p.totalAmount - p.canceledAmount
-        if (balance > 0) pg.cancel(p.paymentKey, "주문 종료 뒤 확인된 승인 취소(망취소)", balance, "netcancel:$id")
+        if (balance > 0) {
+            val orderId = attempts.find(id)!!.orderId
+            tx.execute {
+                orders.lock(orderId)
+                pgCancel.cancel("void:$id", id, p.paymentKey, balance, "주문 종료 뒤 확인된 승인 취소(망취소)")
+            }
+        }
         log.error("ALERT net-cancel {} {}원: order already closed when PG approval was found", id, balance)
     }
 }
