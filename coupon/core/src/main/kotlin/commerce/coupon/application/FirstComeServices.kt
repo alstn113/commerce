@@ -8,6 +8,7 @@ import java.time.Duration
 
 /**
  * 선착순 응모. 몰린 요청은 DB에 닿지 않습니다: Redis가 1인 1장·한도를 한 번에 판정하고, **당첨자만** DB에 접수를 기록한 뒤 큐에 넣고 202로 답합니다.
+ * 202 ⇔ DB 접수 기록이 있음(리뷰 80).
  * 실무: 올리브영·배민·토스 모두 "Redis 판정 → 큐 → 워커가 DB 기록".
  * 접수를 DB에 먼저 남기는 이유: Redis 장애 조치로 당첨 기록이 사라져도, 큐에 못 들어간 202를 재발행 배치가 DB에서 찾아 다시 보냅니다(리뷰 78).
  * 큐 발행이 실패해도 되돌리지 않습니다. 시간 초과는 "실패"가 아니라 "모름"이라, 되돌리면 같은 자리를 두 사람이 받습니다.
@@ -30,28 +31,32 @@ class EnterFirstComeService(
         }
         return when (entry) {
             FirstComeGatePort.Entry.NOT_FIRST_COME -> Reply.error(Reply.NOT_FOUND, "NOT_FIRST_COME")
-            FirstComeGatePort.Entry.ALREADY -> Reply.error(Reply.CONFLICT, "ALREADY_ENTERED")
             FirstComeGatePort.Entry.SOLD_OUT -> Reply.error(Reply.CONFLICT, "SOLD_OUT")
-            FirstComeGatePort.Entry.WON -> {
-                val recorded = runCatching { entries.accept(templateId, userId, now) }
-                    .onFailure { log.warn("first-come accept record failed t={} u={}: {}", templateId, userId, it.message) }.isSuccess
-                val published = runCatching { queue.publish(IssueRequest(templateId, userId, now)) }
-                    .onFailure { log.warn("issue queue failed t={} u={}: {}", templateId, userId, it.message) }.isSuccess
-                if (recorded || published) Reply(Reply.ACCEPTED, mapOf("status" to "ACCEPTED"))
-                else {
-                    // DB도 큐도 안 됨: 이 당첨은 어디에도 남지 않아 202를 약속할 수 없음(자리는 비어 덜 발급됨 → 초과 발급보다 안전)
-                    log.error("ALERT first-come win lost t={} u={}: neither DB nor queue available", templateId, userId)
-                    Reply.error(Reply.UNAVAILABLE, "QUEUE_UNAVAILABLE")
-                }
-            }
+            // Redis엔 당첨인데 DB 접수가 없으면(접수 기록 직전에 서버가 죽었거나 DB가 실패) 같은 사람의 재시도로 이어서 접수
+            FirstComeGatePort.Entry.ALREADY ->
+                if (entries.find(templateId, userId) == null) accept(templateId, userId, now) else Reply.error(Reply.CONFLICT, "ALREADY_ENTERED")
+            FirstComeGatePort.Entry.WON -> accept(templateId, userId, now)
         }
+    }
+
+    /** 202의 기준은 DB 접수 기록. 기록되면 큐 발행은 실패·모름이어도 재발행 배치가 메움. 기록이 안 되면 503(자리는 남아 재시도로 이어짐). */
+    private fun accept(templateId: Long, userId: Long, now: java.time.Instant): Reply {
+        try {
+            entries.accept(templateId, userId, now)
+        } catch (e: Exception) {
+            log.warn("first-come accept record failed t={} u={}, retry will resume: {}", templateId, userId, e.message)
+            return Reply.error(Reply.UNAVAILABLE, "ACCEPT_UNAVAILABLE")
+        }
+        runCatching { queue.publish(IssueRequest(templateId, userId, now)) }
+            .onFailure { log.warn("issue queue failed t={} u={}, republish job will retry: {}", templateId, userId, it.message) }
+        return Reply(Reply.ACCEPTED, mapOf("status" to "ACCEPTED"))
     }
 }
 
 /**
  * 선착순 복구 배치(30초마다, 여러 대가 돌아도 안전).
  * ① 열기: DB에는 있는데 Redis에 안 열린 이벤트를 엶(템플릿 만든 뒤 Redis 열기가 실패했거나 장애 조치로 키를 잃은 경우)
- * ② 재발행: 1분 넘게 결과가 없는 접수를 큐에 다시 넣음(큐 장애, 판정 직후 서버가 죽음, "모름"). 소비자가 멱등이라 중복은 한 장.
+ * ② 재발행: 다음 시도 시각이 지난 접수를 큐에 다시 넣음(첫 시도는 접수 1분 뒤, 이후 지수 백오프, 10번이면 경보). 소비자가 멱등이라 중복은 한 장.
  */
 @Service
 class RepublishFirstComeService(
@@ -64,20 +69,26 @@ class RepublishFirstComeService(
     private val log = LoggerFactory.getLogger(javaClass)
 
     /** @return 다시 보낸 수 */
-    operator fun invoke(olderThan: Duration = Duration.ofMinutes(1)): Int {
+    operator fun invoke(): Int {
         val now = clock.instant()
-        templates.openFirstComeEvents(now).filter { runCatching { !gate.isOpen(it.templateId) }.getOrDefault(false) }.forEach {
-            runCatching { gate.open(it.templateId, it.maxIssueCount, it.until) }.onSuccess { _ -> log.warn("first-come event {} was not open in Redis, opened", it.templateId) }
+        templates.openFirstComeEvents(now).filter { runCatching { !gate.isOpen(it.templateId) }.getOrDefault(false) }.forEach { e ->
+            // Redis를 잃었으면 DB 기준(이미 접수·발급된 사람)으로 당첨 기록과 순번을 채운 뒤 정확한 종료 시각으로 엶
+            runCatching { gate.open(e.templateId, e.maxIssueCount, e.until, entries.takenUsers(e.templateId)) }
+                .onSuccess { log.warn("first-come event {} was not open in Redis, rebuilt from DB and opened", e.templateId) }
         }
         var sent = 0
-        entries.acceptedBefore(now.minus(olderThan), BATCH).forEach { r ->
-            runCatching { queue.publish(r) }.onSuccess { sent++ }.onFailure { log.warn("republish t={} u={} failed, next round: {}", r.templateId, r.userId, it.message) }
+        entries.dueForRepublish(now, BATCH).forEach { r ->
+            runCatching { queue.publish(r) }.onSuccess { sent++ }.onFailure { log.warn("republish t={} u={} failed: {}", r.templateId, r.userId, it.message) }
+            // 성공·실패 모두 다음 시도를 뒤로(1분 → 2 → 4 … 최대 30분): 오래된 몇 건이 계속 앞을 막지 않게
+            val tries = entries.markRepublished(r.templateId, r.userId, now) // 다음 시각은 저장소가 횟수로 계산
+            if (tries == ALERT_AFTER) log.error("ALERT first-come entry t={} u={} republished {} times without a result", r.templateId, r.userId, tries)
         }
         if (sent > 0) log.warn("republished {} first-come entries without a result", sent)
         return sent
     }
 
-    companion object { const val BATCH = 500 }
+    companion object { const val BATCH = 500; const val ALERT_AFTER = 10 }
+
 }
 
 /**

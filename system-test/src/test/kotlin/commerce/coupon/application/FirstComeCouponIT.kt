@@ -59,12 +59,13 @@ class FirstComeCouponIT : AbstractIntegrationTest() {
     fun `접수됐는데 큐에 못 들어간 응모는 재발행 배치가 DB 접수 기록에서 다시 보내 발급한다`() {
         val t = template(maxIssue = 5, firstCome = true)
         // 판정·접수 기록까지 됐는데 큐에 넣기 전에 서버가 죽은 상황(Redis 당첨 기록은 장애 조치로 잃었다고 쳐도 됨)
-        Env.couponDb.sql("INSERT INTO first_come_entries(template_id, user_id, status, accepted_at) VALUES (?, 9, 'ACCEPTED', ?)")
-            .params(t, java.sql.Timestamp.from(commerce.system.support.TestClock.instant().minusSeconds(120))).update()
+        val old = java.sql.Timestamp.from(commerce.system.support.TestClock.instant().minusSeconds(120))
+        Env.couponDb.sql("INSERT INTO first_come_entries(template_id, user_id, status, accepted_at, next_attempt_at) VALUES (?, 9, 'ACCEPTED', ?, ?)")
+            .params(t, old, old).update()
         entry(t, 9) shouldBe "PENDING"
         Env.couponApp.getBean(RepublishFirstComeService::class.java)() shouldBe 1
         eventually { entry(t, 9) shouldBe "ISSUED" }
-        Env.couponApp.getBean(RepublishFirstComeService::class.java)() shouldBe 0 // 결과가 생겼으니 다시 안 보냄
+        Env.couponApp.getBean(RepublishFirstComeService::class.java)() shouldBe 0 // 결과가 생겼고, 아니어도 다음 시도는 뒤로 밀림
     }
 
     @Test
@@ -89,5 +90,26 @@ class FirstComeCouponIT : AbstractIntegrationTest() {
     fun `남의 명의로는 응모할 수 없다(사용자 헤더 없으면 400)`() {
         val t = template(maxIssue = 5, firstCome = true)
         commerce.system.support.Http { Env.couponUrl }.post("/coupon-templates/$t/entries", mapOf("userId" to 1)).status shouldBe 400
+    }
+
+    @Test
+    fun `Redis를 통째로 잃어도 DB 기준으로 다시 열어 한도를 넘는 접수를 받지 않는다`() {
+        val t = template(maxIssue = 2, firstCome = true)
+        (1L..2L).forEach { enter(t, it).status shouldBe 202 }
+        Env.redis.execInContainer("redis-cli", "DEL", "fc:{$t}:max", "fc:{$t}:entries", "fc:{$t}:count") // 장애 조치로 전부 잃음
+        Env.couponApp.getBean(RepublishFirstComeService::class.java)() // DB의 접수·발급 2명으로 순번·당첨 기록을 채워 다시 엶
+        enter(t, 3).map["code"] shouldBe "SOLD_OUT" // 순번이 0부터였다면 202 뒤 거절이 났을 것
+        enter(t, 1).map["code"] shouldBe "ALREADY_ENTERED"
+    }
+
+    @Test
+    fun `Redis엔 당첨인데 DB 접수가 없으면 같은 사람의 재시도로 이어서 접수한다`() {
+        val t = template(maxIssue = 5, firstCome = true)
+        // 판정 직후 DB 기록 전에 서버가 죽은 상황
+        Env.redis.execInContainer("redis-cli", "HSET", "fc:{$t}:entries", "8", "0")
+        Env.redis.execInContainer("redis-cli", "INCR", "fc:{$t}:count")
+        entry(t, 8) shouldBe "NONE"
+        enter(t, 8).status shouldBe 202
+        eventually { entry(t, 8) shouldBe "ISSUED" }
     }
 }

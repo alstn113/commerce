@@ -7,8 +7,11 @@ import java.time.Instant
 /** 응모 판정(Redis). "이미 응모·한도·당첨 기록·순번"을 한 번의 원자 연산으로. 장애면 예외. */
 interface FirstComeGatePort {
     enum class Entry { WON, ALREADY, SOLD_OUT, NOT_FIRST_COME }
-    /** 이미 열려 있으면 그대로 둠(다시 불러도 안전) */
-    fun open(templateId: Long, maxIssueCount: Int, until: Instant)
+    /**
+     * 이미 열려 있으면 그대로 둠(다시 불러도 안전). 열 때 taken(이미 접수·발급된 사용자)으로 당첨 기록과 순번을 먼저 채움:
+     * Redis를 잃고 다시 열 때 순번이 0부터면 "접수인데 거절"이 생기기 때문(굿폰 설계: DB 스냅샷으로 새 세대 재구축).
+     */
+    fun open(templateId: Long, maxIssueCount: Int, until: Instant, taken: List<Long> = emptyList())
     fun isOpen(templateId: Long): Boolean
     fun enter(templateId: Long, userId: Long, now: Instant): Entry
 }
@@ -29,8 +32,12 @@ interface FirstComeEntryRepository {
     /** 최종 결과. 한 번 ISSUED면 뒤집지 않음(늦은 중복 처리가 REJECTED로 덮지 않게). */
     fun decide(templateId: Long, userId: Long, status: String, userCouponId: Long?, now: Instant)
     fun find(templateId: Long, userId: Long): FirstComeResult?
-    /** before보다 먼저 접수됐는데 아직 결과가 없는 응모(재발행 대상), 최대 limit개 */
-    fun acceptedBefore(before: Instant, limit: Int): List<IssueRequest>
+    /** 재발행 차례가 된(다음 시도 시각이 지난) 접수, 최대 limit개 */
+    fun dueForRepublish(now: Instant, limit: Int): List<IssueRequest>
+    /** 재발행했음을 기록하고 다음 시도 시각을 뒤로(지수 백오프). @return 지금까지 시도 횟수 */
+    fun markRepublished(templateId: Long, userId: Long, next: Instant): Int
+    /** 이 이벤트에서 이미 자리를 가진 사용자(접수·발급) */
+    fun takenUsers(templateId: Long): List<Long>
 }
 
 /** 열어야 할 선착순 이벤트(DB 기준): 응모 판정용 한도를 Redis에 다시 여는 데 씀 */

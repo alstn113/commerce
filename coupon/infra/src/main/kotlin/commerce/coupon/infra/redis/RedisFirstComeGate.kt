@@ -30,15 +30,28 @@ class RedisFirstComeGate(private val redis: StringRedisTemplate) : FirstComeGate
         if n >= tonumber(limit) then return 'SOLD_OUT' end
         redis.call('INCR', KEYS[3])
         redis.call('HSET', KEYS[2], ARGV[1], ARGV[2])
-        local ttl = redis.call('PTTL', KEYS[1])
-        if ttl > 0 then redis.call('PEXPIRE', KEYS[2], ttl); redis.call('PEXPIRE', KEYS[3], ttl) end
         return 'WON'
         """.trimIndent(), String::class.java,
     )
 
-    override fun open(templateId: Long, maxIssueCount: Int, until: Instant) {
-        val ttl = Duration.between(Instant.now(), until).coerceAtLeast(Duration.ofHours(1))
-        redis.opsForValue().setIfAbsent(max(templateId), maxIssueCount.toString(), ttl) // 이미 열려 있으면 그대로
+    /** 열기를 한 번에: 이미 열려 있으면 그대로, 아니면 당첨 기록·순번을 DB 기준으로 채우고 정확한 종료 시각에 만료(PEXPIREAT). */
+    private val openScript = DefaultRedisScript(
+        """
+        if redis.call('EXISTS', KEYS[1]) == 1 then return 0 end
+        redis.call('DEL', KEYS[2], KEYS[3])
+        local n = 0
+        for i = 3, #ARGV do redis.call('HSET', KEYS[2], ARGV[i], '0'); n = n + 1 end
+        redis.call('SET', KEYS[3], n)
+        redis.call('SET', KEYS[1], ARGV[1])
+        for i = 1, 3 do redis.call('PEXPIREAT', KEYS[i], ARGV[2]) end
+        return 1
+        """.trimIndent(), Long::class.java,
+    )
+
+    override fun open(templateId: Long, maxIssueCount: Int, until: Instant, taken: List<Long>) {
+        if (!until.isAfter(Instant.now())) return // 끝난 이벤트는 열지 않음
+        redis.execute(openScript, listOf(max(templateId), entries(templateId), count(templateId)),
+            maxIssueCount.toString(), until.toEpochMilli().toString(), *taken.map { it.toString() }.toTypedArray())
     }
 
     override fun isOpen(templateId: Long) = redis.hasKey(max(templateId)) == true
