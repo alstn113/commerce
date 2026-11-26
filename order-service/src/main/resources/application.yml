@@ -1,0 +1,19 @@
+server:
+  port: 8080
+spring:
+  application:
+    name: order-service
+  datasource:
+    url: jdbc:mysql://localhost:3306/order_db
+    username: root
+    password: root
+    hikari:
+      transaction-isolation: TRANSACTION_READ_COMMITTED
+  flyway:
+    locations: classpath:db/order
+commerce:
+  coupon-base-url: http://localhost:8081
+  pay-limit: 15m          # 결제 제한 시간 (51 §5)
+  reconcile-after: 1m     # PAYING/UNKNOWN 시도를 이만큼 지나면 PG에 대조
+  manual-review-after: 30m
+  jobs-enabled: true

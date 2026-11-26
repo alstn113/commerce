@@ -1,0 +1,14 @@
+server:
+  port: 8081
+spring:
+  application:
+    name: coupon-service
+  datasource:
+    url: jdbc:mysql://localhost:3306/coupon_db
+    username: root
+    password: root
+    hikari:
+      # 49: REPEATABLE READ의 gap lock 데드락을 피하려고 서비스 전체를 READ COMMITTED로 둡니다.
+      transaction-isolation: TRANSACTION_READ_COMMITTED
+  flyway:
+    locations: classpath:db/coupon
