@@ -38,8 +38,8 @@ class JdbcNotificationRepository(private val db: JdbcClient) : NotificationRepos
 
     override fun claim(limit: Int, now: Instant, leaseUntil: Instant, token: String): List<PendingNotification> {
         // 상태별 두 쿼리: OR 하나로 쓰면 PK를 처음부터 훑습니다(ix_status_id).
-        fun pick(cond: String, n: Int) = db.sql("SELECT id, user_id, message, attempts, occurred_at, order_id FROM notifications WHERE $cond ORDER BY id LIMIT ? FOR UPDATE SKIP LOCKED")
-            .params(now.ts(), n).query { rs, _ -> PendingNotification(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getInt(4), rs.getTimestamp(5)?.toInstant(), rs.getLong(6)) }.list()
+        fun pick(cond: String, n: Int) = db.sql("SELECT id, user_id, message, attempts, occurred_at FROM notifications WHERE $cond ORDER BY id LIMIT ? FOR UPDATE SKIP LOCKED")
+            .params(now.ts(), n).query { rs, _ -> PendingNotification(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getInt(4), rs.getTimestamp(5)?.toInstant()) }.list()
         val expired = pick("status = 'SENDING' AND lease_until <= ?", limit)
         val rows = expired + pick("status = 'PENDING' AND next_attempt_at <= ?", limit - expired.size)
         if (rows.isNotEmpty()) {
@@ -62,9 +62,6 @@ class JdbcNotificationRepository(private val db: JdbcClient) : NotificationRepos
     override fun listByUser(userId: Long) =
         db.sql("SELECT id, order_id, type, message, status FROM notifications WHERE user_id = ? ORDER BY id").param(userId)
             .query { rs, _ -> NotificationView(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getString(4), rs.getString(5)) }.list()
-
-    override fun hasNewer(id: Long, orderId: Long) =
-        db.sql("SELECT 1 FROM notifications WHERE order_id = ? AND id > ? LIMIT 1").params(orderId, id).query(Int::class.java).optional().isPresent
 
     override fun purgeFinished(before: Instant, limit: Int) =
         db.sql("DELETE FROM notifications WHERE status IN ('SENT', 'DEAD') AND next_attempt_at < ? LIMIT ?").params(before.ts(), limit).update()

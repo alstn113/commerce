@@ -38,13 +38,6 @@ class DispatchNotificationsService(
                 notifications.markFailed(n.id, token, NotificationStatus.DEAD, clock.instant(), "STALE")
                 continue
             }
-            // 같은 주문에 더 새 알림이 이미 있으면 앞 알림은 보내지 않습니다(재시도 중인 "결제 완료"가 "취소" 뒤에 늦게 가지 않게).
-            // 업체가 순서를 보장하지 않으므로 완전한 순서는 못 지키지만, 앞 알림이 늦게 가는 역전은 막습니다(Uber RAMEN "최신만", LinkedIn ATC).
-            if (n.orderId != null && notifications.hasNewer(n.id, n.orderId)) {
-                log.info("notification {} superseded by a newer one for order {}, not sent", n.id, n.orderId)
-                notifications.markFailed(n.id, token, NotificationStatus.DEAD, clock.instant(), "SUPERSEDED")
-                continue
-            }
             val error = try { sender.send(n.userId, n.message, "notification-${n.id}"); null } catch (e: Exception) { e.message ?: "error" }
             val now = clock.instant()
             val recorded = if (error == null) {

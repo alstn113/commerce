@@ -12,7 +12,7 @@ interface InboxRepository {
 }
 
 /** @param occurredAt 사건 시각(없으면 기한 없음) */
-data class PendingNotification(val id: Long, val userId: Long, val message: String, val attempts: Int, val occurredAt: java.time.Instant? = null, val orderId: Long? = null)
+data class PendingNotification(val id: Long, val userId: Long, val message: String, val attempts: Int, val occurredAt: java.time.Instant? = null)
 data class NotificationView(val id: Long, val orderId: Long, val type: String, val message: String, val status: String)
 
 interface NotificationRepository {
@@ -23,8 +23,6 @@ interface NotificationRepository {
     fun markSent(id: Long, token: String, now: Instant): Boolean
     fun markFailed(id: Long, token: String, status: NotificationStatus, nextAttemptAt: Instant, error: String): Boolean
     fun listByUser(userId: Long): List<NotificationView>
-    /** 같은 주문에 이 알림보다 나중에 받은 알림이 있나. 수신은 주문별 순서대로라 ID가 크면 더 새 사건입니다. */
-    fun hasNewer(id: Long, orderId: Long): Boolean
     /** 끝난(SENT·DEAD) 알림 중 마지막 시도가 before 이전인 것을 최대 limit개 지웁니다. */
     fun purgeFinished(before: Instant, limit: Int): Int
 }

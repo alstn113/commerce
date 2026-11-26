@@ -60,27 +60,4 @@ class DispatchNotificationsServiceTest : DescribeSpec({
             io.mockk.verify { repo.markFailed(1, any(), commerce.notification.domain.NotificationStatus.DEAD, any(), "STALE") }
         }
     }
-
-    describe("앞 알림이 늦어졌을 때") {
-        it("같은 주문에 더 새 알림이 있으면 앞 알림은 보내지 않고 새 알림만 보낸다") {
-            val now = Instant.parse("2026-11-26T01:00:00Z")
-            val repo = mockk<NotificationRepository>(relaxed = true)
-            every { repo.claim(any(), any(), any(), any()) } returns listOf(
-                PendingNotification(1, 1, "결제 완료(재시도)", 2, now, orderId = 7),
-                PendingNotification(2, 1, "취소", 0, now, orderId = 7),
-            )
-            every { repo.hasNewer(1, 7) } returns true
-            every { repo.hasNewer(2, 7) } returns false
-            every { repo.markSent(any(), any(), any()) } returns true
-            val sent = mutableListOf<String>()
-            val vendor = object : MessageSenderPort { override fun send(userId: Long, message: String, idempotencyKey: String) { sent += message } }
-            val tx = mockk<TransactionTemplate>()
-            every { tx.execute(any<TransactionCallback<Any>>()) } answers { firstArg<TransactionCallback<Any>>().doInTransaction(mockk()) }
-
-            DispatchNotificationsService(repo, vendor, MovingClock(now), tx, DispatchPolicy(5))()
-
-            sent shouldBe listOf("취소")
-            io.mockk.verify { repo.markFailed(1, any(), commerce.notification.domain.NotificationStatus.DEAD, any(), "SUPERSEDED") }
-        }
-    }
 })
