@@ -6,7 +6,6 @@ import org.springframework.data.redis.core.StringRedisTemplate
 import org.springframework.data.redis.core.script.DefaultRedisScript
 import org.springframework.stereotype.Component
 import java.time.Duration
-import java.time.Instant
 
 /**
  * 대기열(로드맵 3단계). 키는 응모 판정과 같은 해시태그 {템플릿}: 한도·순번·입장권·줄이 한 슬롯에.
@@ -17,22 +16,36 @@ import java.time.Instant
  */
 @Component
 class RedisWaitingRoom(private val redis: StringRedisTemplate) : WaitingRoomPort {
-    private fun keys(t: Long) = listOf("fc:{$t}:max", "fc:{$t}:count", "fc:{$t}:queue", "fc:{$t}:passes", "fc:{$t}:admit", "fc:{$t}:seq")
+    private fun keys(t: Long) = listOf("fc:{$t}:max", "fc:{$t}:count", "fc:{$t}:queue", "fc:{$t}:passes", "fc:{$t}:admit", "fc:{$t}:seq", "fc:{$t}:entries")
 
-    // 공통: 대기열 이벤트인지·매진인지·이미 입장권이 있는지
-    private val head = """
+    // 시각은 모두 Redis TIME(입장권 발급·조회·응모 검증이 한 시계). 앱 서버 시계가 서로 달라도 만료가 어긋나지 않음
+    private val nowMs = "local t = redis.call('TIME'); local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)\n"
+
+    // 응모 판정과 같은 "온전히 열림" 검사: 한도·순번이 있고, 순번이 0보다 크면 당첨 기록도 있음. 아니면 닫힌 것으로(복구 배치가 다시 지음)
+    private val healthy = """
         local v = redis.call('GET', KEYS[1])
-        if not v then return 'NONE' end
+        local n = redis.call('GET', KEYS[2])
+        if not v or not n or (tonumber(n) > 0 and redis.call('EXISTS', KEYS[7]) == 0) then return 'NONE' end
         local limit, wr = string.match(v, '^(%d+)|?(%d?)$')
+    """.trimIndent() + "\n"
+
+    // 공통: 대기열 이벤트인지·매진인지·이미 입장권이 있는지(있으면 남은 ms)
+    private val head = nowMs + healthy + """
         if wr ~= '1' then return 'NOQUEUE' end
-        if tonumber(redis.call('GET', KEYS[2]) or '0') >= tonumber(limit) then return 'SOLDOUT' end
+        if tonumber(n) >= tonumber(limit) then return 'SOLDOUT' end
         local exp = redis.call('HGET', KEYS[4], ARGV[1])
-        if exp and tonumber(exp) >= tonumber(ARGV[2]) then return 'ADMITTED' end
+        if exp and tonumber(exp) >= now then return 'A' .. (tonumber(exp) - now) end
     """.trimIndent()
 
     private val joinScript = DefaultRedisScript(head + """
 
-        if not redis.call('ZSCORE', KEYS[3], ARGV[1]) then redis.call('ZADD', KEYS[3], redis.call('INCR', KEYS[6]), ARGV[1]) end
+        if not redis.call('ZSCORE', KEYS[3], ARGV[1]) then
+            if redis.call('EXISTS', KEYS[6]) == 0 then -- 순번 키만 잃었으면 줄 맨 뒤 점수부터 이어감(앞사람보다 앞 번호를 받지 않게)
+                local last = redis.call('ZRANGE', KEYS[3], -1, -1, 'WITHSCORES')
+                redis.call('SET', KEYS[6], last[2] or 0)
+            end
+            redis.call('ZADD', KEYS[3], redis.call('INCR', KEYS[6]), ARGV[1])
+        end
         local at = redis.call('PEXPIRETIME', KEYS[1])
         if at > 0 then for _, k in ipairs({KEYS[3], KEYS[6]}) do if redis.call('PTTL', k) == -1 then redis.call('PEXPIREAT', k, at) end end end
         return 'W' .. redis.call('ZRANK', KEYS[3], ARGV[1])
@@ -45,16 +58,13 @@ class RedisWaitingRoom(private val redis: StringRedisTemplate) : WaitingRoomPort
         return 'W' .. r
     """.trimIndent(), String::class.java)
 
-    private val admitScript = DefaultRedisScript("""
+    private val admitScript = DefaultRedisScript(nowMs + healthy.replace("return 'NONE'", "return 0") + """
         if not redis.call('SET', KEYS[5], '1', 'NX', 'PX', 1000) then return 0 end -- 이번 1초엔 이미 입장시킴
-        local v = redis.call('GET', KEYS[1])
-        if not v then return 0 end
-        local limit = tonumber(string.match(v, '^(%d+)'))
-        local left = limit - tonumber(redis.call('GET', KEYS[2]) or '0')
+        local left = tonumber(limit) - tonumber(n)
         if left <= 0 then return 0 end -- 매진: 입장 멈춤
-        local popped = redis.call('ZPOPMIN', KEYS[3], math.min(tonumber(ARGV[1]), left)) -- 남은 수보다 많이 들이지 않음
+        local popped = redis.call('ZPOPMIN', KEYS[3], math.min(tonumber(ARGV[1]), left)) -- 한 번에 남은 수보다 많이 들이지 않음
         local c = 0
-        for i = 1, #popped, 2 do redis.call('HSET', KEYS[4], popped[i], tonumber(ARGV[2]) + tonumber(ARGV[3])); c = c + 1 end
+        for i = 1, #popped, 2 do redis.call('HSET', KEYS[4], popped[i], now + tonumber(ARGV[2])); c = c + 1 end
         local at = redis.call('PEXPIRETIME', KEYS[1])
         if c > 0 and at > 0 and redis.call('PTTL', KEYS[4]) == -1 then redis.call('PEXPIREAT', KEYS[4], at) end
         return c
@@ -64,17 +74,15 @@ class RedisWaitingRoom(private val redis: StringRedisTemplate) : WaitingRoomPort
         r == null || r == "NONE" -> Position.None
         r == "NOQUEUE" -> Position.NoQueue
         r == "SOLDOUT" -> Position.SoldOut
-        r == "ADMITTED" -> Position.Admitted
+        r.startsWith("A") -> Position.Admitted(r.substring(1).toLong())
         r.startsWith("W") -> Position.Waiting(r.substring(1).toLong())
         else -> Position.None
     }
 
-    override fun join(templateId: Long, userId: Long, now: Instant) =
-        parse(redis.execute(joinScript, keys(templateId), userId.toString(), now.toEpochMilli().toString()))
+    override fun join(templateId: Long, userId: Long) = parse(redis.execute(joinScript, keys(templateId), userId.toString()))
 
-    override fun position(templateId: Long, userId: Long, now: Instant) =
-        parse(redis.execute(positionScript, keys(templateId), userId.toString(), now.toEpochMilli().toString()))
+    override fun position(templateId: Long, userId: Long) = parse(redis.execute(positionScript, keys(templateId), userId.toString()))
 
-    override fun admit(templateId: Long, n: Int, now: Instant, passFor: Duration): Int =
-        (redis.execute(admitScript, keys(templateId), n.toString(), now.toEpochMilli().toString(), passFor.toMillis().toString()) ?: 0L).toInt()
+    override fun admit(templateId: Long, n: Int, passFor: Duration): Int =
+        (redis.execute(admitScript, keys(templateId), n.toString(), passFor.toMillis().toString()) ?: 0L).toInt()
 }

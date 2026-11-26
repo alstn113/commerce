@@ -50,14 +50,15 @@ data class FirstComeEvent(val templateId: Long, val maxIssueCount: Int, val unti
 interface WaitingRoomPort {
     sealed interface Position {
         data class Waiting(val rank: Long) : Position
-        data object Admitted : Position
+        /** @param remainingMs 입장권이 남은 시간(Redis 시계 기준) */
+        data class Admitted(val remainingMs: Long) : Position
         data object SoldOut : Position
         data object None : Position
         data object NoQueue : Position
     }
     /** 줄 서기(이미 서 있으면 그 자리 그대로) */
-    fun join(templateId: Long, userId: Long, now: Instant): Position
-    fun position(templateId: Long, userId: Long, now: Instant): Position
+    fun join(templateId: Long, userId: Long): Position
+    fun position(templateId: Long, userId: Long): Position
     /** 이번 1초에 아직 안 했으면 앞에서부터 최대 n명 입장(이벤트 전체에서 1초에 한 번, 서버가 여러 대여도). @return 입장시킨 수 */
-    fun admit(templateId: Long, n: Int, now: Instant, passFor: java.time.Duration): Int
+    fun admit(templateId: Long, n: Int, passFor: java.time.Duration): Int
 }

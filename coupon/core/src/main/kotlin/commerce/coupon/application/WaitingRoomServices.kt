@@ -10,13 +10,13 @@ data class WaitingRoomPolicy(val admitPerSecond: Int, val passFor: Duration)
 
 /** 줄 서기·순번 조회. 대기 중이면 순번과 다시 물어볼 간격(순번이 멀수록 길게)을 줍니다. */
 @Service
-class WaitingRoomService(private val room: WaitingRoomPort, private val policy: WaitingRoomPolicy, private val clock: Clock) {
+class WaitingRoomService(private val room: WaitingRoomPort, private val policy: WaitingRoomPolicy) {
     private val log = LoggerFactory.getLogger(javaClass)
 
     /** @param join true면 줄 서기, false면 순번 조회만 */
     operator fun invoke(templateId: Long, userId: Long, join: Boolean): Reply {
         val p = try {
-            if (join) room.join(templateId, userId, clock.instant()) else room.position(templateId, userId, clock.instant())
+            if (join) room.join(templateId, userId) else room.position(templateId, userId)
         } catch (e: Exception) {
             log.warn("waiting room unavailable: {}", e.message)
             return Reply.error(Reply.UNAVAILABLE, "QUEUE_UNAVAILABLE")
@@ -27,7 +27,7 @@ class WaitingRoomService(private val room: WaitingRoomPort, private val policy: 
                 // 순번이 멀면 덜 자주 묻게: 예상 대기의 절반, 1~10초
                 Reply.ok("status" to "WAITING", "rank" to p.rank, "etaSeconds" to etaSec, "pollAfterMs" to (etaSec * 500).coerceIn(1_000, 10_000))
             }
-            WaitingRoomPort.Position.Admitted -> Reply.ok("status" to "ADMITTED", "passSeconds" to policy.passFor.seconds)
+            is WaitingRoomPort.Position.Admitted -> Reply.ok("status" to "ADMITTED", "passSeconds" to p.remainingMs / 1000)
             WaitingRoomPort.Position.SoldOut -> Reply.error(Reply.CONFLICT, "SOLD_OUT")
             WaitingRoomPort.Position.NoQueue -> Reply.error(Reply.NOT_FOUND, "NO_WAITING_ROOM")
             WaitingRoomPort.Position.None -> Reply.ok("status" to "NONE")
@@ -44,7 +44,7 @@ class AdmitWaitingRoomService(private val room: WaitingRoomPort, private val tem
     operator fun invoke(): Int {
         val now = clock.instant()
         return templates.openFirstComeEvents(now).filter { it.waitingRoom }.sumOf { e ->
-            runCatching { room.admit(e.templateId, policy.admitPerSecond, now, policy.passFor) }
+            runCatching { room.admit(e.templateId, policy.admitPerSecond, policy.passFor) }
                 .onFailure { log.warn("admit {} failed: {}", e.templateId, it.message) }.getOrDefault(0)
         }
     }

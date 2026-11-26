@@ -28,6 +28,7 @@ class WaitingRoomIT : AbstractIntegrationTest() {
         admit() shouldBe 0 // 같은 1초엔 한 번만(서버가 여러 대여도 속도가 곱해지지 않음)
 
         (1L..3L).forEach { me(t, it).map["status"] shouldBe "ADMITTED" }
+        ((me(t, 1).map["passSeconds"] as Number).toInt() in 58..60) shouldBe true // 남은 시간(Redis 시계)
         me(t, 4).map["rank"] shouldBe 0 // 앞 3명이 빠져 맨 앞
         enter(t, 4).map["code"] shouldBe "NOT_ADMITTED"
         enter(t, 1).status shouldBe 202
@@ -42,7 +43,7 @@ class WaitingRoomIT : AbstractIntegrationTest() {
     fun `입장권은 시간이 지나면 무효라 응모할 수 없다`() {
         val t = template(maxIssue = 100, firstCome = true, waitingRoom = true)
         join(t, 1); admit() shouldBe 1
-        TestClock.advance(Duration.ofSeconds(61))
+        Env.redis.execInContainer("redis-cli", "HSET", "fc:{$t}:passes", "1", "1") // 입장권 만료(Redis 시계 기준이라 값을 과거로)
         enter(t, 1).map["code"] shouldBe "NOT_ADMITTED"
         me(t, 1).map["status"] shouldBe "NONE"
     }
@@ -64,6 +65,18 @@ class WaitingRoomIT : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `순번 키를 잃어도 결과가 줄 맨 뒤에서 이어가고 당첨 기록을 잃으면 입장도 멈춘다`() {
+        val t = template(maxIssue = 100, firstCome = true, waitingRoom = true)
+        (1L..3L).forEach { join(t, it) }
+        Env.redis.execInContainer("redis-cli", "DEL", "fc:{$t}:seq")
+        join(t, 4).map["rank"] shouldBe 3
+        admit() shouldBe 3; enter(t, 1).status shouldBe 202
+        Env.redis.execInContainer("redis-cli", "DEL", "fc:{$t}:entries") // 응모가 닫히는 상태: 입장권도 주지 않음
+        nextSecond(t); admit() shouldBe 0
+        join(t, 5).map["status"] shouldBe "NONE"
+    }
+
+    @Test
     fun `대기열 여부는 Redis를 잃고 복구해도 유지된다`() {
         val t = template(maxIssue = 10, firstCome = true, waitingRoom = true)
         Env.redis.execInContainer("redis-cli", "DEL", "fc:{$t}:max", "fc:{$t}:count")
@@ -74,10 +87,10 @@ class WaitingRoomIT : AbstractIntegrationTest() {
 
     @Test
     fun `서버별 속도 제한은 1초에 정해진 수만 통과시키고 다음 1초에 다시 연다`() {
-        var now = 10_000L
+        var now = 10_000_000_000L
         val l = FixedWindowLimiter(2) { now }
         List(3) { l.tryAcquire() } shouldBe listOf(true, true, false)
-        now += 1_000
+        now += 1_000_000_000L
         l.tryAcquire() shouldBe true
     }
 }
