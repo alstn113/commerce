@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
 # 전환 전(A)·뒤(B) jar를 번갈아 초당 200회 30초. 판마다 DB를 새로 만들어 쌓인 행의 영향을 없앱니다.
-S=/private/tmp/claude-501/-Users-kms-Desktop----/68b45d7e-3a96-4376-853a-4cf452044953/scratchpad
+S=${AB_DIR:-/tmp/commerce-ab} # 전환 전 코드 worktree와 결과를 둘 곳
 C=~/Desktop/힘내자/commerce; OUT=$S/ab-out; mkdir -p $OUT
 JDK=$HOME/Library/Java/JavaVirtualMachines/corretto-17.0.14/Contents/Home
 URL="jdbc:mysql://localhost:3307/%s?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true"
-declare -A J
-A=$S/ab-before; B=$C
+A=$S/ab-before; B=$C # A 준비: git worktree add $S/ab-before 3e194c0 && (cd $S/ab-before && ./gradlew bootJar)
 docker inspect commerce-k6-mysql >/dev/null 2>&1 || docker run -d --name commerce-k6-mysql -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=order_db -p 3307:3306 mysql:8.4 --max-connections=500 >/dev/null
 docker inspect commerce-k6-kafka >/dev/null 2>&1 || docker run -d --name commerce-k6-kafka -p 9092:9092 apache/kafka:4.1.1 >/dev/null
 until docker exec commerce-k6-mysql mysql -uroot -proot -e "SELECT 1" >/dev/null 2>&1; do sleep 2; done; sleep 5
