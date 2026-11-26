@@ -1,0 +1,74 @@
+package commerce.coupon.presentation
+
+import commerce.coupon.application.ConfirmCommand
+import commerce.coupon.application.ConfirmUsageService
+import commerce.coupon.application.CreateTemplateCommand
+import commerce.coupon.application.CreateTemplateService
+import commerce.coupon.application.FindUsagesService
+import commerce.coupon.application.GetUserCouponsService
+import commerce.coupon.application.IssueCouponService
+import commerce.coupon.application.ReleaseCommand
+import commerce.coupon.application.ReleaseUsageService
+import commerce.coupon.application.Reply
+import commerce.coupon.application.ReserveCommand
+import commerce.coupon.application.ReserveCouponService
+import commerce.coupon.application.RestoreCommand
+import commerce.coupon.application.RestoreUsageService
+import org.springframework.dao.DuplicateKeyException
+import org.springframework.http.ResponseEntity
+import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestParam
+import org.springframework.web.bind.annotation.RestController
+
+data class IssueRequest(val userId: Long)
+
+@RestController
+class CouponController(
+    private val createTemplate: CreateTemplateService,
+    private val issueCoupon: IssueCouponService,
+    private val getUserCoupons: GetUserCouponsService,
+    private val reserveCoupon: ReserveCouponService,
+    private val confirmUsage: ConfirmUsageService,
+    private val releaseUsage: ReleaseUsageService,
+    private val restoreUsage: RestoreUsageService,
+    private val findUsages: FindUsagesService,
+) {
+    @PostMapping("/coupon-templates")
+    fun createTemplate(@RequestBody req: CreateTemplateCommand) = mapOf("templateId" to createTemplate.invoke(req))
+
+    @PostMapping("/coupon-templates/{templateId}/issue")
+    fun issue(@PathVariable templateId: Long, @RequestBody req: IssueRequest) = respond { issueCoupon(templateId, req.userId) }
+
+    @GetMapping("/users/{userId}/coupons")
+    fun coupons(@PathVariable userId: Long) = getUserCoupons(userId)
+
+    // ---- 내부 API (주문 서비스 → 쿠폰 서비스), 51 §3 ----
+
+    @PostMapping("/internal/coupons/{userCouponId}/reserve")
+    fun reserve(@PathVariable userCouponId: Long, @RequestBody req: ReserveCommand) = respond { reserveCoupon(userCouponId, req) }
+
+    @PostMapping("/internal/usages/{usageId}/confirm")
+    fun confirm(@PathVariable usageId: String, @RequestBody req: ConfirmCommand) = respond { confirmUsage(usageId, req) }
+
+    @PostMapping("/internal/usages/{usageId}/release")
+    fun release(@PathVariable usageId: String, @RequestBody req: ReleaseCommand) = respond { releaseUsage(usageId, req) }
+
+    @PostMapping("/internal/usages/{usageId}/restore")
+    fun restore(@PathVariable usageId: String, @RequestBody req: RestoreCommand) = respond { restoreUsage(usageId, req) }
+
+    @GetMapping("/internal/usages")
+    fun find(@RequestParam(required = false) usageId: String?, @RequestParam(required = false) paymentAttemptId: String?) =
+        respond { findUsages(usageId, paymentAttemptId) }
+
+    /**
+     * 같은 사용 건을 두 트랜잭션이 동시에 처음 만들면(예약과 묘비 해제) 한쪽이 UNIQUE에 걸려 통째로 롤백됩니다.
+     * 트랜잭션 밖에서 한 번 다시 실행하면 이번에는 먼저 커밋된 행을 보고 그 기준으로 답합니다.
+     */
+    private fun respond(block: () -> Reply): ResponseEntity<Map<String, Any?>> {
+        val r = try { block() } catch (e: DuplicateKeyException) { block() }
+        return ResponseEntity.status(r.code).body(r.body)
+    }
+}

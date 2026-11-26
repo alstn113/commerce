@@ -1,0 +1,51 @@
+package commerce.coupon.application
+
+import commerce.coupon.domain.CouponTemplate
+import commerce.coupon.domain.CouponUsage
+import commerce.coupon.domain.DiscountPolicy
+import commerce.coupon.domain.UserCouponStatus
+import commerce.coupon.domain.UsageStatus
+import java.time.Instant
+
+interface TemplateRepository {
+    fun create(name: String, policy: DiscountPolicy, maxIssueCount: Int, validDays: Int): Long
+    /** 통계 행을 잠그고 발급 수를 읽습니다(49: 발급의 핫로우). 없으면 null. */
+    fun lockIssueCount(templateId: Long): Int?
+    fun find(templateId: Long): CouponTemplate
+    fun incrementIssueCount(templateId: Long)
+}
+
+data class ReservableCoupon(val userId: Long, val expiresAt: Instant, val policy: DiscountPolicy)
+data class CouponOwner(val userId: Long, val templateId: Long, val expiresAt: Instant)
+data class UserCouponView(val id: Long, val templateId: Long, val status: UserCouponStatus, val holderAttemptId: String?, val expiresAt: Instant, val source: String)
+
+interface UserCouponRepository {
+    fun findIdByIssueKey(issueKey: String): Long?
+    fun insert(userId: Long, templateId: Long, expiresAt: Instant, source: String, issueKey: String?, sourceUsageId: String?, now: Instant): Long
+    fun findReservable(userCouponId: Long): ReservableCoupon?
+    /** ISSUED이고 만료 전일 때만 이 시도가 쥡니다. 경쟁하면 한쪽만 true. */
+    fun tryReserve(userCouponId: Long, userId: Long, attemptId: String, now: Instant): Boolean
+    fun status(userCouponId: Long): Pair<UserCouponStatus, String?>
+    /** 이 시도가 from 상태로 쥐고 있을 때만 to로. */
+    fun move(userCouponId: Long, attemptId: String, from: UserCouponStatus, to: UserCouponStatus): Boolean
+    fun lockOwner(userCouponId: Long): CouponOwner
+    fun listByUser(userId: Long): List<UserCouponView>
+}
+
+interface UsageRepository {
+    /** 사용 건 행 잠금(모든 명령의 첫 단계). 없으면 null. */
+    fun lock(usageId: String): CouponUsage?
+    /** 같은 usage_id가 동시에 만들어지면 DuplicateKeyException. */
+    fun insert(usageId: String, orderId: Long?, attemptId: String, userCouponId: Long, status: UsageStatus, discount: Long?, now: Instant)
+    fun setStatus(usageId: String, status: UsageStatus, now: Instant)
+    fun findByUsageOrAttempt(usageId: String?, attemptId: String?): List<CouponUsage>
+}
+
+data class StoredReply(val requestHash: String, val code: Int, val body: String)
+data class CommandRecord(val seq: Int, val command: String, val code: Int)
+
+interface CommandLogRepository {
+    fun find(usageId: String, seq: Int): StoredReply?
+    fun save(usageId: String, seq: Int, command: String, requestHash: String, code: Int, body: String, now: Instant)
+    fun list(usageId: String): List<CommandRecord>
+}
