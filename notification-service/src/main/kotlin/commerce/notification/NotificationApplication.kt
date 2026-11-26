@@ -161,11 +161,10 @@ class Dispatcher(
         val rows = tx.execute {
             val now = clock.instant()
             val token = UUID.randomUUID().toString()
-            val rows = db.sql(
-                """SELECT id, user_id, message, attempts FROM notifications
-                   WHERE (status = 'PENDING' AND next_attempt_at <= ?) OR (status = 'SENDING' AND lease_until <= ?)
-                   ORDER BY id LIMIT ? FOR UPDATE SKIP LOCKED""",
-            ).params(now.ts(), now.ts(), limit).query { rs, _ -> Row(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getInt(4), token) }.list()
+            fun pick(cond: String, n: Int) = db.sql("SELECT id, user_id, message, attempts FROM notifications WHERE $cond ORDER BY id LIMIT ? FOR UPDATE SKIP LOCKED")
+                .params(now.ts(), n).query { rs, _ -> Row(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getInt(4), token) }.list()
+            val expired = pick("status = 'SENDING' AND lease_until <= ?", limit)
+            val rows = expired + pick("status = 'PENDING' AND next_attempt_at <= ?", limit - expired.size)
             if (rows.isNotEmpty()) {
                 db.sql("UPDATE notifications SET status = 'SENDING', lease_token = :t, lease_until = :u WHERE id IN (:ids)")
                     .param("t", token).param("u", now.plus(Duration.ofSeconds(30)).ts()).param("ids", rows.map { it.id }).update()

@@ -112,9 +112,9 @@ class FaultyCouponClient(private val delegate: CouponClient) : CouponClient {
 /** Kafka 발행에 장애를 끼웁니다. */
 class FaultyEventPublisher(private val delegate: EventPublisher) : EventPublisher {
     val failNext = java.util.concurrent.atomic.AtomicInteger()
-    override fun publish(key: String, value: String) {
-        if (failNext.getAndUpdate { maxOf(0, it - 1) } > 0) throw IllegalStateException("broker unavailable")
-        delegate.publish(key, value)
+    override fun publish(key: String, value: String): java.util.concurrent.CompletableFuture<*> {
+        if (failNext.getAndUpdate { maxOf(0, it - 1) } > 0) return java.util.concurrent.CompletableFuture.failedFuture<Unit>(IllegalStateException("broker unavailable"))
+        return delegate.publish(key, value)
     }
 }
 

@@ -68,11 +68,11 @@ class OutboxRelay(
     private fun claim(limit: Int): List<Row> = tx.execute {
         val now = clock.instant()
         val token = UUID.randomUUID().toString()
-        val ids = db.sql(
-            """SELECT id FROM outbox
-               WHERE (status = 'PENDING' AND next_attempt_at <= ?) OR (status = 'SENDING' AND lease_until <= ?)
-               ORDER BY id LIMIT ? FOR UPDATE SKIP LOCKED""",
-        ).params(now.ts(), now.ts(), limit).query(Long::class.java).list()
+        // 상태별로 나눠 ix_status_id만 타게 합니다(V4, OR 하나면 PK를 처음부터 훑음).
+        fun pick(cond: String, n: Int) = db.sql("SELECT id FROM outbox WHERE $cond ORDER BY id LIMIT ? FOR UPDATE SKIP LOCKED")
+            .params(now.ts(), n).query(Long::class.java).list()
+        val expired = pick("status = 'SENDING' AND lease_until <= ?", limit)
+        val ids = expired + pick("status = 'PENDING' AND next_attempt_at <= ?", limit - expired.size)
         if (ids.isEmpty()) return@execute emptyList()
         db.sql("UPDATE outbox SET status = 'SENDING', lease_token = :t, lease_until = :u WHERE id IN (:ids)")
             .param("t", token).param("u", now.plus(LEASE).ts()).param("ids", ids).update()
