@@ -33,8 +33,13 @@ class EnterFirstComeService(
             FirstComeGatePort.Entry.NOT_FIRST_COME -> Reply.error(Reply.NOT_FOUND, "NOT_FIRST_COME")
             FirstComeGatePort.Entry.SOLD_OUT -> Reply.error(Reply.CONFLICT, "SOLD_OUT")
             // Redis엔 당첨인데 DB 접수가 없으면(접수 기록 직전에 서버가 죽었거나 DB가 실패) 같은 사람의 재시도로 이어서 접수
-            FirstComeGatePort.Entry.ALREADY ->
-                if (entries.find(templateId, userId) == null) accept(templateId, userId, now) else Reply.error(Reply.CONFLICT, "ALREADY_ENTERED")
+            FirstComeGatePort.Entry.ALREADY -> {
+                val existing = try { entries.find(templateId, userId) } catch (e: Exception) {
+                    log.warn("first-come entry lookup failed t={} u={}: {}", templateId, userId, e.message)
+                    return Reply.error(Reply.UNAVAILABLE, "ACCEPT_UNAVAILABLE")
+                }
+                if (existing == null) accept(templateId, userId, now) else Reply.error(Reply.CONFLICT, "ALREADY_ENTERED")
+            }
             FirstComeGatePort.Entry.WON -> accept(templateId, userId, now)
         }
     }

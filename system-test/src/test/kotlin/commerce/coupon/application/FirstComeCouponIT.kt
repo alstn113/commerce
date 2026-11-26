@@ -43,12 +43,13 @@ class FirstComeCouponIT : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `Redis가 값을 잃어 한도보다 많이 접수돼도 DB가 막아 한도만큼만 발급하고 나머지는 거절로 남긴다`() {
+    fun `Redis 장애 조치로 순번이 예전 값으로 돌아가 한도보다 많이 접수돼도 DB가 막아 한도만큼만 발급하고 나머지는 거절로 남긴다`() {
         val t = template(maxIssue = 2, firstCome = true)
         (1L..2L).forEach { enter(t, it).status shouldBe 202 }
         eventually { issuedCount(t) shouldBe 2 }
-        // 장애 조치로 응모 기록·순번을 잃고 한도만 다시 열린 상황
-        Env.redis.execInContainer("redis-cli", "DEL", "fc:{$t}:entries", "fc:{$t}:count")
+        // 장애 조치로 복제 지연분을 잃어 순번이 예전 값(0)으로, 당첨 기록도 비게 된 상황(키는 있음)
+        Env.redis.execInContainer("redis-cli", "DEL", "fc:{$t}:entries")
+        Env.redis.execInContainer("redis-cli", "SET", "fc:{$t}:count", "0")
         (3L..4L).forEach { enter(t, it).status shouldBe 202 }
         eventually { entry(t, 3) shouldBe "REJECTED"; entry(t, 4) shouldBe "REJECTED" }
         issuedCount(t) shouldBe 2
@@ -111,5 +112,23 @@ class FirstComeCouponIT : AbstractIntegrationTest() {
         entry(t, 8) shouldBe "NONE"
         enter(t, 8).status shouldBe 202
         eventually { entry(t, 8) shouldBe "ISSUED" }
+    }
+
+    @Test
+    fun `순번 키만 잃으면 0부터 세지 않고 닫았다가 복구 배치가 DB 기준으로 다시 연다`() {
+        val t = template(maxIssue = 1, firstCome = true)
+        enter(t, 1).status shouldBe 202
+        Env.redis.execInContainer("redis-cli", "DEL", "fc:{$t}:count")
+        enter(t, 2).map["code"] shouldBe "NOT_FIRST_COME" // 닫힘(0부터 셌다면 202)
+        Env.couponApp.getBean(RepublishFirstComeService::class.java)()
+        enter(t, 2).map["code"] shouldBe "SOLD_OUT"
+    }
+
+    @Test
+    fun `당첨 기록 해시도 이벤트와 같은 시각에 만료된다`() {
+        val t = template(maxIssue = 5, firstCome = true)
+        enter(t, 1).status shouldBe 202
+        val ttl = Env.redis.execInContainer("redis-cli", "PTTL", "fc:{$t}:entries").stdout.trim().toLong()
+        (ttl > 0) shouldBe true
     }
 }

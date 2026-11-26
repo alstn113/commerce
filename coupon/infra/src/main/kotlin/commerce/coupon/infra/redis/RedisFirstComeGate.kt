@@ -25,11 +25,14 @@ class RedisFirstComeGate(private val redis: StringRedisTemplate) : FirstComeGate
         """
         local limit = redis.call('GET', KEYS[1])
         if not limit then return 'NONE' end
+        local n = redis.call('GET', KEYS[3])
+        if not n then return 'NONE' end -- 순번 키만 잃었으면 0부터 세지 않고 닫음(복구 배치가 DB 기준으로 다시 지음)
         if redis.call('HEXISTS', KEYS[2], ARGV[1]) == 1 then return 'ALREADY' end
-        local n = tonumber(redis.call('GET', KEYS[3]) or '0')
-        if n >= tonumber(limit) then return 'SOLD_OUT' end
+        if tonumber(n) >= tonumber(limit) then return 'SOLD_OUT' end
         redis.call('INCR', KEYS[3])
         redis.call('HSET', KEYS[2], ARGV[1], ARGV[2])
+        local at = redis.call('PEXPIRETIME', KEYS[1])
+        if at > 0 and redis.call('PTTL', KEYS[2]) == -1 then redis.call('PEXPIREAT', KEYS[2], at) end -- 처음 생긴 해시도 이벤트와 함께 만료
         return 'WON'
         """.trimIndent(), String::class.java,
     )
@@ -37,7 +40,7 @@ class RedisFirstComeGate(private val redis: StringRedisTemplate) : FirstComeGate
     /** 열기를 한 번에: 이미 열려 있으면 그대로, 아니면 당첨 기록·순번을 DB 기준으로 채우고 정확한 종료 시각에 만료(PEXPIREAT). */
     private val openScript = DefaultRedisScript(
         """
-        if redis.call('EXISTS', KEYS[1]) == 1 then return 0 end
+        if redis.call('EXISTS', KEYS[1]) == 1 and redis.call('EXISTS', KEYS[3]) == 1 then return 0 end -- 둘 다 있으면 이미 열림
         redis.call('DEL', KEYS[2], KEYS[3])
         local n = 0
         for i = 3, #ARGV do redis.call('HSET', KEYS[2], ARGV[i], '0'); n = n + 1 end
@@ -54,7 +57,8 @@ class RedisFirstComeGate(private val redis: StringRedisTemplate) : FirstComeGate
             maxIssueCount.toString(), until.toEpochMilli().toString(), *taken.map { it.toString() }.toTypedArray())
     }
 
-    override fun isOpen(templateId: Long) = redis.hasKey(max(templateId)) == true
+    /** 한도와 순번 키가 둘 다 있어야 열림(하나라도 잃었으면 복구 배치가 다시 지음) */
+    override fun isOpen(templateId: Long) = redis.hasKey(max(templateId)) == true && redis.hasKey(count(templateId)) == true
 
     override fun enter(templateId: Long, userId: Long, now: Instant): Entry =
         when (redis.execute(enterScript, listOf(max(templateId), entries(templateId), count(templateId)), userId.toString(), now.toEpochMilli().toString())) {
