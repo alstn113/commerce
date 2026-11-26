@@ -44,16 +44,16 @@ class Jobs(
     // 아래는 인스턴스 중 한 대만: 릴레이와 달리 행을 임대로 나눠 집지 않아, 모두 돌면 같은 일을 N번 하고 대사 기록·경보도 N벌이 됩니다.
     @Scheduled(fixedDelay = 3_600_000) fun purge() = alone("purge") { while (purgeOrderEvents() == 1000) kotlin.Unit } // 1000줄씩, 남으면 계속
     @Scheduled(fixedDelay = 10_000) fun expire() = alone("expire") { while (expireUnpaidOrders() > 0) kotlin.Unit } // 한 번에 500건씩, 줄어드는 동안 계속
-    @Scheduled(fixedDelay = 10_000) fun reconcile() = alone("reconcile") { reconcilePayments() } // 오래된 것부터 200건
+    @Scheduled(fixedDelay = 10_000) fun reconcile() = alone("reconcile") { while (reconcilePayments() == 200) kotlin.Unit } // 200건씩, 밀려 있으면 이어서(10초에 200건이면 초당 20건 상한)
     @Scheduled(fixedDelay = 10_000) fun hold() = alone("hold") { cancelHeldOrders() }
     @Scheduled(fixedDelay = 1_000) fun stockGate() = alone("stock-gate") { syncStockGate() } // 게이트 값을 DB 재고로
 
     /** 거래 대사: 10분마다. 구간은 서비스가 정합니다(보통 최근 2시간, 밀렸으면 지난 회차 끝부터). */
     @Scheduled(fixedDelay = 600_000) fun reconcile10m() = alone("reconcile-transactions") { reconcileTransactions() }
 
-    /** 정산 대사: 정산은 결제 다음 날부터 조회되므로 매일 아침 어제 것을 봅니다. */
+    /** 정산 대사: 정산은 결제 다음 날부터 조회되므로 매일 아침. 놓친 날이 있으면 어제까지 하루씩 따라잡음. */
     @Scheduled(cron = "0 0 7 * * *", zone = "Asia/Seoul") fun settle() = alone("reconcile-settlements") {
-        reconcileSettlements(java.time.LocalDate.now(clock.withZone(java.time.ZoneId.of("Asia/Seoul"))).minusDays(1))
+        while (reconcileSettlements() != null) kotlin.Unit
     }
 
     private fun alone(name: String, block: () -> Unit) { lock.runAlone("order-job:$name", block) }

@@ -35,6 +35,7 @@ class PlaceOrderService(
 
     /** @return 게이트에서 가져간 수량(상품 → 수량), 모자라면 null */
     private fun takeFromGate(userId: Long): Map<Long, Int>? {
+        if (!gate.enabled) return emptyMap()
         // 잠그지 않고 읽음: 그사이 장바구니가 바뀌면 게이트 값이 조금 어긋나지만 판정은 DB, 값은 동기화가 맞춥니다.
         // 내 이전 대기 주문이 잡고 있는 상품은 거르지 않습니다(다시 주문하면 그 재고가 돌아오므로 게이트가 0이어도 살 수 있음).
         val mine = orders.pendingIds(userId).flatMap { id -> orders.activeUnits(id).map { it.productId } }.toSet()

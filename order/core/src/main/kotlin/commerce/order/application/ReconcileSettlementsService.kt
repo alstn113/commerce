@@ -26,10 +26,21 @@ class ReconcileSettlementsService(
 
     data class Summary(val runId: Long, val checked: Int, val mismatched: Int, val amount: Long, val fees: Long, val payOut: Long)
 
-    operator fun invoke(soldDate: LocalDate): Summary {
+    /**
+     * @param soldDate null이면 "다음 차례 하루": 마지막으로 끝난 정산일 다음 날(없으면 어제). 어제까지 다 했으면 null.
+     *   07시 실행을 놓친 날이 있어도 다음 실행이 밀린 날부터 하루씩 따라잡습니다(최대 31일 전까지).
+     */
+    operator fun invoke(soldDate: LocalDate? = null): Summary? {
+        val yesterday = LocalDate.now(clock.withZone(zone)).minusDays(1)
+        val day = soldDate ?: (runs.lastFinishedTo(KIND)?.atZone(zone)?.toLocalDate() ?: yesterday).let { maxOf(it, yesterday.minusDays(31)) }
+        if (soldDate == null && day.isAfter(yesterday)) return null
+        return run(day)
+    }
+
+    private fun run(soldDate: LocalDate): Summary {
         val from = soldDate.atStartOfDay(zone).toInstant()
         val to = soldDate.plusDays(1).atStartOfDay(zone).toInstant()
-        val runId = runs.startRun("SETTLEMENT", from, to, clock.instant())
+        val runId = runs.startRun(KIND, from, to, clock.instant())
         val rows = pg.settlements(soldDate)
         var mismatched = 0
         rows.filter { it.payOut != it.amount - it.fees }.forEach {
@@ -51,4 +62,6 @@ class ReconcileSettlementsService(
         runs.finishRun(runId, ids.size, mismatched, "amount=${s.amount} fees=${s.fees} payOut=${s.payOut}", clock.instant())
         return s
     }
+
+    companion object { const val KIND = "SETTLEMENT" }
 }

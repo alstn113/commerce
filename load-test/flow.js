@@ -31,7 +31,8 @@ export function setup() {
   const products = [], templates = [];
   for (let i = 0; i < 20; i++) {
     // 상품 이름에 처음 재고를 적어 두면 /dev/consistency가 재고 대조에 씁니다.
-    products.push(http.post(`${O}/products`, JSON.stringify({ name: '1000000', price: 10000, stock: 1000000 }), J).json('productId'));
+    const stock = +(__ENV.STOCK || 1000000); // 적은 재고 + HOT이면 "선착순 한정 재고"
+    products.push(http.post(`${O}/products`, JSON.stringify({ name: `${stock}`, price: 10000, stock }), J).json('productId'));
     templates.push(http.post(`${C}/coupon-templates`, JSON.stringify({
       name: 'load', discountType: 'FIXED', discountValue: 1000, minOrderAmount: 0, maxIssueCount: 10000000, validDays: 30,
     }), J).json('templateId'));
@@ -52,7 +53,7 @@ export default function (d) {
   http.post(`${O}/cart/items/${p}`, JSON.stringify({ quantity: 1 }), U);
   r = http.post(`${O}/orders`, null, U);
   step.order.add(r.timings.duration);
-  if (r.status !== 200) return fail.add(1, { step: 'order', status: `${r.status}` });
+  if (r.status !== 200) return fail.add(1, { step: 'order', status: `${r.status}` }); // 품절(409)도 여기
   const orderId = r.json('orderId');
 
   r = http.post(`${O}/orders/${orderId}/payments/prepare`, JSON.stringify({ userCouponId: couponId }), U);

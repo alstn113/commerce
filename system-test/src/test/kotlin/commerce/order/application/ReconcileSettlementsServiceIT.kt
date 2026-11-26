@@ -22,7 +22,7 @@ class ReconcileSettlementsServiceIT : AbstractIntegrationTest() {
         pay(o, 1)
         cancelOrder(o, 1, mapOf((units(o).first()["itemId"] as Long) to 1), "CUSTOMER")
         TestClock.advance(Duration.ofDays(1))
-        val s = reconcileSettlements(day)
+        val s = reconcileSettlements(day)!!
         s.mismatched shouldBe 0
         s.amount shouldBe 10_000L // 20,000 승인 − 10,000 취소
         s.payOut shouldBe s.amount - s.fees
@@ -35,7 +35,16 @@ class ReconcileSettlementsServiceIT : AbstractIntegrationTest() {
         val r = pay(o, 1)
         pg.cancel(paymentKey(r.attemptId!!), "고객 요청", 10_000, "cancel:x")
         TestClock.advance(Duration.ofDays(1))
-        reconcileSettlements(day).mismatched shouldBe 1
+        reconcileSettlements(day)!!.mismatched shouldBe 1
         db.sql("SELECT issue FROM reconciliation_items").query(String::class.java).single() shouldBe "SETTLEMENT_MISMATCH"
+    }
+
+    @Test
+    fun `놓친 정산일이 있으면 마지막으로 끝난 날 다음부터 어제까지 하루씩 따라잡는다`() {
+        val today = java.time.LocalDate.now(TestClock.withZone(ZoneId.of("Asia/Seoul")))
+        reconcileSettlements(today.minusDays(4)) // 4일 전까지는 했고, 3·2·1일 전을 놓침
+        val done = generateSequence { reconcileSettlements() }.map { it.runId }.toList()
+        done.size shouldBe 3
+        reconcileSettlements() shouldBe null // 어제까지 끝남
     }
 }

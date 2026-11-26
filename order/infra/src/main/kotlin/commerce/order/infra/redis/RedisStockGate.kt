@@ -38,6 +38,7 @@ class RedisStockGate(private val redis: StringRedisTemplate) : StockGatePort {
 
 /** 게이트를 끈 환경(설정 `commerce.stock-gate` 없음): 모두 통과, DB가 판정. */
 class NoStockGate : StockGatePort {
+    override val enabled = false
     override fun take(productId: Long, quantity: Int) = true
     override fun giveBack(productId: Long, quantity: Int) {}
     override fun sync(stocks: Map<Long, Int>) {}

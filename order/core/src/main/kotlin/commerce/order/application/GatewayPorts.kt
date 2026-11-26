@@ -50,6 +50,8 @@ interface JobLockPort {
  * 장애·값 없음이면 통과(true): 거르기가 멈춰도 주문은 DB가 판정합니다.
  */
 interface StockGatePort {
+    /** 꺼져 있으면 주문 앞 조회와 동기화를 아예 건너뜀(꺼진 게이트가 DB 조회만 늘리지 않게) */
+    val enabled: Boolean get() = true
     fun take(productId: Long, quantity: Int): Boolean
     fun giveBack(productId: Long, quantity: Int)
     /** DB 재고로 덮어씀(만료·취소로 돌아온 재고, 어긋난 값을 맞춤) */
