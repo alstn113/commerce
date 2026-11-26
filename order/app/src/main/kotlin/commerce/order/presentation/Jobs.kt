@@ -55,7 +55,9 @@ class Jobs(
 
     /** 정산 대사: 정산은 결제 다음 날부터 조회되므로 매일 아침. 놓친 날이 있으면 어제까지 하루씩 따라잡음. */
     @Scheduled(cron = "0 0 7 * * *", zone = "Asia/Seoul") fun settle() = alone("reconcile-settlements") {
-        while (reconcileSettlements() != null) kotlin.Unit
+        // 한 번에 최대 31일: 오래 멈췄다면 다음 날 아침에 이어서(건너뛰는 날 없음). 자정을 넘겨도 일수 상한이 지킴.
+        var days = 0
+        while (days++ < ReconcileSettlementsService.MAX_CATCH_UP_DAYS && reconcileSettlements() != null) kotlin.Unit
     }
 
     private fun alone(name: String, block: () -> Unit) { lock.runAlone("order-job:$name", block) }

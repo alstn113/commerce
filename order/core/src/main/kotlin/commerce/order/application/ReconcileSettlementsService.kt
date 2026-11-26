@@ -28,19 +28,16 @@ class ReconcileSettlementsService(
 
     /**
      * @param soldDate null이면 "다음 차례 하루": 마지막으로 끝난 정산일 다음 날(없으면 어제). 어제까지 다 했으면 null.
-     *   07시 실행을 놓친 날이 있어도 다음 실행이 밀린 날부터 하루씩 따라잡습니다(어제 포함 31일까지, 더 오래된 구멍은 경보 후 사람이 명시 실행).
+     *   07시 실행을 놓친 날이 있어도 다음 실행이 밀린 날부터 하루씩 따라잡습니다. 건너뛰는 날은 없고, 한 번에 최대 31일씩(더 밀렸으면 경보).
      */
     operator fun invoke(soldDate: LocalDate? = null): Summary? {
         if (soldDate != null) return run(soldDate)
         val yesterday = LocalDate.ofInstant(clock.instant(), zone).minusDays(1)
-        val oldest = yesterday.minusDays(MAX_CATCH_UP_DAYS - 1) // 어제 포함 31일
         val next = runs.lastFinishedTo(KIND)?.let { LocalDate.ofInstant(it, zone) } ?: yesterday
         if (next.isAfter(yesterday)) return null
-        if (next.isBefore(oldest)) {
-            // 31일보다 오래 멈춰 있었으면 그 사이는 자동으로 하지 않고 사람에게: 날짜를 넘겨 명시 실행(soldDate)
-            log.error("ALERT settlement reconcile stopped since {}; days before {} need a manual run", next, oldest)
-            return run(oldest)
-        }
+        // 가장 오래된 빈 날부터 하루씩. 건너뛰지 않으므로 오래 멈췄어도 잃는 날은 없고, 한 번에 처리할 일수는 부르는 쪽(Jobs)이 제한합니다.
+        if (next.isBefore(yesterday.minusDays(MAX_CATCH_UP_DAYS - 1)))
+            log.error("ALERT settlement reconcile is behind since {} ({} days); catching up {} days per run", next, java.time.temporal.ChronoUnit.DAYS.between(next, yesterday) + 1, MAX_CATCH_UP_DAYS)
         return run(next)
     }
 

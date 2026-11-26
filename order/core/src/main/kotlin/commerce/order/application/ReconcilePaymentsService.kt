@@ -21,7 +21,13 @@ class ReconcilePaymentsService(
     operator fun invoke(): Int {
         val now = clock.instant()
         val stuck = attempts.stuck(now.minus(policy.reconcileAfter))
-        stuck.forEach { s -> runCatching { reconcileOne(s, now) }.onFailure { log.warn("reconcile {} failed, next round", s.id, it) } }
+        stuck.forEach { s ->
+            runCatching { reconcileOne(s, now) }.onFailure {
+                log.warn("reconcile {} failed, next round", s.id, it)
+                // 실패한 건도 뒤로 미룹니다: 안 미루면 같은 가장 오래된 200건이 매번 다시 집혀 뒤의 건을 막습니다.
+                runCatching { attempts.touch(s.id, now) }
+            }
+        }
         return stuck.size
     }
 

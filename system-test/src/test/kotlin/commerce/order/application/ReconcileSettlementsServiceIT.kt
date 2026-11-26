@@ -48,10 +48,12 @@ class ReconcileSettlementsServiceIT : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `31일보다 오래 멈춰 있었으면 경보를 남기고 31일 전부터 따라잡는다`() {
+    fun `오래 멈춰 있었어도 건너뛰는 날 없이 가장 오래된 빈 날부터 따라잡는다`() {
         val yesterday = LocalDate.ofInstant(TestClock.instant(), ZoneId.of("Asia/Seoul")).minusDays(1)
         reconcileSettlements(yesterday.minusDays(40))
-        val days = generateSequence { reconcileSettlements() }.count()
-        days shouldBe 31
+        val first = reconcileSettlements()!!
+        db.sql("SELECT window_from FROM reconciliation_runs WHERE id = ?").param(first.runId).query { rs, _ -> rs.getTimestamp(1).toInstant() }.single() shouldBe
+            yesterday.minusDays(39).atStartOfDay(ZoneId.of("Asia/Seoul")).toInstant()
+        generateSequence { reconcileSettlements() }.count() shouldBe 39 // 남은 날 전부(배치는 한 번에 31일까지만 돎)
     }
 }
