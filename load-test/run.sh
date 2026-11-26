@@ -34,6 +34,7 @@ up)
   echo up ;;
 k6)
   RATE=$2; HOT=${3:-0}; TAG="rate${RATE}-hot${HOT}"
+  uptime > $OUT/$TAG-load.txt # 측정 시작 시점의 기계 부하(다른 작업과 CPU를 나눠 썼는지 확인용)
   k6 run -q -e ORDER=http://localhost:$OP -e COUPON=http://localhost:$CP -e RATE=$RATE -e HOT=$HOT -e SALT=$RANDOM --summary-export $OUT/$TAG.json load-test/flow.js > $OUT/$TAG.txt 2>&1 || true
   sleep 5 # 릴레이가 outbox를 비울 시간
   curl -s localhost:$OP/dev/consistency > $OUT/$TAG-consistency.json
