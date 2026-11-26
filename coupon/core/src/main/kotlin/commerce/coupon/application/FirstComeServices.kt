@@ -6,16 +6,18 @@ import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
 
 /**
- * 선착순 응모. DB를 건드리지 않습니다: Redis가 1인 1장·한도를 판정하고, 당첨이면 큐에 넣은 뒤 "접수"(202)로 답합니다.
- * 실무: 올리브영·배민·토스 모두 "Redis 판정 → 큐 → 워커가 DB 기록". 큐에 못 넣으면 Redis를 되돌리고 503:
- * "성공이라고 했는데 쿠폰이 없음"(올리브영 0.014%)을 만들지 않으려고, 큐 확인을 받은 뒤에만 접수라고 답합니다.
+ * 선착순 응모. DB를 건드리지 않습니다: Redis가 1인 1장·한도를 한 번에 판정하고, 당첨이면 큐에 넣고 "접수"(202)로 답합니다.
+ * 실무: 올리브영·배민·토스 모두 "Redis 판정 → 큐 → 워커가 DB 기록".
+ * 큐에 넣기가 실패해도 되돌리지 않습니다. 시간 초과는 "실패"가 아니라 "모름"이라, 되돌리면 같은 자리를 두 사람이 받습니다.
+ * 당첨은 Redis에 응모 시각과 함께 남아 있으니 재발행 배치가 다시 보내고, 소비자는 멱등이라 두 번 와도 한 장입니다.
  */
 @Service
 class EnterFirstComeService(private val gate: FirstComeGatePort, private val queue: IssueRequestPort, private val clock: Clock) {
     private val log = LoggerFactory.getLogger(javaClass)
 
     operator fun invoke(templateId: Long, userId: Long): Reply {
-        val entry = try { gate.enter(templateId, userId) } catch (e: Exception) {
+        val now = clock.instant()
+        val entry = try { gate.enter(templateId, userId, now) } catch (e: Exception) {
             // 선착순은 Redis가 판정해야 합니다. DB로 대신 받으면 몰린 요청이 그대로 통계 행 잠금에 섭니다(닫힌 쪽으로 실패).
             log.warn("first-come gate unavailable: {}", e.message)
             return Reply.error(Reply.UNAVAILABLE, "GATE_UNAVAILABLE")
@@ -24,15 +26,40 @@ class EnterFirstComeService(private val gate: FirstComeGatePort, private val que
             FirstComeGatePort.Entry.NOT_FIRST_COME -> Reply.error(Reply.NOT_FOUND, "NOT_FIRST_COME")
             FirstComeGatePort.Entry.ALREADY -> Reply.error(Reply.CONFLICT, "ALREADY_ENTERED")
             FirstComeGatePort.Entry.SOLD_OUT -> Reply.error(Reply.CONFLICT, "SOLD_OUT")
-            FirstComeGatePort.Entry.WON -> try {
-                queue.publish(IssueRequest(templateId, userId, clock.instant()))
+            FirstComeGatePort.Entry.WON -> {
+                runCatching { queue.publish(IssueRequest(templateId, userId, now)) }
+                    .onFailure { log.warn("issue queue failed for t={} u={}, republish job will retry: {}", templateId, userId, it.message) }
                 Reply(Reply.ACCEPTED, mapOf("status" to "ACCEPTED"))
-            } catch (e: Exception) {
-                log.warn("issue queue unavailable, entry undone: {}", e.message)
-                runCatching { gate.undo(templateId, userId) }.onFailure { log.error("ALERT first-come undo failed t={} u={}", templateId, userId, it) }
-                Reply.error(Reply.UNAVAILABLE, "QUEUE_UNAVAILABLE")
             }
         }
+    }
+}
+
+/**
+ * 재발행: 당첨됐는데 1분이 지나도록 DB 결과가 없는 응모를 큐에 다시 넣습니다.
+ * 큐 장애, 판정 직후 서버가 죽은 경우, 시간 초과로 "모름"이 된 경우를 모두 메웁니다(소비자가 멱등이라 중복은 한 장).
+ * 응모 기록은 당첨자만이라 템플릿마다 많아야 한도만큼입니다.
+ */
+@Service
+class RepublishFirstComeService(
+    private val gate: FirstComeGatePort,
+    private val entries: FirstComeEntryRepository,
+    private val queue: IssueRequestPort,
+    private val clock: Clock,
+) {
+    private val log = LoggerFactory.getLogger(javaClass)
+
+    /** @return 다시 보낸 수 */
+    operator fun invoke(olderThan: java.time.Duration = java.time.Duration.ofMinutes(1)): Int {
+        var sent = 0
+        for (t in gate.openTemplates()) {
+            gate.entriesBefore(t, clock.instant().minus(olderThan)).filter { (u, _) -> entries.find(t, u) == null }.forEach { (u, at) ->
+                runCatching { queue.publish(IssueRequest(t, u, at)) }.onSuccess { sent++ }
+                    .onFailure { log.warn("republish t={} u={} failed, next round: {}", t, u, it.message) }
+            }
+        }
+        if (sent > 0) log.warn("republished {} first-come entries without a DB result", sent)
+        return sent
     }
 }
 

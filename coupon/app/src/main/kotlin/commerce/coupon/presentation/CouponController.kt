@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
@@ -47,11 +48,12 @@ class CouponController(
     fun issue(@PathVariable templateId: Long, @RequestBody req: IssueRequest) = respond { issueCoupon(templateId, req.userId) }
 
     /** 선착순 응모: 202 접수(발급은 큐에서), 409 매진·이미 응모, 503 판정·큐 장애. 결과는 아래 조회로. */
+    // 사용자 ID는 게이트웨이가 인증한 뒤 넣는 헤더에서만(본문·경로의 ID는 남의 명의로 응모·조회할 수 있음)
     @PostMapping("/coupon-templates/{templateId}/entries")
-    fun enter(@PathVariable templateId: Long, @RequestBody req: IssueRequest) = respond { enterFirstCome(templateId, req.userId) }
+    fun enter(@RequestHeader("X-User-Id") userId: Long, @PathVariable templateId: Long) = respond { enterFirstCome(templateId, userId) }
 
-    @GetMapping("/coupon-templates/{templateId}/entries/{userId}")
-    fun entry(@PathVariable templateId: Long, @PathVariable userId: Long) = respond { getFirstComeEntry(templateId, userId) }
+    @GetMapping("/coupon-templates/{templateId}/entries/me")
+    fun entry(@RequestHeader("X-User-Id") userId: Long, @PathVariable templateId: Long) = respond { getFirstComeEntry(templateId, userId) }
 
     @GetMapping("/users/{userId}/coupons")
     fun coupons(@PathVariable userId: Long) = getUserCoupons(userId)

@@ -8,8 +8,9 @@ import org.junit.jupiter.api.Test
 
 /** 선착순 쿠폰(로드맵 2단계): Redis가 응모를 판정하고, Kafka를 거쳐 소비자가 DB에서 최종 발급합니다. */
 class FirstComeCouponIT : AbstractIntegrationTest() {
-    private fun enter(t: Long, u: Long) = coupon.post("/coupon-templates/$t/entries", mapOf("userId" to u))
-    private fun entry(t: Long, u: Long) = coupon.get("/coupon-templates/$t/entries/$u").body["status"]
+    private fun api(u: Long) = commerce.system.support.Http(u) { Env.couponUrl } // 게이트웨이가 붙이는 X-User-Id
+    private fun enter(t: Long, u: Long) = api(u).post("/coupon-templates/$t/entries")
+    private fun entry(t: Long, u: Long) = api(u).get("/coupon-templates/$t/entries/me").map["status"]
     private fun issuedCount(t: Long) = Env.couponDb.sql("SELECT COUNT(*) FROM user_coupons WHERE template_id = ?").param(t).query(Int::class.java).single()
     private fun statsCount(t: Long) = Env.couponDb.sql("SELECT issue_count FROM coupon_template_stats WHERE template_id = ?").param(t).query(Int::class.java).single()
 
@@ -19,7 +20,7 @@ class FirstComeCouponIT : AbstractIntegrationTest() {
         val res = concurrently(20) { i -> 100L + i to enter(t, 100L + i) }
         val won = res.filter { it.second.status == 202 }.map { it.first }
         won.size shouldBe 3
-        res.filter { it.second.status != 202 }.map { it.second.body["code"] }.toSet() shouldBe setOf("SOLD_OUT")
+        res.filter { it.second.status != 202 }.map { it.second.map["code"] }.toSet() shouldBe setOf("SOLD_OUT")
 
         eventually { issuedCount(t) shouldBe 3 }
         statsCount(t) shouldBe 3
@@ -31,7 +32,7 @@ class FirstComeCouponIT : AbstractIntegrationTest() {
     fun `같은 사람이 두 번 응모하면 두 번째는 이미 응모로 거절한다`() {
         val t = template(maxIssue = 10, firstCome = true)
         enter(t, 1).status shouldBe 202
-        enter(t, 1).body["code"] shouldBe "ALREADY_ENTERED"
+        enter(t, 1).map["code"] shouldBe "ALREADY_ENTERED"
         eventually { issuedCount(t) shouldBe 1 }
     }
 
@@ -47,10 +48,28 @@ class FirstComeCouponIT : AbstractIntegrationTest() {
         (1L..2L).forEach { enter(t, it).status shouldBe 202 }
         eventually { issuedCount(t) shouldBe 2 }
         // 장애 조치로 응모 기록·순번을 잃고 한도만 다시 열린 상황
-        Env.redis.execInContainer("redis-cli", "DEL", "fc:$t:users", "fc:$t:count")
+        Env.redis.execInContainer("redis-cli", "DEL", "fc:$t:entries", "fc:$t:count")
         (3L..4L).forEach { enter(t, it).status shouldBe 202 }
         eventually { entry(t, 3) shouldBe "REJECTED"; entry(t, 4) shouldBe "REJECTED" }
         issuedCount(t) shouldBe 2
         statsCount(t) shouldBe 2
+    }
+
+    @Test
+    fun `당첨됐는데 큐에 못 들어간 응모는 재발행 배치가 다시 보내 발급한다`() {
+        val t = template(maxIssue = 5, firstCome = true)
+        // 판정은 됐는데 큐에 넣기 전에 서버가 죽은 상황: Redis에만 당첨 기록이 있고 Kafka에는 없음
+        Env.redis.execInContainer("redis-cli", "HSET", "fc:$t:entries", "9", "${commerce.system.support.TestClock.instant().minusSeconds(120).toEpochMilli()}")
+        Env.redis.execInContainer("redis-cli", "INCR", "fc:$t:count")
+        entry(t, 9) shouldBe "PENDING"
+        Env.couponApp.getBean(RepublishFirstComeService::class.java)() shouldBe 1
+        eventually { entry(t, 9) shouldBe "ISSUED" }
+        Env.couponApp.getBean(RepublishFirstComeService::class.java)() shouldBe 0 // 결과가 생겼으니 다시 안 보냄
+    }
+
+    @Test
+    fun `남의 명의로는 응모할 수 없다(사용자 헤더 없으면 400)`() {
+        val t = template(maxIssue = 5, firstCome = true)
+        commerce.system.support.Http { Env.couponUrl }.post("/coupon-templates/$t/entries", mapOf("userId" to 1)).status shouldBe 400
     }
 }
