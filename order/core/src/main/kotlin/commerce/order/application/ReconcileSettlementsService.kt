@@ -46,6 +46,10 @@ class ReconcileSettlementsService(
     private fun run(soldDate: LocalDate): Summary {
         val from = soldDate.atStartOfDay(zone).toInstant()
         val to = soldDate.plusDays(1).atStartOfDay(zone).toInstant()
+        if (!soldDate.isBefore(LocalDate.ofInstant(clock.instant(), zone))) {
+            // 토스 정산은 거래 다음 날부터 조회됩니다. 오늘 이후 날짜는 대사하지 않고 미완료로 둡니다(빈 목록을 "확정된 0"으로 착각하지 않게).
+            return Summary(0, 0, 0, 0, 0, 0, finished = false)
+        }
         val rows = pg.settlements(soldDate)
         val ourIds = attempts.approvedBetween(from, to) + attempts.canceledBetween(from, to)
         if (rows.isEmpty() && ourIds.any { attempts.netBetween(it, from, to) != 0L }) {

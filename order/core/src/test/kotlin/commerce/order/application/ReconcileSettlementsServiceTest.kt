@@ -12,7 +12,7 @@ import java.time.ZoneOffset
 
 class ReconcileSettlementsServiceTest : DescribeSpec({
     val day = LocalDate.parse("2026-11-25")
-    val clock = Clock.fixed(Instant.parse("2026-11-26T03:00:00Z"), ZoneOffset.UTC)
+    val clock = Clock.fixed(Instant.parse("2026-11-26T03:00:00Z"), ZoneOffset.UTC) // 서울 11-26 12시: 11-25는 조회 가능한 날
 
     fun service(net: Long): Pair<ReconcileSettlementsService, ReconciliationRepository> {
         val pg = mockk<PaymentGatewayPort> { every { settlements(day) } returns emptyList() } // PG 정산 줄 없음

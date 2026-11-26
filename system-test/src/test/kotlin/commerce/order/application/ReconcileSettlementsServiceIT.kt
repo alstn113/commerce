@@ -54,6 +54,19 @@ class ReconcileSettlementsServiceIT : AbstractIntegrationTest() {
         s.finished shouldBe false
         db.sql("SELECT COUNT(*) FROM reconciliation_runs WHERE kind = 'SETTLEMENT'").query(Int::class.java).single() shouldBe 0 // 미준비면 회차 기록도 안 남김
         TestClock.advance(Duration.ofDays(1))
-        reconcileSettlements(today.minusDays(1)).single().finished shouldBe true
+        reconcileSettlements().single { it.checked > 0 }.finished shouldBe true // 다음 날 인자 없는 자동 실행이 그날을 집음(나머지 30일은 빈 날)
+    }
+
+    @Test
+    fun `같은 날 전액 환불한 날도 당일에는 완료로 적지 않고 다음 날 자동 실행이 대사한다`() {
+        val o = orderOf(1, product(10_000) to 1)
+        pay(o, 1)
+        cancelOrder(o, 1, null, "CUSTOMER")
+        reconcileSettlements(today).single().finished shouldBe false // 오늘은 PG 정산 전
+        db.sql("SELECT COUNT(*) FROM reconciliation_runs WHERE kind = 'SETTLEMENT'").query(Int::class.java).single() shouldBe 0
+        TestClock.advance(Duration.ofDays(1))
+        val s = reconcileSettlements().single { it.checked > 0 }
+        s.finished shouldBe true
+        s.mismatched shouldBe 0
     }
 }
