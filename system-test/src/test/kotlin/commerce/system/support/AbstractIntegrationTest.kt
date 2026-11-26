@@ -19,10 +19,13 @@ import org.springframework.test.context.DynamicPropertySource
  * 애노테이션·@DynamicPropertySource는 여기에만 둡니다. 하위 클래스에 달면 컨텍스트 캐시 키가 갈라져 한 벌 더 뜹니다.
  * 포트를 열어(RANDOM_PORT) IT·ApiTest·AcceptanceTest가 같은 컨텍스트 하나를 나눕니다.
  */
-@SpringBootTest(classes = [commerce.order.OrderApplication::class], webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = ["commerce.jobs-enabled=false"])
+@SpringBootTest(classes = [commerce.order.OrderApplication::class], webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = ["commerce.jobs-enabled=false", "commerce.stock-gate=redis"])
 @Import(TestBeans::class)
 abstract class AbstractIntegrationTest {
     @Autowired lateinit var db: JdbcClient
+    @Autowired lateinit var redis: org.springframework.data.redis.core.StringRedisTemplate
+    @Autowired lateinit var stockGate: StockGatePort
+    @Autowired lateinit var syncStockGate: SyncStockGateService
     @Autowired lateinit var createProduct: CreateProductService
     @Autowired lateinit var changeProductPrice: ChangeProductPriceService
     @Autowired lateinit var addCartItem: AddCartItemService
@@ -58,12 +61,15 @@ abstract class AbstractIntegrationTest {
             r.add("spring.datasource.password") { "root" }
             r.add("commerce.coupon-base-url") { Env.couponUrl }
             r.add("spring.kafka.bootstrap-servers") { Env.kafka.bootstrapServers }
+            r.add("spring.data.redis.host") { Env.redis.host }
+            r.add("spring.data.redis.port") { Env.redis.getMappedPort(6379) }
         }
     }
 
     @BeforeEach
     fun clean() {
         DataCleaner.clean(db)
+        redis.connectionFactory!!.connection.use { it.serverCommands().flushAll() } // 상품 ID가 다시 1부터라 지난 게이트 값이 남으면 안 됨
         // 테스트마다 주문 ID를 새 구간에서 시작: 앞 테스트의 사건이 늦게 소비돼도 이번 테스트의 주문과 섞이지 않게
         db.sql("ALTER TABLE orders AUTO_INCREMENT = ${orderIdBase.addAndGet(1_000_000)}").update()
         DataCleaner.clean(Env.notificationDb)

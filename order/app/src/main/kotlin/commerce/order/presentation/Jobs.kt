@@ -3,6 +3,7 @@ package commerce.order.presentation
 import commerce.order.application.CancelHeldOrdersService
 import commerce.order.application.ExpireUnpaidOrdersService
 import commerce.order.application.JobLockPort
+import commerce.order.application.SyncStockGateService
 import commerce.order.application.PurgeOrderEventsService
 import commerce.order.application.ReconcilePaymentsService
 import commerce.order.application.RelayCouponCommandsService
@@ -30,6 +31,7 @@ class Jobs(
     private val reconcileSettlements: ReconcileSettlementsService,
     private val clock: java.time.Clock,
     private val lock: JobLockPort,
+    private val syncStockGate: SyncStockGateService,
     @Value("\${commerce.relay-workers:1}") private val workers: Int,
 ) {
     private val pool = Executors.newFixedThreadPool(workers)
@@ -44,6 +46,7 @@ class Jobs(
     @Scheduled(fixedDelay = 10_000) fun expire() = alone("expire") { while (expireUnpaidOrders() > 0) kotlin.Unit } // 한 번에 500건씩, 줄어드는 동안 계속
     @Scheduled(fixedDelay = 10_000) fun reconcile() = alone("reconcile") { reconcilePayments() } // 오래된 것부터 200건
     @Scheduled(fixedDelay = 10_000) fun hold() = alone("hold") { cancelHeldOrders() }
+    @Scheduled(fixedDelay = 1_000) fun stockGate() = alone("stock-gate") { syncStockGate() } // 게이트 값을 DB 재고로
 
     /** 거래 대사: 10분마다. 구간은 서비스가 정합니다(보통 최근 2시간, 밀렸으면 지난 회차 끝부터). */
     @Scheduled(fixedDelay = 600_000) fun reconcile10m() = alone("reconcile-transactions") { reconcileTransactions() }

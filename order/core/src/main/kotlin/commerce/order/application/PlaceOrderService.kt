@@ -1,7 +1,7 @@
 package commerce.order.application
 
 import org.springframework.stereotype.Service
-import org.springframework.transaction.annotation.Transactional
+import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
 
 /**
@@ -18,9 +18,38 @@ class PlaceOrderService(
     private val expiry: OrderExpiryHandler,
     private val policy: PaymentPolicy,
     private val clock: Clock,
+    private val gate: StockGatePort,
+    private val tx: TransactionTemplate,
 ) {
-    @Transactional
     operator fun invoke(userId: Long): Long {
+        // 로드맵 2단계: Redis가 먼저 "확실히 없음"을 거릅니다. 재고가 적은 상품에 몰리면 남은 수량만큼만 DB 잠금 줄에 섭니다.
+        // 판정은 여전히 아래 DB 조건부 UPDATE. Redis 값이 어긋나도 초과 판매는 없고, 1초마다 DB 기준으로 덮어씁니다.
+        val taken = takeFromGate(userId) ?: throw ApiException(409, "OUT_OF_STOCK")
+        try {
+            return tx.execute { place(userId) }!!
+        } catch (e: Exception) {
+            taken.forEach { (productId, qty) -> gate.giveBack(productId, qty) } // DB에서 실패하면 거른 몫을 돌려놓음
+            throw e
+        }
+    }
+
+    /** @return 게이트에서 가져간 수량(상품 → 수량), 모자라면 null */
+    private fun takeFromGate(userId: Long): Map<Long, Int>? {
+        // 잠그지 않고 읽음: 그사이 장바구니가 바뀌면 게이트 값이 조금 어긋나지만 판정은 DB, 값은 동기화가 맞춥니다.
+        // 내 이전 대기 주문이 잡고 있는 상품은 거르지 않습니다(다시 주문하면 그 재고가 돌아오므로 게이트가 0이어도 살 수 있음).
+        val mine = orders.pendingIds(userId).flatMap { id -> orders.activeUnits(id).map { it.productId } }.toSet()
+        val taken = mutableMapOf<Long, Int>()
+        for (l in cart.lines(userId).filter { it.productId !in mine }) {
+            if (!gate.take(l.productId, l.quantity)) {
+                taken.forEach { (productId, qty) -> gate.giveBack(productId, qty) }
+                return null
+            }
+            taken[l.productId] = l.quantity
+        }
+        return taken
+    }
+
+    private fun place(userId: Long): Long {
         // 잠금 순서 장바구니 → 주문 → 상품. 장바구니 행 잠금이 같은 사용자의 동시 주문을 한 줄로 세웁니다
         // (READ COMMITTED에는 갭 잠금이 없어 "PENDING 주문 FOR UPDATE"만으로는 PENDING이 없을 때 아무것도 안 잠김).
         val lines = cart.lockLines(userId)

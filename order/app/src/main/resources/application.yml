@@ -16,6 +16,12 @@ spring:
     scheduling:
       pool:
         size: 8   # 배치 8개가 서로를 막지 않게(하나가 PG·Kafka 장애로 묶여도 나머지는 돎). 기본 1이면 Kafka 장애가 만료 배치까지 멈춤
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      timeout: 200ms          # 게이트는 거르기만 하므로 느리면 기다리지 않고 DB에 맡김
+      connect-timeout: 200ms
   kafka:
     bootstrap-servers: localhost:9092
     producer:
