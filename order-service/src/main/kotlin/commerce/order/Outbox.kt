@@ -36,6 +36,7 @@ class OutboxRelay(
     private val json: ObjectMapper,
     private val coupon: CouponClient,
     private val tx: TransactionTemplate,
+    private val events: Events,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -93,8 +94,13 @@ class OutboxRelay(
                 when (row.command) {
                     "release" -> db.sql("UPDATE payment_attempts SET status = 'CLOSED', updated_at = ? WHERE usage_id = ? AND status = 'RELEASING'")
                         .params(clock.instant().ts(), row.usageId).update()
-                    "restore" -> db.sql("UPDATE orders SET coupon_result = ? WHERE id = ?")
-                        .params(res.body["result"], row.orderId).update()
+                    "restore" -> {
+                        db.sql("UPDATE orders SET coupon_result = ? WHERE id = ?").params(res.body["result"], row.orderId).update()
+                        if (res.body["result"] == "COMPENSATED") {
+                            events.record(row.orderId, "COUPON_COMPENSATED",
+                                mapOf("couponId" to res.body["compensationCouponId"], "expiresAt" to res.body["expiresAt"]))
+                        }
+                    }
                 }
             }
             // 425: 확정 결과가 아직 없음(51 §3-4). 5xx: 일시 장애. 둘 다 같은 내용으로 나중에 다시 보냅니다.

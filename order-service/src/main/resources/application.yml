@@ -11,6 +11,12 @@ spring:
       transaction-isolation: TRANSACTION_READ_COMMITTED
   flyway:
     locations: classpath:db/order
+  kafka:
+    bootstrap-servers: localhost:9092
+    producer:
+      acks: all
+      properties:
+        enable.idempotence: true
 commerce:
   coupon-base-url: http://localhost:8081
   pay-limit: 15m          # 결제 제한 시간 (51 §5)

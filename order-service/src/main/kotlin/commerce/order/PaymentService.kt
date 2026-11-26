@@ -29,6 +29,7 @@ class PaymentService(
     private val outbox: Outbox,
     private val orders: OrderService,
     private val tx: TransactionTemplate,
+    private val events: Events,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -152,6 +153,7 @@ class PaymentService(
                 db.sql("UPDATE order_units SET canceled_at = ? WHERE order_id = ? AND canceled_at IS NULL").params(now.ts(), id).update()
                 db.sql("UPDATE orders SET status = 'CANCELED', cancel_completed_at = ? WHERE id = ?").params(now.ts(), id).update()
                 orders.releaseAttempt(id, attemptId, o[2] as String?, "APPROVED", "APPROVAL_CANCELED")
+                events.record(id, "ORDER_CANCELED", mapOf("refundAmount" to o[3], "reason" to "COUPON_CONFIRM_REJECTED"))
             }
     }
 
@@ -253,6 +255,8 @@ class PaymentService(
                     .params(orderId, attemptId).update()
                 check(n == 1)
                 if (usageId != null) outbox.enqueue(orderId, "confirm", usageId, mapOf("discountAmount" to a[3], "seq" to 2))
+                val paid = db.sql("SELECT paid_amount FROM orders WHERE id = ?").param(orderId).query(Long::class.java).single()
+                events.record(orderId, "ORDER_PAID", mapOf("paidAmount" to paid, "discountAmount" to a[3]))
             } else {
                 // 거절: 주문은 다시 결제 가능(PENDING), 쿠폰은 해제. 다른 카드로 재결제하면 새 시도·새 사용 건입니다.
                 db.sql(
@@ -261,6 +265,7 @@ class PaymentService(
                 ).params(orderId, attemptId).update()
                 db.sql("UPDATE order_units SET discount = 0, paid = unit_price WHERE order_id = ?").param(orderId).update()
                 orders.releaseAttempt(orderId, attemptId, usageId, from, "PAYMENT_FAILED")
+                events.record(orderId, "PAYMENT_FAILED")
             }
         }
     }

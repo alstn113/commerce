@@ -1,0 +1,24 @@
+server:
+  port: 8082
+spring:
+  application:
+    name: notification-service
+  datasource:
+    url: jdbc:mysql://localhost:3306/notification_db?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true
+    username: root
+    password: root
+    hikari:
+      transaction-isolation: TRANSACTION_READ_COMMITTED
+  flyway:
+    locations: classpath:db/notification
+  kafka:
+    bootstrap-servers: localhost:9092
+    consumer:
+      group-id: notification
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+    listener:
+      ack-mode: manual   # inbox 커밋이 끝난 뒤에만 오프셋을 넘깁니다
+notification:
+  max-attempts: 5
+  jobs-enabled: true

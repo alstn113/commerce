@@ -111,6 +111,7 @@ class DevController(private val pg: PaymentGateway, private val db: org.springfr
 @ConditionalOnProperty("commerce.jobs-enabled", havingValue = "true")
 class Jobs(
     private val relay: OutboxRelay,
+    private val eventRelay: EventRelay,
     private val orders: OrderService,
     private val payments: PaymentService,
     props: CommerceProps,
@@ -122,6 +123,7 @@ class Jobs(
     @Scheduled(fixedDelay = 1000) fun relay() {
         (1..workers).map { pool.submit { while (relay.relayOnce() == 20) Unit } }.forEach { it.get() }
     }
+    @Scheduled(fixedDelay = 500) fun events() { while (eventRelay.relayOnce() == 50) Unit }
     @Scheduled(fixedDelay = 10_000) fun expire() { orders.expireUnpaid() }
     @Scheduled(fixedDelay = 10_000) fun reconcile() { payments.reconcile() }
     @Scheduled(fixedDelay = 10_000) fun hold() { payments.cancelHeld() }

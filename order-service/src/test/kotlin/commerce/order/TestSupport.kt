@@ -41,7 +41,18 @@ object Env {
     val mysql: MySQLContainer<*> = MySQLContainer("mysql:8.4")
         .withDatabaseName("order_db").withUsername("root").withPassword("root")
         .also { it.start() }
-        .also { c -> DriverManager.getConnection(c.jdbcUrl, "root", "root").use { it.createStatement().execute("CREATE DATABASE coupon_db") } }
+        .also { c -> DriverManager.getConnection(c.jdbcUrl, "root", "root").use {
+            it.createStatement().execute("CREATE DATABASE coupon_db")
+            it.createStatement().execute("CREATE DATABASE notification_db")
+        } }
+
+    val kafka: org.testcontainers.kafka.KafkaContainer = org.testcontainers.kafka.KafkaContainer("apache/kafka:4.1.1").also { k ->
+        k.start()
+        // 토픽을 먼저 만들어 둬야 소비자가 처음부터 파티션 3개를 받습니다(운영에서는 주문 서비스의 NewTopic이 만듦).
+        org.apache.kafka.clients.admin.AdminClient.create(mapOf("bootstrap.servers" to k.bootstrapServers)).use {
+            it.createTopics(listOf(org.apache.kafka.clients.admin.NewTopic("order-events", 3, 1))).all().get()
+        }
+    }
 
     // 시간은 UTC로 고정: JVM 시간대가 달라도 DATETIME 왕복과 만료 비교가 어긋나지 않게.
     fun url(db: String) = mysql.jdbcUrl.replace("/order_db", "/$db") +
@@ -53,6 +64,22 @@ object Env {
         .run("--server.port=0", "--spring.datasource.url=${url("coupon_db")}") as ServletWebServerApplicationContext
 
     val couponUrl = "http://localhost:${couponApp.webServer.port}"
+
+    /** 알림 서비스: order-events를 소비. 발송 작업은 테스트가 직접 부릅니다. */
+    val notificationApp: ServletWebServerApplicationContext = (SpringApplicationBuilder(commerce.notification.NotificationApplication::class.java)
+        .properties("spring.config.name=notification")
+        .initializers(ApplicationContextInitializer<GenericApplicationContext> { it.beanFactory.registerSingleton("clock", TestClock) })
+        .run(
+            "--server.port=0", "--spring.datasource.url=${url("notification_db")}",
+            "--spring.kafka.bootstrap-servers=${kafka.bootstrapServers}", "--notification.jobs-enabled=false",
+        ) as ServletWebServerApplicationContext)
+        .also { ctx ->
+            // 소비자 그룹 합류(리밸런스)가 끝나 파티션을 받을 때까지 기다립니다. 안 기다리면 첫 테스트가 시간 초과.
+            val registry = ctx.getBean(org.springframework.kafka.config.KafkaListenerEndpointRegistry::class.java)
+            val end = System.currentTimeMillis() + 60_000
+            while (registry.listenerContainers.sumOf { it.assignedPartitions?.size ?: 0 } < 3 && System.currentTimeMillis() < end) Thread.sleep(200)
+        }
+    val notificationDb: JdbcClient = JdbcClient.create(DriverManagerDataSource(url("notification_db"), "root", "root"))
     val couponDb: JdbcClient = JdbcClient.create(DriverManagerDataSource(url("coupon_db"), "root", "root"))
 }
 
@@ -82,8 +109,18 @@ class FaultyCouponClient(private val delegate: CouponClient) : CouponClient {
     override fun get(path: String) = delegate.get(path)
 }
 
+/** Kafka 발행에 장애를 끼웁니다. */
+class FaultyEventPublisher(private val delegate: EventPublisher) : EventPublisher {
+    val failNext = java.util.concurrent.atomic.AtomicInteger()
+    override fun publish(key: String, value: String) {
+        if (failNext.getAndUpdate { maxOf(0, it - 1) } > 0) throw IllegalStateException("broker unavailable")
+        delegate.publish(key, value)
+    }
+}
+
 @TestConfiguration
 class TestBeans {
+    @Bean @Primary fun testEventPublisher(kafka: KafkaEventPublisher) = FaultyEventPublisher(kafka)
     @Bean @Primary fun testClock(): Clock = TestClock
     @Bean @Primary fun testCouponClient(props: CommerceProps) = FaultyCouponClient(HttpCouponClient(props.couponBaseUrl))
     @Bean @Primary fun testPaymentGateway() = FakePaymentGateway(TestClock)
@@ -99,11 +136,17 @@ abstract class IntegrationTest {
     @Autowired lateinit var relay: OutboxRelay
     @Autowired lateinit var couponFaults: FaultyCouponClient
     @Autowired lateinit var pg: FakePaymentGateway
+    @Autowired lateinit var eventRelay: EventRelay
+    @Autowired lateinit var eventFaults: FaultyEventPublisher
+    val sender get() = Env.notificationApp.getBean(commerce.notification.FakeMessageSender::class.java)
+    val dispatcher get() = Env.notificationApp.getBean(commerce.notification.Dispatcher::class.java)
 
     /** 테스트가 직접 쿠폰 서비스를 부를 때(관리 API·상태 확인). 장애 주입을 거치지 않습니다. */
     val coupon: CouponClient by lazy { HttpCouponClient(Env.couponUrl) }
 
     companion object {
+        val orderIdBase = java.util.concurrent.atomic.AtomicLong()
+
         @JvmStatic
         @DynamicPropertySource
         fun props(r: DynamicPropertyRegistry) {
@@ -111,18 +154,24 @@ abstract class IntegrationTest {
             r.add("spring.datasource.username") { "root" }
             r.add("spring.datasource.password") { "root" }
             r.add("commerce.coupon-base-url") { Env.couponUrl }
+            r.add("spring.kafka.bootstrap-servers") { Env.kafka.bootstrapServers }
         }
     }
 
     @BeforeEach
     fun clean() {
-        listOf("products", "cart_items", "orders", "order_items", "order_units", "payment_attempts", "outbox")
+        listOf("products", "cart_items", "orders", "order_items", "order_units", "payment_attempts", "outbox", "order_events")
             .forEach { db.sql("TRUNCATE TABLE $it").update() }
+        // 테스트마다 주문 ID를 새 구간에서 시작: 앞 테스트의 사건이 늦게 소비돼도 이번 테스트의 주문과 섞이지 않게
+        db.sql("ALTER TABLE orders AUTO_INCREMENT = ${orderIdBase.addAndGet(1_000_000)}").update()
+        listOf("inbox", "notifications").forEach { Env.notificationDb.sql("TRUNCATE TABLE $it").update() }
         listOf("coupon_templates", "coupon_template_stats", "user_coupons", "coupon_usages", "coupon_usage_commands")
             .forEach { Env.couponDb.sql("TRUNCATE TABLE $it").update() }
         TestClock.reset()
         couponFaults.reset()
         pg.reset()
+        eventFaults.failNext.set(0)
+        sender.reset()
     }
 
     // ---- 도우미 ----
@@ -176,6 +225,21 @@ abstract class IntegrationTest {
 
     /** outbox가 빌 때까지 릴레이(재시도 대기 중인 행은 시간을 돌려야 나갑니다). */
     fun relayAll() { repeat(10) { if (relay.relayOnce() == 0) return } }
+
+    /** 비동기(Kafka 소비)를 기다립니다. */
+    fun eventually(timeoutMs: Long = 15_000, block: () -> Unit) {
+        val end = System.currentTimeMillis() + timeoutMs
+        while (true) {
+            try { return block() } catch (e: AssertionError) { if (System.currentTimeMillis() > end) throw e }
+            Thread.sleep(100)
+        }
+    }
+
+    fun inbox(orderId: Long) = Env.notificationDb.sql("SELECT type FROM inbox WHERE order_id = ? ORDER BY seq")
+        .param(orderId).query(String::class.java).list()
+
+    fun notificationStatus(orderId: Long) = Env.notificationDb.sql("SELECT type, status FROM notifications WHERE order_id = ? ORDER BY id")
+        .param(orderId).query { rs, _ -> rs.getString(1) to rs.getString(2) }.list()
 
     fun outboxRows() = db.sql("SELECT command, status, attempts FROM outbox ORDER BY id")
         .query { rs, _ -> Triple(rs.getString(1), rs.getString(2), rs.getInt(3)) }.list()

@@ -15,6 +15,7 @@ class CancelService(
     private val clock: Clock,
     private val pg: PaymentGateway,
     private val outbox: Outbox,
+    private val events: Events,
 ) {
     /** @param quantities itemId → 취소 수량. null이면 남은 전체. @return 환불액 */
     @Transactional
@@ -54,6 +55,9 @@ class CancelService(
             if (usageId != null) {
                 outbox.enqueue(orderId, "restore", usageId, mapOf("cancelCompletedAt" to now.toString(), "fault" to fault, "seq" to 3))
             }
+            events.record(orderId, "ORDER_CANCELED", mapOf("refundAmount" to refund, "reason" to fault))
+        } else {
+            events.record(orderId, "ORDER_PARTIALLY_CANCELED", mapOf("refundAmount" to refund, "canceledUnits" to chosen.size))
         }
         return refund
     }

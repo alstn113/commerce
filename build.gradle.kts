@@ -42,7 +42,16 @@ subprojects {
 
 project(":order-service") {
     dependencies {
-        // 통합 테스트에서 쿠폰 서비스를 같은 JVM에 별도 포트로 띄웁니다. 운영 코드는 HTTP로만 부릅니다.
+        "implementation"("org.springframework.kafka:spring-kafka")
+        // 통합 테스트는 이 모듈에 모아 세 서비스를 같은 JVM에 각자 포트로 띄웁니다. 운영 코드는 HTTP·Kafka로만 말합니다.
         "testImplementation"(project(":coupon-service"))
+        "testImplementation"(project(":notification-service"))
+        "testImplementation"("org.testcontainers:kafka")
+    }
+}
+
+project(":notification-service") {
+    dependencies {
+        "implementation"("org.springframework.kafka:spring-kafka")
     }
 }

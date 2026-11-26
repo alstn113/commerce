@@ -33,6 +33,11 @@ class OrderApplication {
     @ConditionalOnMissingBean
     fun couponClient(props: CommerceProps): CouponClient = HttpCouponClient(props.couponBaseUrl)
 
+    /** 파티션 3개: 키 = orderId라 주문별 순서는 파티션 안에서 지켜지고, 소비자는 최대 3개까지 나눠 읽습니다. */
+    @Bean
+    fun orderEventsTopic(): org.apache.kafka.clients.admin.NewTopic =
+        org.springframework.kafka.config.TopicBuilder.name(ORDER_EVENTS_TOPIC).partitions(3).replicas(1).build()
+
     @Bean
     @ConditionalOnMissingBean
     fun paymentGateway(clock: Clock, props: CommerceProps): PaymentGateway = FakePaymentGateway(clock, props.fakePgLatency)
