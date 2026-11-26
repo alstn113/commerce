@@ -51,7 +51,11 @@ object TossCodes {
  * - 이미 DONE인 결제를 새 키로 다시 승인하면 400 ALREADY_PROCESSED_PAYMENT
  * 가정(문서에서 확인 못 함): 같은 키·다른 본문은 400 INVALID_REQUEST로 거절. 금액 불일치도 400 INVALID_REQUEST.
  */
-class FakePaymentGateway(private val clock: Clock) : PaymentGateway {
+class FakePaymentGateway(
+    private val clock: Clock,
+    /** 부하 측정용 응답 지연(가정 값, 토스 실제 지연은 문서에 없음). 잠금 밖에서 잠듭니다. */
+    private val latency: Duration = Duration.ZERO,
+) : PaymentGateway {
     enum class Fault { DECLINE, TIMEOUT_BEFORE, TIMEOUT_AFTER_APPROVE, PROCESSING, PROVIDER_ERROR }
 
     private class Payment(val paymentKey: String, val orderId: String, val amount: Long, val authAt: Instant) {
@@ -78,8 +82,12 @@ class FakePaymentGateway(private val clock: Clock) : PaymentGateway {
         return key
     }
 
-    @Synchronized
     override fun confirm(paymentKey: String, orderId: String, amount: Long, idempotencyKey: String): TossPayment {
+        if (!latency.isZero) Thread.sleep(latency.toMillis())
+        return synchronized(this) { confirmLocked(paymentKey, orderId, amount, idempotencyKey) }
+    }
+
+    private fun confirmLocked(paymentKey: String, orderId: String, amount: Long, idempotencyKey: String): TossPayment {
         confirmCalls.incrementAndGet()
         if (down) throw PgTimeoutException()
         val idemKey = "confirm|$idempotencyKey"

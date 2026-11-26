@@ -17,6 +17,9 @@ data class CommerceProps(
     val reconcileAfter: Duration,
     val manualReviewAfter: Duration,
     val jobsEnabled: Boolean,
+    val fakePgLatency: Duration = Duration.ZERO,
+    /** outbox 릴레이 동시 작업자 수. SKIP LOCKED라 늘려도 같은 행을 두 번 보내지 않습니다. */
+    val relayWorkers: Int = 1,
 )
 
 @SpringBootApplication
@@ -32,7 +35,7 @@ class OrderApplication {
 
     @Bean
     @ConditionalOnMissingBean
-    fun paymentGateway(clock: Clock): PaymentGateway = FakePaymentGateway(clock)
+    fun paymentGateway(clock: Clock, props: CommerceProps): PaymentGateway = FakePaymentGateway(clock, props.fakePgLatency)
 }
 
 fun main(args: Array<String>) {
