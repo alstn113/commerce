@@ -29,7 +29,7 @@ class NotificationTest : IntegrationTest() {
         pay(o, 1, c)
         eventRelay.relayOnce() shouldBe 1
         eventually { inbox(o) shouldContainExactly listOf("ORDER_PAID") }
-        dispatcher.dispatchOnce()
+        dispatcher()
         notificationStatus(o) shouldContainExactly listOf("ORDER_PAID" to "SENT")
         sender.sent.single().message shouldContain "17000원"
     }
@@ -91,7 +91,7 @@ class NotificationTest : IntegrationTest() {
         eventRelay.relayOnce()
         eventually { (inbox(o1) + inbox(o2)).size shouldBe 2 } // 업체가 죽어도 받기는 계속됨
 
-        repeat(4) { dispatcher.dispatchOnce(); TestClock.advance(Duration.ofMinutes(2)) }
+        repeat(4) { dispatcher(); TestClock.advance(Duration.ofMinutes(2)) }
         notificationStatus(o1).single().second shouldBe "PENDING"  // 4번 실패, 아직 한도 전
 
         // o1만 살려 보내고, o2는 계속 실패시켜 한도를 넘김
@@ -99,12 +99,12 @@ class NotificationTest : IntegrationTest() {
         sender.failNext.set(0)
         val ids = Env.notificationDb.sql("SELECT id FROM notifications ORDER BY order_id").query(Long::class.java).list()
         Env.notificationDb.sql("UPDATE notifications SET next_attempt_at = '2100-01-01' WHERE id = ?").param(ids[1]).update()
-        dispatcher.dispatchOnce()
+        dispatcher()
         notificationStatus(o1).single().second shouldBe "SENT"
 
         sender.down = true
         Env.notificationDb.sql("UPDATE notifications SET next_attempt_at = '2000-01-01' WHERE id = ?").param(ids[1]).update()
-        dispatcher.dispatchOnce()
+        dispatcher()
         notificationStatus(o2).single().second shouldBe "DEAD"
     }
 
@@ -152,7 +152,7 @@ class NotificationTest : IntegrationTest() {
         orders.expireUnpaid()
         eventRelay.relayOnce()
         eventually { inbox(o) shouldContainExactly listOf("ORDER_EXPIRED") }
-        dispatcher.dispatchOnce()
+        dispatcher()
         sender.sent.single().message shouldContain "결제 기한"
     }
 }

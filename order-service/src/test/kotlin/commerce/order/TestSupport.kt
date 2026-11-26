@@ -138,8 +138,8 @@ abstract class IntegrationTest {
     @Autowired lateinit var pg: FakePaymentGateway
     @Autowired lateinit var eventRelay: EventRelay
     @Autowired lateinit var eventFaults: FaultyEventPublisher
-    val sender get() = Env.notificationApp.getBean(commerce.notification.FakeMessageSender::class.java)
-    val dispatcher get() = Env.notificationApp.getBean(commerce.notification.Dispatcher::class.java)
+    val sender get() = Env.notificationApp.getBean(commerce.notification.infra.sender.FakeMessageSender::class.java)
+    val dispatcher get() = Env.notificationApp.getBean(commerce.notification.application.DispatchNotificationsService::class.java)
 
     /** 테스트가 직접 쿠폰 서비스를 부를 때(관리 API·상태 확인). 장애 주입을 거치지 않습니다. */
     val coupon: CouponClient by lazy { HttpCouponClient(Env.couponUrl) }
