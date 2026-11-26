@@ -124,6 +124,7 @@ class Jobs(
         (1..workers).map { pool.submit { while (relay.relayOnce() == 20) Unit } }.forEach { it.get() }
     }
     @Scheduled(fixedDelay = 500) fun events() { while (eventRelay.relayOnce() == 50) Unit }
+    @Scheduled(fixedDelay = 3_600_000) fun purge() { eventRelay.purgePublished() }
     @Scheduled(fixedDelay = 10_000) fun expire() { orders.expireUnpaid() }
     @Scheduled(fixedDelay = 10_000) fun reconcile() { payments.reconcile() }
     @Scheduled(fixedDelay = 10_000) fun hold() { payments.cancelHeld() }

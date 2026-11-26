@@ -66,12 +66,27 @@ class EventRelay(
 
     fun relayOnce(limit: Int = 50): Int {
         val rows = claim(limit)
+        var failures = 0
         rows.forEach { row ->
-            val ok = try {
-                publisher.publish(row.orderId.toString(), row.payload); true
+            // 연속 3번 실패면 브로커 장애로 보고 이번 회차의 나머지는 시도하지 않습니다(각각 시간 초과를 기다리며 스케줄러를 붙잡지 않게).
+            val ok = if (failures >= 3) false else try {
+                publisher.publish(row.orderId.toString(), row.payload); failures = 0; true
             } catch (e: Exception) {
+                failures++
                 log.warn("event {} publish failed, retry later", row.id, e); false
             }
+            if (!ok && row.attempts + 1 >= 10) log.error("ALERT event {} order={} failed {} times; later events of this order are waiting", row.id, row.orderId, row.attempts + 1)
+            runCatching { record(row, ok) }.onFailure { log.warn("event {} record failed, lease will expire and it will be resent", row.id, it) }
+        }
+        return rows.size
+    }
+
+    /** 오래된 발행 완료 행 정리. 쌓이면 집기 쿼리가 훑을 행이 계속 늘어납니다. */
+    fun purgePublished(olderThan: Duration = Duration.ofDays(7)): Int =
+        db.sql("DELETE FROM order_events WHERE status = 'PUBLISHED' AND created_at < ? LIMIT 1000")
+            .param(clock.instant().minus(olderThan).ts()).update()
+
+    private fun record(row: Row, ok: Boolean) {
             tx.execute {
                 if (ok) {
                     db.sql("UPDATE order_events SET status = 'PUBLISHED', attempts = attempts + 1, lease_token = NULL WHERE id = ? AND lease_token = ?")
@@ -84,8 +99,6 @@ class EventRelay(
                     ).params(clock.instant().plus(backoff).ts(), row.id, row.token).update()
                 }
             }
-        }
-        return rows.size
     }
 
     private fun claim(limit: Int): List<Row> = tx.execute {

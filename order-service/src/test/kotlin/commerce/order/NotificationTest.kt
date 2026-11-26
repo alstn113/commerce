@@ -130,4 +130,29 @@ class NotificationTest : IntegrationTest() {
             values.contains("{깨진 JSON") shouldBe true
         }
     }
+
+    @Test
+    fun `알림 DB가 잠깐 안 될 때 정상 사건은 DLT로 버리지 않고 복구 뒤 처리`() {
+        val o = orderOf(1, product(20_000) to 1)
+        pay(o, 1)
+        Env.notificationDb.sql("RENAME TABLE inbox TO inbox_down").update() // DB 일시 장애 흉내
+        try {
+            eventRelay.relayOnce()
+            Thread.sleep(3_000) // 그동안 소비자는 간격을 늘리며 재시도
+        } finally {
+            Env.notificationDb.sql("RENAME TABLE inbox_down TO inbox").update()
+        }
+        eventually(40_000) { inbox(o) shouldContainExactly listOf("ORDER_PAID") }
+    }
+
+    @Test
+    fun `미결제 만료도 알림이 간다`() {
+        val o = orderOf(1, product(20_000) to 1)
+        TestClock.advance(Duration.ofMinutes(16))
+        orders.expireUnpaid()
+        eventRelay.relayOnce()
+        eventually { inbox(o) shouldContainExactly listOf("ORDER_EXPIRED") }
+        dispatcher.dispatchOnce()
+        sender.sent.single().message shouldContain "결제 기한"
+    }
 }

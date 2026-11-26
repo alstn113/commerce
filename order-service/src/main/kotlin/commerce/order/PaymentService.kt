@@ -259,13 +259,13 @@ class PaymentService(
                 events.record(orderId, "ORDER_PAID", mapOf("paidAmount" to paid, "discountAmount" to a[3]))
             } else {
                 // 거절: 주문은 다시 결제 가능(PENDING), 쿠폰은 해제. 다른 카드로 재결제하면 새 시도·새 사용 건입니다.
-                db.sql(
+                val back = db.sql(
                     """UPDATE orders SET status = 'PENDING', active_attempt_id = NULL, discount_amount = 0, paid_amount = total_amount
                        WHERE id = ? AND status = 'PAYING' AND active_attempt_id = ?""",
                 ).params(orderId, attemptId).update()
                 db.sql("UPDATE order_units SET discount = 0, paid = unit_price WHERE order_id = ?").param(orderId).update()
                 orders.releaseAttempt(orderId, attemptId, usageId, from, "PAYMENT_FAILED")
-                events.record(orderId, "PAYMENT_FAILED")
+                if (back == 1) events.record(orderId, "PAYMENT_FAILED")
             }
         }
     }

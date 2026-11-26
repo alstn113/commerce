@@ -19,7 +19,6 @@ import org.springframework.scheduling.annotation.EnableScheduling
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
 import org.springframework.transaction.support.TransactionTemplate
-import org.springframework.util.backoff.FixedBackOff
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.RestController
@@ -39,15 +38,28 @@ class NotificationApplication {
     fun messageSender(): MessageSender = FakeMessageSender()
 
     /**
-     * 읽을 수 없는 메시지(독약)는 두 번 다시 시도한 뒤 order-events.DLT로 보내고 다음 메시지로 갑니다.
-     * 그러지 않으면 한 메시지가 그 파티션 전체를 영원히 막습니다.
+     * 실패를 두 종류로 나눕니다.
+     * - 읽을 수 없는 메시지(깨진 JSON, 필드 없음): 다시 해도 같으니 바로 order-events.DLT로 옮기고 다음 메시지로 갑니다.
+     * - 그 밖(DB 재시작·풀 고갈·데드락 등 일시 장애): 정상 사건이니 DLT로 버리지 않고 간격을 늘리며 계속 재시도합니다.
+     *   그동안 그 파티션은 멈추지만 유실은 없습니다(DB가 살아나면 이어서 처리).
      */
     @Bean
     fun errorHandler(kafka: KafkaTemplate<Any, Any>) = DefaultErrorHandler(
         // 이름을 명시(버전마다 기본 접미사가 다름), 파티션 -1 = DLT 파티션 수와 상관없이 Kafka가 고름
         DeadLetterPublishingRecoverer(kafka) { r, _ -> org.apache.kafka.common.TopicPartition("${r.topic()}.DLT", -1) },
-        FixedBackOff(0, 2),
-    )
+        org.springframework.util.backoff.ExponentialBackOff(500, 2.0).apply { maxInterval = 30_000 }, // 최대 시도 횟수 없음
+    ).apply {
+        addNotRetryableExceptions(
+            com.fasterxml.jackson.core.JsonProcessingException::class.java,
+            IllegalArgumentException::class.java,
+            java.time.format.DateTimeParseException::class.java,
+        )
+    }
+
+    /** DLT를 직접 만들어 둡니다. 브로커 자동 생성이 꺼져 있으면 DLT 발행이 실패해 파티션이 영원히 막히기 때문입니다. */
+    @Bean
+    fun deadLetterTopic(): org.apache.kafka.clients.admin.NewTopic =
+        org.springframework.kafka.config.TopicBuilder.name("order-events.DLT").partitions(3).replicas(1).build()
 }
 
 fun main(args: Array<String>) {
@@ -123,6 +135,7 @@ class OrderEventConsumer(
         "PAYMENT_FAILED" -> "주문 #$orderId 결제가 실패했어요. 다른 결제 수단으로 다시 시도해 주세요"
         "ORDER_PARTIALLY_CANCELED" -> "주문 #$orderId 일부가 취소됐어요. 환불 ${d.path("refundAmount").asLong()}원"
         "ORDER_CANCELED" -> "주문 #$orderId 이 취소됐어요. 환불 ${d.path("refundAmount").asLong()}원"
+        "ORDER_EXPIRED" -> "주문 #$orderId 결제 기한이 지나 주문이 취소됐어요"
         "COUPON_COMPENSATED" -> "주문 #$orderId 취소로 보상 쿠폰을 드렸어요. ${d.path("expiresAt").asText()}까지 쓸 수 있어요"
         else -> null // 모르는 사건은 inbox에만 남기고 알림은 안 보냄(새 사건 종류가 생겨도 소비가 멈추지 않게)
     }

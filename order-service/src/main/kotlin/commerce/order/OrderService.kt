@@ -15,6 +15,7 @@ class OrderService(
     private val props: CommerceProps,
     private val outbox: Outbox,
     private val tx: TransactionTemplate,
+    private val events: Events,
 ) {
     private val log = org.slf4j.LoggerFactory.getLogger(javaClass)
     // ---- 상품 · 장바구니 ----
@@ -101,6 +102,7 @@ class OrderService(
                     .params(id, now.ts()).update()
                 if (n == 1) {
                     restockAll(id)
+                    events.record(id, "ORDER_EXPIRED")
                     // PAYING에 못 간 시도(예약 중·결제창 대기): 쿠폰 응답을 받았든 못 받았든 해제를 보냅니다(묘비가 늦은 예약을 막음).
                     // 결제창에서 인증까지 했어도 confirm을 부르지 않았으니 토스에서는 돈이 나가지 않습니다.
                     db.sql("SELECT id, usage_id, status FROM payment_attempts WHERE order_id = ? AND status IN ('RESERVING', 'READY')")
