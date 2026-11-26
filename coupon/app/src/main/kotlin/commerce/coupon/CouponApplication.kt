@@ -12,6 +12,12 @@ class CouponApplication {
     @ConditionalOnMissingBean
     fun clock(): Clock = Clock.systemUTC()
 
+    @Bean
+    fun waitingRoomPolicy(
+        @org.springframework.beans.factory.annotation.Value("\${coupon.first-come.admit-per-second:500}") admitPerSecond: Int,
+        @org.springframework.beans.factory.annotation.Value("\${coupon.first-come.pass-seconds:60}") passSeconds: Long,
+    ) = commerce.coupon.application.WaitingRoomPolicy(admitPerSecond, java.time.Duration.ofSeconds(passSeconds))
+
     /** 발급 요청 토픽: 파티션 3, 키 = 템플릿 */
     @Bean
     fun issueRequestsTopic(): org.apache.kafka.clients.admin.NewTopic =

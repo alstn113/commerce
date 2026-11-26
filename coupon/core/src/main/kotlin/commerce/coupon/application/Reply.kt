@@ -8,7 +8,7 @@ data class Reply(val code: Int, val body: Map<String, Any?>) {
     val ok get() = code == OK
 
     companion object {
-        const val OK = 200; const val ACCEPTED = 202; const val UNAVAILABLE = 503; const val BAD_REQUEST = 400; const val NOT_FOUND = 404
+        const val OK = 200; const val ACCEPTED = 202; const val UNAVAILABLE = 503; const val FORBIDDEN = 403; const val BAD_REQUEST = 400; const val NOT_FOUND = 404
         const val CONFLICT = 409; const val UNPROCESSABLE = 422; const val TOO_EARLY = 425
 
         fun ok(vararg pairs: Pair<String, Any?>) = Reply(OK, mapOf(*pairs))

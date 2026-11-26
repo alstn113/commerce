@@ -32,6 +32,7 @@ class EnterFirstComeService(
         return when (entry) {
             FirstComeGatePort.Entry.NOT_FIRST_COME -> Reply.error(Reply.NOT_FOUND, "NOT_FIRST_COME")
             FirstComeGatePort.Entry.SOLD_OUT -> Reply.error(Reply.CONFLICT, "SOLD_OUT")
+            FirstComeGatePort.Entry.NOT_ADMITTED -> Reply.error(Reply.FORBIDDEN, "NOT_ADMITTED") // 대기열 이벤트: 줄 서서 입장권을 받아야 응모
             // Redis엔 당첨인데 DB 접수가 없으면(접수 기록 직전에 서버가 죽었거나 DB가 실패) 같은 사람의 재시도로 이어서 접수
             FirstComeGatePort.Entry.ALREADY -> {
                 val existing = try { entries.find(templateId, userId) } catch (e: Exception) {
@@ -90,7 +91,7 @@ class RepublishFirstComeService(
             val since = brokenSince.putIfAbsent(e.templateId, now) ?: now
             if (Duration.between(since, now) < REBUILD_GRACE) return@forEach // 다음 회차에(그동안 응모는 닫혀 있음)
             // Redis를 잃었으면 DB 기준(이미 접수·발급된 사람)으로 당첨 기록과 순번을 채운 뒤 정확한 종료 시각으로 엶
-            runCatching { gate.open(e.templateId, e.maxIssueCount, e.until, entries.takenUsers(e.templateId)) }
+            runCatching { gate.open(e.templateId, e.maxIssueCount, e.until, entries.takenUsers(e.templateId), e.waitingRoom) }
                 .onSuccess { brokenSince.remove(e.templateId); log.warn("first-come event {} was broken in Redis, rebuilt from DB and opened", e.templateId) }
         }
         var sent = 0

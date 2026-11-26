@@ -8,7 +8,7 @@ import commerce.coupon.domain.UsageStatus
 import java.time.Instant
 
 interface TemplateRepository {
-    fun create(name: String, policy: DiscountPolicy, maxIssueCount: Int, validDays: Int, firstCome: Boolean, createdAt: Instant): Long
+    fun create(name: String, policy: DiscountPolicy, maxIssueCount: Int, validDays: Int, firstCome: Boolean, createdAt: Instant, waitingRoom: Boolean = false): Long
     /** 한도 안일 때만 발급 수 +1(선착순 발급 소비자용, DB가 최종 판정). 넘으면 false. */
     fun tryIncrementIssueCount(templateId: Long): Boolean
     /** 아직 끝나지 않은 선착순 이벤트(만든 시각 + 유효기간 + 하루 전) */

@@ -40,6 +40,7 @@ class CouponController(
     private val findUsages: FindUsagesService,
     private val enterFirstCome: EnterFirstComeService,
     private val getFirstComeEntry: GetFirstComeEntryService,
+    private val waitingRoom: commerce.coupon.application.WaitingRoomService,
 ) {
     @PostMapping("/coupon-templates")
     fun createTemplate(@RequestBody req: CreateTemplateCommand) = mapOf("templateId" to createTemplate.invoke(req))
@@ -54,6 +55,13 @@ class CouponController(
 
     @GetMapping("/coupon-templates/{templateId}/entries/me")
     fun entry(@RequestHeader("X-User-Id") userId: Long, @PathVariable templateId: Long) = respond { getFirstComeEntry(templateId, userId) }
+
+    /** 대기열(로드맵 3단계): 줄 서기 → 순번·다시 물을 간격 → 입장(ADMITTED)되면 60초 안에 위 응모. 404 대기열 없는 이벤트, 409 매진. */
+    @PostMapping("/coupon-templates/{templateId}/queue")
+    fun join(@RequestHeader("X-User-Id") userId: Long, @PathVariable templateId: Long) = respond { waitingRoom(templateId, userId, join = true) }
+
+    @GetMapping("/coupon-templates/{templateId}/queue/me")
+    fun position(@RequestHeader("X-User-Id") userId: Long, @PathVariable templateId: Long) = respond { waitingRoom(templateId, userId, join = false) }
 
     @GetMapping("/users/{userId}/coupons")
     fun coupons(@PathVariable userId: Long) = getUserCoupons(userId)

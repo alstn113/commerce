@@ -46,6 +46,7 @@ object Env {
         .properties("spring.config.name=coupon")
         .initializers(ApplicationContextInitializer<GenericApplicationContext> { it.beanFactory.registerSingleton("clock", TestClock) })
         .run("--server.port=0", "--spring.datasource.url=${url("coupon_db")}", "--coupon.jobs-enabled=false",
+            "--coupon.first-come.admit-per-second=3", // 대기열 테스트: 1초에 3명씩 입장
             "--spring.kafka.bootstrap-servers=${kafka.bootstrapServers}",
             "--spring.data.redis.host=${redis.host}", "--spring.data.redis.port=${redis.getMappedPort(6379)}") as ServletWebServerApplicationContext)
         .also { ctx -> // 선착순 발급 소비자가 파티션을 받을 때까지(안 기다리면 첫 응모 테스트가 시간 초과)

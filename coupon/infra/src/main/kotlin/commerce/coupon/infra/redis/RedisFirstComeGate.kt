@@ -20,18 +20,25 @@ class RedisFirstComeGate(private val redis: StringRedisTemplate) : FirstComeGate
     private fun max(t: Long) = "fc:{$t}:max"
     private fun entries(t: Long) = "fc:{$t}:entries"
     private fun count(t: Long) = "fc:{$t}:count"
+    private fun passes(t: Long) = "fc:{$t}:passes"
 
     private val enterScript = DefaultRedisScript(
         """
-        local limit = redis.call('GET', KEYS[1])
-        if not limit then return 'NONE' end
+        local v = redis.call('GET', KEYS[1])
+        if not v then return 'NONE' end
+        local limit, wr = string.match(v, '^(%d+)|?(%d?)$') -- 한도와 대기열 여부를 한 키에(따로 두면 그 키만 잃었을 때 대기열 없이 열림)
         local n = redis.call('GET', KEYS[3])
         if not n then return 'NONE' end -- 순번 키만 잃었으면 0부터 세지 않고 닫음(복구 배치가 DB 기준으로 다시 지음)
         if tonumber(n) > 0 and redis.call('EXISTS', KEYS[2]) == 0 then return 'NONE' end -- 당첨 기록만 잃어도 닫음(이미 받은 사람이 또 받거나 남은 자리를 매진으로 오판)
         if redis.call('HEXISTS', KEYS[2], ARGV[1]) == 1 then return 'ALREADY' end
+        if wr == '1' then -- 대기열 이벤트: 유효한 입장권이 있어야 응모
+            local exp = redis.call('HGET', KEYS[4], ARGV[1])
+            if not exp or tonumber(exp) < tonumber(ARGV[2]) then return 'NOT_ADMITTED' end
+        end
         if tonumber(n) >= tonumber(limit) then return 'SOLD_OUT' end
         redis.call('INCR', KEYS[3])
         redis.call('HSET', KEYS[2], ARGV[1], ARGV[2])
+        if wr == '1' then redis.call('HDEL', KEYS[4], ARGV[1]) end -- 입장권은 한 번 쓰면 끝
         local at = redis.call('PEXPIRETIME', KEYS[1])
         if at > 0 and redis.call('PTTL', KEYS[2]) == -1 then redis.call('PEXPIREAT', KEYS[2], at) end -- 처음 생긴 해시도 이벤트와 함께 만료
         return 'WON'
@@ -53,22 +60,23 @@ class RedisFirstComeGate(private val redis: StringRedisTemplate) : FirstComeGate
         """.trimIndent(), Long::class.java,
     )
 
-    override fun open(templateId: Long, maxIssueCount: Int, until: Instant, taken: List<Long>) {
+    override fun open(templateId: Long, maxIssueCount: Int, until: Instant, taken: List<Long>, waitingRoom: Boolean) {
         if (!until.isAfter(Instant.now())) return // 끝난 이벤트는 열지 않음
         redis.execute(openScript, listOf(max(templateId), entries(templateId), count(templateId)),
-            maxIssueCount.toString(), until.toEpochMilli().toString(), *taken.map { it.toString() }.toTypedArray())
+            if (waitingRoom) "$maxIssueCount|1" else maxIssueCount.toString(), until.toEpochMilli().toString(), *taken.map { it.toString() }.toTypedArray())
     }
 
     /** 온전히 열림 = 한도·순번이 있고, 순번이 0보다 크면 당첨 기록도 있음. 아니면 복구 배치가 DB 기준으로 다시 지음 */
     override fun isOpen(templateId: Long): Boolean {
-        if (redis.hasKey(max(templateId)) != true) return false
+        if (redis.hasKey(max(templateId)) != true) return false // 한도 키에 대기열 여부도 들어 있어 함께 사라지고 함께 복구됨
         val n = redis.opsForValue().get(count(templateId))?.toLong() ?: return false
         return n == 0L || redis.hasKey(entries(templateId)) == true
     }
 
     override fun enter(templateId: Long, userId: Long, now: Instant): Entry =
-        when (redis.execute(enterScript, listOf(max(templateId), entries(templateId), count(templateId)), userId.toString(), now.toEpochMilli().toString())) {
+        when (redis.execute(enterScript, listOf(max(templateId), entries(templateId), count(templateId), passes(templateId)), userId.toString(), now.toEpochMilli().toString())) {
             "WON" -> Entry.WON
+            "NOT_ADMITTED" -> Entry.NOT_ADMITTED
             "ALREADY" -> Entry.ALREADY
             "SOLD_OUT" -> Entry.SOLD_OUT
             else -> Entry.NOT_FIRST_COME

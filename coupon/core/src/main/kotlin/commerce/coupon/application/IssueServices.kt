@@ -12,6 +12,8 @@ data class CreateTemplateCommand(
     val minOrderAmount: Long, val maxIssueCount: Int, val validDays: Int,
     /** 선착순 이벤트 쿠폰이면 true: 응모(Redis) → 큐 → 발급 */
     val firstCome: Boolean = false,
+    /** 선착순에 대기열(입장 제한)을 둘지: 토스급 유입처럼 응모 API를 바로 열면 Redis 키 하나가 못 받을 때 */
+    val waitingRoom: Boolean = false,
 )
 
 @Service
@@ -20,13 +22,13 @@ class CreateTemplateService(private val templates: TemplateRepository, private v
     operator fun invoke(c: CreateTemplateCommand): Long {
         require(c.maxIssueCount > 0) { "maxIssueCount" }
         require(c.validDays > 0) { "validDays" }
-        val id = templates.create(c.name, DiscountPolicy(c.discountType, c.discountValue, c.maxDiscount, c.minOrderAmount), c.maxIssueCount, c.validDays, c.firstCome, clock.instant())
+        val id = templates.create(c.name, DiscountPolicy(c.discountType, c.discountValue, c.maxDiscount, c.minOrderAmount), c.maxIssueCount, c.validDays, c.firstCome, clock.instant(), c.firstCome && c.waitingRoom)
         // 선착순이면 응모 판정용 한도를 Redis에 엽니다(유효기간 + 하루 뒤 키가 사라짐). DB 커밋 뒤에: 롤백되면 열리지 않게.
         // 여기서 열기가 실패해도 복구 배치가 DB 기준으로 다시 엽니다(RepublishFirstComeService).
         if (c.firstCome) {
             val until = clock.instant().plus(java.time.Duration.ofDays(c.validDays + 1L))
             org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(object : org.springframework.transaction.support.TransactionSynchronization {
-                override fun afterCommit() = gate.open(id, c.maxIssueCount, until)
+                override fun afterCommit() = gate.open(id, c.maxIssueCount, until, waitingRoom = c.waitingRoom)
             })
         }
         return id

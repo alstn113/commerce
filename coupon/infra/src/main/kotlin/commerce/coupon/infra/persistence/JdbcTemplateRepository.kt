@@ -9,11 +9,11 @@ import java.time.Instant
 
 @Repository
 class JdbcTemplateRepository(private val db: JdbcClient) : TemplateRepository {
-    override fun create(name: String, policy: DiscountPolicy, maxIssueCount: Int, validDays: Int, firstCome: Boolean, createdAt: Instant): Long {
+    override fun create(name: String, policy: DiscountPolicy, maxIssueCount: Int, validDays: Int, firstCome: Boolean, createdAt: Instant, waitingRoom: Boolean): Long {
         db.sql(
-            """INSERT INTO coupon_templates(name, discount_type, discount_value, max_discount, min_order_amount, max_issue_count, valid_days, first_come, created_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-        ).params(name, policy.type, policy.value, policy.maxDiscount, policy.minOrderAmount, maxIssueCount, validDays, firstCome, createdAt.ts()).update()
+            """INSERT INTO coupon_templates(name, discount_type, discount_value, max_discount, min_order_amount, max_issue_count, valid_days, first_come, created_at, waiting_room)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        ).params(name, policy.type, policy.value, policy.maxDiscount, policy.minOrderAmount, maxIssueCount, validDays, firstCome, createdAt.ts(), waitingRoom).update()
         val id = db.lastId()
         db.sql("INSERT INTO coupon_template_stats(template_id, issue_count) VALUES (?, 0)").param(id).update()
         return id
@@ -34,10 +34,10 @@ class JdbcTemplateRepository(private val db: JdbcClient) : TemplateRepository {
             }.single()
 
     override fun openFirstComeEvents(now: Instant): List<commerce.coupon.application.FirstComeEvent> = db.sql(
-        """SELECT id, max_issue_count, created_at, valid_days FROM coupon_templates
+        """SELECT id, max_issue_count, created_at, valid_days, waiting_room FROM coupon_templates
            WHERE first_come AND created_at IS NOT NULL AND DATE_ADD(created_at, INTERVAL valid_days + 1 DAY) > ?""",
     ).param(now.ts()).query { rs, _ ->
-        commerce.coupon.application.FirstComeEvent(rs.getLong(1), rs.getInt(2), rs.getTimestamp(3).toInstant().plus(java.time.Duration.ofDays(rs.getInt(4) + 1L)))
+        commerce.coupon.application.FirstComeEvent(rs.getLong(1), rs.getInt(2), rs.getTimestamp(3).toInstant().plus(java.time.Duration.ofDays(rs.getInt(4) + 1L)), rs.getBoolean(5))
     }.list()
 
     override fun tryIncrementIssueCount(templateId: Long) = db.sql(

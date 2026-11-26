@@ -6,12 +6,12 @@ import java.time.Instant
 
 /** 응모 판정(Redis). "이미 응모·한도·당첨 기록·순번"을 한 번의 원자 연산으로. 장애면 예외. */
 interface FirstComeGatePort {
-    enum class Entry { WON, ALREADY, SOLD_OUT, NOT_FIRST_COME }
+    enum class Entry { WON, ALREADY, SOLD_OUT, NOT_FIRST_COME, NOT_ADMITTED }
     /**
      * 이미 열려 있으면 그대로 둠(다시 불러도 안전). 열 때 taken(이미 접수·발급된 사용자)으로 당첨 기록과 순번을 먼저 채움:
      * Redis를 잃고 다시 열 때 순번이 0부터면 "접수인데 거절"이 생기기 때문(굿폰 설계: DB 스냅샷으로 새 세대 재구축).
      */
-    fun open(templateId: Long, maxIssueCount: Int, until: Instant, taken: List<Long> = emptyList())
+    fun open(templateId: Long, maxIssueCount: Int, until: Instant, taken: List<Long> = emptyList(), waitingRoom: Boolean = false)
     fun isOpen(templateId: Long): Boolean
     fun enter(templateId: Long, userId: Long, now: Instant): Entry
 }
@@ -41,4 +41,23 @@ interface FirstComeEntryRepository {
 }
 
 /** 열어야 할 선착순 이벤트(DB 기준): 응모 판정용 한도를 Redis에 다시 여는 데 씀 */
-data class FirstComeEvent(val templateId: Long, val maxIssueCount: Int, val until: Instant)
+data class FirstComeEvent(val templateId: Long, val maxIssueCount: Int, val until: Instant, val waitingRoom: Boolean = false)
+
+/**
+ * 대기열(로드맵 3단계, 입장 제한). 줄 서기 → 입장 배치가 정해진 속도로 앞에서부터 입장권(유효 시간) → 입장권이 있어야 응모.
+ * 실무: G마켓 Redcarpet(Redis Sorted Set 대기·진행), Cloudflare·Shopify 입장 제어. 재고·쿠폰은 세지 않고 들어오는 양만 조절합니다.
+ */
+interface WaitingRoomPort {
+    sealed interface Position {
+        data class Waiting(val rank: Long) : Position
+        data object Admitted : Position
+        data object SoldOut : Position
+        data object None : Position
+        data object NoQueue : Position
+    }
+    /** 줄 서기(이미 서 있으면 그 자리 그대로) */
+    fun join(templateId: Long, userId: Long, now: Instant): Position
+    fun position(templateId: Long, userId: Long, now: Instant): Position
+    /** 이번 1초에 아직 안 했으면 앞에서부터 최대 n명 입장(이벤트 전체에서 1초에 한 번, 서버가 여러 대여도). @return 입장시킨 수 */
+    fun admit(templateId: Long, n: Int, now: Instant, passFor: java.time.Duration): Int
+}
