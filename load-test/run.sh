@@ -19,14 +19,14 @@ up)
   until docker exec commerce-k6-mysql mysql -uroot -proot -e "CREATE DATABASE IF NOT EXISTS coupon_db; CREATE DATABASE IF NOT EXISTS notification_db" >/dev/null 2>&1; do sleep 2; done
   docker inspect commerce-k6-kafka >/dev/null 2>&1 || docker run -d --name commerce-k6-kafka -p 9092:9092 apache/kafka:4.1.1 >/dev/null
   JAVA_HOME=$JDK ./gradlew -q bootJar
-  $JDK/bin/java -Xms512m -Xmx512m -jar coupon-service/build/libs/coupon-service.jar \
+  $JDK/bin/java -Xms512m -Xmx512m -jar coupon/app/build/libs/coupon-service.jar \
     --spring.datasource.url="$(printf "$URL" coupon_db)" --server.port=$CP > $OUT/coupon.log 2>&1 &
   echo $! > $OUT/coupon.pid
-  $JDK/bin/java -Xms512m -Xmx512m -jar order-service/build/libs/order-service.jar \
+  $JDK/bin/java -Xms512m -Xmx512m -jar order/app/build/libs/order-service.jar \
     --spring.datasource.url="$(printf "$URL" order_db)" --server.port=$OP --commerce.coupon-base-url=http://localhost:$CP --commerce.dev-endpoints=true \
     --commerce.fake-pg-latency=$LATENCY --commerce.relay-workers=${RELAY_WORKERS:-1} > $OUT/order.log 2>&1 &
   echo $! > $OUT/order.pid
-  $JDK/bin/java -Xms256m -Xmx256m -jar notification-service/build/libs/notification-service.jar \
+  $JDK/bin/java -Xms256m -Xmx256m -jar notification/app/build/libs/notification-service.jar \
     --spring.datasource.url="$(printf "$URL" notification_db)" --server.port=$NP > $OUT/notification.log 2>&1 &
   echo $! > $OUT/notification.pid
   until curl -sf -o /dev/null -X POST localhost:$OP/webhooks/toss -H 'Content-Type: application/json' -d '{}' \

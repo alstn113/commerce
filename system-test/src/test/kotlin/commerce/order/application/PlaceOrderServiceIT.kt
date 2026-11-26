@@ -1,0 +1,82 @@
+package commerce.order.application
+
+import commerce.order.application.*
+import commerce.order.domain.*
+import commerce.order.infra.coupon.*
+import commerce.order.infra.toss.*
+import commerce.order.infra.toss.FakeTossPayments.Fault
+import commerce.system.support.*
+import commerce.system.support.FaultyCouponHttp.Mode
+import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
+import io.kotest.matchers.ints.shouldBeGreaterThan
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
+import org.apache.kafka.clients.consumer.ConsumerConfig
+import org.apache.kafka.clients.consumer.KafkaConsumer
+import org.apache.kafka.clients.producer.ProducerRecord
+import org.apache.kafka.common.serialization.StringDeserializer
+import org.junit.jupiter.api.Test
+import org.springframework.kafka.config.KafkaListenerEndpointRegistry
+import java.sql.DriverManager
+import java.time.Duration
+import java.util.UUID
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+
+/** 장바구니 → 주문: 가격 스냅샷과 선착순 재고(조건부 차감). */
+class PlaceOrderServiceIT : AbstractIntegrationTest() {
+
+    @Test
+    fun `주문 시점의 상품 가격으로 스냅샷한다`() {
+        val p = product(10_000)
+        addCartItem(1, p, 1)
+        addCartItem(1, p, 2) // 담기 = 더하기
+        getCart(1).single().quantity shouldBe 3
+        changeCartItemQuantity(1, p, 2)
+        changeProductPrice(p, 12_000) // 담은 뒤 가격 인상
+
+        val orderId = placeOrder(1)
+
+        getOrder(orderId)["totalAmount"] shouldBe 24_000L
+        getCart(1) shouldBe emptyList()
+    }
+
+    @Test
+    fun `수량을 0으로 바꾸면 담은 상품을 지우고 빈 장바구니는 주문을 거부한다`() {
+        val p = product(1_000)
+        addCartItem(1, p, 1)
+        changeCartItemQuantity(1, p, 0)
+        shouldThrow<ApiException> { placeOrder(1) }.code shouldBe "CART_EMPTY"
+    }
+
+    @Test
+    fun `재고 1개에 10명이 동시에 주문하면 1명만 성공한다`() {
+        val p = product(1_000, stock = 1)
+        (1L..10L).forEach { addCartItem(it, p, 1) }
+        val start = CountDownLatch(1)
+        val pool = Executors.newFixedThreadPool(10)
+        val results = (1L..10L).map { u ->
+            pool.submit<String> {
+                start.await()
+                runCatching { placeOrder(u) }.fold({ "OK" }, { (it as ApiException).code })
+            }
+        }
+        start.countDown()
+        results.map { it.get() } shouldContainExactlyInAnyOrder listOf("OK") + List(9) { "OUT_OF_STOCK" }
+        db.sql("SELECT stock FROM products WHERE id = ?").param(p).query(Int::class.java).single() shouldBe 0
+    }
+
+    @Test
+    fun `상품 하나라도 재고가 모자라면 주문 전체를 롤백한다`() {
+        val a = product(1_000, stock = 5)
+        val b = product(2_000, stock = 0)
+        addCartItem(1, a, 1)
+        addCartItem(1, b, 1)
+        shouldThrow<ApiException> { placeOrder(1) }.code shouldBe "OUT_OF_STOCK"
+        db.sql("SELECT stock FROM products WHERE id = ?").param(a).query(Int::class.java).single() shouldBe 5
+    }
+}

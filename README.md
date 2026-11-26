@@ -18,19 +18,34 @@
 JAVA_HOME=$HOME/Library/Java/JavaVirtualMachines/corretto-17.0.14/Contents/Home ./gradlew test
 ```
 
-Docker가 켜져 있어야 합니다(Testcontainers MySQL 8.4, Kafka 4.1). 통합 테스트는 `order-service` 모듈에 모여 있고, 세 서비스를 같은 JVM에 각자 포트로 띄웁니다.
+Docker가 켜져 있어야 합니다(Testcontainers MySQL 8.4, Kafka 4.1). 단위 테스트는 각 모듈에, 세 서비스를 같은 JVM에 각자 포트로 띄우는 통합·API·인수·경계 규칙 테스트는 `system-test`에 있습니다.
+
+## 모듈
+
+```
+order/        core(domain+application) · infra(JDBC·토스·쿠폰 HTTP·Kafka) · app(presentation+조립, order-service.jar)
+coupon/       core · infra(JDBC) · app(coupon-service.jar)
+notification/ core · infra(JDBC·가짜 업체) · app(Kafka 소비자, notification-service.jar)
+system-test/  통합·API·인수 테스트, LayerRuleTest
+```
+
+- core는 Spring의 context·tx(·dao)만 의존합니다. JDBC·웹·Kafka·Jackson이나 infra를 참조하면 **컴파일 오류**입니다.
+- 서비스끼리는 서로의 모듈을 의존하지 않습니다(HTTP·Kafka로만). 서버를 나눌 때 `order/*`만 떼어 가면 됩니다.
 
 ## 어디를 보면 되나
 
 | 파일 | 무엇 |
 |---|---|
-| `order-service/.../PaymentService.kt` | 결제 사가: prepare → confirm → 대조, 확정 거절 보상 |
-| `order-service/.../OrderService.kt` | 장바구니, 주문 생성(재고 조건부 차감), 미결제 만료 배치, 할인 안분 |
-| `order-service/.../Outbox.kt` | outbox와 `SKIP LOCKED` 릴레이, 425·5xx 재시도 |
-| `order-service/.../CancelService.kt` | 전체·부분 취소, 마지막 수량에서 restore |
-| `coupon-service/.../UsageService.kt` | reserve·confirm·release·restore, 명령 기록, 묘비 |
-| `coupon-service/.../IssueService.kt` | 선착순 발급(통계 행 잠금, 1인 1장) |
-| `order-service/.../Events.kt` | 주문 사건 기록과 Kafka 릴레이(주문별 순서) |
-| `notification-service/.../NotificationApplication.kt` | 소비자(inbox 중복 제거, DLT), 발송 작업(재시도, DEAD) |
+| `order/core/.../application/PaymentServices.kt` | 결제 사가: prepare → confirm → 대조·웹훅, 확정 거절 보상, PG 결론 반영 Handler |
+| `order/core/.../application/RelayServices.kt` | 쿠폰 명령·사건 릴레이(임대, 425·5xx 재시도, 주문별 순서) |
+| `order/core/.../application/CancelOrderService.kt` | 전체·부분 취소, 마지막 수량에서 restore |
+| `order/core/.../domain/Order.kt` | 상태 전이 표, PaymentOutcome·CouponReply, 할인 안분 |
+| `order/infra/.../toss/TossPaymentAdapter.kt` | 토스 오류 코드·조회 상태 → 승인/최종 실패/결과 불명 |
+| `order/infra/.../coupon/HttpCouponAdapter.kt` | 쿠폰 HTTP 상태 → 완료/나중에 다시/거절 |
+| `coupon/core/.../application/UsageServices.kt` | reserve·confirm·release·restore, 명령 기록, 묘비 |
+| `coupon/core/.../domain/Usage.kt` | 확정·해제·복원 판단(UsageRules) |
+| `coupon/core/.../application/IssueServices.kt` | 선착순 발급(통계 행 잠금, 1인 1장) |
+| `notification/core/.../application/Notifications.kt` | 받기(inbox 중복 제거)·발송(재시도, DEAD) |
+| `notification/app/.../NotificationApplication.kt` | Kafka 오류 처리기·DLT |
+| `system-test/...` | 통합·API·인수 테스트, 경계 규칙(LayerRuleTest) |
 | `load-test/` | k6 측정과 결과 |
-| `order-service/src/test/...` | 실패 경로마다 통합 테스트 |
