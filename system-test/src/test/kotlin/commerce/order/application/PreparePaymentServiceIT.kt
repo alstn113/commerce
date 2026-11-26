@@ -128,4 +128,13 @@ class PreparePaymentServiceIT : AbstractIntegrationTest() {
         late.body["code"] shouldBe "USAGE_CLOSED"
         couponStatus(c) shouldBe "ISSUED"
     }
+
+    @Test
+    fun `할인이 주문 금액 전부면 0원 결제로 보내지 않고 쿠폰을 풀어 준다`() {
+        val c = issued(template(value = 20_000, min = 0), 1)
+        val o = orderOf(1, product(20_000) to 1)
+        preparePayment(o, 1, c).code shouldBe "AMOUNT_TOO_SMALL"
+        relayAll()
+        couponStatus(c) shouldBe "ISSUED"
+    }
 }

@@ -49,10 +49,14 @@ class FakeTossPayments(
     val lookups = AtomicInteger()
     /** true면 토스에 아예 닿지 않음(모든 호출이 타임아웃) */
     @Volatile var down = false
+    /** 건별 조회만 실패(거래 목록은 됨) */
+    @Volatile var lookupDown = false
 
     fun inject(vararg f: Fault) = faults.addAll(f)
+    /** 아직 쓰이지 않은 주입 장애 수(테스트가 다음 테스트로 새지 않았는지 확인) */
+    fun pendingFaults() = faults.size
     fun canceledAmount(orderId: String) = byOrderId[orderId]?.canceled ?: 0
-    fun reset() { byOrderId.clear(); idem.clear(); faults.clear(); txs.clear(); confirmCalls.set(0); lookups.set(0); down = false }
+    fun reset() { byOrderId.clear(); idem.clear(); faults.clear(); txs.clear(); confirmCalls.set(0); lookups.set(0); down = false; lookupDown = false }
 
     /** 테스트 전용: 카드사 결론이 남(지연됐던 승인 요청의 결과) */
     @Synchronized
@@ -118,7 +122,7 @@ class FakeTossPayments(
 
     override fun getByOrderId(orderId: String): TossPayment? {
         lookups.incrementAndGet()
-        return if (down) throw PgTimeoutException() else byOrderId[orderId]?.also { expireIfLate(it) }?.view()
+        return if (down || lookupDown) throw PgTimeoutException() else byOrderId[orderId]?.also { expireIfLate(it) }?.view()
     }
 
     @Synchronized

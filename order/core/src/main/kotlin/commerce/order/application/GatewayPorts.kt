@@ -29,6 +29,7 @@ interface PaymentGatewayPort {
     // ---- 대사 ----
     /** 결제 한 건의 누적 상태. 없으면 null. */
     fun snapshot(attemptId: String): PgPayment?
+    /** 구간의 거래를 **빠짐없이**(토스는 페이지를 끝까지 넘겨서). 거래 대사가 이 목록으로 조회를 건너뛰므로, 잘린 목록은 불일치를 숨깁니다. */
     fun transactions(from: Instant, to: Instant): List<PgTransaction>
     fun settlements(soldDate: LocalDate): List<PgSettlement>
 }

@@ -41,7 +41,7 @@ class Jobs(
     @Scheduled(fixedDelay = 500) fun events() { while (relayOrderEvents() == 50) kotlin.Unit }
     // 아래는 인스턴스 중 한 대만: 릴레이와 달리 행을 임대로 나눠 집지 않아, 모두 돌면 같은 일을 N번 하고 대사 기록·경보도 N벌이 됩니다.
     @Scheduled(fixedDelay = 3_600_000) fun purge() = alone("purge") { while (purgeOrderEvents() == 1000) kotlin.Unit } // 1000줄씩, 남으면 계속
-    @Scheduled(fixedDelay = 10_000) fun expire() = alone("expire") { while (expireUnpaidOrders() == 500) kotlin.Unit } // 한 번에 500건 집음
+    @Scheduled(fixedDelay = 10_000) fun expire() = alone("expire") { while (expireUnpaidOrders() > 0) kotlin.Unit } // 한 번에 500건씩, 줄어드는 동안 계속
     @Scheduled(fixedDelay = 10_000) fun reconcile() = alone("reconcile") { reconcilePayments() } // 오래된 것부터 200건
     @Scheduled(fixedDelay = 10_000) fun hold() = alone("hold") { cancelHeldOrders() }
 

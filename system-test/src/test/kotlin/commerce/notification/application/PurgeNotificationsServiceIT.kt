@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test
 import java.time.Duration
 import java.util.UUID
 
-/** 수신함은 Kafka 재전달 기간보다 길게, 끝난 알림은 목록에 보이는 기간만. */
+/** 끝난 알림과 수신함은 목록에 보이는 기간(90일)만. 보낼 알림은 남김. */
 class PurgeNotificationsServiceIT : AbstractIntegrationTest() {
     private val nd = Env.notificationDb
     private fun count(sql: String) = nd.sql(sql).query(Int::class.java).single()
@@ -26,12 +26,12 @@ class PurgeNotificationsServiceIT : AbstractIntegrationTest() {
     fun `오래된 수신함과 끝난 알림만 지우고 보낼 알림은 남긴다`() {
         row(100, "SENT")    // 둘 다 지움
         row(100, "PENDING") // 수신함만 지움(보낼 알림은 남김)
-        row(20, "DEAD")     // 수신함만 지움(14일 지남), 알림은 90일 전이라 남김
+        row(20, "DEAD")     // 둘 다 남김(90일 전)
         row(1, "SENT")      // 둘 다 남김
 
         Env.notificationApp.getBean(PurgeNotificationsService::class.java)()
 
-        count("SELECT COUNT(*) FROM inbox") shouldBe 1
+        count("SELECT COUNT(*) FROM inbox") shouldBe 2
         nd.sql("SELECT status FROM notifications ORDER BY id").query(String::class.java).list() shouldBe listOf("PENDING", "DEAD", "SENT")
     }
 }

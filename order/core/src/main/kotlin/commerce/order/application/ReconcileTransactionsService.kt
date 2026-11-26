@@ -44,7 +44,8 @@ class ReconcileTransactionsService(
     operator fun invoke(from: Instant? = null, to: Instant = clock.instant()): Summary {
         val normal = to.minus(OVERLAP)
         val last = runs.lastFinishedTo(KIND)
-        return run(from ?: if (last != null && last.isBefore(normal)) last else normal, to)
+        // 따라잡을 때도 겹침을 둡니다: 지난 회차 끝 바로 앞 거래는 그 회차가 한 번밖에 못 봤을 수 있습니다(목록에 늦게 뜬 거래).
+        return run(from ?: if (last != null && last.isBefore(normal)) last.minus(OVERLAP) else normal, to)
     }
 
     private fun run(from: Instant, to: Instant): Summary {
@@ -56,12 +57,15 @@ class ReconcileTransactionsService(
         val pgApproved = txs.filter { it.kind == PgTransaction.Kind.APPROVE }.associate { it.attemptId to it.amount }
         val pgCanceled = txs.filter { it.kind == PgTransaction.Kind.CANCEL }.map { it.attemptId }.toSet()
         val issues = mutableMapOf<ReconIssue, Int>()
+        var failed = 0
         candidates.filter { Reconciliation.needsDetail(ledgers[it], pgApproved[it], it in pgCanceled || it in canceledByUs) }.forEach { id ->
             runCatching { checkOne(runId, id) }
                 .onSuccess { issue -> if (issue != null) issues.merge(issue, 1, Int::plus) }
-                .onFailure { log.warn("reconcile {} failed, next round", id, it) }
+                .onFailure { failed++; log.warn("reconcile {} failed, next round", id, it) }
         }
-        runs.finishRun(runId, candidates.size, issues.values.sum(), issues.toString(), clock.instant())
+        // 못 본 건이 있으면 회차를 끝난 것으로 적지 않습니다: 다음 회차가 이 구간부터 다시 보게(끝났다고 적으면 따라잡기가 건너뜀).
+        if (failed > 0) log.error("ALERT reconcile run {} left {} attempts unchecked; window stays open", runId, failed)
+        else runs.finishRun(runId, candidates.size, issues.values.sum(), issues.toString(), clock.instant())
         return Summary(runId, candidates.size, issues)
     }
 

@@ -94,12 +94,27 @@ class ReconcileTransactionsServiceIT : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `앞 회차가 밀려 오래전에 끝났으면 그 끝부터 이어서 본다`() {
+    fun `앞 회차가 밀려 오래전에 끝났으면 그 끝보다 2시간 앞부터 이어서 본다`() {
         val stale = TestClock.instant().minus(Duration.ofHours(5))
         db.sql("INSERT INTO reconciliation_runs(kind, window_from, window_to, started_at, finished_at) VALUES ('TRANSACTION', ?, ?, ?, ?)")
             .params(stale.minus(Duration.ofHours(2)).ts(), stale.ts(), stale.ts(), stale.ts()).update()
         reconcileTransactions()
-        db.sql("SELECT window_from FROM reconciliation_runs ORDER BY id DESC LIMIT 1").query { rs, _ -> rs.getTimestamp(1).toInstant() }.single() shouldBe stale
+        db.sql("SELECT window_from FROM reconciliation_runs ORDER BY id DESC LIMIT 1").query { rs, _ -> rs.getTimestamp(1).toInstant() }.single() shouldBe stale.minus(Duration.ofHours(2))
+    }
+
+    @Test
+    fun `건별 조회가 실패한 회차는 끝난 것으로 적지 않아 다음 따라잡기가 다시 본다`() {
+        val o = orderOf(1, product(10_000) to 1)
+        val prep = preparePayment(o, 1, null)
+        widget(prep)
+        TestClock.advance(Duration.ofMinutes(16))
+        expireUnpaidOrders()
+        pg.forceApprove(prep.attemptId!!) // 조회가 필요한 건(PG 승인 + 우리는 포기)
+        TestClock.advance(Duration.ofSeconds(1)) // 구간 끝은 제외라 승인 시각보다 뒤에서 돌림
+        pg.lookupDown = true               // 거래 목록은 되고 건별 조회만 안 됨
+        reconcileTransactions().checked shouldBe 1
+        pg.lookupDown = false
+        db.sql("SELECT COUNT(*) FROM reconciliation_runs WHERE finished_at IS NOT NULL").query(Int::class.java).single() shouldBe 0
     }
 
     @Test

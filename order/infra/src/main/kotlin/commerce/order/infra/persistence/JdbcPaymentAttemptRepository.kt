@@ -50,6 +50,10 @@ class JdbcPaymentAttemptRepository(private val db: JdbcClient) : PaymentAttemptR
     override fun paymentKeyOf(id: String): String? =
         db.sql("SELECT payment_key FROM payment_attempts WHERE id = ?").param(id).query(String::class.java).optional().orElse(null)
 
+    override fun touch(id: String, now: Instant) {
+        db.sql("UPDATE payment_attempts SET updated_at = ? WHERE id = ?").params(now.ts(), id).update()
+    }
+
     override fun stuck(updatedBefore: Instant) = db.sql(
         "SELECT id, payment_key, amount, created_at FROM payment_attempts WHERE status IN ('PAYING', 'UNKNOWN') AND updated_at <= ? ORDER BY updated_at LIMIT 200",
     ).param(updatedBefore.ts()).query { rs, _ -> StuckAttempt(rs.getString(1), rs.getString(2), rs.getLong(3), rs.getTimestamp(4).toInstant()) }.list()

@@ -92,4 +92,16 @@ project(":system-test") {
         "testImplementation"("org.testcontainers:kafka")
         "testRuntimeOnly"("com.mysql:mysql-connector-j")
     }
+    // E2E는 앱 4개를 따로 띄우고 스케줄러를 켠 채 둡니다. 통합 테스트(앱 3개)와 한 JVM에 섞이면 메모리·시간이 서로 흔들리므로 작업을 나눕니다.
+    tasks.named<Test>("test") { exclude("commerce/e2e/**"); maxHeapSize = "1g" }
+    val e2e = tasks.register<Test>("e2eTest") {
+        description = "서비스 넷(주문 2대·쿠폰·알림)을 띄워 HTTP로만 흐름을 확인"
+        group = "verification"
+        testClassesDirs = project.the<SourceSetContainer>()["test"].output.classesDirs
+        classpath = project.the<SourceSetContainer>()["test"].runtimeClasspath
+        include("commerce/e2e/**")
+        maxHeapSize = "1g"
+        shouldRunAfter("test")
+    }
+    tasks.named("check") { dependsOn(e2e) }
 }

@@ -20,7 +20,9 @@ interface PaymentAttemptRepository {
     fun ready(id: String, discount: Long, amount: Long, now: Instant): Boolean
     fun startPaying(id: String, paymentKey: String, now: Instant)
     fun paymentKeyOf(id: String): String?
+    /** 결론이 안 난 시도 중 오래 손대지 않은 것부터 최대 200건. */
     fun stuck(updatedBefore: Instant): List<StuckAttempt>
+    fun touch(id: String, now: Instant)
     fun moveByUsage(usageId: String, from: AttemptStatus, to: AttemptStatus, now: Instant)
     /** from 상태일 때만 APPROVED + 승인 시각 기록(대사가 "우리가 승인을 기록함"을 판단하는 기준) */
     fun approve(id: String, from: AttemptStatus, now: Instant): Boolean

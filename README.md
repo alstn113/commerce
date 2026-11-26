@@ -52,5 +52,7 @@ system-test/  통합·API·인수 테스트, LayerRuleTest
 
 대사·만료·재조회·정리 배치는 MySQL `GET_LOCK`으로 인스턴스 중 한 대만 돕니다(`MySqlJobLock`). 릴레이는 임대로 나눠 집어 모두 돕니다.
 
+E2E는 `./gradlew e2eTest`(주문 서버 2대·쿠폰·알림을 스케줄러를 켠 채 띄워 HTTP로만 확인, `check`에 포함). `./gradlew test`는 E2E를 뺍니다.
+
 파일은 서비스·저장소 하나에 하나입니다(포트는 영역별 `*Ports.kt`). 사용자 ID는 게이트웨이가 넣는 `X-User-Id` 헤더에서만 받습니다.
 | `load-test/` | k6 측정과 결과 |

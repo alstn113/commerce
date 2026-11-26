@@ -43,6 +43,12 @@ class PreparePaymentService(
             }
         }
         val amount = total - discount
+        if (amount <= 0) {
+            // 할인이 주문 금액 전부면 PG로 보낼 금액이 없습니다(토스는 0원 결제를 받지 않음). 예약한 쿠폰을 풀고 거절합니다.
+            // shortcut: 0원 주문 완료(PG 없이 PAID) 경로는 없음. 필요하면 "결제 없이 확정" 갈래를 따로 둡니다.
+            tx.execute { releaser.release(orderId, a.id, a.usageId, setOf(AttemptStatus.RESERVING), ReleaseReason.PAYMENT_FAILED) }
+            return PayResult(422, "AMOUNT_TOO_SMALL", a.id)
+        }
         // 그 사이 만료 배치가 시도를 RELEASING으로 가져갔으면 false
         if (!attempts.ready(a.id, discount, amount, clock.instant())) return PayResult(409, "ORDER_EXPIRED", a.id)
         return PayResult(200, "READY", a.id, amount)

@@ -30,6 +30,7 @@ class ReconcilePaymentsService(
         // 이미 처리됐으면 첫 응답이 오고, 인증 후 10분이 지났으면 만료로 끝납니다. 조회조차 안 되면 결과 불명.
         val outcome = runCatching { pg.outcomeOf(s.id) ?: pg.confirm(s.paymentKey, s.id, s.amount) }.getOrDefault(PaymentOutcome.UNKNOWN)
         if (outcome == PaymentOutcome.UNKNOWN) {
+            attempts.touch(s.id, now) // 오래된 200건만 계속 돌지 않게 뒤로 보냄(사람 확인 시각은 created_at 기준이라 그대로)
             if (!s.createdAt.isAfter(now.minus(policy.manualReviewAfter)) &&
                 attempts.move(s.id, setOf(AttemptStatus.PAYING, AttemptStatus.UNKNOWN), AttemptStatus.MANUAL_REVIEW, now)) {
                 log.error("ALERT attempt {} unresolved, handed to manual review (coupon stays RESERVED)", s.id)
