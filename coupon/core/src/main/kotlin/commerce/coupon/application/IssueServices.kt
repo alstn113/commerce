@@ -10,15 +10,20 @@ import java.time.Clock
 data class CreateTemplateCommand(
     val name: String, val discountType: String, val discountValue: Long, val maxDiscount: Long? = null,
     val minOrderAmount: Long, val maxIssueCount: Int, val validDays: Int,
+    /** 선착순 이벤트 쿠폰이면 true: 응모(Redis) → 큐 → 발급 */
+    val firstCome: Boolean = false,
 )
 
 @Service
-class CreateTemplateService(private val templates: TemplateRepository) {
+class CreateTemplateService(private val templates: TemplateRepository, private val gate: FirstComeGatePort, private val clock: java.time.Clock) {
     @Transactional
     operator fun invoke(c: CreateTemplateCommand): Long {
         require(c.maxIssueCount > 0) { "maxIssueCount" }
         require(c.validDays > 0) { "validDays" }
-        return templates.create(c.name, DiscountPolicy(c.discountType, c.discountValue, c.maxDiscount, c.minOrderAmount), c.maxIssueCount, c.validDays)
+        val id = templates.create(c.name, DiscountPolicy(c.discountType, c.discountValue, c.maxDiscount, c.minOrderAmount), c.maxIssueCount, c.validDays, c.firstCome)
+        // 선착순이면 응모 판정용 한도를 Redis에 엽니다(유효기간 + 하루 뒤 키가 사라짐).
+        if (c.firstCome) gate.open(id, c.maxIssueCount, clock.instant().plus(java.time.Duration.ofDays(c.validDays + 1L)))
+        return id
     }
 }
 
@@ -36,6 +41,7 @@ class IssueCouponService(private val templates: TemplateRepository, private val 
         // 매진 뒤 몰린 요청이 통계 행 잠금 줄에 서서 커넥션을 쥐지 않게 합니다.
         val seen = templates.issueCount(templateId) ?: return Reply.error(Reply.NOT_FOUND, "TEMPLATE_NOT_FOUND")
         val t = templates.find(templateId)
+        if (t.firstCome) return Reply.error(Reply.CONFLICT, "USE_FIRST_COME_ENTRY") // 선착순은 응모로만(동기 발급으로 우회 금지)
         coupons.findIdByIssueKey(issueKey)?.let { return Reply.error(Reply.CONFLICT, "ALREADY_ISSUED", "userCouponId" to it) }
         if (seen >= t.maxIssueCount) return Reply.error(Reply.CONFLICT, "SOLD_OUT")
 

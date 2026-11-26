@@ -75,6 +75,11 @@ project(":order:infra") {
     }
 }
 project(":order:app") { dependencies { "implementation"("org.springframework.kafka:spring-kafka") } }
+// 선착순 쿠폰(로드맵 2단계): 응모 판정 Redis, 발급 요청 Kafka
+listOf(":coupon:infra", ":coupon:app").forEach { p -> project(p) { dependencies {
+    "implementation"("org.springframework.kafka:spring-kafka")
+    "implementation"("org.springframework.boot:spring-boot-starter-data-redis")
+} } }
 project(":notification:app") { dependencies { "implementation"("org.springframework.kafka:spring-kafka") } }
 
 // 세 서비스를 한 JVM에 각자 포트로 띄우는 통합·API·인수 테스트와 경계 규칙 테스트
@@ -87,6 +92,7 @@ project(":system-test") {
         "testImplementation"("org.springframework.boot:spring-boot-starter-web")
         "testImplementation"("org.springframework.boot:spring-boot-starter-jdbc")
         "testImplementation"("org.springframework.kafka:spring-kafka")
+        "testImplementation"("org.springframework.boot:spring-boot-starter-data-redis")
         "testImplementation"("com.fasterxml.jackson.module:jackson-module-kotlin")
         "testImplementation"("org.testcontainers:mysql")
         "testImplementation"("org.testcontainers:kafka")

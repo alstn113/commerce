@@ -35,6 +35,9 @@ object E2eEnv {
         }
     }
 
+    val redis: org.testcontainers.containers.GenericContainer<*> = org.testcontainers.containers.GenericContainer("redis:7.4-alpine")
+        .withExposedPorts(6379).also { it.start() }
+
     private fun url(db: String) = mysql.jdbcUrl.replace("/order_db", "/$db") +
         (if (mysql.jdbcUrl.contains('?')) "&" else "?") + "connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true"
 
@@ -43,7 +46,8 @@ object E2eEnv {
     private fun port(ctx: ServletWebServerApplicationContext) = "http://localhost:${ctx.webServer.port}"
 
     val coupon: String = port(SpringApplicationBuilder(CouponApplication::class.java).properties("spring.config.name=coupon")
-        .run("--server.port=0", "--spring.datasource.url=${url("coupon_db")}") as ServletWebServerApplicationContext)
+        .run("--server.port=0", "--spring.datasource.url=${url("coupon_db")}", "--spring.kafka.bootstrap-servers=${kafka.bootstrapServers}",
+            "--spring.data.redis.host=${redis.host}", "--spring.data.redis.port=${redis.getMappedPort(6379)}") as ServletWebServerApplicationContext)
 
     val notification: String = port(SpringApplicationBuilder(NotificationApplication::class.java).properties("spring.config.name=notification")
         .run("--server.port=0", "--spring.datasource.url=${url("notification_db")}", "--spring.kafka.bootstrap-servers=${kafka.bootstrapServers}")

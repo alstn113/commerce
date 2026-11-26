@@ -4,7 +4,9 @@ import commerce.coupon.application.ConfirmCommand
 import commerce.coupon.application.ConfirmUsageService
 import commerce.coupon.application.CreateTemplateCommand
 import commerce.coupon.application.CreateTemplateService
+import commerce.coupon.application.EnterFirstComeService
 import commerce.coupon.application.FindUsagesService
+import commerce.coupon.application.GetFirstComeEntryService
 import commerce.coupon.application.GetUserCouponsService
 import commerce.coupon.application.IssueCouponService
 import commerce.coupon.application.ReleaseCommand
@@ -35,12 +37,21 @@ class CouponController(
     private val releaseUsage: ReleaseUsageService,
     private val restoreUsage: RestoreUsageService,
     private val findUsages: FindUsagesService,
+    private val enterFirstCome: EnterFirstComeService,
+    private val getFirstComeEntry: GetFirstComeEntryService,
 ) {
     @PostMapping("/coupon-templates")
     fun createTemplate(@RequestBody req: CreateTemplateCommand) = mapOf("templateId" to createTemplate.invoke(req))
 
     @PostMapping("/coupon-templates/{templateId}/issue")
     fun issue(@PathVariable templateId: Long, @RequestBody req: IssueRequest) = respond { issueCoupon(templateId, req.userId) }
+
+    /** 선착순 응모: 202 접수(발급은 큐에서), 409 매진·이미 응모, 503 판정·큐 장애. 결과는 아래 조회로. */
+    @PostMapping("/coupon-templates/{templateId}/entries")
+    fun enter(@PathVariable templateId: Long, @RequestBody req: IssueRequest) = respond { enterFirstCome(templateId, req.userId) }
+
+    @GetMapping("/coupon-templates/{templateId}/entries/{userId}")
+    fun entry(@PathVariable templateId: Long, @PathVariable userId: Long) = respond { getFirstComeEntry(templateId, userId) }
 
     @GetMapping("/users/{userId}/coupons")
     fun coupons(@PathVariable userId: Long) = getUserCoupons(userId)

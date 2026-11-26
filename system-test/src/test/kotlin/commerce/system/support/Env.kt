@@ -26,6 +26,10 @@ object Env {
             it.createStatement().execute("CREATE DATABASE notification_db")
         } }
 
+    /** 선착순 쿠폰 응모 판정용(쿠폰 서비스). 테스트마다 비웁니다. */
+    val redis: org.testcontainers.containers.GenericContainer<*> = org.testcontainers.containers.GenericContainer("redis:7.4-alpine")
+        .withExposedPorts(6379).also { it.start() }
+
     val kafka: org.testcontainers.kafka.KafkaContainer = org.testcontainers.kafka.KafkaContainer("apache/kafka:4.1.1").also { k ->
         k.start()
         // 토픽을 먼저 만들어 둬야 소비자가 처음부터 파티션 3개를 받습니다(운영에서는 주문 서비스의 NewTopic이 만듦).
@@ -38,10 +42,17 @@ object Env {
     fun url(db: String) = mysql.jdbcUrl.replace("/order_db", "/$db") +
         (if (mysql.jdbcUrl.contains('?')) "&" else "?") + "connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true"
 
-    val couponApp: ServletWebServerApplicationContext = SpringApplicationBuilder(CouponApplication::class.java)
+    val couponApp: ServletWebServerApplicationContext = (SpringApplicationBuilder(CouponApplication::class.java)
         .properties("spring.config.name=coupon")
         .initializers(ApplicationContextInitializer<GenericApplicationContext> { it.beanFactory.registerSingleton("clock", TestClock) })
-        .run("--server.port=0", "--spring.datasource.url=${url("coupon_db")}", "--coupon.jobs-enabled=false") as ServletWebServerApplicationContext
+        .run("--server.port=0", "--spring.datasource.url=${url("coupon_db")}", "--coupon.jobs-enabled=false",
+            "--spring.kafka.bootstrap-servers=${kafka.bootstrapServers}",
+            "--spring.data.redis.host=${redis.host}", "--spring.data.redis.port=${redis.getMappedPort(6379)}") as ServletWebServerApplicationContext)
+        .also { ctx -> // 선착순 발급 소비자가 파티션을 받을 때까지(안 기다리면 첫 응모 테스트가 시간 초과)
+            val registry = ctx.getBean(org.springframework.kafka.config.KafkaListenerEndpointRegistry::class.java)
+            val end = System.currentTimeMillis() + 60_000
+            while (registry.listenerContainers.sumOf { it.assignedPartitions?.size ?: 0 } < 3 && System.currentTimeMillis() < end) Thread.sleep(200)
+        }
 
     val couponUrl = "http://localhost:${couponApp.webServer.port}"
 

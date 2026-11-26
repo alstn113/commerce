@@ -19,7 +19,8 @@ data class DiscountPolicy(val type: String, val value: Long, val maxDiscount: Lo
         minOf(amount, if (type == "FIXED") value else minOf(amount * value / 100, maxDiscount ?: Long.MAX_VALUE))
 }
 
-data class CouponTemplate(val id: Long, val policy: DiscountPolicy, val maxIssueCount: Int, val validDays: Int) {
+/** @param firstCome 선착순 이벤트 쿠폰: 동기 발급 대신 응모(Redis 판정) → 큐 → 발급 */
+data class CouponTemplate(val id: Long, val policy: DiscountPolicy, val maxIssueCount: Int, val validDays: Int, val firstCome: Boolean = false) {
     fun expiresAt(issuedAt: Instant): Instant = issuedAt.plus(Duration.ofDays(validDays.toLong()))
 }
 

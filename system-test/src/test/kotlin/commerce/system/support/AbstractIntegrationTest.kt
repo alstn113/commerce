@@ -68,6 +68,7 @@ abstract class AbstractIntegrationTest {
         db.sql("ALTER TABLE orders AUTO_INCREMENT = ${orderIdBase.addAndGet(1_000_000)}").update()
         DataCleaner.clean(Env.notificationDb)
         DataCleaner.clean(Env.couponDb)
+        Env.redis.execInContainer("redis-cli", "FLUSHALL") // 선착순 응모 판정 값(템플릿 ID가 다시 1부터)
         TestClock.reset()
         couponFaults.reset()
         pg.reset()
@@ -90,11 +91,11 @@ abstract class AbstractIntegrationTest {
 
     fun template(
         type: String = "FIXED", value: Long = 3000, min: Long = 10_000, maxIssue: Int = 100,
-        validDays: Int = 30, maxDiscount: Long? = null,
+        validDays: Int = 30, maxDiscount: Long? = null, firstCome: Boolean = false,
     ): Long = (coupon.post(
         "/coupon-templates",
         mapOf("name" to "t", "discountType" to type, "discountValue" to value, "maxDiscount" to maxDiscount,
-            "minOrderAmount" to min, "maxIssueCount" to maxIssue, "validDays" to validDays),
+            "minOrderAmount" to min, "maxIssueCount" to maxIssue, "validDays" to validDays, "firstCome" to firstCome),
     ).body["templateId"] as Number).toLong()
 
     fun issue(templateId: Long, userId: Long) = coupon.post("/coupon-templates/$templateId/issue", mapOf("userId" to userId))
