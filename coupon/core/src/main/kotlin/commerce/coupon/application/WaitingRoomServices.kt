@@ -27,9 +27,11 @@ class WaitingRoomService(private val room: WaitingRoomPort, private val policy: 
                 // 순번이 멀면 덜 자주 묻게: 예상 대기의 절반, 1~10초
                 Reply.ok("status" to "WAITING", "rank" to p.rank, "etaSeconds" to etaSec, "pollAfterMs" to (etaSec * 500).coerceIn(1_000, 10_000))
             }
-            is WaitingRoomPort.Position.Admitted -> Reply.ok("status" to "ADMITTED", "passSeconds" to p.remainingMs / 1000)
+            // 올림: 999ms 남았는데 0초로 보이지 않게. 정확한 값은 passMs
+            is WaitingRoomPort.Position.Admitted -> Reply.ok("status" to "ADMITTED", "passSeconds" to (p.remainingMs + 999) / 1000, "passMs" to p.remainingMs)
             WaitingRoomPort.Position.SoldOut -> Reply.error(Reply.CONFLICT, "SOLD_OUT")
             WaitingRoomPort.Position.NoQueue -> Reply.error(Reply.NOT_FOUND, "NO_WAITING_ROOM")
+            WaitingRoomPort.Position.Recovering -> Reply.error(Reply.UNAVAILABLE, "QUEUE_RECOVERING") // 일부 키 유실: 줄은 그대로, 복구 뒤 다시 물으면 됨
             WaitingRoomPort.Position.None -> Reply.ok("status" to "NONE")
         }
     }

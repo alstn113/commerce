@@ -22,7 +22,9 @@ class FixedWindowLimiter(private val perSecond: Int, private val nowNanos: () ->
     fun tryAcquire(): Boolean {
         val w = Math.floorDiv(nowNanos(), 1_000_000_000L) // 단조 시계: 서버 시각을 되돌려도 창이 꼬이지 않음
         if (w != window) { window = w; used = 0 }
-        return ++used <= perSecond
+        if (used >= perSecond) return false // 거절은 세지 않음(한 창에 21억 번 넘게 와도 Int가 넘쳐 다시 열리지 않게)
+        used++
+        return true
     }
 }
 

@@ -55,6 +55,7 @@ interface WaitingRoomPort {
         data object SoldOut : Position
         data object None : Position
         data object NoQueue : Position
+        data object Recovering : Position // 일부 키 유실로 닫힘(평상시 NONE과 구분)
     }
     /** 줄 서기(이미 서 있으면 그 자리 그대로) */
     fun join(templateId: Long, userId: Long): Position

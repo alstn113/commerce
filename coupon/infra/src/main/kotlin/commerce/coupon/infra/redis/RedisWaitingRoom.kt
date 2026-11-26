@@ -21,11 +21,13 @@ class RedisWaitingRoom(private val redis: StringRedisTemplate) : WaitingRoomPort
     // 시각은 모두 Redis TIME(입장권 발급·조회·응모 검증이 한 시계). 앱 서버 시계가 서로 달라도 만료가 어긋나지 않음
     private val nowMs = "local t = redis.call('TIME'); local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)\n"
 
-    // 응모 판정과 같은 "온전히 열림" 검사: 한도·순번이 있고, 순번이 0보다 크면 당첨 기록도 있음. 아니면 닫힌 것으로(복구 배치가 다시 지음)
+    // 응모 판정과 같은 "온전히 열림" 검사: 한도·순번이 있고, 순번이 0보다 크면 당첨 기록도 있음.
+    // 한도 키가 없으면 열린 적 없음·끝남(NONE), 한도는 있는데 나머지가 비면 복구 대기(RECOVERING: 복구 배치가 DB 기준으로 다시 지음, 줄은 그대로)
     private val healthy = """
         local v = redis.call('GET', KEYS[1])
+        if not v then return 'NONE' end
         local n = redis.call('GET', KEYS[2])
-        if not v or not n or (tonumber(n) > 0 and redis.call('EXISTS', KEYS[7]) == 0) then return 'NONE' end
+        if not n or (tonumber(n) > 0 and redis.call('EXISTS', KEYS[7]) == 0) then return 'RECOVERING' end
         local limit, wr = string.match(v, '^(%d+)|?(%d?)$')
     """.trimIndent() + "\n"
 
@@ -34,7 +36,7 @@ class RedisWaitingRoom(private val redis: StringRedisTemplate) : WaitingRoomPort
         if wr ~= '1' then return 'NOQUEUE' end
         if tonumber(n) >= tonumber(limit) then return 'SOLDOUT' end
         local exp = redis.call('HGET', KEYS[4], ARGV[1])
-        if exp and tonumber(exp) >= now then return 'A' .. (tonumber(exp) - now) end
+        if exp and now < tonumber(exp) then return 'A' .. (tonumber(exp) - now) end -- 유효 구간은 now < exp(응모 Lua와 같은 경계)
     """.trimIndent()
 
     private val joinScript = DefaultRedisScript(head + """
@@ -58,14 +60,20 @@ class RedisWaitingRoom(private val redis: StringRedisTemplate) : WaitingRoomPort
         return 'W' .. r
     """.trimIndent(), String::class.java)
 
-    private val admitScript = DefaultRedisScript(nowMs + healthy.replace("return 'NONE'", "return 0") + """
+    private val admitScript = DefaultRedisScript(nowMs + healthy.replace("return 'NONE'", "return 0").replace("return 'RECOVERING'", "return 0") + """
         if not redis.call('SET', KEYS[5], '1', 'NX', 'PX', 1000) then return 0 end -- 이번 1초엔 이미 입장시킴
         local left = tonumber(limit) - tonumber(n)
         if left <= 0 then return 0 end -- 매진: 입장 멈춤
         local popped = redis.call('ZPOPMIN', KEYS[3], math.min(tonumber(ARGV[1]), left)) -- 한 번에 남은 수보다 많이 들이지 않음
-        local c = 0
-        for i = 1, #popped, 2 do redis.call('HSET', KEYS[4], popped[i], now + tonumber(ARGV[2])); c = c + 1 end
         local at = redis.call('PEXPIRETIME', KEYS[1])
+        local exp = now + tonumber(ARGV[2])
+        if at > 0 and at < exp then exp = at end -- 행사가 먼저 끝나면 입장권도 그때까지(조회가 남은 시간을 부풀리지 않게)
+        local c = 0
+        for i = 1, #popped, 2 do
+            redis.call('HSET', KEYS[4], popped[i], exp)
+            redis.call('HPEXPIREAT', KEYS[4], exp, 'FIELDS', 1, popped[i]) -- 안 쓴 입장권은 필드째 만료(Redis 7.4), 행사 끝까지 쌓이지 않음
+            c = c + 1
+        end
         if c > 0 and at > 0 and redis.call('PTTL', KEYS[4]) == -1 then redis.call('PEXPIREAT', KEYS[4], at) end
         return c
     """.trimIndent(), Long::class.java)
@@ -74,6 +82,7 @@ class RedisWaitingRoom(private val redis: StringRedisTemplate) : WaitingRoomPort
         r == null || r == "NONE" -> Position.None
         r == "NOQUEUE" -> Position.NoQueue
         r == "SOLDOUT" -> Position.SoldOut
+        r == "RECOVERING" -> Position.Recovering
         r.startsWith("A") -> Position.Admitted(r.substring(1).toLong())
         r.startsWith("W") -> Position.Waiting(r.substring(1).toLong())
         else -> Position.None

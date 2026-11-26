@@ -28,7 +28,9 @@ class WaitingRoomIT : AbstractIntegrationTest() {
         admit() shouldBe 0 // 같은 1초엔 한 번만(서버가 여러 대여도 속도가 곱해지지 않음)
 
         (1L..3L).forEach { me(t, it).map["status"] shouldBe "ADMITTED" }
-        ((me(t, 1).map["passSeconds"] as Number).toInt() in 58..60) shouldBe true // 남은 시간(Redis 시계)
+        // 남은 시간은 Redis 시계 기준: 앱 시계(TestClock)는 하루 전 고정이라 앱 시계로 계산했다면 맞지 않음
+        ((me(t, 1).map["passSeconds"] as Number).toInt() in 59..60) shouldBe true
+        ((me(t, 1).map["passMs"] as Number).toLong() in 58_000L..60_000L) shouldBe true
         me(t, 4).map["rank"] shouldBe 0 // 앞 3명이 빠져 맨 앞
         enter(t, 4).map["code"] shouldBe "NOT_ADMITTED"
         enter(t, 1).status shouldBe 202
@@ -73,7 +75,32 @@ class WaitingRoomIT : AbstractIntegrationTest() {
         admit() shouldBe 3; enter(t, 1).status shouldBe 202
         Env.redis.execInContainer("redis-cli", "DEL", "fc:{$t}:entries") // 응모가 닫히는 상태: 입장권도 주지 않음
         nextSecond(t); admit() shouldBe 0
-        join(t, 5).map["status"] shouldBe "NONE"
+        join(t, 5).map["code"] shouldBe "QUEUE_RECOVERING" // 평상시 NONE(줄에 없음)과 구분되는 503
+        me(t, 4).map["code"] shouldBe "QUEUE_RECOVERING"
+    }
+
+    @Test
+    fun `순번 카운터만 잃어도 줄 서기·조회·입장이 모두 닫히고 복구되면 줄 순서가 그대로다`() {
+        val t = template(maxIssue = 100, firstCome = true, waitingRoom = true)
+        (1L..3L).forEach { join(t, it) }
+        Env.redis.execInContainer("redis-cli", "DEL", "fc:{$t}:count")
+        join(t, 4).status shouldBe 503
+        me(t, 2).map["code"] shouldBe "QUEUE_RECOVERING"
+        admit() shouldBe 0
+        val job = Env.couponApp.getBean(RepublishFirstComeService::class.java)
+        job(); TestClock.advance(Duration.ofSeconds(31)); job() // 복구 배치: 두 번 연속 깨져 있어야 다시 지음
+        me(t, 2).map["rank"] shouldBe 1
+    }
+
+    @Test
+    fun `입장권은 행사 종료를 넘지 않고 안 쓰면 필드째 만료된다`() {
+        val t = template(maxIssue = 100, firstCome = true, waitingRoom = true)
+        join(t, 1)
+        Env.redis.execInContainer("redis-cli", "PEXPIRE", "fc:{$t}:max", "5000") // 행사가 5초 뒤 끝난다고 침
+        admit() shouldBe 1
+        (me(t, 1).map["passSeconds"] as Number).toInt() shouldBe 5 // 60이 아니라 행사 끝까지(올림)
+        val fieldTtl = Env.redis.execInContainer("redis-cli", "HPTTL", "fc:{$t}:passes", "FIELDS", "1", "1").stdout.trim().lines().last().toLong()
+        (fieldTtl in 1..5000) shouldBe true
     }
 
     @Test
@@ -92,5 +119,16 @@ class WaitingRoomIT : AbstractIntegrationTest() {
         List(3) { l.tryAcquire() } shouldBe listOf(true, true, false)
         now += 1_000_000_000L
         l.tryAcquire() shouldBe true
+    }
+
+    @Test
+    fun `서버별 속도 제한은 동시에 몰려도 한 창에 정확히 한도만 통과시킨다`() {
+        val l = FixedWindowLimiter(500) { 10_000_000_000L } // 창 하나
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(16)
+        val passed = java.util.concurrent.atomic.AtomicInteger()
+        val start = java.util.concurrent.CountDownLatch(1)
+        repeat(2000) { pool.submit { start.await(); if (l.tryAcquire()) passed.incrementAndGet() } }
+        start.countDown(); pool.shutdown(); pool.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS)
+        passed.get() shouldBe 500
     }
 }

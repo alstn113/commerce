@@ -34,7 +34,7 @@ class RedisFirstComeGate(private val redis: StringRedisTemplate) : FirstComeGate
         if wr == '1' then -- 대기열 이벤트: 유효한 입장권이 있어야 응모
             local exp = redis.call('HGET', KEYS[4], ARGV[1])
             local t = redis.call('TIME') -- 입장권 만료는 Redis 시계로(발급도 Redis 시계)
-            if not exp or tonumber(exp) < tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000) then return 'NOT_ADMITTED' end
+            if not exp or tonumber(exp) <= tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000) then return 'NOT_ADMITTED' end -- 유효 구간 now < exp
         end
         if tonumber(n) >= tonumber(limit) then return 'SOLD_OUT' end
         redis.call('INCR', KEYS[3])
