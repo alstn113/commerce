@@ -77,4 +77,37 @@ class ReviewRegressionTest : IntegrationTest() {
         attempts(o).single()["status"] shouldBe "MANUAL_REVIEW"
         couponStatus(c) shouldBe "USED"
     }
+
+    @Test
+    fun `릴레이가 보내다 죽음 - 임대 기한이 지나면 다른 작업자가 다시 보낸다`() {
+        val c = issued(template(), 1)
+        val o = orderOf(1, product(20_000) to 1)
+        pay(o, 1, c)
+        // 작업자가 행을 집고(SENDING) 결과를 쓰기 전에 죽은 상태
+        db.sql("UPDATE outbox SET status = 'SENDING', lease_token = 'dead', lease_until = ? WHERE command = 'confirm'")
+            .param(TestClock.instant().plusSeconds(30).ts()).update()
+        relayAll()
+        couponStatus(c) shouldBe "RESERVED" // 기한 전에는 아무도 안 집음
+        TestClock.advance(Duration.ofSeconds(31))
+        relayAll()
+        couponStatus(c) shouldBe "USED"
+        outboxRows().single().second shouldBe "DONE"
+    }
+
+    @Test
+    fun `임대를 빼앗긴 늦은 작업자의 결과는 버린다`() {
+        val c = issued(template(), 1)
+        val o = orderOf(1, product(20_000) to 1)
+        pay(o, 1, c)
+        // 작업자 A가 보내기 직전에 멈춤 → 임대 만료 → 작업자 B가 집어서 끝냄 → A가 깨어나 보내고 기록하려 함
+        couponFaults.beforeOnce = "/confirm" to {
+            TestClock.advance(Duration.ofSeconds(31))
+            relay.relayOnce() shouldBe 1 // B
+        }
+        relay.relayOnce() // A
+        val row = outboxRows().single()
+        row.second shouldBe "DONE"
+        row.third shouldBe 1 // B의 기록만 반영됨
+        couponStatus(c) shouldBe "USED"
+    }
 }

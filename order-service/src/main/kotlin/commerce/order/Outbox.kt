@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
 import java.time.Duration
+import java.util.UUID
 
 /** 주문 상태를 바꾸는 트랜잭션 안에서 부릅니다. 상태 변경과 "쿠폰에 알릴 일"이 함께 커밋되거나 함께 사라집니다. */
 @Component
@@ -21,10 +22,12 @@ class Outbox(private val db: JdbcClient, private val clock: Clock, private val j
 }
 
 /**
- * outbox를 SKIP LOCKED로 한 행씩 집어 쿠폰 서비스에 HTTP로 보냅니다. 릴레이를 여러 개 띄워도 같은 행을 두 번 집지 않습니다.
- * 행마다 트랜잭션 하나: 보내는 동안 그 행 잠금을 쥐고, 응답에 따른 주문 쪽 후속 처리(시도 종료·이행 보류)를 같이 커밋합니다.
- * 한 행이 예상 밖 예외를 내도 그 행만 재시도로 미루고 다음 행으로 갑니다(맨 앞 행 하나가 outbox 전체를 막지 않게).
- * shortcut: HTTP 동안 트랜잭션을 열어 둠. 지연이 길어지면 "집기(lease) → 커밋 → 보내기 → 결과 기록" 두 단계로 나눕니다.
+ * outbox 릴레이. 세 단계로 나눠 **HTTP를 보내는 동안 DB 커넥션을 쥐지 않습니다.**
+ *   ① 집기: 짧은 트랜잭션에서 SKIP LOCKED로 행을 잡아 SENDING + 임대 토큰·기한을 적고 커밋
+ *   ② 보내기: 커넥션 없이 쿠폰 서비스에 HTTP
+ *   ③ 기록: 행마다 트랜잭션. 임대 토큰이 아직 내 것일 때만 결과와 주문 쪽 후속 처리(시도 종료·이행 보류)를 커밋
+ * 측정(노트북): 예전 방식(HTTP 동안 트랜잭션)은 작업자를 늘리면 요청 경로의 커넥션 풀을 빼앗았습니다. load-test/README.md.
+ * 보내다 죽은 작업자의 행은 임대 기한이 지나면 다시 집힙니다. 쿠폰 명령은 멱등이라 다시 보내도 같은 답입니다.
  */
 @Component
 class OutboxRelay(
@@ -36,43 +39,57 @@ class OutboxRelay(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    private data class Row(val id: Long, val orderId: Long, val command: String, val usageId: String, val payload: String, val attempts: Int)
+    private data class Row(
+        val id: Long, val orderId: Long, val command: String, val usageId: String, val payload: String, val attempts: Int, val token: String,
+    )
 
+    /** @return 이번에 집은 행 수 */
     fun relayOnce(limit: Int = 20): Int {
-        val since = clock.instant()
-        var sent = 0
-        while (sent < limit && relayOne(since)) sent++
-        return sent
+        val rows = claim(limit)
+        rows.forEach { row ->
+            val res = try {
+                send(row)
+            } catch (e: CouponUnavailableException) {
+                null
+            } catch (e: Exception) {
+                log.warn("outbox {} unexpected error, retry later", row.id, e)
+                null
+            }
+            try {
+                tx.execute { if (res == null) retry(row, "unavailable or error") else record(row, res) }
+            } catch (e: Exception) {
+                log.warn("outbox {} record failed, lease will expire and it will be resent", row.id, e)
+            }
+        }
+        return rows.size
     }
 
-    /** @param since 이번 회차 시작 시각. 이 회차에 미룬 행은 next_attempt_at이 그 뒤라 다시 집히지 않습니다. */
-    private fun relayOne(since: java.time.Instant): Boolean = tx.execute {
-        val row = db.sql(
-            """SELECT id, order_id, command, usage_id, payload, attempts FROM outbox
-               WHERE status = 'PENDING' AND next_attempt_at <= ? ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED""",
-        ).param(since.ts()).query { rs, _ ->
-            Row(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getInt(6))
-        }.optional().orElse(null) ?: return@execute false
-        try {
-            deliver(row)
-        } catch (e: Exception) {
-            log.warn("outbox {} unexpected error, retry later", row.id, e)
-            retry(row, "error ${e.javaClass.simpleName}")
-        }
-        true
+    private fun claim(limit: Int): List<Row> = tx.execute {
+        val now = clock.instant()
+        val token = UUID.randomUUID().toString()
+        val ids = db.sql(
+            """SELECT id FROM outbox
+               WHERE (status = 'PENDING' AND next_attempt_at <= ?) OR (status = 'SENDING' AND lease_until <= ?)
+               ORDER BY id LIMIT ? FOR UPDATE SKIP LOCKED""",
+        ).params(now.ts(), now.ts(), limit).query(Long::class.java).list()
+        if (ids.isEmpty()) return@execute emptyList()
+        db.sql("UPDATE outbox SET status = 'SENDING', lease_token = :t, lease_until = :u WHERE id IN (:ids)")
+            .param("t", token).param("u", now.plus(LEASE).ts()).param("ids", ids).update()
+        db.sql("SELECT id, order_id, command, usage_id, payload, attempts FROM outbox WHERE id IN (:ids) ORDER BY id")
+            .param("ids", ids).query { rs, _ ->
+                Row(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getInt(6), token)
+            }.list()
     }!!
 
     @Suppress("UNCHECKED_CAST")
-    private fun deliver(row: Row) {
-        val payload = json.readValue(row.payload, Map::class.java) as Map<String, Any?>
-        val res = try {
-            coupon.post("/internal/usages/${row.usageId}/${row.command}", payload)
-        } catch (e: CouponUnavailableException) {
-            return retry(row, "unavailable")
-        }
+    private fun send(row: Row): CouponResponse =
+        coupon.post("/internal/usages/${row.usageId}/${row.command}", json.readValue(row.payload, Map::class.java) as Map<String, Any?>)
+
+    /** 임대가 아직 내 것일 때만 반영합니다. 기한이 지나 다른 작업자가 집어 갔다면 그쪽 결과가 기준입니다. */
+    private fun record(row: Row, res: CouponResponse) {
         when {
             res.ok -> {
-                finish(row, "DONE", res)
+                if (!finish(row, "DONE", res)) return
                 when (row.command) {
                     "release" -> db.sql("UPDATE payment_attempts SET status = 'CLOSED', updated_at = ? WHERE usage_id = ? AND status = 'RELEASING'")
                         .params(clock.instant().ts(), row.usageId).update()
@@ -84,12 +101,12 @@ class OutboxRelay(
             res.status == 425 || res.status >= 500 -> retry(row, "${res.status} ${res.body["code"]}")
             row.command == "confirm" && res.status == 422 -> {
                 // 51 §4-3: 승인은 됐는데 쿠폰 확정이 거절됨 = 주문 서비스 버그 신호. 이행을 멈추고 승인 취소로 넘깁니다.
-                finish(row, "FAILED", res)
+                if (!finish(row, "FAILED", res)) return
                 db.sql("UPDATE orders SET status = 'HOLD' WHERE id = ? AND status = 'PAID'").param(row.orderId).update()
                 log.error("ALERT confirm rejected order={} usage={} body={}", row.orderId, row.usageId, res.body)
             }
             else -> {
-                finish(row, "FAILED", res)
+                if (!finish(row, "FAILED", res)) return
                 // 해제가 거절되면 시도가 RELEASING에 갇힙니다. 사람이 볼 종단 상태로 옮겨 "왜 결제가 안 되나"가 보이게 합니다.
                 if (row.command == "release") {
                     db.sql("UPDATE payment_attempts SET status = 'MANUAL_REVIEW', updated_at = ? WHERE usage_id = ? AND status = 'RELEASING'")
@@ -100,14 +117,20 @@ class OutboxRelay(
         }
     }
 
-    private fun finish(row: Row, status: String, res: CouponResponse) {
-        db.sql("UPDATE outbox SET status = ?, attempts = attempts + 1, last_result = ? WHERE id = ?")
-            .params(status, "${res.status} ${res.body}".take(200), row.id).update()
-    }
+    private fun finish(row: Row, status: String, res: CouponResponse): Boolean =
+        db.sql("UPDATE outbox SET status = ?, attempts = attempts + 1, last_result = ?, lease_token = NULL WHERE id = ? AND lease_token = ?")
+            .params(status, "${res.status} ${res.body}".take(200), row.id, row.token).update() == 1
 
     private fun retry(row: Row, why: String) {
         val backoff = Duration.ofSeconds(minOf(60L, 1L shl minOf(row.attempts, 6)))
-        db.sql("UPDATE outbox SET attempts = attempts + 1, next_attempt_at = ?, last_result = ? WHERE id = ?")
-            .params(clock.instant().plus(backoff).ts(), why.take(200), row.id).update()
+        db.sql(
+            """UPDATE outbox SET status = 'PENDING', attempts = attempts + 1, next_attempt_at = ?, last_result = ?, lease_token = NULL
+               WHERE id = ? AND lease_token = ?""",
+        ).params(clock.instant().plus(backoff).ts(), why.take(200), row.id, row.token).update()
+    }
+
+    companion object {
+        /** 임대 기한: 쿠폰 HTTP 읽기 타임아웃(3초)보다 충분히 길게 */
+        val LEASE: Duration = Duration.ofSeconds(30)
     }
 }

@@ -62,11 +62,14 @@ class FaultyCouponClient(private val delegate: CouponClient) : CouponClient {
 
     private val rules = ConcurrentLinkedQueue<Pair<String, Mode>>()
     @Volatile var afterReserve: (() -> Unit)? = null
+    /** 다음 한 번의 호출 직전에 실행(경로 일부가 맞을 때) */
+    @Volatile var beforeOnce: Pair<String, () -> Unit>? = null
 
     fun fail(pathPart: String, mode: Mode) = rules.add(pathPart to mode)
-    fun reset() { rules.clear(); afterReserve = null }
+    fun reset() { rules.clear(); afterReserve = null; beforeOnce = null }
 
     override fun post(path: String, body: Map<String, Any?>): CouponResponse {
+        beforeOnce?.takeIf { path.contains(it.first) }?.let { beforeOnce = null; it.second() }
         val rule = rules.firstOrNull { path.contains(it.first) }?.also { rules.remove(it) }
         if (rule?.second == Mode.FAIL_BEFORE) throw CouponUnavailableException()
         if (rule?.second == Mode.CRASH) throw IllegalStateException("예상 밖 오류(직렬화·버그 등)")
