@@ -1,4 +1,4 @@
-package commerce.order
+package commerce.order.infra.toss
 
 import java.time.Clock
 import java.time.Duration
@@ -9,14 +9,15 @@ import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * PG 포트. 토스페이먼츠 코어 API 모양을 그대로 따릅니다(2026-11-26 확인, 문서 59 §6).
+ * 토스페이먼츠 코어 API 모양의 클라이언트(2026-11-26 확인, 문서 59 §6). 가짜(FakeTossPayments)와 나중에 붙일 실제 HTTP 구현이 같은 모양입니다.
+ * 사가는 이것을 직접 모르고, TossPaymentAdapter가 PaymentGatewayPort로 바꿔 줍니다.
  * - confirm      = POST /v1/payments/confirm {paymentKey, orderId, amount} + Idempotency-Key
  * - getByOrderId = GET  /v1/payments/orders/{orderId}   (없으면 null)
  * - cancel       = POST /v1/payments/{paymentKey}/cancel {cancelReason, cancelAmount} + Idempotency-Key
  * 토스 orderId는 결제마다 고유해야 하므로 우리 주문 ID가 아니라 paymentAttemptId를 넣습니다.
  * 출처: https://docs.tosspayments.com/reference , https://docs.tosspayments.com/reference/using-api/idempotency-key
  */
-interface PaymentGateway {
+interface TossPaymentsClient {
     /** @throws TossApiException 토스가 오류로 답함 @throws PgTimeoutException 응답을 못 받음(결과 모름) */
     fun confirm(paymentKey: String, orderId: String, amount: Long, idempotencyKey: String): TossPayment
     fun getByOrderId(orderId: String): TossPayment?
@@ -30,20 +31,6 @@ class TossApiException(val httpStatus: Int, val code: String) : RuntimeException
 
 class PgTimeoutException : RuntimeException("PG timeout")
 
-/** 토스 응답을 사가가 쓰는 세 갈래로 나눕니다. 애매하면 UNKNOWN(예약 유지 + 같은 키로 대조)이 안전한 쪽입니다. */
-enum class PgResult { APPROVED, DECLINED, UNKNOWN }
-
-object TossCodes {
-    /** 돈이 나가지 않았고, 같은 orderId로는 다시 승인될 수 없음 → 쿠폰 해제 */
-    val FINAL_FAILURE = setOf("REJECT_CARD_PAYMENT", "NOT_FOUND_PAYMENT_SESSION")
-
-    fun ofStatus(status: String?): PgResult? = when (status) {
-        "DONE", "CANCELED", "PARTIAL_CANCELED" -> PgResult.APPROVED
-        "ABORTED", "EXPIRED" -> PgResult.DECLINED
-        else -> null // READY / IN_PROGRESS / 없음: 아직 승인 안 됨, 같은 키로 승인을 다시 보낼 수 있음
-    }
-}
-
 /**
  * 메모리 가짜 토스. 문서에서 확인한 동작만 흉내 냅니다.
  * - 결제창 인증(authenticate) 뒤 10분 안에 confirm하지 않으면 EXPIRED, 승인은 404 NOT_FOUND_PAYMENT_SESSION
@@ -51,11 +38,11 @@ object TossCodes {
  * - 이미 DONE인 결제를 새 키로 다시 승인하면 400 ALREADY_PROCESSED_PAYMENT
  * 가정(문서에서 확인 못 함): 같은 키·다른 본문은 400 INVALID_REQUEST로 거절. 금액 불일치도 400 INVALID_REQUEST.
  */
-class FakePaymentGateway(
+class FakeTossPayments(
     private val clock: Clock,
     /** 부하 측정용 응답 지연(가정 값, 토스 실제 지연은 문서에 없음). 잠금 밖에서 잠듭니다. */
     private val latency: Duration = Duration.ZERO,
-) : PaymentGateway {
+) : TossPaymentsClient {
     enum class Fault { DECLINE, TIMEOUT_BEFORE, TIMEOUT_AFTER_APPROVE, PROCESSING, PROVIDER_ERROR }
 
     private class Payment(val paymentKey: String, val orderId: String, val amount: Long, val authAt: Instant) {

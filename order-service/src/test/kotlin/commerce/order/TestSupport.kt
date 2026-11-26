@@ -1,6 +1,11 @@
 package commerce.order
 
 import commerce.coupon.CouponApplication
+import commerce.order.application.*
+import commerce.order.domain.*
+import commerce.order.infra.coupon.*
+import commerce.order.infra.toss.*
+import commerce.order.infra.kafka.*
 import org.junit.jupiter.api.BeforeEach
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.builder.SpringApplicationBuilder
@@ -25,6 +30,8 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicReference
+
+fun Instant.ts(): java.sql.Timestamp = java.sql.Timestamp.from(this)
 
 /** 두 서비스가 함께 보는 시계. 테스트가 시간을 앞으로 돌립니다. */
 object TestClock : Clock() {
@@ -84,7 +91,7 @@ object Env {
 }
 
 /** 쿠폰 서비스로 가는 호출에 장애를 끼웁니다. */
-class FaultyCouponClient(private val delegate: CouponClient) : CouponClient {
+class FaultyCouponHttp(private val delegate: CouponHttp) : CouponHttp {
     enum class Mode { FAIL_BEFORE, LOSE_RESPONSE, CRASH }
 
     private val rules = ConcurrentLinkedQueue<Pair<String, Mode>>()
@@ -110,7 +117,7 @@ class FaultyCouponClient(private val delegate: CouponClient) : CouponClient {
 }
 
 /** Kafka 발행에 장애를 끼웁니다. */
-class FaultyEventPublisher(private val delegate: EventPublisher) : EventPublisher {
+class FaultyEventPublisher(private val delegate: EventPublishPort) : EventPublishPort {
     val failNext = java.util.concurrent.atomic.AtomicInteger()
     override fun publish(key: String, value: String): java.util.concurrent.CompletableFuture<*> {
         if (failNext.getAndUpdate { maxOf(0, it - 1) } > 0) return java.util.concurrent.CompletableFuture.failedFuture<Unit>(IllegalStateException("broker unavailable"))
@@ -122,27 +129,37 @@ class FaultyEventPublisher(private val delegate: EventPublisher) : EventPublishe
 class TestBeans {
     @Bean @Primary fun testEventPublisher(kafka: KafkaEventPublisher) = FaultyEventPublisher(kafka)
     @Bean @Primary fun testClock(): Clock = TestClock
-    @Bean @Primary fun testCouponClient(props: CommerceProps) = FaultyCouponClient(HttpCouponClient(props.couponBaseUrl))
-    @Bean @Primary fun testPaymentGateway() = FakePaymentGateway(TestClock)
+    @Bean @Primary fun testCouponHttp(props: CommerceProps) = FaultyCouponHttp(RestCouponHttp(props.couponBaseUrl))
+    @Bean @Primary fun testTossPayments() = FakeTossPayments(TestClock)
 }
 
 @SpringBootTest(properties = ["commerce.jobs-enabled=false"])
 @Import(TestBeans::class)
 abstract class IntegrationTest {
     @Autowired lateinit var db: JdbcClient
-    @Autowired lateinit var orders: OrderService
-    @Autowired lateinit var payments: PaymentService
-    @Autowired lateinit var cancels: CancelService
-    @Autowired lateinit var relay: OutboxRelay
-    @Autowired lateinit var couponFaults: FaultyCouponClient
-    @Autowired lateinit var pg: FakePaymentGateway
-    @Autowired lateinit var eventRelay: EventRelay
+    @Autowired lateinit var createProduct: CreateProductService
+    @Autowired lateinit var changeProductPrice: ChangeProductPriceService
+    @Autowired lateinit var addCartItem: AddCartItemService
+    @Autowired lateinit var changeCartItemQuantity: ChangeCartItemQuantityService
+    @Autowired lateinit var getCart: GetCartService
+    @Autowired lateinit var placeOrder: PlaceOrderService
+    @Autowired lateinit var getOrder: GetOrderService
+    @Autowired lateinit var expireUnpaidOrders: ExpireUnpaidOrdersService
+    @Autowired lateinit var preparePayment: PreparePaymentService
+    @Autowired lateinit var confirmPayment: ConfirmPaymentService
+    @Autowired lateinit var reconcilePayments: ReconcilePaymentsService
+    @Autowired lateinit var cancelHeldOrders: CancelHeldOrdersService
+    @Autowired lateinit var cancelOrderService: CancelOrderService
+    @Autowired lateinit var relayCouponCommands: RelayCouponCommandsService
+    @Autowired lateinit var relayOrderEvents: RelayOrderEventsService
+    @Autowired lateinit var couponFaults: FaultyCouponHttp
+    @Autowired lateinit var pg: FakeTossPayments
     @Autowired lateinit var eventFaults: FaultyEventPublisher
     val sender get() = Env.notificationApp.getBean(commerce.notification.infra.sender.FakeMessageSender::class.java)
     val dispatcher get() = Env.notificationApp.getBean(commerce.notification.application.DispatchNotificationsService::class.java)
 
     /** 테스트가 직접 쿠폰 서비스를 부를 때(관리 API·상태 확인). 장애 주입을 거치지 않습니다. */
-    val coupon: CouponClient by lazy { HttpCouponClient(Env.couponUrl) }
+    val coupon: CouponHttp by lazy { RestCouponHttp(Env.couponUrl) }
 
     companion object {
         val orderIdBase = java.util.concurrent.atomic.AtomicLong()
@@ -176,11 +193,15 @@ abstract class IntegrationTest {
 
     // ---- 도우미 ----
 
-    fun product(price: Long, stock: Int = 100) = orders.createProduct("p$price", price, stock)
+    fun product(price: Long, stock: Int = 100) = createProduct("p$price", price, stock)
+
+    /** 테스트에서 fault를 문자열로 쓰던 자리 */
+    fun cancelOrder(orderId: Long, userId: Long, quantities: Map<Long, Int>?, fault: String) =
+        cancelOrderService(orderId, userId, quantities, CancelFault.valueOf(fault))
 
     fun orderOf(userId: Long, vararg lines: Pair<Long, Int>): Long {
-        lines.forEach { orders.addToCart(userId, it.first, it.second) }
-        return orders.placeOrder(userId)
+        lines.forEach { addCartItem(userId, it.first, it.second) }
+        return placeOrder(userId)
     }
 
     fun template(
@@ -205,26 +226,26 @@ abstract class IntegrationTest {
     fun usageStatus(usageId: String): String? =
         Env.couponDb.sql("SELECT status FROM coupon_usages WHERE usage_id = ?").param(usageId).query(String::class.java).optional().orElse(null)
 
-    fun orderStatus(orderId: Long) = orders.order(orderId)["status"]
+    fun orderStatus(orderId: Long) = getOrder(orderId)["status"]
 
     @Suppress("UNCHECKED_CAST")
-    fun attempts(orderId: Long) = orders.order(orderId)["attempts"] as List<Map<String, Any?>>
+    fun attempts(orderId: Long) = getOrder(orderId)["attempts"] as List<Map<String, Any?>>
 
     /** 사용자가 토스 결제창에서 인증을 마침 → successUrl로 받는 paymentKey */
     fun widget(p: PayResult): String = pg.authenticate(p.attemptId!!, p.amount!!)
 
     /** 결제창을 거쳐 confirm까지(사용자가 결제창에서 바로 성공했다고 가정). */
     fun pay(orderId: Long, userId: Long, userCouponId: Long? = null): PayResult {
-        val p = payments.prepare(orderId, userId, userCouponId)
+        val p = preparePayment(orderId, userId, userCouponId)
         if (p.status != 200) return p
-        return payments.confirm(orderId, userId, p.attemptId!!, widget(p), p.amount!!)
+        return confirmPayment(orderId, userId, p.attemptId!!, widget(p), p.amount!!)
     }
 
     fun paymentKey(attemptId: String) =
         db.sql("SELECT payment_key FROM payment_attempts WHERE id = ?").param(attemptId).query(String::class.java).single()
 
     /** outbox가 빌 때까지 릴레이(재시도 대기 중인 행은 시간을 돌려야 나갑니다). */
-    fun relayAll() { repeat(10) { if (relay.relayOnce() == 0) return } }
+    fun relayAll() { repeat(10) { if (relayCouponCommands() == 0) return } }
 
     /** 비동기(Kafka 소비)를 기다립니다. */
     fun eventually(timeoutMs: Long = 15_000, block: () -> Unit) {

@@ -1,5 +1,10 @@
 package commerce.order
 
+import commerce.order.application.*
+import commerce.order.domain.*
+import commerce.order.infra.coupon.*
+import commerce.order.infra.toss.*
+import commerce.order.presentation.*
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
@@ -27,7 +32,7 @@ class NotificationTest : IntegrationTest() {
         val c = issued(template(value = 3_000), 1)
         val o = orderOf(1, product(20_000) to 1)
         pay(o, 1, c)
-        eventRelay.relayOnce() shouldBe 1
+        relayOrderEvents() shouldBe 1
         eventually { inbox(o) shouldContainExactly listOf("ORDER_PAID") }
         dispatcher()
         notificationStatus(o) shouldContainExactly listOf("ORDER_PAID" to "SENT")
@@ -52,7 +57,7 @@ class NotificationTest : IntegrationTest() {
         try {
             val o = orderOf(1, product(20_000) to 1)
             pay(o, 1)
-            eventRelay.relayOnce()
+            relayOrderEvents()
             Thread.sleep(1_000)
             inbox(o) shouldBe emptyList()
             registry.start()
@@ -67,17 +72,17 @@ class NotificationTest : IntegrationTest() {
         val o1 = orderOf(1, product(20_000) to 1)
         val o2 = orderOf(2, product(20_000) to 1)
         pay(o1, 1)
-        cancels.cancel(o1, 1, null, "CUSTOMER") // o1: PAID, CANCELED 두 사건
+        cancelOrder(o1, 1, null, "CUSTOMER") // o1: PAID, CANCELED 두 사건
         pay(o2, 2)
         eventFaults.failNext.set(1)             // o1의 PAID 발행만 실패
 
-        eventRelay.relayOnce() shouldBe 2        // o1 PAID(실패) + o2 PAID. o1 CANCELED는 앞 사건이 안 나가서 안 집힘
+        relayOrderEvents() shouldBe 2        // o1 PAID(실패) + o2 PAID. o1 CANCELED는 앞 사건이 안 나가서 안 집힘
         eventually { inbox(o2) shouldContainExactly listOf("ORDER_PAID") }
         inbox(o1) shouldBe emptyList()
 
         TestClock.advance(Duration.ofSeconds(2))
-        eventRelay.relayOnce() shouldBe 1        // o1 PAID
-        eventRelay.relayOnce() shouldBe 1        // 그다음 o1 CANCELED
+        relayOrderEvents() shouldBe 1        // o1 PAID
+        relayOrderEvents() shouldBe 1        // 그다음 o1 CANCELED
         eventually { inbox(o1) shouldContainExactly listOf("ORDER_PAID", "ORDER_CANCELED") }
     }
 
@@ -88,7 +93,7 @@ class NotificationTest : IntegrationTest() {
         pay(o1, 1)
         pay(o2, 2)
         sender.down = true
-        eventRelay.relayOnce()
+        relayOrderEvents()
         eventually { (inbox(o1) + inbox(o2)).size shouldBe 2 } // 업체가 죽어도 받기는 계속됨
 
         repeat(4) { dispatcher(); TestClock.advance(Duration.ofMinutes(2)) }
@@ -114,7 +119,7 @@ class NotificationTest : IntegrationTest() {
         pay(o, 1)
         val poisonKey = "poison-${UUID.randomUUID()}"
         rawProducer().use { it.send(ProducerRecord("order-events", o.toString(), "{깨진 JSON")).get() } // 같은 파티션, 앞에 둠
-        eventRelay.relayOnce()
+        relayOrderEvents()
         eventually { inbox(o) shouldContainExactly listOf("ORDER_PAID") }
 
         KafkaConsumer<String, String>(mapOf(
@@ -137,7 +142,7 @@ class NotificationTest : IntegrationTest() {
         pay(o, 1)
         Env.notificationDb.sql("RENAME TABLE inbox TO inbox_down").update() // DB 일시 장애 흉내
         try {
-            eventRelay.relayOnce()
+            relayOrderEvents()
             Thread.sleep(3_000) // 그동안 소비자는 간격을 늘리며 재시도
         } finally {
             Env.notificationDb.sql("RENAME TABLE inbox_down TO inbox").update()
@@ -149,8 +154,8 @@ class NotificationTest : IntegrationTest() {
     fun `미결제 만료도 알림이 간다`() {
         val o = orderOf(1, product(20_000) to 1)
         TestClock.advance(Duration.ofMinutes(16))
-        orders.expireUnpaid()
-        eventRelay.relayOnce()
+        expireUnpaidOrders()
+        relayOrderEvents()
         eventually { inbox(o) shouldContainExactly listOf("ORDER_EXPIRED") }
         dispatcher()
         sender.sent.single().message shouldContain "결제 기한"

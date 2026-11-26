@@ -1,5 +1,10 @@
 package commerce.order
 
+import commerce.order.application.*
+import commerce.order.domain.*
+import commerce.order.infra.coupon.*
+import commerce.order.infra.toss.*
+import commerce.order.presentation.*
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
@@ -39,7 +44,7 @@ class CouponIssueReserveTest : IntegrationTest() {
         val p = product(9_000)
         val c = issued(template(min = 10_000), 1)
         val o = orderOf(1, p to 1)
-        payments.prepare(o, 1, c).code shouldBe "MIN_ORDER_AMOUNT_NOT_MET"
+        preparePayment(o, 1, c).code shouldBe "MIN_ORDER_AMOUNT_NOT_MET"
         couponStatus(c) shouldBe "ISSUED"
         attempts(o).single()["status"] shouldBe "CLOSED" // 예약 안 된 시도는 바로 닫혀서 쿠폰 없이 다시 결제 가능
         pay(o, 1).code shouldBe "PAID"
@@ -50,7 +55,7 @@ class CouponIssueReserveTest : IntegrationTest() {
         val p = product(100_000)
         val c = issued(template(type = "RATE", value = 10, maxDiscount = 5_000), 1)
         val o = orderOf(1, p to 1)
-        payments.prepare(o, 1, c).amount shouldBe 95_000L
+        preparePayment(o, 1, c).amount shouldBe 95_000L
     }
 
     @Test
@@ -59,7 +64,7 @@ class CouponIssueReserveTest : IntegrationTest() {
         val c = issued(template(validDays = 1), 1)
         TestClock.advance(Duration.ofDays(2))
         val o = orderOf(1, p to 1)
-        payments.prepare(o, 1, c).code shouldBe "COUPON_EXPIRED"
+        preparePayment(o, 1, c).code shouldBe "COUPON_EXPIRED"
     }
 
     @Test
@@ -68,7 +73,7 @@ class CouponIssueReserveTest : IntegrationTest() {
         val c = issued(template(), 1)
         val o1 = orderOf(1, p to 1)
         val o2 = orderOf(1, p to 1)
-        val codes = concurrently(2) { i -> payments.prepare(if (i == 0) o1 else o2, 1, c).code }
+        val codes = concurrently(2) { i -> preparePayment(if (i == 0) o1 else o2, 1, c).code }
         codes shouldContainExactlyInAnyOrder listOf("READY", "COUPON_HELD")
         couponStatus(c) shouldBe "RESERVED"
     }

@@ -1,6 +1,11 @@
 package commerce.order
 
-import commerce.order.FaultyCouponClient.Mode
+import commerce.order.application.*
+import commerce.order.domain.*
+import commerce.order.infra.coupon.*
+import commerce.order.infra.toss.*
+import commerce.order.presentation.*
+import commerce.order.FaultyCouponHttp.Mode
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import java.time.Duration
@@ -9,7 +14,7 @@ import java.time.Duration
 class ReviewRegressionTest : IntegrationTest() {
 
     @Suppress("UNCHECKED_CAST")
-    private fun units(o: Long) = orders.order(o)["units"] as List<Map<String, Any?>>
+    private fun units(o: Long) = getOrder(o)["units"] as List<Map<String, Any?>>
 
     @Test
     fun `부분 취소 커밋 실패 뒤 다른 묶음으로 재취소해도 같은 수량은 한 번만 환불`() {
@@ -19,7 +24,7 @@ class ReviewRegressionTest : IntegrationTest() {
         // 1번 수량 환불은 PG에서 됐는데 우리 커밋이 실패한 상황
         pg.cancel(paymentKey(attemptId), "고객 요청", first["paid"] as Long, "cancel:${first["unitId"]}")
 
-        cancels.cancel(o, 1, null, "CUSTOMER") shouldBe 3_000L
+        cancelOrder(o, 1, null, "CUSTOMER") shouldBe 3_000L
         pg.canceledAmount(attemptId) shouldBe 3_000L // 4,000이 아님
     }
 
@@ -31,13 +36,13 @@ class ReviewRegressionTest : IntegrationTest() {
         val r = pay(o, 1, c)
         relayAll() // confirm 일시 실패
         val item = units(o).first()["itemId"] as Long
-        val refunded = cancels.cancel(o, 1, mapOf(item to 1), "CUSTOMER")
+        val refunded = cancelOrder(o, 1, mapOf(item to 1), "CUSTOMER")
         db.sql("UPDATE outbox SET payload = '{\"discountAmount\":1,\"seq\":2}' WHERE command = 'confirm'").update()
         TestClock.advance(Duration.ofMinutes(1))
         relayAll()
         orderStatus(o) shouldBe "HOLD"
 
-        payments.cancelHeld()
+        cancelHeldOrders()
         orderStatus(o) shouldBe "CANCELED"
         pg.canceledAmount(r.attemptId!!) shouldBe 17_000L
         refunded shouldBe 8_500L
@@ -102,9 +107,9 @@ class ReviewRegressionTest : IntegrationTest() {
         // 작업자 A가 보내기 직전에 멈춤 → 임대 만료 → 작업자 B가 집어서 끝냄 → A가 깨어나 보내고 기록하려 함
         couponFaults.beforeOnce = "/confirm" to {
             TestClock.advance(Duration.ofSeconds(31))
-            relay.relayOnce() shouldBe 1 // B
+            relayCouponCommands() shouldBe 1 // B
         }
-        relay.relayOnce() // A
+        relayCouponCommands() // A
         val row = outboxRows().single()
         row.second shouldBe "DONE"
         row.third shouldBe 1 // B의 기록만 반영됨

@@ -1,6 +1,11 @@
 package commerce.order
 
-import commerce.order.FaultyCouponClient.Mode
+import commerce.order.application.*
+import commerce.order.domain.*
+import commerce.order.infra.coupon.*
+import commerce.order.infra.toss.*
+import commerce.order.presentation.*
+import commerce.order.FaultyCouponHttp.Mode
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import java.time.Duration
@@ -20,10 +25,10 @@ class CancelRestoreTest : IntegrationTest() {
     fun `전체 취소 - 취소 완료 시점에 유효하면 복원`() {
         val c = issued(template(), 1)
         val (o, _) = paidOrder(c, product(20_000) to 1)
-        cancels.cancel(o, 1, null, "CUSTOMER") shouldBe 17_000L
+        cancelOrder(o, 1, null, "CUSTOMER") shouldBe 17_000L
         relayAll()
         couponStatus(c) shouldBe "ISSUED"
-        orders.order(o)["couponResult"] shouldBe "RESTORED"
+        getOrder(o)["couponResult"] shouldBe "RESTORED"
     }
 
     @Test
@@ -31,10 +36,10 @@ class CancelRestoreTest : IntegrationTest() {
         val c = issued(template(validDays = 1), 1)
         val (o, _) = paidOrder(c, product(20_000) to 1)
         TestClock.advance(Duration.ofHours(23).plusMinutes(59)) // 만료 1분 전
-        cancels.cancel(o, 1, null, "CUSTOMER")
+        cancelOrder(o, 1, null, "CUSTOMER")
         TestClock.advance(Duration.ofMinutes(2))                // 메시지는 만료 뒤 도착
         relayAll()
-        orders.order(o)["couponResult"] shouldBe "RESTORED"
+        getOrder(o)["couponResult"] shouldBe "RESTORED"
         couponStatus(c) shouldBe "EXPIRED" // 원래 만료일 유지: 되돌려졌지만 이미 지남
     }
 
@@ -43,9 +48,9 @@ class CancelRestoreTest : IntegrationTest() {
         val c = issued(template(validDays = 1), 1)
         val (o, _) = paidOrder(c, product(20_000) to 1)
         TestClock.advance(Duration.ofDays(2))
-        cancels.cancel(o, 1, null, "CUSTOMER")
+        cancelOrder(o, 1, null, "CUSTOMER")
         relayAll()
-        orders.order(o)["couponResult"] shouldBe "NOT_RESTORED"
+        getOrder(o)["couponResult"] shouldBe "NOT_RESTORED"
         couponStatus(c) shouldBe "USED"
     }
 
@@ -54,9 +59,9 @@ class CancelRestoreTest : IntegrationTest() {
         val c = issued(template(validDays = 1), 1)
         val (o, usageId) = paidOrder(c, product(20_000) to 1)
         TestClock.advance(Duration.ofDays(2))
-        cancels.cancel(o, 1, null, "SELLER")
+        cancelOrder(o, 1, null, "SELLER")
         relayAll()
-        orders.order(o)["couponResult"] shouldBe "COMPENSATED"
+        getOrder(o)["couponResult"] shouldBe "COMPENSATED"
 
         val payload = db.sql("SELECT payload FROM outbox WHERE command = 'restore'").query(String::class.java).single()
         @Suppress("UNCHECKED_CAST")
@@ -74,7 +79,7 @@ class CancelRestoreTest : IntegrationTest() {
         couponFaults.fail("/confirm", Mode.FAIL_BEFORE)
         pay(o, 1, c).code shouldBe "PAID"
         relayAll()                              // confirm 실패 → 재시도 대기
-        cancels.cancel(o, 1, null, "CUSTOMER")  // 바로 취소
+        cancelOrder(o, 1, null, "CUSTOMER")  // 바로 취소
         relayAll()                              // restore가 먼저 도착 → 425
         val restore = outboxRows().last()
         restore.first shouldBe "restore"
@@ -85,7 +90,7 @@ class CancelRestoreTest : IntegrationTest() {
         relayAll()                              // confirm(먼저 쌓인 행) → restore 순서로 성공
         outboxRows().map { it.second } shouldBe listOf("DONE", "DONE")
         couponStatus(c) shouldBe "ISSUED"
-        orders.order(o)["couponResult"] shouldBe "RESTORED"
+        getOrder(o)["couponResult"] shouldBe "RESTORED"
     }
 
     @Test
@@ -96,19 +101,19 @@ class CancelRestoreTest : IntegrationTest() {
         val (o, _) = paidOrder(c, big to 3, small to 1)
 
         @Suppress("UNCHECKED_CAST")
-        val units = orders.order(o)["units"] as List<Map<String, Any?>>
+        val units = getOrder(o)["units"] as List<Map<String, Any?>>
         units.map { it["discount"] } shouldBe listOf(51L, 51L, 50L, 0L) // 합 152 = 304의 50%, 어느 수량도 음수 결제 없음
         units.sumOf { it["paid"] as Long } shouldBe 152L
 
         val bigItem = units.first()["itemId"] as Long
         val smallItem = units.last()["itemId"] as Long
-        cancels.cancel(o, 1, mapOf(bigItem to 1), "CUSTOMER") shouldBe 51L // 뒤 수량(할인 50) → 실결제 51
+        cancelOrder(o, 1, mapOf(bigItem to 1), "CUSTOMER") shouldBe 51L // 뒤 수량(할인 50) → 실결제 51
         relayAll()
         orderStatus(o) shouldBe "PAID"
         couponStatus(c) shouldBe "USED" // 부분 취소는 쿠폰 복원 안 함
         outboxRows().count { it.first == "restore" } shouldBe 0
 
-        cancels.cancel(o, 1, mapOf(bigItem to 2, smallItem to 1), "CUSTOMER") shouldBe 101L
+        cancelOrder(o, 1, mapOf(bigItem to 2, smallItem to 1), "CUSTOMER") shouldBe 101L
         relayAll()
         orderStatus(o) shouldBe "CANCELED"
         outboxRows().count { it.first == "restore" } shouldBe 1
@@ -129,7 +134,7 @@ class CancelRestoreTest : IntegrationTest() {
         orderStatus(o) shouldBe "HOLD"
         usageStatus("${r.attemptId}_$c") shouldBe "CONFIRM_REJECTED"
 
-        payments.cancelHeld()
+        cancelHeldOrders()
         orderStatus(o) shouldBe "CANCELED"
         pg.canceledAmount(r.attemptId!!) shouldBe 17_000L
         relayAll()

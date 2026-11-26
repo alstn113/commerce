@@ -1,4 +1,4 @@
-package commerce.order
+package commerce.order.infra.coupon
 
 import org.springframework.http.client.SimpleClientHttpRequestFactory
 import org.springframework.web.client.RestClient
@@ -12,19 +12,13 @@ data class CouponResponse(val status: Int, val body: Map<String, Any?>) {
 /** 응답을 못 받음. 쿠폰 서비스가 처리했는지 모릅니다. */
 class CouponUnavailableException(cause: Throwable? = null) : RuntimeException("coupon service unavailable", cause)
 
-/** 쿠폰 서비스 내부 API(51 §3). 경로와 본문만 알고, 결과 해석은 부르는 쪽이 합니다. */
-interface CouponClient {
+/** 쿠폰 서비스 내부 API의 전송 계층(경로·본문·상태 코드). 해석은 HttpCouponAdapter가 합니다. 테스트는 여기에 장애를 끼웁니다. */
+interface CouponHttp {
     fun post(path: String, body: Map<String, Any?>): CouponResponse
     fun get(path: String): CouponResponse
 }
 
-fun CouponClient.reserve(userCouponId: Long, orderId: Long, attemptId: String, userId: Long, finalOrderAmount: Long) =
-    post(
-        "/internal/coupons/$userCouponId/reserve",
-        mapOf("orderId" to orderId, "paymentAttemptId" to attemptId, "userId" to userId, "finalOrderAmount" to finalOrderAmount),
-    )
-
-class HttpCouponClient(baseUrl: String) : CouponClient {
+class RestCouponHttp(baseUrl: String) : CouponHttp {
     private val rest = RestClient.builder()
         .baseUrl(baseUrl)
         .requestFactory(SimpleClientHttpRequestFactory().apply {

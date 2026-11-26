@@ -1,5 +1,10 @@
 package commerce.order
 
+import commerce.order.application.*
+import commerce.order.domain.*
+import commerce.order.infra.coupon.*
+import commerce.order.infra.toss.*
+import commerce.order.presentation.*
 import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
@@ -50,7 +55,7 @@ class LockProofTest : IntegrationTest() {
             holder.createStatement().executeUpdate("UPDATE user_coupons SET status = 'RESERVED', holder_attempt_id = 'other' WHERE id = $c")
 
             val o = orderOf(1, product(20_000) to 1)
-            val preparing = CompletableFuture.supplyAsync { payments.prepare(o, 1, c) }
+            val preparing = CompletableFuture.supplyAsync { preparePayment(o, 1, c) }
             eventually(10_000) { lockWaiters("user_coupons") shouldBeGreaterThan 0 }
             preparing.isDone shouldBe false
 
