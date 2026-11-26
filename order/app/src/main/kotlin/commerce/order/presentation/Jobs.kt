@@ -53,12 +53,8 @@ class Jobs(
     /** 거래 대사: 10분마다. 구간은 서비스가 정합니다(보통 최근 2시간, 밀렸으면 지난 회차 끝부터). */
     @Scheduled(fixedDelay = 600_000) fun reconcile10m() = alone("reconcile-transactions") { reconcileTransactions() }
 
-    /** 정산 대사: 정산은 결제 다음 날부터 조회되므로 매일 아침. 놓친 날이 있으면 어제까지 하루씩 따라잡음. */
-    @Scheduled(cron = "0 0 7 * * *", zone = "Asia/Seoul") fun settle() = alone("reconcile-settlements") {
-        // 한 번에 최대 31일: 오래 멈췄다면 다음 날 아침에 이어서(건너뛰는 날 없음). 자정을 넘겨도 일수 상한이 지킴.
-        var days = 0
-        while (days++ < ReconcileSettlementsService.MAX_CATCH_UP_DAYS && reconcileSettlements() != null) kotlin.Unit
-    }
+    /** 정산 대사: 정산은 결제 다음 날부터 조회되므로 매일 아침. 최근 31일 중 끝나지 않은 날(놓친 날·실패한 날·PG 미준비)을 모두 다시 봄. */
+    @Scheduled(cron = "0 0 7 * * *", zone = "Asia/Seoul") fun settle() = alone("reconcile-settlements") { reconcileSettlements() }
 
     private fun alone(name: String, block: () -> Unit) { lock.runAlone("order-job:$name", block) }
 }

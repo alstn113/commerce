@@ -24,8 +24,14 @@ class ReconcilePaymentsService(
         stuck.forEach { s ->
             runCatching { reconcileOne(s, now) }.onFailure {
                 log.warn("reconcile {} failed, next round", s.id, it)
-                // 실패한 건도 뒤로 미룹니다: 안 미루면 같은 가장 오래된 200건이 매번 다시 집혀 뒤의 건을 막습니다.
-                runCatching { attempts.touch(s.id, now) }
+                // 결과 반영이 계속 실패해도 30분이 지나면 사람에게(결론 대기로 영원히 남지 않게).
+                if (!s.createdAt.isAfter(now.minus(policy.manualReviewAfter)) &&
+                    runCatching { attempts.move(s.id, setOf(AttemptStatus.PAYING, AttemptStatus.UNKNOWN), AttemptStatus.MANUAL_REVIEW, clock.instant()) }.getOrDefault(false)) {
+                    log.error("ALERT attempt {} could not be applied for 30m, handed to manual review", s.id)
+                } else {
+                    // 실패한 건도 뒤로 미룹니다(그 건의 시각으로): 안 미루면 같은 가장 오래된 200건이 매번 다시 집혀 뒤의 건을 막습니다.
+                    runCatching { attempts.touch(s.id, clock.instant()) }.onFailure { e -> log.warn("reconcile {} could not be pushed back", s.id, e) }
+                }
             }
         }
         return stuck.size

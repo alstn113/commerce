@@ -24,21 +24,22 @@ class ReconcileSettlementsService(
     private val log = LoggerFactory.getLogger(javaClass)
     private val zone = ZoneId.of("Asia/Seoul")
 
-    data class Summary(val runId: Long, val checked: Int, val mismatched: Int, val amount: Long, val fees: Long, val payOut: Long)
+    /** @param finished false면 PG 정산이 아직 준비되지 않아 완료로 적지 않음(다음 실행이 다시 봄) */
+    data class Summary(val runId: Long, val checked: Int, val mismatched: Int, val amount: Long, val fees: Long, val payOut: Long, val finished: Boolean = true)
 
     /**
-     * @param soldDate null이면 "다음 차례 하루": 마지막으로 끝난 정산일 다음 날(없으면 어제). 어제까지 다 했으면 null.
-     *   07시 실행을 놓친 날이 있어도 다음 실행이 밀린 날부터 하루씩 따라잡습니다. 건너뛰는 날은 없고, 한 번에 최대 31일씩(더 밀렸으면 경보).
+     * @param soldDate null이면 최근 31일(어제까지) 중 **끝나지 않은 날 전부**를 오래된 날부터 하루씩 봅니다.
+     *   한 날이 실패해도 다음 날은 진행하고, 실패·미준비 날은 끝난 것으로 적지 않아 다음 실행이 다시 봅니다.
+     *   31일보다 오래된 빈 날은 자동으로 보지 않습니다(날짜를 넘겨 명시 실행). 07시 실행을 놓쳐도 31일 안이면 저절로 메워집니다.
      */
-    operator fun invoke(soldDate: LocalDate? = null): Summary? {
-        if (soldDate != null) return run(soldDate)
+    operator fun invoke(soldDate: LocalDate? = null): List<Summary> {
+        if (soldDate != null) return listOf(run(soldDate))
         val yesterday = LocalDate.ofInstant(clock.instant(), zone).minusDays(1)
-        val next = runs.lastFinishedTo(KIND)?.let { LocalDate.ofInstant(it, zone) } ?: yesterday
-        if (next.isAfter(yesterday)) return null
-        // 가장 오래된 빈 날부터 하루씩. 건너뛰지 않으므로 오래 멈췄어도 잃는 날은 없고, 한 번에 처리할 일수는 부르는 쪽(Jobs)이 제한합니다.
-        if (next.isBefore(yesterday.minusDays(MAX_CATCH_UP_DAYS - 1)))
-            log.error("ALERT settlement reconcile is behind since {} ({} days); catching up {} days per run", next, java.time.temporal.ChronoUnit.DAYS.between(next, yesterday) + 1, MAX_CATCH_UP_DAYS)
-        return run(next)
+        val oldest = yesterday.minusDays(MAX_CATCH_UP_DAYS - 1)
+        val done = runs.finishedWindowsFrom(KIND, oldest.atStartOfDay(zone).toInstant()).map { LocalDate.ofInstant(it, zone) }.toSet()
+        return generateSequence(oldest) { it.plusDays(1) }.takeWhile { !it.isAfter(yesterday) }.filter { it !in done }
+            .mapNotNull { day -> runCatching { run(day) }.onFailure { log.error("ALERT settlement reconcile {} failed, will retry next run", day, it) }.getOrNull() }
+            .toList()
     }
 
     private fun run(soldDate: LocalDate): Summary {
@@ -46,13 +47,19 @@ class ReconcileSettlementsService(
         val to = soldDate.plusDays(1).atStartOfDay(zone).toInstant()
         val runId = runs.startRun(KIND, from, to, clock.instant())
         val rows = pg.settlements(soldDate)
+        val ourIds = attempts.approvedBetween(from, to) + attempts.canceledBetween(from, to)
+        if (rows.isEmpty() && ourIds.isNotEmpty()) {
+            // 우리 장부엔 거래가 있는데 PG 정산이 비어 있음 = 아직 준비 전. 완료로 적으면 다시 보지 않으므로 열어 둡니다.
+            log.warn("settlement {} not ready at PG ({} of our attempts), will retry", soldDate, ourIds.size)
+            return Summary(runId, 0, 0, 0, 0, 0, finished = false)
+        }
         var mismatched = 0
         rows.filter { it.payOut != it.amount - it.fees }.forEach {
             mismatched++
             runs.addItem(runId, ReconItem(it.attemptId, ReconIssue.PAYOUT_INCONSISTENT, "-", it.toString(), "사람 확인"), clock.instant())
         }
         val pgNet = rows.groupBy { it.attemptId }.mapValues { (_, v) -> v.sumOf { it.amount } }
-        val ids = (pgNet.keys + attempts.approvedBetween(from, to) + attempts.canceledBetween(from, to)).toSortedSet()
+        val ids = (pgNet.keys + ourIds).toSortedSet()
         ids.forEach { id ->
             val ours = attempts.netBetween(id, from, to)
             val theirs = pgNet[id] ?: 0

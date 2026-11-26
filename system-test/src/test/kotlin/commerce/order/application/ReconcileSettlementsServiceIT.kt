@@ -22,7 +22,7 @@ class ReconcileSettlementsServiceIT : AbstractIntegrationTest() {
         pay(o, 1)
         cancelOrder(o, 1, mapOf((units(o).first()["itemId"] as Long) to 1), "CUSTOMER")
         TestClock.advance(Duration.ofDays(1))
-        val s = reconcileSettlements(day)!!
+        val s = reconcileSettlements(day).single()
         s.mismatched shouldBe 0
         s.amount shouldBe 10_000L // 20,000 승인 − 10,000 취소
         s.payOut shouldBe s.amount - s.fees
@@ -35,25 +35,25 @@ class ReconcileSettlementsServiceIT : AbstractIntegrationTest() {
         val r = pay(o, 1)
         pg.cancel(paymentKey(r.attemptId!!), "고객 요청", 10_000, "cancel:x")
         TestClock.advance(Duration.ofDays(1))
-        reconcileSettlements(day)!!.mismatched shouldBe 1
+        reconcileSettlements(day).single().mismatched shouldBe 1
         db.sql("SELECT issue FROM reconciliation_items").query(String::class.java).single() shouldBe "SETTLEMENT_MISMATCH"
     }
 
     @Test
-    fun `놓친 정산일이 있으면 마지막으로 끝난 날 다음부터 어제까지 하루씩 따라잡는다`() {
-        reconcileSettlements(today.minusDays(4)) // 4일 전까지는 했고, 3·2·1일 전을 놓침
-        val done = generateSequence { reconcileSettlements() }.map { it.runId }.toList()
-        done.size shouldBe 3
-        reconcileSettlements() shouldBe null // 어제까지 끝남
+    fun `최근 31일 중 끝나지 않은 날을 모두 보고 다음 실행은 남은 날이 없다`() {
+        reconcileSettlements(today.minusDays(4)) // 4일 전은 이미 끝남
+        reconcileSettlements().size shouldBe 30 // 어제까지 31일 중 나머지 30일
+        reconcileSettlements() shouldBe emptyList()
     }
 
     @Test
-    fun `오래 멈춰 있었어도 건너뛰는 날 없이 가장 오래된 빈 날부터 따라잡는다`() {
-        val yesterday = LocalDate.ofInstant(TestClock.instant(), ZoneId.of("Asia/Seoul")).minusDays(1)
-        reconcileSettlements(yesterday.minusDays(40))
-        val first = reconcileSettlements()!!
-        db.sql("SELECT window_from FROM reconciliation_runs WHERE id = ?").param(first.runId).query { rs, _ -> rs.getTimestamp(1).toInstant() }.single() shouldBe
-            yesterday.minusDays(39).atStartOfDay(ZoneId.of("Asia/Seoul")).toInstant()
-        generateSequence { reconcileSettlements() }.count() shouldBe 39 // 남은 날 전부(배치는 한 번에 31일까지만 돎)
+    fun `PG 정산이 아직 준비되지 않은 날은 완료로 적지 않아 다음 실행이 다시 본다`() {
+        val o = orderOf(1, product(10_000) to 1)
+        pay(o, 1) // 오늘 승인: PG 정산은 내일부터 조회됨
+        val s = reconcileSettlements(today).single()
+        s.finished shouldBe false
+        db.sql("SELECT COUNT(*) FROM reconciliation_runs WHERE kind = 'SETTLEMENT' AND finished_at IS NOT NULL").query(Int::class.java).single() shouldBe 0
+        TestClock.advance(Duration.ofDays(1))
+        reconcileSettlements(today.minusDays(1)).single().finished shouldBe true
     }
 }
