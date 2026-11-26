@@ -30,7 +30,8 @@ class ReconcileSettlementsService(
     /**
      * @param soldDate null이면 최근 31일(어제까지) 중 **끝나지 않은 날 전부**를 오래된 날부터 하루씩 봅니다.
      *   한 날이 실패해도 다음 날은 진행하고, 실패·미준비 날은 끝난 것으로 적지 않아 다음 실행이 다시 봅니다.
-     *   31일보다 오래된 빈 날은 자동으로 보지 않습니다(날짜를 넘겨 명시 실행). 07시 실행을 놓쳐도 31일 안이면 저절로 메워집니다.
+     *   31일보다 오래된 빈 날은 자동으로 보지 않습니다(날짜를 넘겨 명시 실행).
+ *   shortcut: 명시 실행은 서비스 호출뿐(운영 API 없음). 운영이라면 인증된 관리자 도구에 둡니다.
      */
     operator fun invoke(soldDate: LocalDate? = null): List<Summary> {
         if (soldDate != null) return listOf(run(soldDate))
@@ -45,14 +46,15 @@ class ReconcileSettlementsService(
     private fun run(soldDate: LocalDate): Summary {
         val from = soldDate.atStartOfDay(zone).toInstant()
         val to = soldDate.plusDays(1).atStartOfDay(zone).toInstant()
-        val runId = runs.startRun(KIND, from, to, clock.instant())
         val rows = pg.settlements(soldDate)
         val ourIds = attempts.approvedBetween(from, to) + attempts.canceledBetween(from, to)
-        if (rows.isEmpty() && ourIds.isNotEmpty()) {
-            // 우리 장부엔 거래가 있는데 PG 정산이 비어 있음 = 아직 준비 전. 완료로 적으면 다시 보지 않으므로 열어 둡니다.
+        if (rows.isEmpty() && ourIds.any { attempts.netBetween(it, from, to) != 0L }) {
+            // 우리 순매출은 있는데 PG 정산이 비어 있음 = 아직 준비 전. 회차를 만들지 않아 다음 실행이 다시 봅니다
+            // (같은 날 전액 환불돼 순매출 0이면 PG 빈 목록이 맞으므로 완료로 진행).
             log.warn("settlement {} not ready at PG ({} of our attempts), will retry", soldDate, ourIds.size)
-            return Summary(runId, 0, 0, 0, 0, 0, finished = false)
+            return Summary(0, 0, 0, 0, 0, 0, finished = false)
         }
+        val runId = runs.startRun(KIND, from, to, clock.instant())
         var mismatched = 0
         rows.filter { it.payOut != it.amount - it.fees }.forEach {
             mismatched++

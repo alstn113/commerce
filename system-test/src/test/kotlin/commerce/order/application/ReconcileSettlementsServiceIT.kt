@@ -52,7 +52,7 @@ class ReconcileSettlementsServiceIT : AbstractIntegrationTest() {
         pay(o, 1) // 오늘 승인: PG 정산은 내일부터 조회됨
         val s = reconcileSettlements(today).single()
         s.finished shouldBe false
-        db.sql("SELECT COUNT(*) FROM reconciliation_runs WHERE kind = 'SETTLEMENT' AND finished_at IS NOT NULL").query(Int::class.java).single() shouldBe 0
+        db.sql("SELECT COUNT(*) FROM reconciliation_runs WHERE kind = 'SETTLEMENT'").query(Int::class.java).single() shouldBe 0 // 미준비면 회차 기록도 안 남김
         TestClock.advance(Duration.ofDays(1))
         reconcileSettlements(today.minusDays(1)).single().finished shouldBe true
     }
