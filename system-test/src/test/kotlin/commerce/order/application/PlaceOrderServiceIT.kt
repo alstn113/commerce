@@ -129,4 +129,25 @@ class PlaceOrderServiceIT : AbstractIntegrationTest() {
         db.sql("SELECT COUNT(*) FROM orders WHERE user_id = 1 AND status = 'PENDING'").query(Int::class.java).single() shouldBe 1
         stock(p) shouldBe 8
     }
+
+    @Test
+    fun `다시 주문하는 사용자와 새로 주문하는 사용자가 상품을 엇갈려 잡아도 교착 없이 끝난다`() {
+        val p1 = product(1_000, stock = 10_000)
+        val p2 = product(1_000, stock = 10_000)
+        val pool = Executors.newFixedThreadPool(16)
+        repeat(20) { round ->
+            val pairs = (0 until 8).map { 1_000L + (round * 8 + it) * 2 }
+            pairs.forEach { a ->
+                addCartItem(a, p2, 1); placeOrder(a) // A의 이전 결제 대기 주문은 P2
+                db.sql("DELETE FROM cart_items WHERE user_id = ?").param(a).update()
+                addCartItem(a, p1, 1) // A의 새 장바구니는 P1: 반환은 P2, 차감은 P1
+                addCartItem(a + 1, p1, 1); addCartItem(a + 1, p2, 1) // B는 P1 → P2
+            }
+            val start = CountDownLatch(1)
+            val jobs = pairs.flatMap { listOf(it, it + 1) }.map { u -> pool.submit<String?> { start.await(); runCatching { placeOrder(u) }.exceptionOrNull()?.toString() } }
+            start.countDown()
+            jobs.mapNotNull { it.get() } shouldBe emptyList()
+        }
+        pool.shutdown()
+    }
 }

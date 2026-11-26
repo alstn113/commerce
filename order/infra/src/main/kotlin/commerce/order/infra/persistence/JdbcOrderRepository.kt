@@ -1,82 +1,16 @@
 package commerce.order.infra.persistence
 
 import commerce.order.application.CartLine
-import commerce.order.application.CartRepository
 import commerce.order.application.HeldOrder
 import commerce.order.application.LockedOrder
 import commerce.order.application.OrderRepository
 import commerce.order.application.OrderUnit
 import commerce.order.application.PaidOrder
-import commerce.order.application.ProductRepository
 import commerce.order.domain.CancelFault
 import commerce.order.domain.OrderStatus
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
-import java.sql.Timestamp
 import java.time.Instant
-
-internal fun Instant.ts(): Timestamp = Timestamp.from(this)
-internal fun JdbcClient.lastId() = sql("SELECT LAST_INSERT_ID()").query(Long::class.java).single()
-
-@Repository
-class JdbcProductRepository(private val db: JdbcClient) : ProductRepository {
-    override fun create(name: String, price: Long, stock: Int): Long {
-        db.sql("INSERT INTO products(name, price, stock) VALUES (?, ?, ?)").params(name, price, stock).update()
-        return db.lastId()
-    }
-
-    override fun changePrice(productId: Long, price: Long) {
-        db.sql("UPDATE products SET price = ? WHERE id = ?").params(price, productId).update()
-    }
-
-    override fun tryDecreaseStock(productId: Long, quantity: Int) =
-        db.sql("UPDATE products SET stock = stock - ? WHERE id = ? AND stock >= ?").params(quantity, productId, quantity).update() == 1
-
-    override fun increaseStock(productId: Long, quantity: Int) {
-        db.sql("UPDATE products SET stock = stock + ? WHERE id = ?").params(quantity, productId).update()
-    }
-}
-
-@Repository
-class JdbcCartRepository(private val db: JdbcClient) : CartRepository {
-    override fun add(userId: Long, productId: Long, quantity: Int) {
-        db.sql(
-            """INSERT INTO cart_items(user_id, product_id, quantity) VALUES (?, ?, ?)
-               ON DUPLICATE KEY UPDATE quantity = quantity + VALUES(quantity)""",
-        ).params(userId, productId, quantity).update()
-    }
-
-    override fun setQuantity(userId: Long, productId: Long, quantity: Int) {
-        db.sql("UPDATE cart_items SET quantity = ? WHERE user_id = ? AND product_id = ?").params(quantity, userId, productId).update()
-    }
-
-    override fun remove(userId: Long, productId: Long) {
-        db.sql("DELETE FROM cart_items WHERE user_id = ? AND product_id = ?").params(userId, productId).update()
-    }
-
-    override fun lines(userId: Long): List<CartLine> =
-        db.sql(
-            """SELECT p.id, p.name, p.price, c.quantity FROM cart_items c JOIN products p ON p.id = c.product_id
-               WHERE c.user_id = ? ORDER BY p.id""",
-        ).param(userId).query { rs, _ -> CartLine(rs.getLong(1), rs.getString(2), rs.getLong(3), rs.getInt(4)) }.list()
-
-    override fun lockLines(userId: Long): List<CartLine> {
-        db.sql("SELECT product_id FROM cart_items WHERE user_id = ? ORDER BY product_id FOR UPDATE").param(userId).query(Long::class.java).list()
-        return lines(userId)
-    }
-
-    override fun clear(userId: Long) {
-        db.sql("DELETE FROM cart_items WHERE user_id = ?").param(userId).update()
-    }
-
-    override fun removePurchased(userId: Long, quantities: Map<Long, Int>) {
-        // 상품 ID 순서로, 산 상품 행만 건드립니다(같은 사용자의 두 결제가 동시에 끝나도 교착하지 않게).
-        quantities.toSortedMap().forEach { (productId, q) ->
-            db.sql("UPDATE cart_items SET quantity = quantity - ? WHERE user_id = ? AND product_id = ?").params(q, userId, productId).update()
-            db.sql("DELETE FROM cart_items WHERE user_id = ? AND product_id = ? AND quantity <= 0").params(userId, productId).update()
-        }
-    }
-}
 
 @Repository
 class JdbcOrderRepository(private val db: JdbcClient) : OrderRepository {

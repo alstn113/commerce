@@ -1,0 +1,23 @@
+package commerce.order.infra.persistence
+
+import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.stereotype.Repository
+import java.time.Instant
+
+@Repository
+class JdbcReconciliationRepository(private val db: JdbcClient) : commerce.order.application.ReconciliationRepository {
+    override fun startRun(kind: String, from: Instant, to: Instant, now: Instant): Long {
+        db.sql("INSERT INTO reconciliation_runs(kind, window_from, window_to, started_at) VALUES (?, ?, ?, ?)").params(kind, from.ts(), to.ts(), now.ts()).update()
+        return db.lastId()
+    }
+
+    override fun addItem(runId: Long, item: commerce.order.application.ReconItem, now: Instant) {
+        db.sql("INSERT INTO reconciliation_items(run_id, attempt_id, issue, ours, pg, action, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+            .params(runId, item.attemptId, item.issue.name, item.ours.take(500), item.pg.take(500), item.action.take(200), now.ts()).update()
+    }
+
+    override fun finishRun(runId: Long, checked: Int, mismatched: Int, summary: String, now: Instant) {
+        db.sql("UPDATE reconciliation_runs SET finished_at = ?, checked = ?, mismatched = ?, summary = ? WHERE id = ?")
+            .params(now.ts(), checked, mismatched, summary.take(500), runId).update()
+    }
+}

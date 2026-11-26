@@ -30,22 +30,23 @@ class 쿠폰Steps(private val t: AbstractAcceptanceTest) {
 
 class 장바구니Steps(private val t: AbstractAcceptanceTest) {
     fun 담는다(사용자: Long, 상품ID: Long, 수량: Int) {
-        t.orderApi.post("/users/$사용자/cart/items/$상품ID", mapOf("quantity" to 수량)).status shouldBe 200
+        t.orderApi.asUser(사용자).post("/cart/items/$상품ID", mapOf("quantity" to 수량)).status shouldBe 200
     }
 }
 
 class 주문Steps(private val t: AbstractAcceptanceTest) {
     fun 주문한다(사용자: Long): Long {
-        val r = t.orderApi.post("/users/$사용자/orders")
+        val r = t.orderApi.asUser(사용자).post("/orders")
         r.status shouldBe 200
         return (r.map["orderId"] as Number).toLong()
     }
 
-    fun 조회한다(주문ID: Long): Map<String, Any?> = t.orderApi.get("/orders/$주문ID").map
+    /** 주문 조회는 주인만 됩니다. 인수 테스트는 내부 조회로 상태를 봅니다(전제·관찰). */
+    fun 조회한다(주문ID: Long): Map<String, Any?> = t.getOrder(주문ID)
     fun 상태(주문ID: Long) = 조회한다(주문ID)["status"]
 
-    fun 취소한다(주문ID: Long, 사용자: Long, 수량: Map<Long, Int>? = null, 귀책: String = "CUSTOMER"): Long {
-        val r = t.orderApi.post("/orders/$주문ID/cancel", mapOf("userId" to 사용자, "fault" to 귀책, "quantities" to 수량))
+    fun 취소한다(주문ID: Long, 사용자: Long, 수량: Map<Long, Int>? = null): Long {
+        val r = t.orderApi.asUser(사용자).post("/orders/$주문ID/cancel", mapOf("quantities" to 수량))
         r.status shouldBe 200
         return (r.map["refund"] as Number).toLong()
     }
@@ -58,7 +59,7 @@ data class 결제준비(val 시도ID: String, val 금액: Long)
 
 class 결제Steps(private val t: AbstractAcceptanceTest) {
     fun 준비한다(주문ID: Long, 사용자: Long, 쿠폰ID: Long? = null): 결제준비 {
-        val r = t.orderApi.post("/orders/$주문ID/payments/prepare", mapOf("userId" to 사용자, "userCouponId" to 쿠폰ID))
+        val r = t.orderApi.asUser(사용자).post("/orders/$주문ID/payments/prepare", mapOf("userCouponId" to 쿠폰ID))
         r.status shouldBe 200
         return 결제준비(r.map["attemptId"] as String, (r.map["amount"] as Number).toLong())
     }
@@ -67,8 +68,8 @@ class 결제Steps(private val t: AbstractAcceptanceTest) {
     fun 결제창에서_인증한다(준비: 결제준비): String = t.pg.authenticate(준비.시도ID, 준비.금액)
 
     fun 승인한다(주문ID: Long, 사용자: Long, 준비: 결제준비, paymentKey: String): Res =
-        t.orderApi.post("/orders/$주문ID/payments/confirm",
-            mapOf("userId" to 사용자, "paymentKey" to paymentKey, "paymentAttemptId" to 준비.시도ID, "amount" to 준비.금액))
+        t.orderApi.asUser(사용자).post("/orders/$주문ID/payments/confirm",
+            mapOf("paymentKey" to paymentKey, "paymentAttemptId" to 준비.시도ID, "amount" to 준비.금액))
 
     fun 웹훅을_받는다(준비: 결제준비): Res =
         t.orderApi.post("/webhooks/toss", mapOf("eventType" to "PAYMENT_STATUS_CHANGED", "data" to mapOf("orderId" to 준비.시도ID, "status" to "DONE")))

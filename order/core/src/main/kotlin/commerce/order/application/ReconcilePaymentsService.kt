@@ -1,0 +1,41 @@
+package commerce.order.application
+
+import commerce.order.domain.AttemptStatus
+import commerce.order.domain.PaymentOutcome
+import org.slf4j.LoggerFactory
+import org.springframework.stereotype.Service
+import java.time.Clock
+import java.time.Instant
+
+/** PAYING/UNKNOWN에 오래 머문 시도를 같은 attemptId로 PG에 대조합니다(51 §4-2). */
+@Service
+class ReconcilePaymentsService(
+    private val attempts: PaymentAttemptRepository,
+    private val pg: PaymentGatewayPort,
+    private val results: PaymentResultHandler,
+    private val policy: PaymentPolicy,
+    private val clock: Clock,
+) {
+    private val log = LoggerFactory.getLogger(javaClass)
+
+    operator fun invoke(): Int {
+        val now = clock.instant()
+        val stuck = attempts.stuck(now.minus(policy.reconcileAfter))
+        stuck.forEach { s -> runCatching { reconcileOne(s, now) }.onFailure { log.warn("reconcile {} failed, next round", s.id, it) } }
+        return stuck.size
+    }
+
+    private fun reconcileOne(s: StuckAttempt, now: Instant) {
+        // 결론이 났으면 그대로. 아직 승인 전이면 같은 멱등키로 승인을 다시 보냅니다:
+        // 이미 처리됐으면 첫 응답이 오고, 인증 후 10분이 지났으면 만료로 끝납니다. 조회조차 안 되면 결과 불명.
+        val outcome = runCatching { pg.outcomeOf(s.id) ?: pg.confirm(s.paymentKey, s.id, s.amount) }.getOrDefault(PaymentOutcome.UNKNOWN)
+        if (outcome == PaymentOutcome.UNKNOWN) {
+            if (!s.createdAt.isAfter(now.minus(policy.manualReviewAfter)) &&
+                attempts.move(s.id, setOf(AttemptStatus.PAYING, AttemptStatus.UNKNOWN), AttemptStatus.MANUAL_REVIEW, now)) {
+                log.error("ALERT attempt {} unresolved, handed to manual review (coupon stays RESERVED)", s.id)
+            }
+            return
+        }
+        results.apply(s.id, outcome)
+    }
+}

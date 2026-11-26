@@ -48,20 +48,21 @@ export default function (d) {
   if (r.status !== 200) return fail.add(1, { step: 'issue', status: `${r.status}` });
   const couponId = r.json('userCouponId');
 
-  http.post(`${O}/users/${user}/cart/items/${p}`, JSON.stringify({ quantity: 1 }), J);
-  r = http.post(`${O}/users/${user}/orders`, null, J);
+  const U = { headers: { ...J.headers, 'X-User-Id': `${user}` }, timeout: J.timeout }; // 게이트웨이가 붙이는 사용자 헤더
+  http.post(`${O}/cart/items/${p}`, JSON.stringify({ quantity: 1 }), U);
+  r = http.post(`${O}/orders`, null, U);
   step.order.add(r.timings.duration);
   if (r.status !== 200) return fail.add(1, { step: 'order', status: `${r.status}` });
   const orderId = r.json('orderId');
 
-  r = http.post(`${O}/orders/${orderId}/payments/prepare`, JSON.stringify({ userId: user, userCouponId: couponId }), J);
+  r = http.post(`${O}/orders/${orderId}/payments/prepare`, JSON.stringify({ userCouponId: couponId }), U);
   step.prepare.add(r.timings.duration);
   if (r.status !== 200) return fail.add(1, { step: 'prepare', status: `${r.status}` });
   const attemptId = r.json('attemptId'), amount = r.json('amount');
 
   const pk = http.post(`${O}/dev/toss/authenticate`, JSON.stringify({ orderId: attemptId, amount }), J).json('paymentKey');
   r = http.post(`${O}/orders/${orderId}/payments/confirm`,
-    JSON.stringify({ userId: user, paymentKey: pk, paymentAttemptId: attemptId, amount }), J);
+    JSON.stringify({ paymentKey: pk, paymentAttemptId: attemptId, amount }), U);
   step.confirm.add(r.timings.duration);
   if (!check(r, { paid: (x) => x.status === 200 })) return fail.add(1, { step: 'confirm', status: `${r.status}` });
   paid.add(1);

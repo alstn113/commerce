@@ -141,8 +141,8 @@ class CancelOrderServiceIT : AbstractIntegrationTest() {
         val o = orderOf(1, product(10_000) to 2)
         val r = pay(o, 1)
         val key = paymentKey(r.attemptId!!)
-        pgCancel.cancel("cancel:test", r.attemptId!!, key, 10_000, "고객 요청")
-        pgCancel.cancel("cancel:test", r.attemptId!!, key, 20_000, "다른 사유") // 버그로 금액이 바뀐 재전송
+        pgCancel.send(pgCancel.record("cancel:test", r.attemptId!!, key, 10_000, "고객 요청"))
+        pgCancel.send(pgCancel.record("cancel:test", r.attemptId!!, key, 20_000, "다른 사유")) // 버그로 금액이 바뀐 재전송
         pg.canceledAmount(r.attemptId!!) shouldBe 10_000L
         db.sql("SELECT amount FROM pg_cancel_requests WHERE idempotency_key = 'cancel:test'").query(Long::class.java).single() shouldBe 10_000L
     }
@@ -167,5 +167,16 @@ class CancelOrderServiceIT : AbstractIntegrationTest() {
         pay(o, 1)
         cancelOrder(o, 1, null, "CUSTOMER")
         db.sql("SELECT COUNT(*) FROM pg_cancel_requests WHERE completed_at IS NOT NULL").query(Int::class.java).single() shouldBe 1
+    }
+
+    @Test
+    fun `커넥션 풀보다 많은 취소가 동시에 와도 모두 끝난다`() {
+        val orders = (1..12).map { orderOf(1, product(1_000) to 1).also { pay(it, 1) } }
+        val start = java.util.concurrent.CountDownLatch(1)
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(orders.size)
+        val jobs = orders.map { o -> pool.submit<Any> { start.await(); runCatching { cancelOrder(o, 1, null, "CUSTOMER") }.getOrElse { it.toString() } } }
+        start.countDown()
+        jobs.map { it.get(60, java.util.concurrent.TimeUnit.SECONDS) } shouldBe List(orders.size) { 1_000L }
+        pool.shutdown()
     }
 }

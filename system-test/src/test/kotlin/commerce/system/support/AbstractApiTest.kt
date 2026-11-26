@@ -13,9 +13,12 @@ data class Res(val status: Int, val body: Any?) {
     val map get() = body as Map<String, Any?>
 }
 
-class Http(private val baseUrl: () -> String) {
+/** @param userId 넣으면 게이트웨이가 붙이는 사용자 헤더(X-User-Id)를 보냅니다. */
+class Http(private val userId: Long? = null, private val baseUrl: () -> String) {
     private val rest = RestClient.create()
     private val json = jacksonObjectMapper()
+
+    fun asUser(id: Long) = Http(id, baseUrl)
 
     fun get(path: String) = call(HttpMethod.GET, path, null)
     fun post(path: String, body: Any? = null) = call(HttpMethod.POST, path, body)
@@ -24,6 +27,7 @@ class Http(private val baseUrl: () -> String) {
 
     private fun call(method: HttpMethod, path: String, body: Any?): Res {
         val req = rest.method(method).uri(baseUrl() + path).contentType(MediaType.APPLICATION_JSON)
+        if (userId != null) req.header("X-User-Id", userId.toString())
         if (body != null) req.body(body)
         return req.exchange { _, res ->
             val text = res.body.readAllBytes().toString(Charsets.UTF_8)

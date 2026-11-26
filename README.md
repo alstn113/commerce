@@ -36,16 +36,19 @@ system-test/  통합·API·인수 테스트, LayerRuleTest
 
 | 파일 | 무엇 |
 |---|---|
-| `order/core/.../application/PaymentServices.kt` | 결제 사가: prepare → confirm → 대조·웹훅, 확정 거절 보상, PG 결론 반영 Handler |
-| `order/core/.../application/RelayServices.kt` | 쿠폰 명령·사건 릴레이(임대, 425·5xx 재시도, 주문별 순서) |
-| `order/core/.../application/CancelOrderService.kt` | 전체·부분 취소, 마지막 수량에서 restore |
+| `order/core/.../application/PreparePaymentService.kt`, `ConfirmPaymentService.kt` | 결제 사가: prepare → confirm(금액 대조, PENDING→PAYING) |
+| `order/core/.../application/PaymentResultHandler.kt`, `ReconcilePaymentsService.kt` | PG 결론 반영(요청·대조 배치·웹훅 어디서 와도 한 번) |
+| `order/core/.../application/RelayCouponCommandsService.kt`, `RelayOrderEventsService.kt` | 쿠폰 명령·사건 릴레이(임대, 425·5xx 재시도, 주문별 순서) |
+| `order/core/.../application/CancelOrderService.kt`, `PgCancelHandler.kt` | 전체·부분 취소(기록 커밋 → 다시 잠그고 토스 취소·반영), 마지막 수량에서 restore |
 | `order/core/.../domain/Order.kt` | 상태 전이 표, PaymentOutcome·CouponReply, 할인 안분 |
 | `order/infra/.../toss/TossPaymentAdapter.kt` | 토스 오류 코드·조회 상태 → 승인/최종 실패/결과 불명 |
 | `order/infra/.../coupon/HttpCouponAdapter.kt` | 쿠폰 HTTP 상태 → 완료/나중에 다시/거절 |
-| `coupon/core/.../application/UsageServices.kt` | reserve·confirm·release·restore, 명령 기록, 묘비 |
+| `coupon/core/.../application/ReserveCouponService.kt` 외 `*UsageService.kt` | reserve·confirm·release·restore, 명령 기록, 묘비 |
 | `coupon/core/.../domain/Usage.kt` | 확정·해제·복원 판단(UsageRules) |
 | `coupon/core/.../application/IssueServices.kt` | 선착순 발급(통계 행 잠금, 1인 1장) |
 | `notification/core/.../application/Notifications.kt` | 받기(inbox 중복 제거)·발송(재시도, DEAD) |
 | `notification/app/.../NotificationApplication.kt` | Kafka 오류 처리기·DLT |
 | `system-test/...` | 통합·API·인수 테스트, 경계 규칙(LayerRuleTest) |
+
+파일은 서비스·저장소 하나에 하나입니다(포트는 영역별 `*Ports.kt`). 사용자 ID는 게이트웨이가 넣는 `X-User-Id` 헤더에서만 받습니다.
 | `load-test/` | k6 측정과 결과 |
