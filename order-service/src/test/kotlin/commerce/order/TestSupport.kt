@@ -43,7 +43,9 @@ object Env {
         .also { it.start() }
         .also { c -> DriverManager.getConnection(c.jdbcUrl, "root", "root").use { it.createStatement().execute("CREATE DATABASE coupon_db") } }
 
-    fun url(db: String) = mysql.jdbcUrl.replace("/order_db", "/$db")
+    // 시간은 UTC로 고정: JVM 시간대가 달라도 DATETIME 왕복과 만료 비교가 어긋나지 않게.
+    fun url(db: String) = mysql.jdbcUrl.replace("/order_db", "/$db") +
+        (if (mysql.jdbcUrl.contains('?')) "&" else "?") + "connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true"
 
     val couponApp: ServletWebServerApplicationContext = SpringApplicationBuilder(CouponApplication::class.java)
         .properties("spring.config.name=coupon")

@@ -89,4 +89,11 @@ class CouponIssueReserveTest : IntegrationTest() {
         coupon.post("/internal/usages/$usage/confirm", mapOf("discountAmount" to 3000, "seq" to 2)).body["replayed"] shouldBe true
         couponStatus(c) shouldBe "USED"
     }
+
+    @Test
+    fun `묘비는 규칙대로 쓴 usageId만 받는다 - a_01은 400`() {
+        val c = issued(template(), 1)
+        coupon.post("/internal/usages/a_0$c/release", mapOf("reason" to "PAYMENT_FAILED", "seq" to 3)).status shouldBe 400
+        coupon.post("/internal/usages/a_$c/release", mapOf("reason" to "PAYMENT_FAILED", "seq" to 3)).body["tombstone"] shouldBe true
+    }
 }

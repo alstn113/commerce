@@ -57,10 +57,11 @@ class UsageService(
                WHERE id = ? AND user_id = ? AND status = 'ISSUED' AND expires_at > ?""",
         ).params(req.paymentAttemptId, userCouponId, req.userId, now.ts()).update()
         if (updated == 0) {
-            // 0행: 이유를 잠금 읽기로 다시 봅니다. 같은 예약이 동시에 들어와 먼저 커밋됐을 수도 있습니다.
-            val cur = db.sql("SELECT status, holder_attempt_id FROM user_coupons WHERE id = ? FOR UPDATE")
-                .param(userCouponId).query { rs, _ -> rs.getString(1) to rs.getString(2) }.single()
+            // 0행: 같은 예약이 동시에 들어와 먼저 커밋됐을 수 있으니 사용 건부터 다시 봅니다.
+            // 잠금 순서는 다른 명령과 같게 "사용 건 → 쿠폰"(반대로 잡으면 release와 데드락). 이유 판정은 잠금 없는 읽기로 충분합니다.
             lockUsage(usageId)?.let { return replayReserve(it, hash) }
+            val cur = db.sql("SELECT status, holder_attempt_id FROM user_coupons WHERE id = ?")
+                .param(userCouponId).query { rs, _ -> rs.getString(1) to rs.getString(2) }.single()
             return if (cur.first == "ISSUED") Result.error(422, "COUPON_EXPIRED")
             else Result.error(409, "COUPON_HELD", "holderAttemptId" to cur.second)
         }
@@ -172,6 +173,8 @@ class UsageService(
     private fun tombstone(usageId: String, hash: String): Result {
         val attemptId = usageId.substringBeforeLast('_')
         val couponId = usageId.substringAfterLast('_').toLongOrNull() ?: return Result.error(400, "BAD_USAGE_ID")
+        // "a_01"처럼 규칙과 다른 표기로 묘비를 만들면 늦은 reserve("a_1")가 묘비를 못 찾습니다.
+        if (usageIdOf(attemptId, couponId) != usageId) return Result.error(400, "BAD_USAGE_ID")
         db.sql(
             """INSERT INTO coupon_usages(usage_id, payment_attempt_id, user_coupon_id, status, updated_at)
                VALUES (?, ?, ?, 'RELEASED', ?)""",
