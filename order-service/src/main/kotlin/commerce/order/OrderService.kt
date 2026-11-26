@@ -16,6 +16,7 @@ class OrderService(
     private val outbox: Outbox,
     private val tx: TransactionTemplate,
 ) {
+    private val log = org.slf4j.LoggerFactory.getLogger(javaClass)
     // ---- 상품 · 장바구니 ----
 
     @Transactional
@@ -91,7 +92,10 @@ class OrderService(
         val now = clock.instant()
         val ids = db.sql("SELECT id FROM orders WHERE status = 'PENDING' AND pay_deadline <= ?")
             .param(now.ts()).query(Long::class.java).list()
-        return ids.count { id ->
+        return ids.count { id -> runCatching { expireOne(id, now) }.getOrElse { log.warn("expire {} failed, next round", id, it); false } }
+    }
+
+    private fun expireOne(id: Long, now: java.time.Instant): Boolean =
             tx.execute {
                 val n = db.sql("UPDATE orders SET status = 'EXPIRED' WHERE id = ? AND status = 'PENDING' AND pay_deadline <= ?")
                     .params(id, now.ts()).update()
@@ -105,8 +109,6 @@ class OrderService(
                 }
                 n == 1
             }!!
-        }
-    }
 
     /** from 상태인 시도만 RELEASING으로 옮기고 해제를 보냅니다. 경쟁하는 두 경로 중 한쪽만 outbox에 씁니다. */
     fun releaseAttempt(orderId: Long, attemptId: String, usageId: String?, from: String, reason: String) {

@@ -61,10 +61,12 @@ class PaymentService(
     }
 
     /** 결제창 이탈: READY 시도를 닫고 쿠폰을 풉니다. 해제가 확인되면 새 시도를 열 수 있습니다. */
-    fun abandon(orderId: Long, attemptId: String) {
+    fun abandon(orderId: Long, userId: Long, attemptId: String) {
         tx.execute {
-            val usageId = db.sql("SELECT usage_id FROM payment_attempts WHERE id = ? AND order_id = ?")
-                .params(attemptId, orderId).query(String::class.java).optional().orElse(null)
+            val usageId = db.sql(
+                "SELECT a.usage_id FROM payment_attempts a JOIN orders o ON o.id = a.order_id WHERE a.id = ? AND a.order_id = ? AND o.user_id = ?",
+            ).params(attemptId, orderId, userId).query { rs, _ -> rs.getString(1) }.optional()
+                .orElseThrow { ApiException(404, "ATTEMPT_NOT_FOUND") }
             orders.releaseAttempt(orderId, attemptId, usageId, "READY", "PAYMENT_FAILED")
         }
     }
@@ -83,7 +85,12 @@ class PaymentService(
         ).param(now.minus(props.reconcileAfter).ts()).query { rs, _ ->
             Stuck(rs.getString(1), rs.getString(2), rs.getLong(3), rs.getTimestamp(4).toInstant())
         }.list()
-        stuck.forEach { s ->
+        stuck.forEach { s -> runCatching { reconcileOne(s, now) }.onFailure { log.warn("reconcile {} failed, next round", s.id, it) } }
+        return stuck.size
+    }
+
+    private fun reconcileOne(s: Stuck, now: java.time.Instant) {
+        run {
             var r = pg.query(s.id)
             if (r == PgResult.NOT_FOUND) {
                 // 토스에 기록이 없음 = confirm이 닿지 않았거나 아직 길 위. 같은 멱등키로 다시 보내면 중복 승인 없이 결론이 납니다.
@@ -93,34 +100,38 @@ class PaymentService(
                             .params(now.ts(), s.id).update()
                         log.error("ALERT attempt {} unresolved, handed to manual review (coupon stays RESERVED)", s.id)
                     }
-                    return@forEach
+                    return
                 }
             }
             apply(s.id, r)
         }
-        return stuck.size
     }
 
     /** 확정이 거절돼 이행을 멈춘 주문(HOLD): 승인 취소 → CANCELED + release(APPROVAL_CANCELED). 51 §4-3. */
     fun cancelHeld(): Int {
         val ids = db.sql("SELECT id FROM orders WHERE status = 'HOLD'").query(Long::class.java).list()
-        ids.forEach { id ->
+        ids.forEach { id -> runCatching { cancelHeldOne(id) }.onFailure { log.error("ALERT hold cancel failed order={}", id, it) } }
+        return ids.size
+    }
+
+    private fun cancelHeldOne(id: Long) {
             tx.execute {
+                // 확정 재시도 중에 일부 수량이 이미 취소됐을 수 있으니, 남은 실결제액만 취소합니다.
                 val o = db.sql(
-                    """SELECT a.id, a.payment_key, a.usage_id, o.paid_amount FROM orders o JOIN payment_attempts a ON a.id = o.active_attempt_id
-                       WHERE o.id = ? AND o.status = 'HOLD' FOR UPDATE""",
+                    """SELECT a.id, a.payment_key, a.usage_id,
+                         (SELECT COALESCE(SUM(u.paid), 0) FROM order_units u WHERE u.order_id = o.id AND u.canceled_at IS NULL)
+                       FROM orders o JOIN payment_attempts a ON a.id = o.active_attempt_id
+                       WHERE o.id = ? AND o.status = 'HOLD' FOR UPDATE OF o""",
                 ).param(id).query { rs, _ -> listOf(rs.getString(1), rs.getString(2), rs.getString(3), rs.getLong(4)) }
                     .optional().orElse(null) ?: return@execute
                 val attemptId = o[0] as String
-                pg.cancel(o[1] as String, "hold:$attemptId", o[3] as Long) // 같은 키면 토스가 한 번만 취소
+                if (o[3] as Long > 0) pg.cancel(o[1] as String, "hold:$attemptId", o[3] as Long) // 같은 키면 토스가 한 번만 취소
                 val now = clock.instant()
                 orders.restockAll(id)
                 db.sql("UPDATE order_units SET canceled_at = ? WHERE order_id = ? AND canceled_at IS NULL").params(now.ts(), id).update()
                 db.sql("UPDATE orders SET status = 'CANCELED', cancel_completed_at = ? WHERE id = ?").params(now.ts(), id).update()
                 orders.releaseAttempt(id, attemptId, o[2] as String?, "APPROVED", "APPROVAL_CANCELED")
             }
-        }
-        return ids.size
     }
 
     // ---- 단계 ----
@@ -163,6 +174,9 @@ class PaymentService(
      * @return null이면 진행, 아니면 실패 응답
      */
     private fun startPaying(orderId: Long, userId: Long, attemptId: String, paymentKey: String, amount: Long): PayResult? = tx.execute {
+        // 잠금 순서는 어디서나 orders → payment_attempts (만료 배치·취소와 같게. 반대면 마감 직전 confirm과 배치가 교착)
+        db.sql("SELECT id FROM orders WHERE id = ? AND user_id = ? FOR UPDATE").params(orderId, userId).query(Long::class.java)
+            .optional().orElseThrow { ApiException(404, "ATTEMPT_NOT_FOUND") }
         val a = db.sql(
             """SELECT a.status, a.amount, a.discount FROM payment_attempts a JOIN orders o ON o.id = a.order_id
                WHERE a.id = ? AND a.order_id = ? AND o.user_id = ? FOR UPDATE""",
@@ -204,6 +218,8 @@ class PaymentService(
     private fun apply(attemptId: String, r: PgResult) {
         if (r == PgResult.NOT_FOUND) return
         tx.execute {
+            val owner = db.sql("SELECT order_id FROM payment_attempts WHERE id = ?").param(attemptId).query(Long::class.java).single()
+            db.sql("SELECT id FROM orders WHERE id = ? FOR UPDATE").param(owner).query(Long::class.java).single() // orders 먼저
             val a = db.sql("SELECT order_id, status, usage_id, discount FROM payment_attempts WHERE id = ? FOR UPDATE")
                 .param(attemptId).query { rs, _ -> listOf(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getLong(4)) }.single()
             val orderId = a[0] as Long

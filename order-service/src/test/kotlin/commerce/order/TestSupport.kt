@@ -58,7 +58,7 @@ object Env {
 
 /** 쿠폰 서비스로 가는 호출에 장애를 끼웁니다. */
 class FaultyCouponClient(private val delegate: CouponClient) : CouponClient {
-    enum class Mode { FAIL_BEFORE, LOSE_RESPONSE }
+    enum class Mode { FAIL_BEFORE, LOSE_RESPONSE, CRASH }
 
     private val rules = ConcurrentLinkedQueue<Pair<String, Mode>>()
     @Volatile var afterReserve: (() -> Unit)? = null
@@ -69,6 +69,7 @@ class FaultyCouponClient(private val delegate: CouponClient) : CouponClient {
     override fun post(path: String, body: Map<String, Any?>): CouponResponse {
         val rule = rules.firstOrNull { path.contains(it.first) }?.also { rules.remove(it) }
         if (rule?.second == Mode.FAIL_BEFORE) throw CouponUnavailableException()
+        if (rule?.second == Mode.CRASH) throw IllegalStateException("예상 밖 오류(직렬화·버그 등)")
         val res = delegate.post(path, body)
         if (path.endsWith("/reserve")) afterReserve?.invoke()
         if (rule?.second == Mode.LOSE_RESPONSE) throw CouponUnavailableException()

@@ -59,7 +59,8 @@ class OrderController(
         payments.confirm(orderId, r.userId, r.paymentAttemptId, r.paymentKey, r.amount).let { ResponseEntity.status(it.status).body(it) }
 
     @PostMapping("/orders/{orderId}/payments/{attemptId}/abandon")
-    fun abandon(@PathVariable orderId: Long, @PathVariable attemptId: String) = payments.abandon(orderId, attemptId)
+    fun abandon(@PathVariable orderId: Long, @PathVariable attemptId: String, @RequestBody r: PrepareRequest) =
+        payments.abandon(orderId, r.userId, attemptId)
 
     @PostMapping("/orders/{orderId}/cancel")
     fun cancel(@PathVariable orderId: Long, @RequestBody r: CancelRequest) =

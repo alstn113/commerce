@@ -23,7 +23,7 @@ class CancelService(
         // 주문 행 잠금: 같은 주문의 취소 두 건이 같은 수량을 두 번 환불하지 못하게 한 줄로 세웁니다.
         val (attemptId, paymentKey) = db.sql(
             """SELECT a.id, a.payment_key FROM orders o JOIN payment_attempts a ON a.id = o.active_attempt_id
-               WHERE o.id = ? AND o.user_id = ? AND o.status = 'PAID' FOR UPDATE""",
+               WHERE o.id = ? AND o.user_id = ? AND o.status = 'PAID' FOR UPDATE OF o""",
         ).params(orderId, userId).query { rs, _ -> rs.getString(1) to rs.getString(2) }
             .optional().orElseThrow { ApiException(409, "ORDER_NOT_CANCELABLE") }
         val active = db.sql("SELECT id, item_id, product_id, paid FROM order_units WHERE order_id = ? AND canceled_at IS NULL ORDER BY id")
@@ -36,8 +36,10 @@ class CancelService(
         if (chosen.isEmpty()) throw ApiException(400, "NOTHING_TO_CANCEL")
 
         val refund = chosen.sumOf { it.paid }
-        // shortcut: PG 취소를 트랜잭션 안에서 부름. 커밋이 실패해도 같은 cancelKey로 다시 부르면 PG가 한 번만 취소합니다.
-        pg.cancel(paymentKey, "cancel:" + chosen.joinToString(",") { it.id.toString() }, refund)
+        // 취소 멱등키는 수량 하나마다 하나. 커밋이 실패한 뒤 다른 묶음으로 다시 취소해도 같은 수량은 한 번만 환불됩니다.
+        // (묶음 키 "cancel:1"로 환불 → 롤백 → "cancel:1,2,3"으로 재취소하면 1번을 두 번 환불하게 됨)
+        // shortcut: PG 취소를 트랜잭션 안에서 부름. 수량이 많은 주문이면 "취소 요청 행 → 커밋 → PG → 결과 기록"으로 나눕니다.
+        chosen.filter { it.paid > 0 }.forEach { pg.cancel(paymentKey, "cancel:${it.id}", it.paid) }
 
         val now = clock.instant()
         chosen.forEach { u ->

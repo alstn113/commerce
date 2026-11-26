@@ -64,6 +64,7 @@ CREATE TABLE payment_attempts (
     created_at     DATETIME(6)  NOT NULL,
     updated_at     DATETIME(6)  NOT NULL,
     KEY ix_order (order_id),
+    KEY ix_usage (usage_id),
     KEY ix_status (status, updated_at)
 );
 
