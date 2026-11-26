@@ -38,7 +38,7 @@ class JdbcFirstComeEntryRepository(private val db: JdbcClient) : FirstComeEntryR
     override fun markRepublished(templateId: Long, userId: Long, next: Instant): Int {
         db.sql(
             """UPDATE first_come_entries SET republish_count = republish_count + 1,
-                 next_attempt_at = DATE_ADD(?, INTERVAL LEAST(POW(2, republish_count), 30) MINUTE)
+                 next_attempt_at = DATE_ADD(?, INTERVAL LEAST(POW(2, LEAST(republish_count, 5)), 30) MINUTE)
                WHERE template_id = ? AND user_id = ? AND status = 'ACCEPTED'""",
         ).params(next.ts(), templateId, userId).update()
         return db.sql("SELECT republish_count FROM first_come_entries WHERE template_id = ? AND user_id = ?").params(templateId, userId)
