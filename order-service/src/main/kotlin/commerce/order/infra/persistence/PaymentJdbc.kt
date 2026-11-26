@@ -90,7 +90,11 @@ class JdbcCouponOutboxRepository(private val db: JdbcClient, private val json: O
         db.sql("UPDATE outbox SET status = 'SENDING', lease_token = :t, lease_until = :u WHERE id IN (:ids)")
             .param("t", token).param("u", leaseUntil.ts()).param("ids", ids).update()
         return db.sql("SELECT id, order_id, command, usage_id, payload, attempts FROM outbox WHERE id IN (:ids) ORDER BY id").param("ids", ids)
-            .query { rs, _ -> OutboxRow(rs.getLong(1), rs.getLong(2), rs.getString(4), commandOf(rs.getString(3), rs.getString(5)), rs.getInt(6)) }.list()
+            .query { rs, _ ->
+                // 한 행을 못 읽어도 집기 트랜잭션 전체가 롤백되지 않게, 해석 실패는 행에 담아 넘깁니다(릴레이가 그 행만 닫음).
+                val parsed = runCatching { commandOf(rs.getString(3), rs.getString(5)) }
+                OutboxRow(rs.getLong(1), rs.getLong(2), rs.getString(4), parsed.getOrNull(), rs.getInt(6), parsed.exceptionOrNull()?.toString())
+            }.list()
     }
 
     override fun finish(id: Long, token: String, done: Boolean, result: String) =

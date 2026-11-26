@@ -5,7 +5,6 @@ import commerce.notification.domain.NotificationStatus
 import commerce.notification.domain.OrderEvent
 import commerce.notification.domain.RetryPolicy
 import org.slf4j.LoggerFactory
-import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionTemplate
@@ -30,6 +29,9 @@ interface NotificationRepository {
     fun markFailed(id: Long, token: String, status: NotificationStatus, nextAttemptAt: Instant, error: String)
     fun listByUser(userId: Long): List<NotificationView>
 }
+
+/** 발송 한도. config가 설정 값으로 만듭니다. */
+data class DispatchPolicy(val maxAttempts: Int)
 
 /** 문자·푸시 업체. idempotencyKey = 알림 ID라, 업체가 지원하면 재전송이 두 번 발송되지 않습니다. */
 interface MessageSenderPort {
@@ -62,7 +64,7 @@ class DispatchNotificationsService(
     private val sender: MessageSenderPort,
     private val clock: Clock,
     private val tx: TransactionTemplate,
-    @Value("\${notification.max-attempts}") private val maxAttempts: Int,
+    private val policy: DispatchPolicy,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -73,7 +75,7 @@ class DispatchNotificationsService(
             val error = try { sender.send(n.userId, n.message, "notification-${n.id}"); null } catch (e: Exception) { e.message ?: "error" }
             val now = clock.instant()
             if (error == null) return@forEach notifications.markSent(n.id, token, now)
-            val next = RetryPolicy.afterFailure(n.attempts, maxAttempts)
+            val next = RetryPolicy.afterFailure(n.attempts, policy.maxAttempts)
             if (next == NotificationStatus.DEAD) log.error("ALERT notification {} dead after {} attempts: {}", n.id, n.attempts + 1, error)
             notifications.markFailed(n.id, token, next, now.plus(RetryPolicy.backoff(n.attempts)), error.take(200))
         }

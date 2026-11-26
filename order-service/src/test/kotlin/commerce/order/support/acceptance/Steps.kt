@@ -77,8 +77,10 @@ class 결제Steps(private val t: AbstractAcceptanceTest) {
 /** 스케줄러가 하는 일을 테스트가 직접 한 바퀴 돌립니다(heymoa의 드레인 확장과 같은 자리). */
 class 배치Steps(private val t: AbstractAcceptanceTest) {
     fun 쿠폰_명령을_보낸다() = t.relayAll()
-    fun 사건을_보낸다() { repeat(5) { if (t.relayOrderEvents() == 0) return } }
-    fun 알림을_보낸다() = t.dispatcher()
+    fun 사건을_보낸다() {
+        repeat(20) { if (t.relayOrderEvents() == 0) return }
+        error("사건 outbox를 20바퀴 안에 비우지 못함")
+    }
 }
 
 class 알림Steps(private val t: AbstractAcceptanceTest) {
@@ -88,7 +90,7 @@ class 알림Steps(private val t: AbstractAcceptanceTest) {
     /** 사건이 Kafka를 거쳐 알림 서비스에 닿을 때까지 기다렸다가 발송까지 */
     fun 받을_때까지_기다려_보낸다(주문ID: Long, 개수: Int) {
         t.eventually { t.inbox(주문ID).size shouldBe 개수 }
-        t.dispatcher()
+        t.dispatcher() shouldBe 개수
     }
 }
 

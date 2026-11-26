@@ -250,7 +250,20 @@ abstract class AbstractIntegrationTest {
         db.sql("SELECT payment_key FROM payment_attempts WHERE id = ?").param(attemptId).query(String::class.java).single()
 
     /** outbox가 빌 때까지 릴레이(재시도 대기 중인 행은 시간을 돌려야 나갑니다). */
-    fun relayAll() { repeat(10) { if (relayCouponCommands() == 0) return } }
+    /** 지금 보낼 차례인 쿠폰 명령을 다 보냅니다. 50바퀴 안에 못 비우면 실패(조용히 멈추지 않게). 재시도 대기 행은 시간이 와야 나갑니다. */
+    fun relayAll() {
+        repeat(50) { if (relayCouponCommands() == 0) return }
+        error("쿠폰 명령 outbox를 50바퀴 안에 비우지 못함")
+    }
+
+    /** 알림 소비자 그룹이 order-events 끝까지 커밋했는지(지연 = 0). 중복·장애 테스트가 sleep 대신 이것을 봅니다. */
+    fun consumerLag(): Long = org.apache.kafka.clients.admin.AdminClient.create(mapOf("bootstrap.servers" to Env.kafka.bootstrapServers)).use { admin ->
+        val committed = admin.listConsumerGroupOffsets("notification").partitionsToOffsetAndMetadata().get()
+        val parts = admin.describeTopics(listOf("order-events")).allTopicNames().get()["order-events"]!!.partitions()
+            .map { org.apache.kafka.common.TopicPartition("order-events", it.partition()) }
+        val ends = admin.listOffsets(parts.associateWith { org.apache.kafka.clients.admin.OffsetSpec.latest() }).all().get()
+        parts.sumOf { ends[it]!!.offset() - (committed[it]?.offset() ?: 0) }
+    }
 
     /** 비동기(Kafka 소비)를 기다립니다. */
     fun eventually(timeoutMs: Long = 15_000, block: () -> Unit) {

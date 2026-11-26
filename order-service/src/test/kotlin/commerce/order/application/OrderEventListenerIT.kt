@@ -11,6 +11,7 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.ints.shouldBeGreaterThan
+import io.kotest.matchers.longs.shouldBeGreaterThan as shouldBeGreaterThanL
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import org.apache.kafka.clients.consumer.ConsumerConfig
@@ -36,8 +37,8 @@ class OrderEventListenerIT : AbstractIntegrationTest() {
         pay(o, 1)
         val payload = db.sql("SELECT payload FROM order_events WHERE order_id = ?").param(o).query(String::class.java).single()
         rawProducer().use { p -> repeat(3) { p.send(ProducerRecord("order-events", o.toString(), payload)).get() } }
-        eventually { inbox(o) shouldContainExactly listOf("ORDER_PAID") }
-        Thread.sleep(500) // 나머지 두 번이 처리될 시간
+        eventually { consumerLag() shouldBe 0 } // 세 번 모두 소비·커밋된 뒤에 확인
+        inbox(o) shouldContainExactly listOf("ORDER_PAID")
         notificationStatus(o).size shouldBe 1
     }
 
@@ -88,10 +89,12 @@ class OrderEventListenerIT : AbstractIntegrationTest() {
         Env.notificationDb.sql("RENAME TABLE inbox TO inbox_down").update() // DB 일시 장애 흉내
         try {
             relayOrderEvents()
-            Thread.sleep(3_000) // 그동안 소비자는 간격을 늘리며 재시도
+            Thread.sleep(3_000)
+            consumerLag() shouldBeGreaterThanL 0L // 소비자가 실패해서 커밋하지 못하고 붙잡고 있음(버리지 않음)
         } finally {
             Env.notificationDb.sql("RENAME TABLE inbox_down TO inbox").update()
         }
         eventually(40_000) { inbox(o) shouldContainExactly listOf("ORDER_PAID") }
+        eventually { consumerLag() shouldBe 0 }
     }
 }

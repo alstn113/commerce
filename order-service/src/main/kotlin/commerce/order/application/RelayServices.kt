@@ -4,6 +4,7 @@ import commerce.order.domain.AttemptStatus
 import commerce.order.domain.CouponCommand
 import commerce.order.domain.CouponReply
 import commerce.order.domain.OrderEventType
+import commerce.order.domain.RejectKind
 import commerce.order.domain.backoffSeconds
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -38,24 +39,30 @@ class RelayCouponCommandsService(
         val token = UUID.randomUUID().toString()
         val rows = tx.execute { val now = clock.instant(); outbox.claim(limit, now, now.plus(LEASE), token) }!!
         rows.forEach { row ->
+            val command = row.command ?: return@forEach unreadable(row, token)
             val reply = try {
-                coupon.send(row.usageId, row.command)
+                coupon.send(row.usageId, command)
             } catch (e: Exception) {
                 log.warn("outbox {} unexpected error, retry later", row.id, e)
                 CouponReply.RetryLater("error ${e.javaClass.simpleName}")
             }
-            runCatching { tx.execute { record(row, token, reply) } }
+            runCatching { tx.execute { record(row, command, token, reply) } }
                 .onFailure { log.warn("outbox {} record failed, lease will expire and it will be resent", row.id, it) }
         }
         return rows.size
     }
 
-    private fun record(row: OutboxRow, token: String, reply: CouponReply) {
+    private fun unreadable(row: OutboxRow, token: String) {
+        log.error("ALERT outbox {} unreadable order={} usage={}: {}", row.id, row.orderId, row.usageId, row.unreadable)
+        runCatching { tx.execute { outbox.finish(row.id, token, done = false, result = "UNREADABLE ${row.unreadable}") } }
+    }
+
+    private fun record(row: OutboxRow, command: CouponCommand, token: String, reply: CouponReply) {
         val now = clock.instant()
         when (reply) {
             is CouponReply.Done -> {
                 if (!outbox.finish(row.id, token, done = true, result = "OK ${reply.result ?: ""}")) return
-                when (row.command) {
+                when (command) {
                     is CouponCommand.Release -> attempts.moveByUsage(row.usageId, AttemptStatus.RELEASING, AttemptStatus.CLOSED, now)
                     is CouponCommand.Restore -> {
                         orders.setCouponResult(row.orderId, reply.result)
@@ -71,14 +78,14 @@ class RelayCouponCommandsService(
             is CouponReply.RetryLater -> retry(row, token, reply.why, now)
             is CouponReply.Rejected -> {
                 if (!outbox.finish(row.id, token, done = false, result = "${reply.reason} ${reply.detail}")) return
-                if (row.command is CouponCommand.Confirm && reply.reason == "AMOUNT_MISMATCH") {
-                    // 51 §4-3: 승인은 됐는데 쿠폰 확정이 거절됨 = 주문 서비스 버그 신호. 이행을 멈추고 승인 취소로 넘깁니다.
+                if (command is CouponCommand.Confirm && reply.kind == RejectKind.UNPROCESSABLE) {
+                    // 51 §4-3: 승인은 됐는데 쿠폰 확정이 422(금액 불일치·같은 순번 다른 본문) = 주문 서비스 버그 신호. 이행을 멈추고 승인 취소로.
                     orders.hold(row.orderId)
-                } else if (row.command is CouponCommand.Release) {
+                } else if (command is CouponCommand.Release) {
                     // 해제가 거절되면 시도가 RELEASING에 갇힙니다. 사람이 볼 종단 상태로 옮겨 "왜 결제가 안 되나"가 보이게 합니다.
                     attempts.moveByUsage(row.usageId, AttemptStatus.RELEASING, AttemptStatus.MANUAL_REVIEW, now)
                 }
-                log.error("ALERT outbox {} rejected order={} usage={} {} {}", row.command.name, row.orderId, row.usageId, reply.reason, reply.detail)
+                log.error("ALERT outbox {} rejected order={} usage={} {} {}", command.name, row.orderId, row.usageId, reply.reason, reply.detail)
             }
         }
     }

@@ -8,33 +8,35 @@ OUT=load-test/out; mkdir -p $OUT
 JDK=$HOME/Library/Java/JavaVirtualMachines/corretto-17.0.14/Contents/Home
 URL="jdbc:mysql://localhost:3307/%s?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true"
 LATENCY=${PG_LATENCY:-300ms} # 가짜 토스 승인 지연(가정 값)
+# 다른 실습이 8080대를 쓰는 일이 있어 측정용 포트를 따로 둡니다.
+OP=18080; CP=18081; NP=18082
 
 case "$1" in
 up)
   docker inspect commerce-k6-mysql >/dev/null 2>&1 || docker run -d --name commerce-k6-mysql -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=order_db -p 3307:3306 \
     mysql:8.4 --max-connections=500 >/dev/null
-  until docker exec commerce-k6-mysql mysql -uroot -proot -e "SELECT 1" >/dev/null 2>&1; do sleep 1; done
-  docker exec commerce-k6-mysql mysql -uroot -proot -e "CREATE DATABASE IF NOT EXISTS coupon_db; CREATE DATABASE IF NOT EXISTS notification_db"
+  # 첫 기동 때 MySQL은 초기화 후 한 번 재시작합니다. 그 사이에 걸리지 않게 DB 생성이 성공할 때까지 다시 시도합니다.
+  until docker exec commerce-k6-mysql mysql -uroot -proot -e "CREATE DATABASE IF NOT EXISTS coupon_db; CREATE DATABASE IF NOT EXISTS notification_db" >/dev/null 2>&1; do sleep 2; done
   docker inspect commerce-k6-kafka >/dev/null 2>&1 || docker run -d --name commerce-k6-kafka -p 9092:9092 apache/kafka:4.1.1 >/dev/null
   JAVA_HOME=$JDK ./gradlew -q bootJar
   $JDK/bin/java -Xms512m -Xmx512m -jar coupon-service/build/libs/coupon-service.jar \
-    --spring.datasource.url="$(printf "$URL" coupon_db)" > $OUT/coupon.log 2>&1 &
+    --spring.datasource.url="$(printf "$URL" coupon_db)" --server.port=$CP > $OUT/coupon.log 2>&1 &
   echo $! > $OUT/coupon.pid
   $JDK/bin/java -Xms512m -Xmx512m -jar order-service/build/libs/order-service.jar \
-    --spring.datasource.url="$(printf "$URL" order_db)" --commerce.dev-endpoints=true \
+    --spring.datasource.url="$(printf "$URL" order_db)" --server.port=$OP --commerce.coupon-base-url=http://localhost:$CP --commerce.dev-endpoints=true \
     --commerce.fake-pg-latency=$LATENCY --commerce.relay-workers=${RELAY_WORKERS:-1} > $OUT/order.log 2>&1 &
   echo $! > $OUT/order.pid
   $JDK/bin/java -Xms256m -Xmx256m -jar notification-service/build/libs/notification-service.jar \
-    --spring.datasource.url="$(printf "$URL" notification_db)" > $OUT/notification.log 2>&1 &
+    --spring.datasource.url="$(printf "$URL" notification_db)" --server.port=$NP > $OUT/notification.log 2>&1 &
   echo $! > $OUT/notification.pid
-  until curl -sf -o /dev/null -X POST localhost:8080/webhooks/toss -H 'Content-Type: application/json' -d '{}' \
-     && curl -s -o /dev/null localhost:8081/users/0/coupons; do sleep 1; done
+  until curl -sf -o /dev/null -X POST localhost:$OP/webhooks/toss -H 'Content-Type: application/json' -d '{}' \
+     && curl -s -o /dev/null localhost:$CP/users/0/coupons; do sleep 1; done
   echo up ;;
 k6)
   RATE=$2; HOT=${3:-0}; TAG="rate${RATE}-hot${HOT}"
-  k6 run -q -e RATE=$RATE -e HOT=$HOT -e SALT=$RANDOM --summary-export $OUT/$TAG.json load-test/flow.js > $OUT/$TAG.txt 2>&1 || true
+  k6 run -q -e ORDER=http://localhost:$OP -e COUPON=http://localhost:$CP -e RATE=$RATE -e HOT=$HOT -e SALT=$RANDOM --summary-export $OUT/$TAG.json load-test/flow.js > $OUT/$TAG.txt 2>&1 || true
   sleep 5 # 릴레이가 outbox를 비울 시간
-  curl -s localhost:8080/dev/consistency > $OUT/$TAG-consistency.json
+  curl -s localhost:$OP/dev/consistency > $OUT/$TAG-consistency.json
   docker exec commerce-k6-mysql mysql -uroot -proot -N coupon_db -e "
     SELECT 'coupon_status', status, COUNT(*) FROM user_coupons GROUP BY status;
     SELECT 'usage_status', status, COUNT(*) FROM coupon_usages GROUP BY status;" > $OUT/$TAG-coupon.txt

@@ -19,6 +19,10 @@ class NotificationApplication {
     @Bean @ConditionalOnMissingBean
     fun messageSender(): MessageSenderPort = FakeMessageSender()
 
+    @Bean
+    fun dispatchPolicy(@org.springframework.beans.factory.annotation.Value("\${notification.max-attempts}") maxAttempts: Int) =
+        commerce.notification.application.DispatchPolicy(maxAttempts)
+
     /**
      * 실패를 두 종류로 나눕니다.
      * - 읽을 수 없는 메시지(깨진 JSON, 필드 없음): 다시 해도 같으니 바로 order-events.DLT로 옮기고 다음 메시지로 갑니다.

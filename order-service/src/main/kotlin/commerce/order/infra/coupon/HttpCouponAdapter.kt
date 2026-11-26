@@ -3,6 +3,7 @@ package commerce.order.infra.coupon
 import commerce.order.application.CouponPort
 import commerce.order.domain.CouponCommand
 import commerce.order.domain.CouponReply
+import commerce.order.domain.RejectKind
 import commerce.order.domain.ReserveResult
 import org.springframework.stereotype.Component
 
@@ -34,8 +35,15 @@ class HttpCouponAdapter(private val http: CouponHttp) : CouponPort {
             res.ok -> CouponReply.Done(res.body["result"] as String?, (res.body["compensationCouponId"] as Number?)?.toLong(), res.body["expiresAt"] as String?)
             // 425: 확정 결과가 아직 없음(51 §3-4). 5xx: 일시 장애.
             res.status == 425 || res.status >= 500 -> CouponReply.RetryLater("${res.status} ${res.body["code"]}")
-            else -> CouponReply.Rejected(res.body["code"].toString(), "${res.status} ${res.body}")
+            else -> CouponReply.Rejected(kindOf(res.status), res.body["code"].toString(), "${res.status} ${res.body}")
         }
+    }
+
+    private fun kindOf(status: Int) = when (status) {
+        404 -> RejectKind.NOT_FOUND
+        409 -> RejectKind.CONFLICT
+        422 -> RejectKind.UNPROCESSABLE
+        else -> RejectKind.BAD_REQUEST
     }
 
     private fun bodyOf(c: CouponCommand): Map<String, Any?> = when (c) {

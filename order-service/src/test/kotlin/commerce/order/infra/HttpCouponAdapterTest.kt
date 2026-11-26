@@ -2,6 +2,7 @@ package commerce.order.infra
 
 import commerce.order.domain.CouponCommand
 import commerce.order.domain.CouponReply
+import commerce.order.domain.RejectKind
 import commerce.order.domain.ReleaseReason
 import commerce.order.domain.ReserveResult
 import commerce.order.infra.coupon.CouponHttp
@@ -34,9 +35,17 @@ class HttpCouponAdapterTest : DescribeSpec({
             every { http.post(any(), any()) } throws CouponUnavailableException()
             adapter.send("a_1", CouponCommand.Confirm(1)).shouldBeInstanceOf<CouponReply.RetryLater>()
         }
-        it("그 밖의 4xx는 결과 코드를 담아 영구 거절로 본다") {
-            every { http.post(any(), any()) } returns CouponResponse(422, mapOf("code" to "AMOUNT_MISMATCH"))
-            (adapter.send("a_1", CouponCommand.Confirm(1)) as CouponReply.Rejected).reason shouldBe "AMOUNT_MISMATCH"
+        it("그 밖의 4xx는 계약상 거절 종류와 결과 코드를 담아 영구 거절로 본다") {
+            listOf(
+                422 to ("AMOUNT_MISMATCH" to RejectKind.UNPROCESSABLE), 422 to ("IDEMPOTENCY_MISMATCH" to RejectKind.UNPROCESSABLE),
+                409 to ("NO_RESERVATION" to RejectKind.CONFLICT), 404 to ("USAGE_NOT_FOUND" to RejectKind.NOT_FOUND),
+                400 to ("BAD_SEQ" to RejectKind.BAD_REQUEST),
+            ).forEach { (status, expected) ->
+                every { http.post(any(), any()) } returns CouponResponse(status, mapOf("code" to expected.first))
+                val r = adapter.send("a_1", CouponCommand.Confirm(1)) as CouponReply.Rejected
+                r.kind shouldBe expected.second
+                r.reason shouldBe expected.first
+            }
         }
     }
 

@@ -118,4 +118,31 @@ class RelayCouponCommandsServiceIT : AbstractIntegrationTest() {
         row.third shouldBe 1 // B의 기록만 반영됨
         couponStatus(c) shouldBe "USED"
     }
+
+    @Test
+    fun `확정이 같은 순번 다른 본문으로 422를 받아도 이행을 보류한다`() {
+        val c = issued(template(), 1)
+        val o = orderOf(1, product(20_000) to 1)
+        val r = pay(o, 1, c)
+        relayAll() // 3,000원으로 확정 기록
+        // 주문 서비스 버그 흉내: 같은 사용 건에 다른 할인액으로 확정을 한 번 더 보냄 → IDEMPOTENCY_MISMATCH 422
+        db.sql("""INSERT INTO outbox(order_id, command, usage_id, payload, status, next_attempt_at, created_at)
+                  VALUES (?, 'confirm', ?, '{"discountAmount":1,"seq":2}', 'PENDING', ?, ?)""")
+            .params(o, "${r.attemptId}_$c", TestClock.instant().ts(), TestClock.instant().ts()).update()
+        relayAll()
+        orderStatus(o) shouldBe "HOLD"
+    }
+
+    @Test
+    fun `읽을 수 없는 행 하나는 실패로 닫고 다른 행은 계속 보낸다`() {
+        val c = issued(template(), 1)
+        val o = orderOf(1, product(20_000) to 1)
+        pay(o, 1, c)
+        db.sql("""INSERT INTO outbox(order_id, command, usage_id, payload, status, next_attempt_at, created_at)
+                  VALUES (?, 'release', 'x_1', '{"reason":"NEW_REASON_FROM_NEWER_VERSION","seq":3}', 'PENDING', ?, ?)""")
+            .params(o, TestClock.instant().minusSeconds(1).ts(), TestClock.instant().minusSeconds(1).ts()).update() // 앞에 둠
+        relayAll()
+        couponStatus(c) shouldBe "USED"
+        db.sql("SELECT status FROM outbox WHERE usage_id = 'x_1'").query(String::class.java).single() shouldBe "FAILED"
+    }
 }

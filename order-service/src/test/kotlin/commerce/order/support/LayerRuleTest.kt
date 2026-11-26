@@ -29,21 +29,35 @@ class LayerRuleTest : DescribeSpec({
     val allow = File(root, "order-service/src/test/resources/boundary/layer-allowlist.txt").readLines()
         .filter { it.isNotBlank() && !it.startsWith("#") }.toSet()
 
-    /** 계층별 금지 import(접두어). 같은 서비스의 다른 계층 패키지는 ".계층." 으로 막습니다. */
-    fun forbidden(s: Src, imp: String): Boolean {
-        val other = { layer: String -> imp.contains(".$layer.") && imp.startsWith("commerce.") }
+    /** 서비스 이름(commerce.<svc>.…) */
+    fun svc(s: Src) = Regex("^package commerce\\.(\\w+)", RegexOption.MULTILINE).find(s.text)!!.groupValues[1]
+
+    /**
+     * domain·application은 허용 목록(이것만 됨), presentation·infra는 금지 목록(이것만 안 됨). 문서 59 §10.
+     * application의 Spring은 공급자 중립 추상화(stereotype·transaction·dao)만.
+     */
+    fun forbidden(s: Src, ref: String): Boolean {
+        val own = "commerce.${svc(s)}."
+        val std = ref.startsWith("java.") || ref.startsWith("kotlin.")
         return when (s.layer) {
-            "domain" -> !(imp.startsWith("java.") || imp.startsWith("kotlin.") || (imp.startsWith("commerce.") && imp.contains(".domain.")))
-            "application" -> other("presentation") || other("infra") ||
-                listOf("org.springframework.jdbc", "org.springframework.web", "org.springframework.http", "org.springframework.kafka",
-                    "org.apache.kafka", "com.fasterxml.jackson").any { imp.startsWith(it) }
-            "presentation" -> other("infra")
-            "infra" -> other("presentation")
+            "domain" -> !(std || ref.startsWith(own + "domain."))
+            "application" -> !(std || ref.startsWith(own + "domain.") || ref.startsWith(own + "application.") ||
+                listOf("org.springframework.stereotype.", "org.springframework.transaction.", "org.springframework.dao.", "org.slf4j.").any { ref.startsWith(it) })
+            "presentation" -> ref.startsWith(own + "infra.")
+            "infra" -> ref.startsWith(own + "presentation.")
             else -> false
         }
     }
 
-    val violations = sources.flatMap { s -> s.imports.filter { forbidden(s, it) }.map { "${s.module}/${s.rel} -> $it" } }
+    /** import 줄 + 본문에 패키지 이름을 통째로 쓴 참조(예: @org.springframework.web.bind…) */
+    fun refs(s: Src): List<String> {
+        val body = s.text.lines().filterNot { it.startsWith("import ") || it.startsWith("package ") || it.trimStart().startsWith("//") || it.trimStart().startsWith("*") }
+            .joinToString("\n")
+        val fqn = Regex("\\b((?:org|com|io|commerce)\\.[a-z][\\w]*(?:\\.[a-z][\\w]*)+\\.[A-Z]\\w*)").findAll(body).map { it.groupValues[1] }
+        return s.imports + fqn
+    }
+
+    val violations = sources.flatMap { s -> refs(s).filter { forbidden(s, it) }.distinct().map { "${s.module}/${s.rel} -> $it" } }
 
     describe("계층 의존 방향") {
         it("세 서비스 모두 계층마다 소스를 읽었다") {
@@ -59,9 +73,10 @@ class LayerRuleTest : DescribeSpec({
     }
 
     describe("유스케이스") {
-        it("Service가 다른 Service를 주입받지 않는다(공유는 Handler로)") {
+        it("Service·Handler가 Service를 주입받지 않는다(공유는 Handler로)") {
             sources.filter { it.layer == "application" }.flatMap { s ->
-                Regex("@Service\\s+class (\\w+)\\(([^)]*)\\)", RegexOption.DOT_MATCHES_ALL).findAll(s.text).flatMap { m ->
+                // 생성자는 ") {"에서 끝납니다(@Value("…")의 괄호에서 끊기지 않게).
+                Regex("@(?:Service|Component)\\s+class (\\w+)\\((.*?)\\)\\s*\\{", RegexOption.DOT_MATCHES_ALL).findAll(s.text).flatMap { m ->
                     Regex(":\\s*(\\w+Service)\\b").findAll(m.groupValues[2]).map { "${s.module}/${s.rel}: ${m.groupValues[1]} -> ${it.groupValues[1]}" }
                 }
             }.shouldBeEmpty()
