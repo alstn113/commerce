@@ -20,7 +20,6 @@ class RedisFirstComeGate(private val redis: StringRedisTemplate) : FirstComeGate
     private fun max(t: Long) = "fc:{$t}:max"
     private fun entries(t: Long) = "fc:{$t}:entries"
     private fun count(t: Long) = "fc:{$t}:count"
-    private val open = "fc:open"
 
     private val enterScript = DefaultRedisScript(
         """
@@ -39,9 +38,10 @@ class RedisFirstComeGate(private val redis: StringRedisTemplate) : FirstComeGate
 
     override fun open(templateId: Long, maxIssueCount: Int, until: Instant) {
         val ttl = Duration.between(Instant.now(), until).coerceAtLeast(Duration.ofHours(1))
-        redis.opsForValue().set(max(templateId), maxIssueCount.toString(), ttl)
-        redis.opsForSet().add(open, templateId.toString())
+        redis.opsForValue().setIfAbsent(max(templateId), maxIssueCount.toString(), ttl) // 이미 열려 있으면 그대로
     }
+
+    override fun isOpen(templateId: Long) = redis.hasKey(max(templateId)) == true
 
     override fun enter(templateId: Long, userId: Long, now: Instant): Entry =
         when (redis.execute(enterScript, listOf(max(templateId), entries(templateId), count(templateId)), userId.toString(), now.toEpochMilli().toString())) {
@@ -50,17 +50,4 @@ class RedisFirstComeGate(private val redis: StringRedisTemplate) : FirstComeGate
             "SOLD_OUT" -> Entry.SOLD_OUT
             else -> Entry.NOT_FIRST_COME
         }
-
-    override fun hasEntered(templateId: Long, userId: Long) = redis.opsForHash<String, String>().hasKey(entries(templateId), userId.toString())
-
-    override fun openTemplates(): List<Long> {
-        val ids = redis.opsForSet().members(open).orEmpty().map { it.toLong() }
-        val (alive, gone) = ids.partition { redis.hasKey(max(it)) == true }
-        if (gone.isNotEmpty()) redis.opsForSet().remove(open, *gone.map { it.toString() }.toTypedArray()) // 끝난 이벤트 정리
-        return alive
-    }
-
-    override fun entriesBefore(templateId: Long, before: Instant): Map<Long, Instant> =
-        redis.opsForHash<String, String>().entries(entries(templateId))
-            .map { (u, at) -> u.toLong() to Instant.ofEpochMilli(at.toLong()) }.filter { it.second.isBefore(before) }.toMap()
 }

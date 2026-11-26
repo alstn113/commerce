@@ -56,15 +56,33 @@ class FirstComeCouponIT : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `당첨됐는데 큐에 못 들어간 응모는 재발행 배치가 다시 보내 발급한다`() {
+    fun `접수됐는데 큐에 못 들어간 응모는 재발행 배치가 DB 접수 기록에서 다시 보내 발급한다`() {
         val t = template(maxIssue = 5, firstCome = true)
-        // 판정은 됐는데 큐에 넣기 전에 서버가 죽은 상황: Redis에만 당첨 기록이 있고 Kafka에는 없음
-        Env.redis.execInContainer("redis-cli", "HSET", "fc:{$t}:entries", "9", "${commerce.system.support.TestClock.instant().minusSeconds(120).toEpochMilli()}")
-        Env.redis.execInContainer("redis-cli", "INCR", "fc:{$t}:count")
+        // 판정·접수 기록까지 됐는데 큐에 넣기 전에 서버가 죽은 상황(Redis 당첨 기록은 장애 조치로 잃었다고 쳐도 됨)
+        Env.couponDb.sql("INSERT INTO first_come_entries(template_id, user_id, status, accepted_at) VALUES (?, 9, 'ACCEPTED', ?)")
+            .params(t, java.sql.Timestamp.from(commerce.system.support.TestClock.instant().minusSeconds(120))).update()
         entry(t, 9) shouldBe "PENDING"
         Env.couponApp.getBean(RepublishFirstComeService::class.java)() shouldBe 1
         eventually { entry(t, 9) shouldBe "ISSUED" }
         Env.couponApp.getBean(RepublishFirstComeService::class.java)() shouldBe 0 // 결과가 생겼으니 다시 안 보냄
+    }
+
+    @Test
+    fun `Redis에 이벤트가 안 열렸으면 복구 배치가 DB 기준으로 다시 연다`() {
+        val t = template(maxIssue = 5, firstCome = true)
+        Env.redis.execInContainer("redis-cli", "DEL", "fc:{$t}:max") // 템플릿 생성 뒤 Redis 열기가 실패한 상황
+        enter(t, 1).map["code"] shouldBe "NOT_FIRST_COME"
+        Env.couponApp.getBean(RepublishFirstComeService::class.java)()
+        enter(t, 1).status shouldBe 202
+    }
+
+    @Test
+    fun `한 번 발급된 결과는 늦게 온 중복 처리가 거절로 덮지 않는다`() {
+        val repo = Env.couponApp.getBean(FirstComeEntryRepository::class.java)
+        val now = commerce.system.support.TestClock.instant()
+        repo.decide(1, 1, "ISSUED", 77, now)
+        repo.decide(1, 1, "REJECTED", null, now)
+        repo.find(1, 1) shouldBe FirstComeResult("ISSUED", 77)
     }
 
     @Test
