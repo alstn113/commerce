@@ -1,0 +1,64 @@
+package commerce.order.application
+
+import commerce.order.infra.toss.FakeTossPayments.Fault
+import commerce.order.domain.ReconIssue
+import commerce.system.support.*
+import io.kotest.matchers.shouldBe
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import java.time.Duration
+import java.time.LocalDate
+import java.time.ZoneId
+
+/** 거래 대사: PG 누적 상태와 우리 장부를 한 건씩 맞춥니다. */
+class ReconcileTransactionsServiceIT : AbstractIntegrationTest() {
+    @Autowired lateinit var reconcileTransactions: ReconcileTransactionsService
+
+    private fun reconcile() = reconcileTransactions(TestClock.instant().minus(Duration.ofHours(2)), TestClock.instant().plusSeconds(1))
+    private fun items() = db.sql("SELECT issue FROM reconciliation_items ORDER BY id").query(String::class.java).list()
+
+    @Test
+    fun `승인과 부분 취소가 양쪽에 똑같으면 아무것도 기록하지 않는다`() {
+        val o = orderOf(1, product(10_000) to 2)
+        pay(o, 1)
+        cancelOrder(o, 1, mapOf((units(o).first()["itemId"] as Long) to 1), "CUSTOMER")
+        val s = reconcile()
+        s.checked shouldBe 1
+        s.issues shouldBe emptyMap()
+        items() shouldBe emptyList()
+    }
+
+    @Test
+    fun `우리가 포기한 주문에 PG 승인이 있으면 망취소하고 다시 돌려도 한 번만 취소한다`() {
+        val o = orderOf(1, product(20_000) to 1)
+        val prep = preparePayment(o, 1, null)
+        widget(prep) // 결제창 인증까지 함
+        TestClock.advance(Duration.ofMinutes(16))
+        expireUnpaidOrders() // 우리는 만료로 끝냄(시도 CLOSED)
+        pg.forceApprove(prep.attemptId!!) // 그런데 PG에서는 승인이 남(우리가 모르는 승인)
+
+        reconcile().issues shouldBe mapOf(ReconIssue.NET_CANCEL to 1)
+        pg.canceledAmount(prep.attemptId!!) shouldBe 20_000L
+        reconcile() // 겹쳐 돌려도
+        pg.canceledAmount(prep.attemptId!!) shouldBe 20_000L
+        orderStatus(o) shouldBe "EXPIRED"
+    }
+
+    @Test
+    fun `우리만 승인으로 기록한 결제는 사람 확인으로 남긴다`() {
+        val o = orderOf(1, product(20_000) to 1)
+        val prep = preparePayment(o, 1, null)
+        // 장부 오류 흉내: PG 승인 없이 우리 시도만 APPROVED
+        db.sql("UPDATE payment_attempts SET status = 'APPROVED', approved_at = ?, amount = 20000 WHERE id = ?").params(TestClock.instant().ts(), prep.attemptId).update()
+        reconcile().issues shouldBe mapOf(ReconIssue.MISSING_AT_PG to 1)
+        db.sql("SELECT action FROM reconciliation_items").query(String::class.java).single() shouldBe "사람 확인"
+    }
+
+    @Test
+    fun `PG에서만 취소된 금액은 취소 누계 불일치로 잡는다`() {
+        val o = orderOf(1, product(10_000) to 2)
+        val r = pay(o, 1)
+        pg.cancel(paymentKey(r.attemptId!!), "고객 요청", 10_000, "cancel:x") // PG 취소는 됐는데 우리 커밋이 실패한 상황
+        reconcile().issues shouldBe mapOf(ReconIssue.CANCEL_MISMATCH to 1)
+    }
+}

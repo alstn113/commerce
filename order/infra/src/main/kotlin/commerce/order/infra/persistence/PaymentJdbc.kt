@@ -12,6 +12,7 @@ import commerce.order.application.StuckAttempt
 import commerce.order.domain.AttemptStatus
 import commerce.order.domain.CancelFault
 import commerce.order.domain.CouponCommand
+import commerce.order.domain.OurPayment
 import commerce.order.domain.ReleaseReason
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
@@ -61,6 +62,34 @@ class JdbcPaymentAttemptRepository(private val db: JdbcClient) : PaymentAttemptR
     override fun stuck(updatedBefore: Instant) = db.sql(
         "SELECT id, payment_key, amount, created_at FROM payment_attempts WHERE status IN ('PAYING', 'UNKNOWN') AND updated_at <= ?",
     ).param(updatedBefore.ts()).query { rs, _ -> StuckAttempt(rs.getString(1), rs.getString(2), rs.getLong(3), rs.getTimestamp(4).toInstant()) }.list()
+
+    override fun approve(id: String, from: AttemptStatus, now: Instant) =
+        db.sql("UPDATE payment_attempts SET status = 'APPROVED', approved_at = ?, updated_at = ? WHERE id = ? AND status = ?")
+            .params(now.ts(), now.ts(), id, from.name).update() == 1
+
+    // 취소 누계 = 이 시도로 결제한 주문의 취소된 수량 실결제액 합
+    private val canceledSum = "(SELECT COALESCE(SUM(u.paid), 0) FROM orders o JOIN order_units u ON u.order_id = o.id WHERE o.active_attempt_id = a.id AND u.canceled_at IS NOT NULL"
+
+    override fun ledger(id: String): OurPayment? = db.sql(
+        "SELECT a.id, a.status, a.approved_at, a.amount, $canceledSum) FROM payment_attempts a WHERE a.id = ?",
+    ).param(id).query { rs, _ ->
+        OurPayment(rs.getString(1), AttemptStatus.valueOf(rs.getString(2)), rs.getTimestamp(3)?.toInstant(), rs.getObject(4)?.let { (it as Number).toLong() }, rs.getLong(5))
+    }.optional().orElse(null)
+
+    override fun approvedBetween(from: Instant, to: Instant): List<String> =
+        db.sql("SELECT id FROM payment_attempts WHERE approved_at >= ? AND approved_at < ?").params(from.ts(), to.ts()).query(String::class.java).list()
+
+    override fun canceledBetween(from: Instant, to: Instant): List<String> = db.sql(
+        """SELECT DISTINCT o.active_attempt_id FROM order_units u JOIN orders o ON o.id = u.order_id
+           WHERE u.canceled_at >= ? AND u.canceled_at < ? AND o.active_attempt_id IS NOT NULL""",
+    ).params(from.ts(), to.ts()).query(String::class.java).list()
+
+    override fun netBetween(id: String, from: Instant, to: Instant): Long = db.sql(
+        """SELECT (CASE WHEN a.approved_at >= ? AND a.approved_at < ? THEN a.amount ELSE 0 END)
+                - (SELECT COALESCE(SUM(u.paid), 0) FROM orders o JOIN order_units u ON u.order_id = o.id
+                   WHERE o.active_attempt_id = a.id AND u.canceled_at >= ? AND u.canceled_at < ?)
+           FROM payment_attempts a WHERE a.id = ?""",
+    ).params(from.ts(), to.ts(), from.ts(), to.ts(), id).query(Long::class.java).optional().orElse(0L)
 
     override fun moveByUsage(usageId: String, from: AttemptStatus, to: AttemptStatus, now: Instant) {
         db.sql("UPDATE payment_attempts SET status = ?, updated_at = ? WHERE usage_id = ? AND status = ?").params(to.name, now.ts(), usageId, from.name).update()
@@ -159,4 +188,22 @@ class JdbcOrderEventRepository(private val db: JdbcClient, private val json: Obj
 
     override fun purgePublished(before: Instant) =
         db.sql("DELETE FROM order_events WHERE status = 'PUBLISHED' AND created_at < ? LIMIT 1000").param(before.ts()).update()
+}
+
+@Repository
+class JdbcReconciliationRepository(private val db: JdbcClient) : commerce.order.application.ReconciliationRepository {
+    override fun startRun(kind: String, from: Instant, to: Instant, now: Instant): Long {
+        db.sql("INSERT INTO reconciliation_runs(kind, window_from, window_to, started_at) VALUES (?, ?, ?, ?)").params(kind, from.ts(), to.ts(), now.ts()).update()
+        return db.lastId()
+    }
+
+    override fun addItem(runId: Long, item: commerce.order.application.ReconItem, now: Instant) {
+        db.sql("INSERT INTO reconciliation_items(run_id, attempt_id, issue, ours, pg, action, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+            .params(runId, item.attemptId, item.issue.name, item.ours.take(500), item.pg.take(500), item.action.take(200), now.ts()).update()
+    }
+
+    override fun finishRun(runId: Long, checked: Int, mismatched: Int, summary: String, now: Instant) {
+        db.sql("UPDATE reconciliation_runs SET finished_at = ?, checked = ?, mismatched = ?, summary = ? WHERE id = ?")
+            .params(now.ts(), checked, mismatched, summary.take(500), runId).update()
+    }
 }

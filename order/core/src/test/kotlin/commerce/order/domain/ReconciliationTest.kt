@@ -1,0 +1,45 @@
+package commerce.order.domain
+
+import io.kotest.core.spec.style.DescribeSpec
+import io.kotest.matchers.shouldBe
+import java.time.Instant
+
+/** 거래 대사 판단 표. */
+class ReconciliationTest : DescribeSpec({
+    val t = Instant.parse("2026-11-26T03:00:00Z")
+    fun ours(status: AttemptStatus, approved: Boolean = false, amount: Long? = 17_000, canceled: Long = 0) =
+        OurPayment("a1", status, if (approved) t else null, amount, canceled)
+    fun pg(outcome: PaymentOutcome?, total: Long = 17_000, canceled: Long = 0) = PgPayment("pk", outcome, total, canceled)
+
+    describe("PG는 승인") {
+        it("우리가 결론을 기다리는 중이면 승인을 반영한다") {
+            listOf(AttemptStatus.PAYING, AttemptStatus.UNKNOWN, AttemptStatus.MANUAL_REVIEW).forEach {
+                Reconciliation.compare(ours(it), pg(PaymentOutcome.APPROVED)) shouldBe ReconIssue.APPLY_APPROVAL
+            }
+        }
+        it("우리가 이미 포기한 시도면 망취소한다") {
+            listOf(AttemptStatus.RESERVING, AttemptStatus.READY, AttemptStatus.RELEASING, AttemptStatus.CLOSED).forEach {
+                Reconciliation.compare(ours(it), pg(PaymentOutcome.APPROVED)) shouldBe ReconIssue.NET_CANCEL
+            }
+        }
+        it("우리 장부에 없으면 사람에게 넘긴다") { Reconciliation.compare(null, pg(PaymentOutcome.APPROVED)) shouldBe ReconIssue.UNKNOWN_PAYMENT }
+    }
+
+    describe("우리는 승인") {
+        it("PG에 승인이 없으면 가장 심각한 불일치로 본다") {
+            listOf(null, pg(PaymentOutcome.DECLINED), pg(null)).forEach {
+                Reconciliation.compare(ours(AttemptStatus.APPROVED, approved = true), it) shouldBe ReconIssue.MISSING_AT_PG
+            }
+        }
+        it("금액과 취소 누계가 같으면 일치, 다르면 각각 불일치다") {
+            Reconciliation.compare(ours(AttemptStatus.CANCELED, true, canceled = 17_000), pg(PaymentOutcome.APPROVED, canceled = 17_000)) shouldBe null
+            Reconciliation.compare(ours(AttemptStatus.APPROVED, true, amount = 16_000), pg(PaymentOutcome.APPROVED)) shouldBe ReconIssue.AMOUNT_MISMATCH
+            Reconciliation.compare(ours(AttemptStatus.APPROVED, true), pg(PaymentOutcome.APPROVED, canceled = 8_500)) shouldBe ReconIssue.CANCEL_MISMATCH
+        }
+    }
+
+    it("양쪽 모두 승인이 없으면 일치다") {
+        Reconciliation.compare(ours(AttemptStatus.CLOSED), pg(PaymentOutcome.DECLINED)) shouldBe null
+        Reconciliation.compare(ours(AttemptStatus.CLOSED), null) shouldBe null
+    }
+})

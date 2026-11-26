@@ -2,6 +2,11 @@ package commerce.order.infra.toss
 
 import commerce.order.application.PaymentGatewayPort
 import commerce.order.domain.PaymentOutcome
+import commerce.order.domain.PgPayment
+import commerce.order.domain.PgSettlement
+import commerce.order.domain.PgTransaction
+import java.time.Instant
+import java.time.LocalDate
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 
@@ -30,8 +35,22 @@ class TossPaymentAdapter(private val toss: TossPaymentsClient) : PaymentGatewayP
         toss.cancel(paymentKey, reason, amount, idempotencyKey)
     }
 
+    override fun snapshot(attemptId: String): PgPayment? = toss.getByOrderId(attemptId)?.let {
+        PgPayment(it.paymentKey, ofStatus(it.status), it.totalAmount, it.totalAmount - it.balanceAmount)
+    }
+
+    override fun transactions(from: Instant, to: Instant) = toss.transactions(from, to).map {
+        PgTransaction(it.orderId, if (it.status == "DONE") PgTransaction.Kind.APPROVE else PgTransaction.Kind.CANCEL, it.amount, it.transactionAt)
+    }
+
+    override fun settlements(soldDate: LocalDate) = toss.settlements(soldDate).map { PgSettlement(it.orderId, it.amount, it.fees, it.payOutAmount) }
+
     companion object {
-        val FINAL_FAILURE = setOf("REJECT_CARD_PAYMENT", "NOT_FOUND_PAYMENT_SESSION")
+        /**
+         * 돈이 나가지 않은 것이 확실한 코드만(문서 59 §6, 토스 에러 코드 표).
+         * 카드사 오류(500 FAILED_CARD_COMPANY_RESPONSE, 400 CARD_PROCESSING_ERROR)는 카드사가 실제로 승인했을 수 있어 결과 불명입니다.
+         */
+        val FINAL_FAILURE = setOf("REJECT_CARD_PAYMENT", "REJECT_CARD_COMPANY", "INVALID_REJECT_CARD", "NOT_FOUND_PAYMENT_SESSION")
 
         /** 조회 상태: DONE·취소됨 = 승인됐었음, ABORTED·EXPIRED = 최종 실패, 그 밖(READY·IN_PROGRESS·없음) = 아직 승인 전 */
         fun ofStatus(status: String?): PaymentOutcome? = when (status) {

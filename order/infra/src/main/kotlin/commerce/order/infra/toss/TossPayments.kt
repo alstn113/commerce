@@ -22,7 +22,17 @@ interface TossPaymentsClient {
     fun confirm(paymentKey: String, orderId: String, amount: Long, idempotencyKey: String): TossPayment
     fun getByOrderId(orderId: String): TossPayment?
     fun cancel(paymentKey: String, cancelReason: String, cancelAmount: Long, idempotencyKey: String): TossPayment
+    /** GET /v1/transactions?startDate&endDate: 승인·취소마다 거래 하나(페이지는 startingAfter·limit, 여기서는 한 번에) */
+    fun transactions(from: Instant, to: Instant): List<TossTransaction>
+    /** GET /v1/settlements?startDate&endDate(soldDate 기준): 결제 다음 날부터 조회됨 */
+    fun settlements(soldDate: java.time.LocalDate): List<TossSettlement>
 }
+
+/** 거래 하나. status: DONE(승인) / CANCELED·PARTIAL_CANCELED(취소). amount는 그 거래의 금액(양수). */
+data class TossTransaction(val transactionKey: String, val paymentKey: String, val orderId: String, val status: String, val amount: Long, val transactionAt: Instant)
+
+/** 정산 한 줄. 취소 거래는 amount·fees·payOutAmount가 음수(가정: 문서에서 부호를 확인 못 함). */
+data class TossSettlement(val paymentKey: String, val orderId: String, val transactionKey: String, val amount: Long, val fees: Long, val payOutAmount: Long, val soldDate: java.time.LocalDate)
 
 /** Payment 객체 중 쓰는 필드. status: READY, IN_PROGRESS, DONE, CANCELED, PARTIAL_CANCELED, ABORTED, EXPIRED */
 data class TossPayment(val paymentKey: String, val orderId: String, val status: String, val totalAmount: Long, val balanceAmount: Long)
@@ -43,12 +53,25 @@ class FakeTossPayments(
     /** 부하 측정용 응답 지연(가정 값, 토스 실제 지연은 문서에 없음). 잠금 밖에서 잠듭니다. */
     private val latency: Duration = Duration.ZERO,
 ) : TossPaymentsClient {
-    enum class Fault { DECLINE, TIMEOUT_BEFORE, TIMEOUT_AFTER_APPROVE, PROCESSING, PROVIDER_ERROR }
+    /**
+     * - CARD_COMPANY_TIMEOUT: 토스→카드사 응답이 늦음. 500 FAILED_CARD_COMPANY_RESPONSE를 돌려주고 결제는 IN_PROGRESS로 남음.
+     *   카드사 결론은 나중에 resolveCardCompany(승인/실패)로 납니다. 같은 키 재요청은 첫 응답(500) 그대로.
+     * - CARD_COMPANY_REJECT: 403 REJECT_CARD_COMPANY(카드사가 승인 거절)
+     */
+    enum class Fault { DECLINE, TIMEOUT_BEFORE, TIMEOUT_AFTER_APPROVE, PROCESSING, PROVIDER_ERROR, CARD_COMPANY_TIMEOUT, CARD_COMPANY_REJECT }
 
     private class Payment(val paymentKey: String, val orderId: String, val amount: Long, val authAt: Instant) {
         var status = "IN_PROGRESS"
         var canceled = 0L
+        var cardPending = false // 카드사 결론 대기 중: 10분 만료를 적용하지 않음
         fun view() = TossPayment(paymentKey, orderId, status, amount, amount - canceled)
+    }
+
+    /** 정산 수수료율(가정 값 2%, 계약마다 다름) */
+    private val feeRate = 0.02
+    private val txs = java.util.concurrent.CopyOnWriteArrayList<TossTransaction>()
+    private fun recordTx(p: Payment, status: String, amount: Long) {
+        txs.add(TossTransaction("tx_" + UUID.randomUUID().toString().take(12), p.paymentKey, p.orderId, status, amount, clock.instant()))
     }
 
     private val byOrderId = ConcurrentHashMap<String, Payment>()
@@ -60,7 +83,25 @@ class FakeTossPayments(
 
     fun inject(vararg f: Fault) = faults.addAll(f)
     fun canceledAmount(orderId: String) = byOrderId[orderId]?.canceled ?: 0
-    fun reset() { byOrderId.clear(); idem.clear(); faults.clear(); confirmCalls.set(0); down = false }
+    fun reset() { byOrderId.clear(); idem.clear(); faults.clear(); txs.clear(); confirmCalls.set(0); down = false }
+
+    /** 테스트 전용: 카드사 결론이 남(지연됐던 승인 요청의 결과) */
+    @Synchronized
+    fun resolveCardCompany(orderId: String, approved: Boolean) {
+        val p = byOrderId[orderId]!!
+        check(p.cardPending)
+        p.cardPending = false
+        p.status = if (approved) "DONE" else "ABORTED"
+        if (approved) recordTx(p, "DONE", p.amount)
+    }
+
+    /** 테스트 전용: 우리 기록과 상관없이 토스에서 승인이 난 상태를 만듦(대사가 잡아야 할 불일치 흉내) */
+    @Synchronized
+    fun forceApprove(orderId: String) {
+        val p = byOrderId[orderId]!!
+        p.status = "DONE"
+        recordTx(p, "DONE", p.amount)
+    }
 
     /** 테스트 전용: 사용자가 결제창에서 인증을 마침 → successUrl로 받을 paymentKey */
     fun authenticate(orderId: String, amount: Long): String {
@@ -85,6 +126,11 @@ class FakeTossPayments(
             Fault.PROVIDER_ERROR -> throw TossApiException(400, "PROVIDER_ERROR") // 일시 오류: 결제는 IN_PROGRESS 그대로
             Fault.DECLINE -> return remember(idemKey) { byOrderId[orderId]?.status = "ABORTED"; throw TossApiException(403, "REJECT_CARD_PAYMENT") }
             Fault.TIMEOUT_AFTER_APPROVE -> { remember(idemKey) { approve(paymentKey, orderId, amount) }; throw PgTimeoutException() }
+            Fault.CARD_COMPANY_TIMEOUT -> return remember(idemKey) {
+                byOrderId[orderId]?.cardPending = true
+                throw TossApiException(500, "FAILED_CARD_COMPANY_RESPONSE")
+            }
+            Fault.CARD_COMPANY_REJECT -> return remember(idemKey) { byOrderId[orderId]?.status = "ABORTED"; throw TossApiException(403, "REJECT_CARD_COMPANY") }
             null -> {}
         }
         return remember(idemKey) { approve(paymentKey, orderId, amount) }
@@ -97,6 +143,7 @@ class FakeTossPayments(
         if (p.status != "IN_PROGRESS") throw TossApiException(400, "ALREADY_PROCESSED_PAYMENT")
         if (p.amount != amount) throw TossApiException(400, "INVALID_REQUEST")
         p.status = "DONE"
+        recordTx(p, "DONE", amount)
         return p.view()
     }
 
@@ -111,12 +158,28 @@ class FakeTossPayments(
             if (p.canceled + cancelAmount > p.amount) throw TossApiException(400, "NOT_CANCELABLE_AMOUNT")
             p.canceled += cancelAmount
             p.status = if (p.canceled == p.amount) "CANCELED" else "PARTIAL_CANCELED"
+            recordTx(p, p.status, cancelAmount)
             p.view()
         }
 
-    /** 인증 후 10분 안에 승인하지 않으면 만료(토스 reference·웹훅 문서). */
+    override fun transactions(from: Instant, to: Instant) =
+        if (down) throw PgTimeoutException() else txs.filter { !it.transactionAt.isBefore(from) && it.transactionAt.isBefore(to) }.sortedBy { it.transactionAt }
+
+    /** 거래일(KST) 다음 날부터 조회되는 정산. 수수료는 원 단위 반올림(가정). */
+    override fun settlements(soldDate: java.time.LocalDate): List<TossSettlement> {
+        val zone = java.time.ZoneId.of("Asia/Seoul")
+        if (!soldDate.isBefore(java.time.LocalDate.ofInstant(clock.instant(), zone))) return emptyList()
+        return txs.filter { java.time.LocalDate.ofInstant(it.transactionAt, zone) == soldDate }.map {
+            val sign = if (it.status == "DONE") 1 else -1
+            val amount = sign * it.amount
+            val fees = Math.round(amount * feeRate)
+            TossSettlement(it.paymentKey, it.orderId, it.transactionKey, amount, fees, amount - fees, soldDate)
+        }
+    }
+
+    /** 인증 후 10분 안에 승인하지 않으면 만료(토스 reference·웹훅 문서). 카드사 결론 대기 중이면 만료하지 않음. */
     private fun expireIfLate(p: Payment) {
-        if (p.status == "IN_PROGRESS" && clock.instant().isAfter(p.authAt.plus(Duration.ofMinutes(10)))) p.status = "EXPIRED"
+        if (p.status == "IN_PROGRESS" && !p.cardPending && clock.instant().isAfter(p.authAt.plus(Duration.ofMinutes(10)))) p.status = "EXPIRED"
     }
 
     private fun remember(key: String, block: () -> TossPayment): TossPayment {

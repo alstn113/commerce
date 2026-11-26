@@ -63,6 +63,13 @@ class JdbcCartRepository(private val db: JdbcClient) : CartRepository {
     override fun clear(userId: Long) {
         db.sql("DELETE FROM cart_items WHERE user_id = ?").param(userId).update()
     }
+
+    override fun removePurchased(userId: Long, quantities: Map<Long, Int>) {
+        quantities.forEach { (productId, q) ->
+            db.sql("UPDATE cart_items SET quantity = quantity - ? WHERE user_id = ? AND product_id = ?").params(q, userId, productId).update()
+        }
+        db.sql("DELETE FROM cart_items WHERE user_id = ? AND quantity <= 0").param(userId).update()
+    }
 }
 
 @Repository
@@ -128,6 +135,16 @@ class JdbcOrderRepository(private val db: JdbcClient) : OrderRepository {
 
     override fun expiredPendingIds(now: Instant): List<Long> =
         db.sql("SELECT id FROM orders WHERE status = 'PENDING' AND pay_deadline <= ?").param(now.ts()).query(Long::class.java).list()
+
+    override fun pendingIds(userId: Long): List<Long> =
+        db.sql("SELECT id FROM orders WHERE user_id = ? AND status = 'PENDING' ORDER BY id FOR UPDATE").param(userId).query(Long::class.java).list()
+
+    override fun supersede(orderId: Long) =
+        db.sql("UPDATE orders SET status = 'EXPIRED' WHERE id = ? AND status = 'PENDING'").param(orderId).update() == 1
+
+    override fun orderedQuantities(orderId: Long): Map<Long, Int> =
+        db.sql("SELECT product_id, SUM(quantity) FROM order_items WHERE order_id = ? GROUP BY product_id").param(orderId)
+            .query { rs, _ -> rs.getLong(1) to rs.getInt(2) }.list().toMap()
 
     override fun heldIds(): List<Long> = db.sql("SELECT id FROM orders WHERE status = 'HOLD'").query(Long::class.java).list()
 

@@ -25,13 +25,15 @@ class TossPaymentAdapterTest : DescribeSpec({
             verify { toss.confirm("pk", "a1", 1_000, idempotencyKey = "a1") }
         }
         it("돈이 안 나간 것이 확실한 코드만 최종 실패로 본다") {
-            listOf("REJECT_CARD_PAYMENT" to 403, "NOT_FOUND_PAYMENT_SESSION" to 404).forEach { (code, status) ->
+            listOf("REJECT_CARD_PAYMENT" to 403, "REJECT_CARD_COMPANY" to 403, "INVALID_REJECT_CARD" to 400, "NOT_FOUND_PAYMENT_SESSION" to 404).forEach { (code, status) ->
                 every { toss.confirm(any(), any(), any(), any()) } throws TossApiException(status, code)
                 adapter.confirm("pk", "a1", 1_000) shouldBe PaymentOutcome.DECLINED
             }
         }
         it("그 밖의 오류와 타임아웃은 결과 불명으로 본다") {
-            listOf("ALREADY_PROCESSED_PAYMENT" to 400, "IDEMPOTENT_REQUEST_PROCESSING" to 409, "PROVIDER_ERROR" to 400, "FAILED_INTERNAL_SYSTEM_PROCESSING" to 500)
+            // 카드사 오류는 카드사가 실제로 승인했을 수 있어 결과 불명
+            listOf("ALREADY_PROCESSED_PAYMENT" to 400, "IDEMPOTENT_REQUEST_PROCESSING" to 409, "PROVIDER_ERROR" to 400, "FAILED_INTERNAL_SYSTEM_PROCESSING" to 500,
+                "FAILED_CARD_COMPANY_RESPONSE" to 500, "CARD_PROCESSING_ERROR" to 400, "FAILED_PAYMENT_INTERNAL_SYSTEM_PROCESSING" to 500, "UNKNOWN_PAYMENT_ERROR" to 500)
                 .forEach { (code, status) ->
                     every { toss.confirm(any(), any(), any(), any()) } throws TossApiException(status, code)
                     adapter.confirm("pk", "a1", 1_000) shouldBe PaymentOutcome.UNKNOWN

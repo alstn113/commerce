@@ -6,6 +6,8 @@ import commerce.order.application.PurgeOrderEventsService
 import commerce.order.application.ReconcilePaymentsService
 import commerce.order.application.RelayCouponCommandsService
 import commerce.order.application.RelayOrderEventsService
+import commerce.order.application.ReconcileSettlementsService
+import commerce.order.application.ReconcileTransactionsService
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.scheduling.annotation.EnableScheduling
@@ -23,6 +25,9 @@ class Jobs(
     private val expireUnpaidOrders: ExpireUnpaidOrdersService,
     private val reconcilePayments: ReconcilePaymentsService,
     private val cancelHeldOrders: CancelHeldOrdersService,
+    private val reconcileTransactions: ReconcileTransactionsService,
+    private val reconcileSettlements: ReconcileSettlementsService,
+    private val clock: java.time.Clock,
     @Value("\${commerce.relay-workers:1}") private val workers: Int,
 ) {
     private val pool = Executors.newFixedThreadPool(workers)
@@ -36,4 +41,15 @@ class Jobs(
     @Scheduled(fixedDelay = 10_000) fun expire() { expireUnpaidOrders() }
     @Scheduled(fixedDelay = 10_000) fun reconcile() { reconcilePayments() }
     @Scheduled(fixedDelay = 10_000) fun hold() { cancelHeldOrders() }
+
+    /** 거래 대사: 10분마다 최근 2시간을 겹쳐서(늦게 온 거래도 다음 회차가 잡음). 일치하면 아무것도 안 하므로 겹쳐도 안전. */
+    @Scheduled(fixedDelay = 600_000) fun reconcile10m() {
+        val now = clock.instant()
+        reconcileTransactions(now.minus(java.time.Duration.ofHours(2)), now)
+    }
+
+    /** 정산 대사: 정산은 결제 다음 날부터 조회되므로 매일 아침 어제 것을 봅니다. */
+    @Scheduled(cron = "0 0 7 * * *", zone = "Asia/Seoul") fun settle() {
+        reconcileSettlements(java.time.LocalDate.now(clock.withZone(java.time.ZoneId.of("Asia/Seoul"))).minusDays(1))
+    }
 }

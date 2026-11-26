@@ -1,0 +1,41 @@
+package commerce.order.application
+
+import commerce.order.infra.toss.FakeTossPayments.Fault
+import commerce.system.support.*
+import io.kotest.matchers.shouldBe
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import java.time.Duration
+import java.time.LocalDate
+import java.time.ZoneId
+
+/** 정산 대사: 정산일의 PG 정산 줄과 그날 우리 순매출(승인 − 취소)을 비교합니다. 정산은 다음 날부터 조회됩니다. */
+class ReconcileSettlementsServiceIT : AbstractIntegrationTest() {
+    @Autowired lateinit var reconcileSettlements: ReconcileSettlementsService
+
+    private val today get() = LocalDate.ofInstant(TestClock.instant(), ZoneId.of("Asia/Seoul"))
+
+    @Test
+    fun `어제 승인과 부분 취소는 정산 순매출과 같고 지급액은 금액에서 수수료를 뺀 값이다`() {
+        val day = today
+        val o = orderOf(1, product(10_000) to 2)
+        pay(o, 1)
+        cancelOrder(o, 1, mapOf((units(o).first()["itemId"] as Long) to 1), "CUSTOMER")
+        TestClock.advance(Duration.ofDays(1))
+        val s = reconcileSettlements(day)
+        s.mismatched shouldBe 0
+        s.amount shouldBe 10_000L // 20,000 승인 − 10,000 취소
+        s.payOut shouldBe s.amount - s.fees
+    }
+
+    @Test
+    fun `PG에서만 취소된 날은 정산이 우리 순매출과 달라 불일치로 남긴다`() {
+        val day = today
+        val o = orderOf(1, product(10_000) to 2)
+        val r = pay(o, 1)
+        pg.cancel(paymentKey(r.attemptId!!), "고객 요청", 10_000, "cancel:x")
+        TestClock.advance(Duration.ofDays(1))
+        reconcileSettlements(day).mismatched shouldBe 1
+        db.sql("SELECT issue FROM reconciliation_items").query(String::class.java).single() shouldBe "SETTLEMENT_MISMATCH"
+    }
+}

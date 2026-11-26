@@ -42,7 +42,7 @@ class PlaceOrderServiceIT : AbstractIntegrationTest() {
         val orderId = placeOrder(1)
 
         getOrder(orderId)["totalAmount"] shouldBe 24_000L
-        getCart(1) shouldBe emptyList()
+        getCart(1).single().quantity shouldBe 2 // 주문만으로는 장바구니를 비우지 않음
     }
 
     @Test
@@ -78,5 +78,46 @@ class PlaceOrderServiceIT : AbstractIntegrationTest() {
         addCartItem(1, b, 1)
         shouldThrow<ApiException> { placeOrder(1) }.code shouldBe "OUT_OF_STOCK"
         db.sql("SELECT stock FROM products WHERE id = ?").param(a).query(Int::class.java).single() shouldBe 5
+    }
+
+    @Test
+    fun `결제가 끝나면 산 수량만 장바구니에서 빼고 결제 전에 만료되면 장바구니는 그대로다`() {
+        val p = product(10_000)
+        val q = product(5_000)
+        addCartItem(1, p, 3)
+        addCartItem(1, q, 1)
+        val o = placeOrder(1)
+        addCartItem(1, p, 1) // 결제 중에 하나 더 담음
+        pay(o, 1).code shouldBe "PAID"
+        getCart(1).map { it.productId to it.quantity } shouldBe listOf(p to 1) // 산 3개·1개만 빠짐
+
+        val o2 = placeOrder(1)
+        TestClock.advance(Duration.ofMinutes(16))
+        expireUnpaidOrders()
+        orderStatus(o2) shouldBe "EXPIRED"
+        getCart(1).map { it.productId to it.quantity } shouldBe listOf(p to 1)
+    }
+
+    @Test
+    fun `다시 주문하면 이전 결제 대기 주문을 만료해 재고를 바로 푼다`() {
+        val p = product(10_000, stock = 3)
+        addCartItem(1, p, 2)
+        val first = placeOrder(1)
+        stock(p) shouldBe 1
+        val second = placeOrder(1) // 같은 장바구니로 "주문하기"를 다시 누름
+        orderStatus(first) shouldBe "EXPIRED"
+        orderStatus(second) shouldBe "PENDING"
+        stock(p) shouldBe 1 // 앞 주문의 2개가 풀리고 새 주문이 2개를 잡음
+    }
+
+    @Test
+    fun `결제 중인 주문은 새 주문이 대체하지 않는다`() {
+        val p = product(10_000)
+        addCartItem(1, p, 1)
+        val first = placeOrder(1)
+        pg.inject(Fault.TIMEOUT_AFTER_APPROVE)
+        pay(first, 1).code shouldBe "PAYMENT_UNKNOWN" // PAYING에 머묾
+        placeOrder(1)
+        orderStatus(first) shouldBe "PAYING"
     }
 }

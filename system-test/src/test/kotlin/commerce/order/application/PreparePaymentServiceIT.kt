@@ -59,13 +59,15 @@ class PreparePaymentServiceIT : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `같은 쿠폰을 두 주문이 동시에 예약하면 하나만 성공한다`() {
-        val p = product(20_000)
+    fun `같은 쿠폰을 두 결제 시도가 동시에 예약하면 하나만 성공한다`() {
+        // 사용자당 결제 대기 주문이 하나라 주문 서비스에서는 생기기 어렵지만, 쿠폰 서비스는 그와 무관하게 보장해야 합니다.
         val c = issued(template(), 1)
-        val o1 = orderOf(1, p to 1)
-        val o2 = orderOf(1, p to 1)
-        val codes = concurrently(2) { i -> preparePayment(if (i == 0) o1 else o2, 1, c).code }
-        codes shouldContainExactlyInAnyOrder listOf("READY", "COUPON_HELD")
+        val codes = concurrently(2) { i ->
+            coupon.post("/internal/coupons/$c/reserve",
+                mapOf("orderId" to 100 + i, "paymentAttemptId" to "attempt-$i", "userId" to 1, "finalOrderAmount" to 20_000))
+                .let { if (it.ok) "OK" else it.body["code"] }
+        }
+        codes shouldContainExactlyInAnyOrder listOf("OK", "COUPON_HELD")
         couponStatus(c) shouldBe "RESERVED"
     }
 

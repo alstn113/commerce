@@ -26,6 +26,7 @@ import java.util.UUID
 @Component
 class PaymentResultHandler(
     private val orders: OrderRepository,
+    private val cart: CartRepository,
     private val attempts: PaymentAttemptRepository,
     private val outbox: CouponOutboxRepository,
     private val releaser: AttemptReleaseHandler,
@@ -42,10 +43,11 @@ class PaymentResultHandler(
             if (!a.status.awaitingPgResult) return@execute
             val now = clock.instant()
             if (outcome == PaymentOutcome.APPROVED) {
-                attempts.move(a.id, setOf(a.status), AttemptStatus.APPROVED, now)
+                attempts.approve(a.id, a.status, now)
                 check(orders.markPaid(a.orderId, a.id))
                 if (a.usageId != null) outbox.enqueue(a.orderId, a.usageId, CouponCommand.Confirm(a.discount), now)
                 events.record(a.orderId, OrderEventType.PAID, mapOf("paidAmount" to orders.paidAmount(a.orderId), "discountAmount" to a.discount))
+                cart.removePurchased(orders.userIdOf(a.orderId), orders.orderedQuantities(a.orderId)) // 산 만큼만 장바구니에서
             } else {
                 // 거절: 주문은 다시 결제 가능(PENDING), 쿠폰은 해제. 다른 카드로 재결제하면 새 시도·새 사용 건입니다.
                 val back = orders.revertToPending(a.orderId, a.id)
