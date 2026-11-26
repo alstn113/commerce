@@ -72,14 +72,20 @@ class RepublishFirstComeService(
     private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
+    /** 망가진 이벤트를 처음 본 시각. 한 번 더 본 뒤에야 재구축: 그사이 Redis 판정을 이미 통과한 요청이 DB 접수를 끝내 재구축에 포함되게(굿폰: 진행 중 접수가 끝나길 기다린 뒤 새 세대) */
+    private val brokenSince = java.util.concurrent.ConcurrentHashMap<Long, java.time.Instant>()
 
     /** @return 다시 보낸 수 */
     operator fun invoke(): Int {
         val now = clock.instant()
-        templates.openFirstComeEvents(now).filter { runCatching { !gate.isOpen(it.templateId) }.getOrDefault(false) }.forEach { e ->
+        templates.openFirstComeEvents(now).forEach { e ->
+            val open = runCatching { gate.isOpen(e.templateId) }.getOrDefault(true)
+            if (open) { brokenSince.remove(e.templateId); return@forEach }
+            val since = brokenSince.putIfAbsent(e.templateId, now) ?: now
+            if (Duration.between(since, now) < REBUILD_GRACE) return@forEach // 다음 회차에(그동안 응모는 닫혀 있음)
             // Redis를 잃었으면 DB 기준(이미 접수·발급된 사람)으로 당첨 기록과 순번을 채운 뒤 정확한 종료 시각으로 엶
             runCatching { gate.open(e.templateId, e.maxIssueCount, e.until, entries.takenUsers(e.templateId)) }
-                .onSuccess { log.warn("first-come event {} was not open in Redis, rebuilt from DB and opened", e.templateId) }
+                .onSuccess { brokenSince.remove(e.templateId); log.warn("first-come event {} was broken in Redis, rebuilt from DB and opened", e.templateId) }
         }
         var sent = 0
         entries.dueForRepublish(now, BATCH).forEach { r ->
@@ -92,7 +98,11 @@ class RepublishFirstComeService(
         return sent
     }
 
-    companion object { const val BATCH = 500; const val ALERT_AFTER = 10 }
+    companion object {
+        const val BATCH = 500; const val ALERT_AFTER = 10
+        /** 요청 하나가 판정 → DB 접수까지 걸리는 최대 시간보다 길게(Kafka 대기 포함 수 초). 배치가 30초마다라 실제론 다음 회차 */
+        val REBUILD_GRACE: Duration = Duration.ofSeconds(10)
+    }
 
 }
 

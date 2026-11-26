@@ -12,6 +12,11 @@ class FirstComeCouponIT : AbstractIntegrationTest() {
     private fun enter(t: Long, u: Long) = api(u).post("/coupon-templates/$t/entries")
     private fun entry(t: Long, u: Long) = api(u).get("/coupon-templates/$t/entries/me").map["status"]
     private fun issuedCount(t: Long) = Env.couponDb.sql("SELECT COUNT(*) FROM user_coupons WHERE template_id = ?").param(t).query(Int::class.java).single()
+    /** 복구 배치 두 번: 처음 본 망가짐은 기다리고(진행 중 접수가 끝나게), 그다음 회차에 재구축 */
+    private fun recover() {
+        val job = Env.couponApp.getBean(RepublishFirstComeService::class.java)
+        job(); commerce.system.support.TestClock.advance(java.time.Duration.ofSeconds(31)); job()
+    }
     private fun statsCount(t: Long) = Env.couponDb.sql("SELECT issue_count FROM coupon_template_stats WHERE template_id = ?").param(t).query(Int::class.java).single()
 
     @Test
@@ -74,7 +79,7 @@ class FirstComeCouponIT : AbstractIntegrationTest() {
         val t = template(maxIssue = 5, firstCome = true)
         Env.redis.execInContainer("redis-cli", "DEL", "fc:{$t}:max") // 템플릿 생성 뒤 Redis 열기가 실패한 상황
         enter(t, 1).map["code"] shouldBe "NOT_FIRST_COME"
-        Env.couponApp.getBean(RepublishFirstComeService::class.java)()
+        recover()
         enter(t, 1).status shouldBe 202
     }
 
@@ -98,7 +103,7 @@ class FirstComeCouponIT : AbstractIntegrationTest() {
         val t = template(maxIssue = 2, firstCome = true)
         (1L..2L).forEach { enter(t, it).status shouldBe 202 }
         Env.redis.execInContainer("redis-cli", "DEL", "fc:{$t}:max", "fc:{$t}:entries", "fc:{$t}:count") // 장애 조치로 전부 잃음
-        Env.couponApp.getBean(RepublishFirstComeService::class.java)() // DB의 접수·발급 2명으로 순번·당첨 기록을 채워 다시 엶
+        recover() // DB의 접수·발급 2명으로 순번·당첨 기록을 채워 다시 엶(진행 중 접수를 기다린 뒤)
         enter(t, 3).map["code"] shouldBe "SOLD_OUT" // 순번이 0부터였다면 202 뒤 거절이 났을 것
         enter(t, 1).map["code"] shouldBe "ALREADY_ENTERED"
     }
@@ -120,7 +125,7 @@ class FirstComeCouponIT : AbstractIntegrationTest() {
         enter(t, 1).status shouldBe 202
         Env.redis.execInContainer("redis-cli", "DEL", "fc:{$t}:count")
         enter(t, 2).map["code"] shouldBe "NOT_FIRST_COME" // 닫힘(0부터 셌다면 202)
-        Env.couponApp.getBean(RepublishFirstComeService::class.java)()
+        recover()
         enter(t, 2).map["code"] shouldBe "SOLD_OUT"
     }
 
@@ -128,7 +133,20 @@ class FirstComeCouponIT : AbstractIntegrationTest() {
     fun `당첨 기록 해시도 이벤트와 같은 시각에 만료된다`() {
         val t = template(maxIssue = 5, firstCome = true)
         enter(t, 1).status shouldBe 202
-        val ttl = Env.redis.execInContainer("redis-cli", "PTTL", "fc:{$t}:entries").stdout.trim().toLong()
-        (ttl > 0) shouldBe true
+        fun expireAt(k: String) = Env.redis.execInContainer("redis-cli", "PEXPIRETIME", k).stdout.trim().toLong()
+        (expireAt("fc:{$t}:entries") > 0) shouldBe true
+        expireAt("fc:{$t}:entries") shouldBe expireAt("fc:{$t}:max")
+    }
+
+    @Test
+    fun `당첨 기록만 잃으면 닫았다가 복구 배치가 DB 기준으로 다시 연다`() {
+        val t = template(maxIssue = 2, firstCome = true)
+        enter(t, 1).status shouldBe 202
+        eventually { entry(t, 1) shouldBe "ISSUED" }
+        Env.redis.execInContainer("redis-cli", "DEL", "fc:{$t}:entries")
+        enter(t, 1).map["code"] shouldBe "NOT_FIRST_COME" // 닫힘(열려 있었다면 1번이 또 202, 2번은 매진 오판)
+        recover()
+        enter(t, 1).map["code"] shouldBe "ALREADY_ENTERED"
+        enter(t, 2).status shouldBe 202 // 남은 한 자리
     }
 }
