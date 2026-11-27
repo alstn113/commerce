@@ -19,8 +19,9 @@
 | 설정 파일은 서비스마다 `<서비스>.yml`·`<서비스>-<프로필>.yml`이고 진입점이 `spring.config.name`을 지정합니다(`system-test`가 네 서비스를 한 클래스패스에 올려 `application.yml`이 섞이지 않게 함). | 기동 실패, `OrderRoleTest`, `GatewayEndToEndTest` |
 | `core`는 domain·application을 담습니다. domain은 Kotlin·Java와 자기 서비스의 domain에만 의존합니다. application은 domain·application과 Spring의 stereotype·transaction·dao, SLF4J를 사용합니다. | Gradle 컴파일, `LayerRuleTest` |
 | `infra`는 자기 서비스의 `core`에 의존합니다. `app`은 자기 서비스의 `core`·`infra`를 조립합니다. presentation과 infra 사이의 직접 참조는 금지합니다. | Gradle 컴파일, `LayerRuleTest` |
+| 모듈이 막는 것: `core`의 프레임워크 의존(JPA·Jackson·Kafka·Redis·웹), `app`의 영속성·Redis 라이브러리 의존, `infra`의 웹 의존(`spring-web`이 딸려 오는 `order:infra`·`user:infra`는 MVC·서블릿만 막힙니다). 나머지는 `ArchitectureTest`·`LayerRuleTest`가 막습니다. | Gradle 컴파일, `ArchitectureTest`, `LayerRuleTest` |
 | 폴더와 타입의 배치는 [DTO·폴더 배치표](dto.md)를 따릅니다. | `LayerRuleTest`의 모듈·계층 검사, 세부 배치는 리뷰 |
-| 입력 포트를 두지 않습니다. HTTP·스케줄러·Kafka 진입점은 구체 Service를 호출합니다. application 포트 인터페이스는 저장소·PG·메시지 발행 등 나가는 경계에만 둡니다. 예외로, 서비스 안 도메인 순환을 끊을 때는 아래 도메인의 `application/port/`에 포트를 두고 위 도메인의 Handler가 구현합니다(의존 역전, 예: order의 `UnpaidAttemptReleasePort`를 payment의 `AttemptReleaseHandler`가 구현). 도메인 방향은 reconciliation → cancel → payment → ordering → outbox이고, 공유 타입은 common에 두며 common은 다른 도메인을 의존하지 않습니다(`ArchitectureTest`의 「서비스 안 도메인 방향」이 common과 order 방향을 검사합니다). 외부 클라이언트 등 어댑터 내부 인터페이스의 필요성은 리뷰에서 판단합니다. | 리뷰. 포트 위치는 `LayerRuleTest`가 계층으로 확인합니다. |
+| 입력 포트를 두지 않습니다. HTTP·스케줄러·Kafka 진입점은 구체 Service를 호출합니다. 입력 포트(`UseCase` 인터페이스)를 두지 않는 것은 의도입니다. 구현이 하나뿐인 인터페이스를 서비스마다 늘리지 않기 위함입니다. application 포트 인터페이스는 저장소·PG·메시지 발행 등 나가는 경계에만 둡니다. 예외로, 서비스 안 도메인 순환을 끊을 때는 아래 도메인의 `application/port/`에 포트를 두고 위 도메인의 Handler가 구현합니다(의존 역전, 예: order의 `UnpaidAttemptReleasePort`를 payment의 `AttemptReleaseHandler`가 구현). 도메인 방향은 reconciliation → cancel → payment → ordering → outbox이고, 공유 타입은 common에 두며 common은 다른 도메인을 의존하지 않습니다(`ArchitectureTest`의 「서비스 안 도메인 방향」이 common과 order 방향을 검사합니다). 외부 클라이언트 등 어댑터 내부 인터페이스의 필요성은 리뷰에서 판단합니다. | 리뷰. 포트 위치는 `LayerRuleTest`가 계층으로 확인합니다. |
 | Service 하나는 유스케이스 하나를 맡고 공개 진입점은 `operator fun invoke` 하나입니다. Service·Handler에 다른 Service를 주입하는 대신 공유 조율을 Handler에 둡니다. | 현재 `LayerRuleTest`는 정규식으로 일부 선언과 import·정규명 참조를 검사합니다. `operator`와 선언 형태는 `CodeRuleTest`에 검사를 더해 보강합니다. |
 
 `LayerRuleTest`는 읽은 계층이 비어 있거나 해소된 예외가 허용 목록에 남아 있으면 실패합니다. 기존 위반 허용 목록은 줄여 갑니다. 구문 검사로 확인하기 어려운 실제 타입 의존까지 자동 검사할 필요가 생기면 컴파일 결과를 검사하는 도구 도입을 리뷰에서 판단합니다.
@@ -211,5 +212,6 @@
 | 제한 라우트는 YAML 순서로 범용 라우트보다 앞에 둡니다(`GatewayRoutesTest`가 순서를 확인) | 경로마다 429를 확인하는 E2E는 일부 경로만 있습니다 |
 | Redis 장애 테스트는 연결 거부만 봅니다 | 응답이 멈춘 경우는 직접 확인했고(요청당 약 250ms 지연 뒤 통과) 자동 테스트는 없습니다 |
 | `commerce.role`이 빈 값이면 `all`로 풀립니다(틀린 값은 기동 실패) | 두 역할을 모두 켜는 쪽이라 데이터가 틀어지지는 않습니다 |
+| 서비스 전용 설정 키가 `commerce.`를 공유합니다. order의 `commerce.coupon-base-url`·`commerce.pay-limit`·`commerce.jobs-enabled` 등과 gateway의 `commerce.rate-limit.*`가 서비스 공통 키(`commerce.role`, `commerce.internal-service-token`)와 같은 접두사를 쓰고, 스케줄러 스위치 `jobs-enabled`는 `commerce.`·`coupon.`·`notification.`로 갈립니다 | 키가 yml·테스트·로드테스트 스크립트에 흩어져 있고 하나라도 놓치면 조용히 기본값으로 돌아가 이번 이름 변경에서는 옮기지 않았습니다. 옮길 때는 `order.*`·`gateway.*`로 나누고 키마다 값이 바인딩되는지 테스트로 확인합니다 |
 | 관리자 API(`POST /products`, `POST /coupon-templates`)의 익명·일반 사용자 거부는 서비스 테스트가 확인하고 gateway 경유 E2E는 관리자 성공만 봅니다 | 권한 판정은 서비스에만 있습니다 |
 | 제한 응답에 `X-RateLimit-*` 헤더가 실립니다 | 값은 비밀이 아닙니다 |

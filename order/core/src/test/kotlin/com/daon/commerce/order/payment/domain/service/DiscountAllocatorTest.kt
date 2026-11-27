@@ -6,7 +6,7 @@ import kotlin.random.Random
 
 class DiscountAllocatorTest :
     DescribeSpec({
-        describe("부분 취소 안분(51 §5)") {
+        describe("부분 취소 안분") {
             it("101원×3 + 1원×1에 50%면 합 152를 나누고 어느 수량도 가격을 넘지 않는다") {
                 DiscountAllocator.allocate(
                     prices = listOf(101, 101, 101, 1),
