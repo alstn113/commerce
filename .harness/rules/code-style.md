@@ -19,6 +19,7 @@
 - 이름을 줄이지 않습니다. `o`·`a`·`u`·`c`·`r`·`rs`·`req`·`res`·`cnt`·`tmp` 대신 `order`·`attempt`·`usage`·`command`·`resultSet`·`request`·`response`·`count`를 씁니다.
 - 람다의 `it`은 한 줄짜리 짧은 람다에서만 씁니다. 람다가 두 줄 이상이거나 중첩되면 이름을 붙입니다.
 - 매직 넘버·문자열은 이름 있는 상수나 enum으로 둡니다.
+- 설정 클래스 이름은 `XxxConfig`(`@Configuration`), 설정 값 묶음은 `XxxProperties`(`@ConfigurationProperties`)입니다. `XxxConfiguration`·`XxxProps`·`XxxConf`·`XxxSettings`를 쓰지 않습니다.
 
 ## 블록을 펼친다
 
