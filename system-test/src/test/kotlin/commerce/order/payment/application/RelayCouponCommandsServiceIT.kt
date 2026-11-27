@@ -268,6 +268,8 @@ class RelayCouponCommandsServiceIT : AbstractIntegrationTest() {
         outboxRows().single().second shouldBe "PENDING"
         output.all shouldContain "retried 10 times"
         output.all.contains("retried 9 times") shouldBe false
+        faultyCouponHttp.reset()
+        circuitBreakerRegistry.circuitBreaker("coupon").transitionToHalfOpenState()
         relayAll()
         couponStatus(userCouponId) shouldBe "ISSUED"
     }

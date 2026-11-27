@@ -73,6 +73,20 @@ class NotificationPersistenceAdapter(
         return updated == 1L
     }
 
+    @Transactional
+    override fun postpone(
+        id: Long,
+        token: String,
+        nextAttemptAt: Instant,
+    ): Boolean {
+        val updated = notificationQueryRepository.postpone(
+            id = id,
+            token = token,
+            nextAttemptAt = nextAttemptAt,
+        )
+        return updated == 1L
+    }
+
     @Transactional(readOnly = true)
     override fun listByUser(userId: Long): List<NotificationResult> {
         return notificationJpaRepository.findByUserIdOrderById(userId).map { entity -> entity.toResult() }

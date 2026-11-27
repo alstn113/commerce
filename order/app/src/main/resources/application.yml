@@ -35,3 +35,23 @@ commerce:
   reconcile-after: 1m     # PAYING/UNKNOWN 시도를 이만큼 지나면 PG에 대조
   manual-review-after: 30m
   jobs-enabled: true
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        register-health-indicator: false
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 3
+    instances:
+      coupon:
+        base-config: default
+        record-exceptions:
+          - commerce.order.outbox.infra.coupon.CouponUnavailableException
+        record-result-predicate: commerce.order.outbox.infra.coupon.CouponFailurePredicate
+      toss:
+        base-config: default
+        record-failure-predicate: commerce.order.payment.infra.toss.TossFailurePredicate

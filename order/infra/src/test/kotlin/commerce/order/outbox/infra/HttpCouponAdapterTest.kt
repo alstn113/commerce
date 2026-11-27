@@ -9,6 +9,7 @@ import commerce.order.outbox.infra.coupon.CouponHttp
 import commerce.order.outbox.infra.coupon.CouponUnavailableException
 import commerce.order.outbox.infra.coupon.HttpCouponAdapter
 import commerce.order.outbox.infra.coupon.dto.CouponResponse
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
@@ -19,7 +20,10 @@ import io.mockk.verify
 class HttpCouponAdapterTest :
     DescribeSpec({
         val couponHttp = mockk<CouponHttp>()
-        val httpCouponAdapter = HttpCouponAdapter(couponHttp)
+        val httpCouponAdapter = HttpCouponAdapter(
+            couponHttp = couponHttp,
+            circuitBreakerRegistry = CircuitBreakerRegistry.ofDefaults(),
+        )
 
         fun respond(
             status: Int,

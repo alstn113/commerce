@@ -10,5 +10,6 @@ enum class PayOutcome {
     ORDER_EXPIRED,
     COUPON_REFUSED,
     COUPON_UNAVAILABLE,
+    PG_UNAVAILABLE,
     AMOUNT_TOO_SMALL,
 }

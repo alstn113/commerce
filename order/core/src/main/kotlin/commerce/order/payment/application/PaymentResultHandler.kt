@@ -8,6 +8,7 @@ import commerce.order.outbox.domain.CouponCommand
 import commerce.order.outbox.domain.OrderEventType
 import commerce.order.outbox.domain.ReleaseReason
 import commerce.order.payment.application.port.PaymentAttemptRepository
+import commerce.order.payment.domain.AttemptStatus
 import commerce.order.payment.domain.PaymentAttempt
 import commerce.order.payment.domain.PaymentOutcome
 import org.springframework.stereotype.Component
@@ -37,6 +38,27 @@ class PaymentResultHandler(
             applyLocked(
                 attemptId = attemptId,
                 outcome = outcome,
+            )
+        }
+    }
+
+    fun notSent(attemptId: String) {
+        transactionTemplate.execute {
+            val owner = paymentAttemptRepository.find(attemptId) ?: return@execute
+            orderRepository.lock(owner.orderId)
+            val attempt = checkNotNull(paymentAttemptRepository.lock(attemptId))
+            if (attempt.status != AttemptStatus.PAYING) {
+                return@execute
+            }
+            orderRepository.revertToPending(
+                orderId = attempt.orderId,
+                attemptId = attempt.id,
+            )
+            paymentAttemptRepository.move(
+                id = attempt.id,
+                from = setOf(AttemptStatus.PAYING),
+                to = AttemptStatus.READY,
+                now = clock.instant(),
             )
         }
     }

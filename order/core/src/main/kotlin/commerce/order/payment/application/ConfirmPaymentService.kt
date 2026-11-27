@@ -5,6 +5,7 @@ import commerce.order.payment.application.dto.ConfirmPaymentCommand
 import commerce.order.payment.application.dto.PayOutcome
 import commerce.order.payment.application.dto.PayResult
 import commerce.order.payment.application.exception.AttemptNotFoundException
+import commerce.order.payment.application.exception.PgUnavailableException
 import commerce.order.payment.application.port.PaymentAttemptRepository
 import commerce.order.payment.application.port.PaymentGatewayPort
 import commerce.order.payment.domain.AttemptStatus
@@ -28,11 +29,19 @@ class ConfirmPaymentService(
         if (notStarted != null) {
             return notStarted
         }
-        val outcome = paymentGatewayPort.confirm(
-            paymentKey = command.paymentKey,
-            attemptId = command.attemptId,
-            amount = command.amount,
-        )
+        val outcome = try {
+            paymentGatewayPort.confirm(
+                paymentKey = command.paymentKey,
+                attemptId = command.attemptId,
+                amount = command.amount,
+            )
+        } catch (exception: PgUnavailableException) {
+            paymentResultHandler.notSent(command.attemptId)
+            return PayResult(
+                outcome = PayOutcome.PG_UNAVAILABLE,
+                attemptId = command.attemptId,
+            )
+        }
         if (outcome == PaymentOutcome.UNKNOWN) {
             paymentAttemptRepository.move(
                 id = command.attemptId,

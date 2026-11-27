@@ -27,7 +27,7 @@ data class PaymentResponse(
                 PayOutcome.CARD_DECLINED -> 402
                 PayOutcome.ATTEMPT_NOT_READY, PayOutcome.ORDER_EXPIRED -> 409
                 PayOutcome.AMOUNT_TOO_SMALL -> 422
-                PayOutcome.COUPON_UNAVAILABLE -> 503
+                PayOutcome.COUPON_UNAVAILABLE, PayOutcome.PG_UNAVAILABLE -> 503
                 PayOutcome.COUPON_REFUSED -> checkNotNull(result.couponRefusal).status
             }
         }

@@ -6,6 +6,7 @@ import commerce.order.payment.infra.toss.TossApiException
 import commerce.order.payment.infra.toss.TossPaymentAdapter
 import commerce.order.payment.infra.toss.TossPaymentsClient
 import commerce.order.payment.infra.toss.dto.TossPayment
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import io.mockk.every
@@ -15,7 +16,10 @@ import io.mockk.verify
 class TossPaymentAdapterTest :
     DescribeSpec({
         val tossPaymentsClient = mockk<TossPaymentsClient>()
-        val tossPaymentAdapter = TossPaymentAdapter(tossPaymentsClient)
+        val tossPaymentAdapter = TossPaymentAdapter(
+            tossPaymentsClient = tossPaymentsClient,
+            circuitBreakerRegistry = CircuitBreakerRegistry.ofDefaults(),
+        )
 
         fun payment(status: String): TossPayment {
             return TossPayment(

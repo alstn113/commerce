@@ -1,11 +1,10 @@
 package commerce.notification.infra.sender
 
 import commerce.notification.application.exception.MessageSendFailedException
-import commerce.notification.application.port.MessageSenderPort
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
 
-class FakeMessageSender : MessageSenderPort {
+class FakeMessageSender : MessageVendor {
     data class Sent(
         val userId: Long,
         val message: String,

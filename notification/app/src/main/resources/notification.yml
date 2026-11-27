@@ -28,3 +28,19 @@ spring:
 notification:
   max-attempts: 5
   jobs-enabled: true
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        register-health-indicator: false
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 3
+    instances:
+      message-vendor:
+        base-config: default
+        record-exceptions:
+          - commerce.notification.application.exception.MessageSendFailedException

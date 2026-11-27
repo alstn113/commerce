@@ -1,6 +1,7 @@
 package commerce.notification.application
 
 import commerce.notification.application.dto.PendingNotification
+import commerce.notification.application.exception.MessageVendorUnavailableException
 import commerce.notification.application.port.MessageSenderPort
 import commerce.notification.application.port.NotificationRepository
 import commerce.notification.domain.NotificationStatus
@@ -70,7 +71,12 @@ class DispatchNotificationsService(
         notification: PendingNotification,
         token: String,
     ) {
-        val error = sendOrError(notification)
+        val error = try {
+            sendOrError(notification)
+        } catch (exception: MessageVendorUnavailableException) {
+            postpone(notification, token)
+            return
+        }
         val now = clock.instant()
         val recorded = if (error == null) {
             notificationRepository.markSent(id = notification.id, token = token, now = now)
@@ -94,9 +100,22 @@ class DispatchNotificationsService(
                 idempotencyKey = "notification-${notification.id}",
             )
             null
+        } catch (exception: MessageVendorUnavailableException) {
+            throw exception
         } catch (exception: Exception) {
             exception.message ?: UNKNOWN_ERROR
         }
+    }
+
+    private fun postpone(
+        notification: PendingNotification,
+        token: String,
+    ) {
+        notificationRepository.postpone(
+            id = notification.id,
+            token = token,
+            nextAttemptAt = clock.instant().plus(RetryPolicy.backoff(notification.attempts)),
+        )
     }
 
     private fun recordFailure(

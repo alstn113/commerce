@@ -12,6 +12,7 @@ import commerce.order.payment.application.exception.AttemptInProgressException
 import commerce.order.payment.application.exception.AttemptNotFoundException
 import commerce.order.payment.application.exception.OrderExpiredException
 import commerce.order.payment.application.exception.OrderNotPayableException
+import commerce.order.payment.application.exception.PgUnavailableException
 
 fun errorTypeOf(exception: BaseException): ErrorType {
     when (exception) {
@@ -26,6 +27,7 @@ fun errorTypeOf(exception: BaseException): ErrorType {
         is BadCancelQuantityException -> return ErrorType.BAD_CANCEL_QUANTITY
         is NothingToCancelException -> return ErrorType.NOTHING_TO_CANCEL
         is CancelNeedsReviewException -> return ErrorType.CANCEL_NEEDS_REVIEW
+        is PgUnavailableException -> return ErrorType.PG_UNAVAILABLE
     }
     return ErrorType.INTERNAL_SERVER_ERROR
 }

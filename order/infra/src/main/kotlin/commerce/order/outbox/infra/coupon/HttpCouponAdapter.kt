@@ -6,10 +6,17 @@ import commerce.order.outbox.domain.CouponReply
 import commerce.order.outbox.domain.RejectKind
 import commerce.order.outbox.domain.ReserveResult
 import commerce.order.outbox.infra.coupon.dto.CouponResponse
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import org.springframework.stereotype.Component
 
 @Component
-class HttpCouponAdapter(private val couponHttp: CouponHttp) : CouponPort {
+class HttpCouponAdapter(
+    private val couponHttp: CouponHttp,
+    circuitBreakerRegistry: CircuitBreakerRegistry,
+) : CouponPort {
+    private val circuitBreaker = circuitBreakerRegistry.circuitBreaker(CIRCUIT_BREAKER)
+
     override fun reserve(
         userCouponId: Long,
         orderId: Long,
@@ -18,7 +25,7 @@ class HttpCouponAdapter(private val couponHttp: CouponHttp) : CouponPort {
         finalOrderAmount: Long,
     ): ReserveResult {
         val response = try {
-            couponHttp.post(
+            post(
                 path = "/internal/coupons/$userCouponId/reserve",
                 body = mapOf(
                     "orderId" to orderId,
@@ -50,7 +57,7 @@ class HttpCouponAdapter(private val couponHttp: CouponHttp) : CouponPort {
         command: CouponCommand,
     ): CouponReply {
         val response = try {
-            couponHttp.post(
+            post(
                 path = "/internal/usages/$usageId/${command.name}",
                 body = bodyOf(command),
             )
@@ -58,6 +65,17 @@ class HttpCouponAdapter(private val couponHttp: CouponHttp) : CouponPort {
             return CouponReply.RetryLater("unavailable")
         }
         return replyOf(response)
+    }
+
+    private fun post(
+        path: String,
+        body: Map<String, Any?>,
+    ): CouponResponse {
+        try {
+            return circuitBreaker.executeSupplier { couponHttp.post(path, body) }
+        } catch (exception: CallNotPermittedException) {
+            throw CouponUnavailableException(exception)
+        }
     }
 
     private fun replyOf(response: CouponResponse): CouponReply {
@@ -108,6 +126,7 @@ class HttpCouponAdapter(private val couponHttp: CouponHttp) : CouponPort {
     }
 
     companion object {
+        const val CIRCUIT_BREAKER = "coupon"
         const val NOT_FOUND = 404
         const val CONFLICT = 409
         const val UNPROCESSABLE = 422

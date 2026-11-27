@@ -34,6 +34,12 @@ interface NotificationRepository {
         error: String,
     ): Boolean
 
+    fun postpone(
+        id: Long,
+        token: String,
+        nextAttemptAt: Instant,
+    ): Boolean
+
     fun listByUser(userId: Long): List<NotificationResult>
 
     fun purgeFinished(

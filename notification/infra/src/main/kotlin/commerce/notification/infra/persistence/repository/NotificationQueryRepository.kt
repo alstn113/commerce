@@ -53,4 +53,17 @@ class NotificationQueryRepository(private val jpaQueryFactory: JPAQueryFactory) 
             .where(notification.id.eq(id), notification.leaseToken.eq(token))
             .execute()
     }
+
+    fun postpone(
+        id: Long,
+        token: String,
+        nextAttemptAt: Instant,
+    ): Long {
+        return jpaQueryFactory.update(notification)
+            .set(notification.status, NotificationStatus.PENDING)
+            .set(notification.nextAttemptAt, nextAttemptAt)
+            .setNull(notification.leaseToken)
+            .where(notification.id.eq(id), notification.leaseToken.eq(token))
+            .execute()
+    }
 }

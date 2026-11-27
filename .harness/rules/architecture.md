@@ -70,15 +70,18 @@
 | 호출 | 지금 처리 | 서킷 브레이커 | 열렸을 때 |
 |---|---|---|---|
 | order → coupon `reserve`(사용자 대기) | HTTP 타임아웃 3초 | `coupon` | 호출하지 않고 503. 결제 준비를 다시 시도하게 함 |
-| order → coupon 릴레이(confirm·release·restore) | outbox + 백오프 재시도, 425 재시도 | `coupon`(같은 인스턴스) | 이번 회차에 집은 행을 보내지 않고 다음 회차로 |
-| order → 토스 confirm | `PAYING`을 커밋한 뒤 호출, 타임아웃은 결과 불명으로 대사가 마무리 | `toss` | 보내지 않았음이 확실하므로 주문을 `PENDING`으로 되돌리고 503. 자동 재시도는 하지 않음 |
-| order → 토스 취소 | 저장한 키·금액·사유로 재시도 | `toss` | 다음 회차로 |
-| notification → 문자·푸시 업체 | 실패마다 시도 횟수 증가, 5번이면 DEAD | `message-vendor` | 보내지 않고 시도 횟수도 올리지 않음(업체 장애가 알림을 DEAD로 만들지 않게) |
+| order → coupon 릴레이(confirm·release·restore) | outbox + 백오프 재시도, 425 재시도 | `coupon`(같은 인스턴스) | 이번 회차에 집은 행을 보내지 않고 다음 회차로(5xx와 같은 `RetryLater` 경로라 시도 횟수·백오프는 5xx처럼 늘어남) |
+| order → 토스 confirm | `PAYING`을 커밋한 뒤 호출, 타임아웃은 결과 불명으로 대사가 마무리 | `toss` | 보내지 않았음이 확실하므로 주문을 `PENDING`, 시도를 `READY`로 되돌리고 503(`PG_UNAVAILABLE`). 사용자가 같은 시도로 다시 승인할 수 있음. 자동 재시도는 하지 않고, 대사의 재승인은 결과 불명으로 남겨 다음 회차로 |
+| order → 토스 취소 | 저장한 키·금액·사유로 재시도 | `toss` | `PgUnavailableException`으로 트랜잭션을 되돌려 다음 회차로(사용자 취소 요청은 503) |
+| notification → 문자·푸시 업체 | 실패마다 시도 횟수 증가, 5번이면 DEAD | `message-vendor` | 보내지 않고 시도 횟수도 올리지 않고 `PENDING`으로 미룸(업체 장애가 알림을 DEAD로 만들지 않게) |
 | Redis · Kafka 발행 | 짧은 타임아웃과 503, outbox·재발행 배치 | 두지 않음 | — |
 
 - 설정은 heymoa와 같습니다: `COUNT_BASED` 10회, 최소 5회, 실패율 50%, 열림 30초, 반열림 3회.
 - 실패로 세는 것은 5xx·타임아웃·연결 실패·429뿐입니다. 업무 거절(4xx)은 성공으로 셉니다.
+  - `coupon`: `CouponUnavailableException`(연결 실패·타임아웃)과 `CouponFailurePredicate`(응답 5xx·429)
+  - `toss`: `TossFailurePredicate`(`PgTimeoutException`, `TossApiException` 중 5xx·429)
+  - `message-vendor`: `MessageSendFailedException`
 - `register-health-indicator: false`. 회로가 열렸다고 서버를 죽이지 않습니다.
-- 브레이커는 infra 어댑터 안에서 감싸고, `CallNotPermittedException`은 port의 예외(`CouponUnavailableException` 등)로 번역합니다. application은 Resilience4j를 모릅니다.
+- 브레이커는 infra 어댑터(`HttpCouponAdapter`·`TossPaymentAdapter`·`MessageVendorAdapter`) 안에서 `CircuitBreakerRegistry`로 꺼내 감싸고, `CallNotPermittedException`은 port의 예외(`CouponUnavailableException`·`PgUnavailableException`·`MessageVendorUnavailableException`)로 번역합니다. application은 Resilience4j를 모릅니다.
 - 재시도(`Retry`)는 넣지 않습니다. 재시도는 outbox 릴레이·대사·재발행 배치가 이미 맡고 있고, 결제 승인은 자동 재시도하지 않습니다. 격벽·TimeLimiter도 HTTP 클라이언트 타임아웃과 브레이커로 충분해 두지 않습니다.
-- 브레이커마다 열림 → 빠른 실패 → 반열림 복구를 통합 테스트로 확인합니다.
+- 브레이커마다 열림 → 빠른 실패 → 반열림 복구를 통합 테스트로 확인합니다. 반열림은 레지스트리로 전환하고, 테스트마다 레지스트리를 초기화합니다.

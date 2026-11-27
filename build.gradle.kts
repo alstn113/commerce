@@ -155,6 +155,12 @@ configure(projectsWithFlags("redis")) {
     }
 }
 
+configure(projectsWithFlags("resilience")) {
+    dependencies {
+        "implementation"(catalog.resilience4j.spring.boot4)
+    }
+}
+
 project(":order:infra") {
     dependencies {
         "implementation"("org.springframework.boot:spring-boot-starter-restclient")
@@ -177,6 +183,7 @@ configure(projectsWithFlags("system-test")) {
         "testImplementation"("org.springframework.boot:spring-boot-starter-restclient")
         "testImplementation"("tools.jackson.module:jackson-module-kotlin")
         "testImplementation"(catalog.archunit)
+        "testImplementation"(catalog.resilience4j.spring.boot4)
         "testImplementation"("org.testcontainers:testcontainers-mysql")
         "testImplementation"("org.testcontainers:testcontainers-kafka")
         "testRuntimeOnly"("com.mysql:mysql-connector-j")

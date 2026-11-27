@@ -32,6 +32,7 @@ import commerce.order.product.application.ChangeProductPriceService
 import commerce.order.product.application.CreateProductService
 import commerce.order.product.application.dto.CreateProductCommand
 import commerce.order.reconciliation.application.ReconcilePaymentsService
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import org.apache.kafka.clients.admin.AdminClient
 import org.apache.kafka.clients.admin.OffsetSpec
 import org.apache.kafka.clients.producer.KafkaProducer
@@ -95,6 +96,13 @@ abstract class AbstractIntegrationTest {
 
     @Autowired lateinit var faultyEventPublisher: FaultyEventPublisher
 
+    @Autowired lateinit var circuitBreakerRegistry: CircuitBreakerRegistry
+
+    val notificationCircuitBreakerRegistry: CircuitBreakerRegistry
+        get() {
+            return Env.notificationApp.getBean(CircuitBreakerRegistry::class.java)
+        }
+
     val fakeMessageSender: FakeMessageSender
         get() {
             return Env.notificationApp.getBean(FakeMessageSender::class.java)
@@ -140,6 +148,8 @@ abstract class AbstractIntegrationTest {
         fakeTossPayments.reset()
         faultyEventPublisher.failNext.set(0)
         fakeMessageSender.reset()
+        circuitBreakerRegistry.allCircuitBreakers.forEach { circuitBreaker -> circuitBreaker.reset() }
+        notificationCircuitBreakerRegistry.allCircuitBreakers.forEach { circuitBreaker -> circuitBreaker.reset() }
     }
 
     fun product(

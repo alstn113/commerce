@@ -1,18 +1,25 @@
 package commerce.order.payment.infra.toss
 
+import commerce.order.payment.application.exception.PgUnavailableException
 import commerce.order.payment.application.port.PaymentGatewayPort
 import commerce.order.payment.domain.PaymentOutcome
 import commerce.order.payment.domain.PgPayment
 import commerce.order.payment.domain.PgSettlement
 import commerce.order.payment.domain.PgTransaction
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import java.time.Instant
 import java.time.LocalDate
 
 @Component
-class TossPaymentAdapter(private val tossPaymentsClient: TossPaymentsClient) : PaymentGatewayPort {
+class TossPaymentAdapter(
+    private val tossPaymentsClient: TossPaymentsClient,
+    circuitBreakerRegistry: CircuitBreakerRegistry,
+) : PaymentGatewayPort {
     private val log = LoggerFactory.getLogger(javaClass)
+    private val circuitBreaker = circuitBreakerRegistry.circuitBreaker(CIRCUIT_BREAKER)
 
     override fun confirm(
         paymentKey: String,
@@ -20,12 +27,14 @@ class TossPaymentAdapter(private val tossPaymentsClient: TossPaymentsClient) : P
         amount: Long,
     ): PaymentOutcome {
         return try {
-            val payment = tossPaymentsClient.confirm(
-                paymentKey = paymentKey,
-                orderId = attemptId,
-                amount = amount,
-                idempotencyKey = attemptId,
-            )
+            val payment = guarded {
+                tossPaymentsClient.confirm(
+                    paymentKey = paymentKey,
+                    orderId = attemptId,
+                    amount = amount,
+                    idempotencyKey = attemptId,
+                )
+            }
             ofStatus(payment.status) ?: PaymentOutcome.UNKNOWN
         } catch (exception: TossApiException) {
             outcomeOfFailure(exception)
@@ -53,16 +62,26 @@ class TossPaymentAdapter(private val tossPaymentsClient: TossPaymentsClient) : P
         idempotencyKey: String,
     ) {
         try {
-            tossPaymentsClient.cancel(
-                paymentKey = paymentKey,
-                cancelReason = reason,
-                cancelAmount = amount,
-                idempotencyKey = idempotencyKey,
-            )
+            guarded {
+                tossPaymentsClient.cancel(
+                    paymentKey = paymentKey,
+                    cancelReason = reason,
+                    cancelAmount = amount,
+                    idempotencyKey = idempotencyKey,
+                )
+            }
         } catch (exception: TossApiException) {
             if (exception.code != ALREADY_CANCELED_PAYMENT) {
                 throw exception
             }
+        }
+    }
+
+    private fun <T> guarded(call: () -> T): T {
+        try {
+            return circuitBreaker.executeSupplier { call() }
+        } catch (exception: CallNotPermittedException) {
+            throw PgUnavailableException(exception)
         }
     }
 
@@ -112,6 +131,7 @@ class TossPaymentAdapter(private val tossPaymentsClient: TossPaymentsClient) : P
     }
 
     companion object {
+        const val CIRCUIT_BREAKER = "toss"
         const val DONE = "DONE"
         const val ALREADY_CANCELED_PAYMENT = "ALREADY_CANCELED_PAYMENT"
         val FINAL_FAILURE = setOf(
