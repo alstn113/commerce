@@ -13,9 +13,12 @@ import commerce.system.support.TopicReader
 import io.kotest.matchers.shouldBe
 import org.apache.kafka.clients.producer.ProducerRecord
 import org.junit.jupiter.api.Test
+import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.time.Duration
 
 class CouponCommandDeliveryIT : AbstractIntegrationTest() {
+    private val objectMapper = jacksonObjectMapper()
+
     private data class Row(
         val command: String,
         val status: String,
@@ -75,7 +78,8 @@ class CouponCommandDeliveryIT : AbstractIntegrationTest() {
                 cancelAll(orderId = orderId, fault = CancelFault.SELLER)
                 relayAll()
                 val published = commands.recordsOf(orderId.toString(), count = 1).single()
-                results.valuesOf(orderId.toString(), count = 1)
+                val commandId = restoreCommandId(orderId)
+                commandIdsOf(results.valuesOf(orderId.toString(), count = 1)) shouldBe listOf(commandId)
                 val closed = restoreRow(orderId)
                 closed.status shouldBe "DONE"
                 compensatedEvents(orderId) shouldBe 1
@@ -86,7 +90,7 @@ class CouponCommandDeliveryIT : AbstractIntegrationTest() {
                     checkNotNull(published.headers().lastHeader(MessageSignature.HEADER)).value(),
                 )
                 rawProducer().use { producer -> producer.send(duplicate).get() }
-                results.valuesOf(orderId.toString(), count = 2)
+                commandIdsOf(results.valuesOf(orderId.toString(), count = 2)) shouldBe listOf(commandId, commandId)
                 awaitResultsProcessed(orderId)
 
                 restoreRow(orderId) shouldBe closed
@@ -111,7 +115,8 @@ class CouponCommandDeliveryIT : AbstractIntegrationTest() {
             whileResultsStopped {
                 cancelAll(orderId = orderId, fault = CancelFault.SELLER)
                 relayCouponCommandsService() shouldBe 1
-                results.valuesOf(orderId.toString(), count = 1)
+                commandIdsOf(results.valuesOf(orderId.toString(), count = 1)) shouldBe
+                    listOf(restoreCommandId(orderId))
                 skipPendingResults()
             }
         }
@@ -119,10 +124,11 @@ class CouponCommandDeliveryIT : AbstractIntegrationTest() {
         compensatedEvents(orderId) shouldBe 0
 
         TestClock.advance(Duration.ofSeconds(31))
+        whileResultsStopped { relayCouponCommandsService() shouldBe 1 }
+        restoreRow(orderId).attempts shouldBe 2
         relayAll()
 
         restoreRow(orderId).status shouldBe "DONE"
-        restoreRow(orderId).attempts shouldBe 2
         getOrderService(OrderQuery(orderId = orderId)).couponResult shouldBe "COMPENSATED"
         compensatedEvents(orderId) shouldBe 1
         compensationCoupons(usageId) shouldBe 1
@@ -229,6 +235,18 @@ class CouponCommandDeliveryIT : AbstractIntegrationTest() {
                     lastResult = resultSet.getString(4),
                 )
             }.list()
+    }
+
+    private fun restoreCommandId(orderId: Long): Long {
+        return orderDatabase
+            .sql("SELECT id FROM outbox WHERE order_id = ? AND command = 'restore'")
+            .param(orderId)
+            .query(Long::class.java)
+            .single()
+    }
+
+    private fun commandIdsOf(bodies: List<String>): List<Long> {
+        return bodies.map { body -> objectMapper.readTree(body)["commandId"].asLong() }
     }
 
     private fun restoreRow(orderId: Long): Row {

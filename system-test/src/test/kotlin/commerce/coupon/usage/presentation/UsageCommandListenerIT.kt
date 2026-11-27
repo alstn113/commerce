@@ -75,7 +75,7 @@ class UsageCommandListenerIT : AbstractIntegrationTest() {
 
             published.map { body -> objectMapper.readTree(body) } shouldBe
                 List(2) { expectedResult("CONFIRM-CONFIRMED", orderId, reserved) }
-            results.valuesOf(orderId.toString(), count = 3, timeout = Duration.ofSeconds(1)).size shouldBe 2
+            results.valuesWithin(orderId.toString(), Duration.ofSeconds(1)).size shouldBe 2
             usageUpdatedAt(reserved.usageId) shouldBe updatedAt
         }
         couponStatus(reserved.userCouponId) shouldBe "USED"
@@ -177,7 +177,7 @@ class UsageCommandListenerIT : AbstractIntegrationTest() {
                 send(orderId, body)
 
                 deadLetters.valuesOf(orderId.toString(), count = 1) shouldBe listOf(body)
-                results.valuesOf(orderId.toString(), count = 1, timeout = Duration.ofSeconds(1)) shouldBe emptyList()
+                results.valuesWithin(orderId.toString(), Duration.ofSeconds(1)) shouldBe emptyList()
                 couponStatus(reserved.userCouponId) shouldBe "RESERVED"
 
                 send(orderId, commandOf("CONFIRM", orderId, reserved))
@@ -253,8 +253,7 @@ class UsageCommandListenerIT : AbstractIntegrationTest() {
                 try {
                     send(orderId, commandOf("CONFIRM", orderId, reserved))
 
-                    results.valuesOf(orderId.toString(), count = 1, timeout = Duration.ofSeconds(3)) shouldBe
-                        emptyList()
+                    results.valuesWithin(orderId.toString(), Duration.ofSeconds(3)) shouldBe emptyList()
                 } finally {
                     Env.couponDatabase.sql("RENAME TABLE coupon_usages_down TO coupon_usages").update()
                 }
@@ -263,8 +262,7 @@ class UsageCommandListenerIT : AbstractIntegrationTest() {
 
                 published.map { body -> objectMapper.readTree(body) } shouldBe
                     listOf(expectedResult("CONFIRM-CONFIRMED", orderId, reserved))
-                deadLetters.valuesOf(orderId.toString(), count = 1, timeout = Duration.ofSeconds(1)) shouldBe
-                    emptyList()
+                deadLetters.valuesWithin(orderId.toString(), Duration.ofSeconds(1)) shouldBe emptyList()
             }
         }
         couponStatus(reserved.userCouponId) shouldBe "USED"
@@ -331,7 +329,7 @@ class UsageCommandListenerIT : AbstractIntegrationTest() {
                 send(orderId, body, signature)
 
                 deadLetters.valuesOf(orderId.toString(), count = 1) shouldBe listOf(body)
-                results.valuesOf(orderId.toString(), count = 1, timeout = Duration.ofSeconds(1)) shouldBe emptyList()
+                results.valuesWithin(orderId.toString(), Duration.ofSeconds(1)) shouldBe emptyList()
             }
         }
         couponStatus(reserved.userCouponId) shouldBe "RESERVED"

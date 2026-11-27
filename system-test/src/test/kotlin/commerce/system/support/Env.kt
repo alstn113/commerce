@@ -134,6 +134,10 @@ object Env {
         while (assignedPartitionCount(registry) < expectedPartitions && System.nanoTime() < deadline) {
             Thread.sleep(PARTITION_WAIT_MILLIS)
         }
+        check(assignedPartitionCount(registry) >= expectedPartitions) {
+            "expected $expectedPartitions assigned partitions within $partitionWaitTimeout " +
+                "but got ${assignedPartitionCount(registry)}"
+        }
     }
 
     private fun registryOf(context: ServletWebServerApplicationContext): KafkaListenerEndpointRegistry {

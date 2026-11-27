@@ -254,7 +254,7 @@ class CouponReplyListenerIT : AbstractIntegrationTest() {
             )
 
             deadLetters.valuesOf(orderId.toString(), count = 1) shouldBe listOf(body)
-            deadLetters.valuesOf(orderId.toString(), count = 2, timeout = Duration.ofSeconds(1)).size shouldBe 1
+            deadLetters.valuesWithin(orderId.toString(), Duration.ofSeconds(1)).size shouldBe 1
         }
         awaitResultsProcessed(orderId)
     }

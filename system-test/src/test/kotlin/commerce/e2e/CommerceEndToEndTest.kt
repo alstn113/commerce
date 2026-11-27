@@ -64,7 +64,9 @@ class CommerceEndToEndTest {
         userId: Long,
         userCouponId: Long,
     ): Any? {
-        val coupons = clientOf(userId).get("/users/me/coupons").body as List<Map<String, Any?>>
+        val response = clientOf(userId).get("/users/me/coupons")
+        response.status shouldBe 200
+        val coupons = response.body as List<Map<String, Any?>>
         return coupons.single { coupon -> (coupon["userCouponId"] as Number).toLong() == userCouponId }["status"]
     }
 
@@ -126,7 +128,9 @@ class CommerceEndToEndTest {
 
     @Suppress("UNCHECKED_CAST")
     private fun notifications(userId: Long): List<Map<String, Any?>> {
-        return clientOf(userId).get("/users/me/notifications").body as List<Map<String, Any?>>
+        val response = clientOf(userId).get("/users/me/notifications")
+        response.status shouldBe 200
+        return response.body as List<Map<String, Any?>>
     }
 
     private fun stock(productId: Long): Int {

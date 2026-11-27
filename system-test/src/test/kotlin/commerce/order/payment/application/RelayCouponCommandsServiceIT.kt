@@ -119,9 +119,10 @@ class RelayCouponCommandsServiceIT : AbstractIntegrationTest() {
         relayCouponCommandsService() shouldBe 0
 
         TestClock.advance(Duration.ofSeconds(1))
+        whileResultsStopped { relayCouponCommandsService() shouldBe 1 }
+        outboxState("confirm").attempts shouldBe 2
         relayAll()
         outboxState("confirm").status shouldBe "DONE"
-        outboxState("confirm").attempts shouldBe 2
         couponStatus(userCouponId) shouldBe "USED"
     }
 
