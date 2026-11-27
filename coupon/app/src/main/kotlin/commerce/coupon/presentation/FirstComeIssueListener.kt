@@ -1,6 +1,6 @@
 package commerce.coupon.presentation
 
-import com.fasterxml.jackson.databind.ObjectMapper
+import tools.jackson.databind.ObjectMapper
 import commerce.coupon.application.IssueFirstComeService
 import commerce.coupon.application.IssueRequest
 import org.apache.kafka.clients.consumer.ConsumerRecord

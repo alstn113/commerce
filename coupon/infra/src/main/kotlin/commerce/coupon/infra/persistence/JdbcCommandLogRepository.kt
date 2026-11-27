@@ -9,7 +9,7 @@ import org.springframework.stereotype.Repository
 import java.time.Instant
 
 @Repository
-class JdbcCommandLogRepository(private val db: JdbcClient, private val json: com.fasterxml.jackson.databind.ObjectMapper) : CommandLogRepository {
+class JdbcCommandLogRepository(private val db: JdbcClient, private val json: tools.jackson.databind.ObjectMapper) : CommandLogRepository {
     @Suppress("UNCHECKED_CAST")
     override fun find(usageId: String, seq: Int): StoredReply? =
         db.sql("SELECT request_hash, response_status, response_body FROM coupon_usage_commands WHERE usage_id = ? AND seq = ?")

@@ -33,7 +33,7 @@ class JdbcOrderRepository(private val db: JdbcClient) : OrderRepository {
 
     override fun lock(orderId: Long, userId: Long?): LockedOrder? =
         db.sql("SELECT id, user_id, status, total_amount, pay_deadline FROM orders WHERE id = ? AND (? IS NULL OR user_id = ?) FOR UPDATE")
-            .params(orderId, userId, userId).query { rs, _ ->
+            .params(listOf(orderId, userId, userId)).query { rs, _ ->
                 LockedOrder(rs.getLong(1), rs.getLong(2), OrderStatus.valueOf(rs.getString(3)), rs.getLong(4), rs.getTimestamp(5).toInstant())
             }.optional().orElse(null)
 
@@ -66,18 +66,18 @@ class JdbcOrderRepository(private val db: JdbcClient) : OrderRepository {
 
     override fun markCanceled(orderId: Long, completedAt: Instant, fault: CancelFault?) {
         db.sql("UPDATE orders SET status = 'CANCELED', cancel_completed_at = ?, cancel_fault = ? WHERE id = ?")
-            .params(completedAt.ts(), fault?.name, orderId).update()
+            .params(listOf(completedAt.ts(), fault?.name, orderId)).update()
     }
 
     override fun setCouponResult(orderId: Long, result: String?) {
-        db.sql("UPDATE orders SET coupon_result = ? WHERE id = ?").params(result, orderId).update()
+        db.sql("UPDATE orders SET coupon_result = ? WHERE id = ?").params(listOf(result, orderId)).update()
     }
 
     override fun expiredPendingIds(now: Instant): List<Long> =
-        db.sql("SELECT id FROM orders WHERE status = 'PENDING' AND pay_deadline <= ? ORDER BY id LIMIT 500").param(now.ts()).query(Long::class.java).list()
+        db.sql("SELECT id FROM orders WHERE status = 'PENDING' AND pay_deadline <= ? ORDER BY id LIMIT 500").param(now.ts()).query(Long::class.java).list().filterNotNull()
 
     override fun pendingIds(userId: Long): List<Long> =
-        db.sql("SELECT id FROM orders WHERE user_id = ? AND status = 'PENDING' ORDER BY id FOR UPDATE").param(userId).query(Long::class.java).list()
+        db.sql("SELECT id FROM orders WHERE user_id = ? AND status = 'PENDING' ORDER BY id FOR UPDATE").param(userId).query(Long::class.java).list().filterNotNull()
 
     override fun supersede(orderId: Long) =
         db.sql("UPDATE orders SET status = 'EXPIRED' WHERE id = ? AND status = 'PENDING'").param(orderId).update() == 1
@@ -86,7 +86,7 @@ class JdbcOrderRepository(private val db: JdbcClient) : OrderRepository {
         db.sql("SELECT product_id, SUM(quantity) FROM order_items WHERE order_id = ? GROUP BY product_id").param(orderId)
             .query { rs, _ -> rs.getLong(1) to rs.getInt(2) }.list().toMap()
 
-    override fun heldIds(): List<Long> = db.sql("SELECT id FROM orders WHERE status = 'HOLD'").query(Long::class.java).list()
+    override fun heldIds(): List<Long> = db.sql("SELECT id FROM orders WHERE status = 'HOLD'").query(Long::class.java).list().filterNotNull()
 
     // FOR UPDATE OF o: orders 행만 잠급니다(잠금 순서 orders → payment_attempts를 지키려고).
     override fun lockPaid(orderId: Long, userId: Long): PaidOrder? = db.sql(

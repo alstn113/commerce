@@ -49,7 +49,7 @@ class ReconcileTransactionsServiceIT : AbstractIntegrationTest() {
         val o = orderOf(1, product(20_000) to 1)
         val prep = preparePayment(o, 1, null)
         // 장부 오류 흉내: PG 승인 없이 우리 시도만 APPROVED
-        db.sql("UPDATE payment_attempts SET status = 'APPROVED', approved_at = ?, amount = 20000 WHERE id = ?").params(TestClock.instant().ts(), prep.attemptId).update()
+        db.sql("UPDATE payment_attempts SET status = 'APPROVED', approved_at = ?, amount = 20000 WHERE id = ?").params(TestClock.instant().ts(), prep.attemptId!!).update()
         reconcile().issues shouldBe mapOf(ReconIssue.MISSING_AT_PG to 1)
         db.sql("SELECT action FROM reconciliation_items").query(String::class.java).single() shouldBe "사람 확인"
     }

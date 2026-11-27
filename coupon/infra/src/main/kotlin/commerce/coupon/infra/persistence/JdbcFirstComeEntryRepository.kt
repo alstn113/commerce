@@ -23,7 +23,7 @@ class JdbcFirstComeEntryRepository(private val db: JdbcClient) : FirstComeEntryR
                  user_coupon_id = IF(status = 'ISSUED', user_coupon_id, VALUES(user_coupon_id)),
                  decided_at = IF(status = 'ISSUED', decided_at, VALUES(decided_at)),
                  status = IF(status = 'ISSUED', status, VALUES(status))""",
-        ).params(templateId, userId, status, userCouponId, now.ts()).update()
+        ).params(listOf(templateId, userId, status, userCouponId, now.ts())).update()
     }
 
     override fun find(templateId: Long, userId: Long): FirstComeResult? =
@@ -46,5 +46,5 @@ class JdbcFirstComeEntryRepository(private val db: JdbcClient) : FirstComeEntryR
     }
 
     override fun takenUsers(templateId: Long): List<Long> =
-        db.sql("SELECT user_id FROM first_come_entries WHERE template_id = ? AND status IN ('ACCEPTED', 'ISSUED')").param(templateId).query(Long::class.java).list()
+        db.sql("SELECT user_id FROM first_come_entries WHERE template_id = ? AND status IN ('ACCEPTED', 'ISSUED')").param(templateId).query(Long::class.java).list().filterNotNull()
 }

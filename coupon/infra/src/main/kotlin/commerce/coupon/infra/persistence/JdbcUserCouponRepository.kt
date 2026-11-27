@@ -19,7 +19,7 @@ class JdbcUserCouponRepository(private val db: JdbcClient) : UserCouponRepositor
         db.sql(
             """INSERT INTO user_coupons(user_id, template_id, status, expires_at, source, issue_key, source_usage_id, issued_at)
                VALUES (?, ?, 'ISSUED', ?, ?, ?, ?, ?)""",
-        ).params(userId, templateId, expiresAt.ts(), source, issueKey, sourceUsageId, now.ts()).update()
+        ).params(listOf(userId, templateId, expiresAt.ts(), source, issueKey, sourceUsageId, now.ts())).update()
         return db.lastId()
     }
 
@@ -43,7 +43,7 @@ class JdbcUserCouponRepository(private val db: JdbcClient) : UserCouponRepositor
     override fun move(userCouponId: Long, attemptId: String, from: UserCouponStatus, to: UserCouponStatus): Boolean {
         val holder = if (to == UserCouponStatus.ISSUED) null else attemptId
         return db.sql("UPDATE user_coupons SET status = ?, holder_attempt_id = ? WHERE id = ? AND status = ? AND holder_attempt_id = ?")
-            .params(to.name, holder, userCouponId, from.name, attemptId).update() == 1
+            .params(listOf(to.name, holder, userCouponId, from.name, attemptId)).update() == 1
     }
 
     override fun lockOwner(userCouponId: Long): CouponOwner =

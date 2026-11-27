@@ -1,6 +1,6 @@
 package commerce.system.support
 
-import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
+import tools.jackson.module.kotlin.jacksonObjectMapper
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.core.env.Environment
 import org.springframework.http.HttpMethod
@@ -43,5 +43,5 @@ abstract class AbstractApiTest : AbstractIntegrationTest() {
     /** 포트는 호출 시점에 읽습니다: local.server.port는 웹 서버가 뜬 뒤에 환경에 들어갑니다. */
     val orderApi by lazy { Http { "http://localhost:${env.getProperty("local.server.port")}" } }
     val couponApi by lazy { Http { Env.couponUrl } }
-    val notificationApi by lazy { Http { "http://localhost:${Env.notificationApp.webServer.port}" } }
+    val notificationApi by lazy { Http { "http://localhost:${Env.notificationApp.webServer!!.port}" } }
 }

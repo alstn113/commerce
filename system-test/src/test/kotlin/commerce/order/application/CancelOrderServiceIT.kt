@@ -74,7 +74,7 @@ class CancelOrderServiceIT : AbstractIntegrationTest() {
 
         val payload = db.sql("SELECT payload FROM outbox WHERE command = 'restore'").query(String::class.java).single()
         @Suppress("UNCHECKED_CAST")
-        val again = coupon.post("/internal/usages/$usageId/restore", com.fasterxml.jackson.module.kotlin.jacksonObjectMapper().readValue(payload, Map::class.java) as Map<String, Any?>)
+        val again = coupon.post("/internal/usages/$usageId/restore", tools.jackson.module.kotlin.jacksonObjectMapper().readValue(payload, Map::class.java) as Map<String, Any?>)
         again.body["replayed"] shouldBe true
         val compensations = Env.couponDb.sql("SELECT id FROM user_coupons WHERE source = 'COMPENSATION'").query(Long::class.java).list()
         compensations.size shouldBe 1
@@ -155,7 +155,7 @@ class CancelOrderServiceIT : AbstractIntegrationTest() {
         // 15일 전에 보냈는데 우리 커밋이 실패했던 취소(토스 멱등키는 이미 만료)
         db.sql("""INSERT INTO pg_cancel_requests(idempotency_key, attempt_id, payment_key, amount, reason, first_sent_at)
                   VALUES (?, ?, ?, 10000, '고객 요청', ?)""")
-            .params("cancel:$unitId", r.attemptId, paymentKey(r.attemptId!!), TestClock.instant().minus(Duration.ofDays(15)).ts()).update()
+            .params("cancel:$unitId", r.attemptId!!, paymentKey(r.attemptId!!), TestClock.instant().minus(Duration.ofDays(15)).ts()).update()
         shouldThrow<ApiException> { cancelOrder(o, 1, null, "CUSTOMER") }.code shouldBe "CANCEL_NEEDS_REVIEW"
         pg.canceledAmount(r.attemptId!!) shouldBe 0L
         orderStatus(o) shouldBe "PAID"

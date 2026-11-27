@@ -13,7 +13,7 @@ class JdbcTemplateRepository(private val db: JdbcClient) : TemplateRepository {
         db.sql(
             """INSERT INTO coupon_templates(name, discount_type, discount_value, max_discount, min_order_amount, max_issue_count, valid_days, first_come, created_at, waiting_room)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-        ).params(name, policy.type, policy.value, policy.maxDiscount, policy.minOrderAmount, maxIssueCount, validDays, firstCome, createdAt.ts(), waitingRoom).update()
+        ).params(listOf(name, policy.type, policy.value, policy.maxDiscount, policy.minOrderAmount, maxIssueCount, validDays, firstCome, createdAt.ts(), waitingRoom)).update()
         val id = db.lastId()
         db.sql("INSERT INTO coupon_template_stats(template_id, issue_count) VALUES (?, 0)").param(id).update()
         return id

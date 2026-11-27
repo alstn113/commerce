@@ -1,6 +1,6 @@
 package commerce.order.infra.persistence
 
-import com.fasterxml.jackson.databind.ObjectMapper
+import tools.jackson.databind.ObjectMapper
 import commerce.order.application.EventRow
 import commerce.order.application.OrderEvent
 import commerce.order.application.OrderEventRepository

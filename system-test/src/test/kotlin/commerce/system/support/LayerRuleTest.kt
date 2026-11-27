@@ -12,7 +12,7 @@ import java.io.File
  */
 class LayerRuleTest : DescribeSpec({
     val root = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "settings.gradle.kts").exists() }
-    val modules = Regex("\"([a-z:-]+)\"").findAll(File(root, "settings.gradle.kts").readText().substringAfter("include(")).map { it.groupValues[1].replace(':', '/') }.toList()
+    val modules = Regex("includeWithFlags\\(\":([a-z:-]+)\"").findAll(File(root, "settings.gradle.kts").readText()).map { it.groupValues[1].replace(':', '/') }.toList()
 
     data class Src(val module: String, val rel: String, val layer: String, val imports: List<String>, val text: String)
 

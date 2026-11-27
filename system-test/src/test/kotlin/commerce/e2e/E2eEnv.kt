@@ -5,7 +5,7 @@ import commerce.notification.NotificationApplication
 import commerce.order.OrderApplication
 import commerce.order.infra.toss.FakeTossPayments
 import org.springframework.boot.builder.SpringApplicationBuilder
-import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext
+import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext
 import org.springframework.context.ApplicationContextInitializer
 import org.springframework.context.support.GenericApplicationContext
 import org.testcontainers.containers.MySQLContainer
@@ -43,7 +43,7 @@ object E2eEnv {
 
     val pg = FakeTossPayments(Clock.systemUTC(), Duration.ZERO)
 
-    private fun port(ctx: ServletWebServerApplicationContext) = "http://localhost:${ctx.webServer.port}"
+    private fun port(ctx: ServletWebServerApplicationContext) = "http://localhost:${ctx.webServer!!.port}"
 
     val coupon: String = port(SpringApplicationBuilder(CouponApplication::class.java).properties("spring.config.name=coupon")
         .run("--server.port=0", "--spring.datasource.url=${url("coupon_db")}", "--spring.kafka.bootstrap-servers=${kafka.bootstrapServers}",

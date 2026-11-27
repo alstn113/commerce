@@ -1,6 +1,6 @@
 package commerce.coupon.infra.kafka
 
-import com.fasterxml.jackson.databind.ObjectMapper
+import tools.jackson.databind.ObjectMapper
 import commerce.coupon.application.IssueRequest
 import commerce.coupon.application.IssueRequestPort
 import org.springframework.kafka.core.KafkaTemplate

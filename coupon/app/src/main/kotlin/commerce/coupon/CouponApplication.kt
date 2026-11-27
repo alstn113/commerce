@@ -39,7 +39,7 @@ class CouponApplication {
             { r, e -> log.error("ALERT issue request moved to DLT key={} offset={}: {}", r.key(), r.offset(), e.message); toDlt.accept(r, e) },
             org.springframework.util.backoff.ExponentialBackOff(500, 2.0).apply { maxInterval = 30_000 },
         ).apply {
-            addNotRetryableExceptions(com.fasterxml.jackson.core.JsonProcessingException::class.java, IllegalArgumentException::class.java, java.time.format.DateTimeParseException::class.java)
+            addNotRetryableExceptions(tools.jackson.core.JacksonException::class.java, IllegalArgumentException::class.java, java.time.format.DateTimeParseException::class.java)
         }
     }
 }

@@ -22,7 +22,7 @@ class JdbcPaymentAttemptRepository(private val db: JdbcClient) : PaymentAttemptR
         db.sql(
             """INSERT INTO payment_attempts(id, order_id, status, user_coupon_id, usage_id, created_at, updated_at)
                VALUES (?, ?, 'RESERVING', ?, ?, ?, ?)""",
-        ).params(id, orderId, userCouponId, usageId, now.ts(), now.ts()).update()
+        ).params(listOf(id, orderId, userCouponId, usageId, now.ts(), now.ts())).update()
     }
 
     override fun openAttempts(orderId: Long) =
@@ -78,12 +78,12 @@ class JdbcPaymentAttemptRepository(private val db: JdbcClient) : PaymentAttemptR
     }.associateBy { it.attemptId }
 
     override fun approvedBetween(from: Instant, to: Instant): List<String> =
-        db.sql("SELECT id FROM payment_attempts WHERE approved_at >= ? AND approved_at < ?").params(from.ts(), to.ts()).query(String::class.java).list()
+        db.sql("SELECT id FROM payment_attempts WHERE approved_at >= ? AND approved_at < ?").params(from.ts(), to.ts()).query(String::class.java).list().filterNotNull()
 
     override fun canceledBetween(from: Instant, to: Instant): List<String> = db.sql(
         """SELECT DISTINCT o.active_attempt_id FROM order_units u JOIN orders o ON o.id = u.order_id
            WHERE u.canceled_at >= ? AND u.canceled_at < ? AND o.active_attempt_id IS NOT NULL""",
-    ).params(from.ts(), to.ts()).query(String::class.java).list()
+    ).params(from.ts(), to.ts()).query(String::class.java).list().filterNotNull()
 
     override fun netBetween(id: String, from: Instant, to: Instant): Long = db.sql(
         """SELECT (CASE WHEN a.approved_at >= ? AND a.approved_at < ? THEN a.amount ELSE 0 END)

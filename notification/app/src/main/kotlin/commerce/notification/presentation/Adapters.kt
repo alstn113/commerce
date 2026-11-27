@@ -1,6 +1,6 @@
 package commerce.notification.presentation
 
-import com.fasterxml.jackson.databind.ObjectMapper
+import tools.jackson.databind.ObjectMapper
 import commerce.notification.application.DispatchNotificationsService
 import commerce.notification.application.PurgeNotificationsService
 import commerce.notification.application.ListNotificationsService

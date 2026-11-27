@@ -1,6 +1,6 @@
 package commerce.order.infra.persistence
 
-import com.fasterxml.jackson.databind.ObjectMapper
+import tools.jackson.databind.ObjectMapper
 import commerce.order.application.CouponOutboxRepository
 import commerce.order.application.OutboxRow
 import commerce.order.domain.CancelFault

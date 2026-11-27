@@ -20,7 +20,7 @@ class JdbcUsageRepository(private val db: JdbcClient) : UsageRepository {
         db.sql(
             """INSERT INTO coupon_usages(usage_id, order_id, payment_attempt_id, user_coupon_id, status, discount_amount, updated_at)
                VALUES (?, ?, ?, ?, ?, ?, ?)""",
-        ).params(usageId, orderId, attemptId, userCouponId, status.name, discount, now.ts()).update()
+        ).params(listOf(usageId, orderId, attemptId, userCouponId, status.name, discount, now.ts())).update()
     }
 
     override fun setStatus(usageId: String, status: UsageStatus, now: Instant) {
@@ -28,6 +28,6 @@ class JdbcUsageRepository(private val db: JdbcClient) : UsageRepository {
     }
 
     override fun findByUsageOrAttempt(usageId: String?, attemptId: String?): List<CouponUsage> =
-        db.sql("SELECT $columns FROM coupon_usages WHERE usage_id = ? OR payment_attempt_id = ?").params(usageId, attemptId)
+        db.sql("SELECT $columns FROM coupon_usages WHERE usage_id = ? OR payment_attempt_id = ?").params(listOf(usageId, attemptId))
             .query { rs, _ -> map(rs) }.list()
 }

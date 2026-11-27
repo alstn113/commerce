@@ -8,7 +8,7 @@ import commerce.order.infra.toss.*
 import commerce.order.infra.kafka.*
 import commerce.order.presentation.*
 import org.springframework.boot.builder.SpringApplicationBuilder
-import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext
+import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext
 import org.springframework.context.ApplicationContextInitializer
 import org.springframework.context.support.GenericApplicationContext
 import org.springframework.jdbc.core.simple.JdbcClient
@@ -55,7 +55,7 @@ object Env {
             while (registry.listenerContainers.sumOf { it.assignedPartitions?.size ?: 0 } < 3 && System.currentTimeMillis() < end) Thread.sleep(200)
         }
 
-    val couponUrl = "http://localhost:${couponApp.webServer.port}"
+    val couponUrl = "http://localhost:${couponApp.webServer!!.port}"
 
     /** 알림 서비스: order-events를 소비. 발송 작업은 테스트가 직접 부릅니다. */
     val notificationApp: ServletWebServerApplicationContext = (SpringApplicationBuilder(commerce.notification.NotificationApplication::class.java)

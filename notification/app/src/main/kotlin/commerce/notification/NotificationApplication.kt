@@ -40,7 +40,7 @@ class NotificationApplication {
         org.springframework.util.backoff.ExponentialBackOff(500, 2.0).apply { maxInterval = 30_000 }, // 최대 시도 횟수 없음
         ).apply {
             addNotRetryableExceptions(
-                com.fasterxml.jackson.core.JsonProcessingException::class.java,
+                tools.jackson.core.JacksonException::class.java,
                 IllegalArgumentException::class.java,
                 java.time.format.DateTimeParseException::class.java,
             )
