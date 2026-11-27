@@ -21,7 +21,7 @@ class ReceiveOrderEventService(
     operator fun invoke(command: ReceiveOrderEventCommand) {
         val event = command.toOrderEvent()
         val now = clock.instant()
-        if (!inboxRepository.insertIfNew(event, now)) {
+        if (!inboxRepository.add(event, now)) {
             log.info("duplicate event {} ignored", event.eventId)
             return
         }

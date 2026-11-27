@@ -1,6 +1,6 @@
 package commerce.notification.config
 
-import commerce.notification.application.DispatchPolicy
+import commerce.notification.domain.RetryPolicy
 import commerce.notification.infra.sender.FakeMessageSender
 import commerce.notification.infra.sender.MessageVendor
 import org.springframework.beans.factory.annotation.Value
@@ -24,7 +24,7 @@ class NotificationConfig {
     }
 
     @Bean
-    fun dispatchPolicy(@Value("\${notification.max-attempts}") maxAttempts: Int): DispatchPolicy {
-        return DispatchPolicy(maxAttempts)
+    fun retryPolicy(@Value("\${notification.max-attempts}") maxAttempts: Int): RetryPolicy {
+        return RetryPolicy(maxAttempts)
     }
 }

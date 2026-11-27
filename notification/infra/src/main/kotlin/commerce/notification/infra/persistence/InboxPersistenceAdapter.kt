@@ -10,7 +10,7 @@ import java.time.Instant
 @Component
 class InboxPersistenceAdapter(private val inboxJpaRepository: InboxJpaRepository) : InboxRepository {
     @Transactional
-    override fun insertIfNew(
+    override fun add(
         event: OrderEvent,
         receivedAt: Instant,
     ): Boolean {

@@ -14,16 +14,16 @@ class PurgeNotificationsService(
 ) {
     operator fun invoke(): Int {
         val now = clock.instant()
-        val purgedInbox = inboxRepository.purge(before = now.minus(INBOX_KEEP), limit = BATCH)
+        val purgedInbox = inboxRepository.purge(before = now.minus(INBOX_KEEP), limit = BATCH_SIZE)
         val purgedNotifications = notificationRepository.purgeFinished(
             before = now.minus(NOTIFICATION_KEEP),
-            limit = BATCH,
+            limit = BATCH_SIZE,
         )
         return purgedInbox + purgedNotifications
     }
 
     companion object {
-        const val BATCH = 1000
+        const val BATCH_SIZE = 1000
         val NOTIFICATION_KEEP: Duration = Duration.ofDays(90)
         val INBOX_KEEP: Duration = NOTIFICATION_KEEP
     }

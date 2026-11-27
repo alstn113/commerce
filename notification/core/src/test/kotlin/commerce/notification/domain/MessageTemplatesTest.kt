@@ -9,7 +9,7 @@ class MessageTemplatesTest :
     DescribeSpec({
         fun event(
             type: String,
-            data: Map<String, Any?> = emptyMap(),
+            detail: OrderEventDetail?,
         ): OrderEvent {
             return OrderEvent(
                 eventId = "e",
@@ -17,16 +17,20 @@ class MessageTemplatesTest :
                 orderId = 7,
                 userId = 1,
                 occurredAt = Instant.EPOCH,
-                data = data,
+                detail = detail,
             )
         }
 
         describe("알림 문구") {
             it("결제 완료는 결제 금액을 담는다") {
-                MessageTemplates.of(event("ORDER_PAID", mapOf("paidAmount" to 17_000))) shouldContain "17000원"
+                MessageTemplates.of(event("ORDER_PAID", OrderEventDetail.Paid(17_000))) shouldContain "17000원"
+            }
+            it("보상 쿠폰은 받은 만료 시각을 그대로 담는다") {
+                val detail = OrderEventDetail.CouponCompensated(Instant.parse("2026-12-27T00:00:00Z"))
+                MessageTemplates.of(event("COUPON_COMPENSATED", detail)) shouldContain "2026-12-27T00:00:00Z까지"
             }
             it("모르는 사건은 알림을 만들지 않는다") {
-                MessageTemplates.of(event("SOMETHING_NEW")) shouldBe null
+                MessageTemplates.of(event("SOMETHING_NEW", null)) shouldBe null
             }
         }
     })

@@ -1,6 +1,7 @@
 package commerce.notification.application.dto
 
 import commerce.notification.domain.OrderEvent
+import commerce.notification.domain.OrderEventDetail
 import java.time.Instant
 
 data class ReceiveOrderEventCommand(
@@ -9,7 +10,7 @@ data class ReceiveOrderEventCommand(
     val orderId: Long,
     val userId: Long,
     val occurredAt: Instant,
-    val data: Map<String, Any?>,
+    val detail: OrderEventDetail?,
 ) {
     fun toOrderEvent(): OrderEvent {
         return OrderEvent(
@@ -18,7 +19,7 @@ data class ReceiveOrderEventCommand(
             orderId = orderId,
             userId = userId,
             occurredAt = occurredAt,
-            data = data,
+            detail = detail,
         )
     }
 }

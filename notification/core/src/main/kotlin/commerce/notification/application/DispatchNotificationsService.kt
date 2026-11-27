@@ -11,7 +11,6 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
 import java.time.Duration
-import java.time.Instant
 import java.util.UUID
 
 @Service
@@ -20,7 +19,7 @@ class DispatchNotificationsService(
     private val messageSenderPort: MessageSenderPort,
     private val clock: Clock,
     private val transactionTemplate: TransactionTemplate,
-    private val dispatchPolicy: DispatchPolicy,
+    private val retryPolicy: RetryPolicy,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -71,29 +70,7 @@ class DispatchNotificationsService(
         notification: PendingNotification,
         token: String,
     ) {
-        val error = try {
-            sendOrError(notification)
-        } catch (exception: MessageVendorUnavailableException) {
-            postpone(notification, token)
-            return
-        }
-        val now = clock.instant()
-        val recorded = if (error == null) {
-            notificationRepository.markSent(id = notification.id, token = token, now = now)
-        } else {
-            recordFailure(notification = notification, token = token, now = now, error = error)
-        }
-        if (!recorded) {
-            log.warn(
-                "notification {} lease lost before recording (sent={}): another dispatcher may send it again",
-                notification.id,
-                error == null,
-            )
-        }
-    }
-
-    private fun sendOrError(notification: PendingNotification): String? {
-        return try {
+        val failure = try {
             messageSenderPort.send(
                 userId = notification.userId,
                 message = notification.message,
@@ -101,9 +78,22 @@ class DispatchNotificationsService(
             )
             null
         } catch (exception: MessageVendorUnavailableException) {
-            throw exception
+            postpone(notification, token)
+            return
         } catch (exception: Exception) {
-            exception.message ?: UNKNOWN_ERROR
+            exception
+        }
+        val recorded = if (failure == null) {
+            notificationRepository.markSent(id = notification.id, token = token, now = clock.instant())
+        } else {
+            markFailed(notification = notification, token = token, error = failure.message ?: UNKNOWN_ERROR)
+        }
+        if (!recorded) {
+            log.warn(
+                "notification {} lease lost before recording (sent={}): another dispatcher may send it again",
+                notification.id,
+                failure == null,
+            )
         }
     }
 
@@ -118,13 +108,12 @@ class DispatchNotificationsService(
         )
     }
 
-    private fun recordFailure(
+    private fun markFailed(
         notification: PendingNotification,
         token: String,
-        now: Instant,
         error: String,
     ): Boolean {
-        val next = RetryPolicy.afterFailure(notification.attempts, dispatchPolicy.maxAttempts)
+        val next = retryPolicy.afterFailure(notification.attempts)
         if (next == NotificationStatus.DEAD) {
             log.error(
                 "ALERT notification {} dead after {} attempts: {}",
@@ -137,7 +126,7 @@ class DispatchNotificationsService(
             id = notification.id,
             token = token,
             status = next,
-            nextAttemptAt = now.plus(RetryPolicy.backoff(notification.attempts)),
+            nextAttemptAt = clock.instant().plus(RetryPolicy.backoff(notification.attempts)),
             error = error.take(LAST_ERROR_MAX_LENGTH),
         )
     }

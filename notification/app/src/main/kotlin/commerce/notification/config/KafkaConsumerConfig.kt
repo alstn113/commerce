@@ -12,7 +12,6 @@ import org.springframework.kafka.listener.DeadLetterPublishingRecoverer
 import org.springframework.kafka.listener.DefaultErrorHandler
 import org.springframework.util.backoff.ExponentialBackOff
 import tools.jackson.core.JacksonException
-import java.time.format.DateTimeParseException
 
 @Configuration
 class KafkaConsumerConfig {
@@ -43,7 +42,6 @@ class KafkaConsumerConfig {
         errorHandler.addNotRetryableExceptions(
             JacksonException::class.java,
             IllegalArgumentException::class.java,
-            DateTimeParseException::class.java,
             InvalidOrderEventMessageException::class.java,
         )
         return errorHandler

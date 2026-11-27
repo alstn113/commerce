@@ -4,6 +4,7 @@ import commerce.notification.application.dto.PendingNotification
 import commerce.notification.application.port.MessageSenderPort
 import commerce.notification.application.port.NotificationRepository
 import commerce.notification.domain.NotificationStatus
+import commerce.notification.domain.RetryPolicy
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import io.mockk.every
@@ -68,7 +69,7 @@ class DispatchNotificationsServiceTest :
                     messageSenderPort = slowMessageSenderPort,
                     clock = clock,
                     transactionTemplate = immediateTransactionTemplate(),
-                    dispatchPolicy = DispatchPolicy(5),
+                    retryPolicy = RetryPolicy(maxAttempts = 5),
                 )()
 
                 sendCount shouldBe 3
@@ -114,7 +115,7 @@ class DispatchNotificationsServiceTest :
                     messageSenderPort = messageSenderPort,
                     clock = MovingClock(now),
                     transactionTemplate = immediateTransactionTemplate(),
-                    dispatchPolicy = DispatchPolicy(5),
+                    retryPolicy = RetryPolicy(maxAttempts = 5),
                 )()
 
                 sentMessages shouldBe listOf("제때")

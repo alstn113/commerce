@@ -9,8 +9,8 @@ class RetryPolicyTest :
     DescribeSpec({
         describe("발송 실패 뒤") {
             it("한도 직전까지는 다시 시도하고 한도에 닿으면 DEAD로 옮긴다") {
-                RetryPolicy.afterFailure(attemptsSoFar = 3, maxAttempts = 5) shouldBe NotificationStatus.PENDING
-                RetryPolicy.afterFailure(attemptsSoFar = 4, maxAttempts = 5) shouldBe NotificationStatus.DEAD
+                RetryPolicy(maxAttempts = 5).afterFailure(attemptsSoFar = 3) shouldBe NotificationStatus.PENDING
+                RetryPolicy(maxAttempts = 5).afterFailure(attemptsSoFar = 4) shouldBe NotificationStatus.DEAD
             }
             it("간격을 두 배씩 늘리고 64초에서 멈춘다") {
                 val expected = listOf(1L, 2, 4, 8, 16, 32, 64, 64, 64).map { seconds -> Duration.ofSeconds(seconds) }

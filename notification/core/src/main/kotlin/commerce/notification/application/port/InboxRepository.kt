@@ -4,7 +4,7 @@ import commerce.notification.domain.OrderEvent
 import java.time.Instant
 
 interface InboxRepository {
-    fun insertIfNew(
+    fun add(
         event: OrderEvent,
         receivedAt: Instant,
     ): Boolean

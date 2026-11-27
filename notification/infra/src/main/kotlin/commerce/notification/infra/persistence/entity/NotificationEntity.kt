@@ -12,8 +12,6 @@ import jakarta.persistence.GeneratedValue
 import jakarta.persistence.GenerationType
 import jakarta.persistence.Id
 import jakarta.persistence.Table
-import org.hibernate.annotations.JdbcTypeCode
-import org.hibernate.type.SqlTypes
 import java.time.Instant
 
 @Entity
@@ -22,7 +20,6 @@ class NotificationEntity(
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     var id: Long? = null,
-    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "event_id", nullable = false, length = 36)
     var eventId: String,
     @Column(name = "user_id", nullable = false)
@@ -34,7 +31,6 @@ class NotificationEntity(
     @Column(nullable = false, length = 500)
     var message: String,
     @Enumerated(EnumType.STRING)
-    @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(nullable = false, length = 10)
     var status: NotificationStatus,
     @Column(nullable = false)

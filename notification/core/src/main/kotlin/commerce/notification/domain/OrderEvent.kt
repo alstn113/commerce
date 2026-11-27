@@ -8,5 +8,5 @@ data class OrderEvent(
     val orderId: Long,
     val userId: Long,
     val occurredAt: Instant,
-    val data: Map<String, Any?>,
+    val detail: OrderEventDetail?,
 )
