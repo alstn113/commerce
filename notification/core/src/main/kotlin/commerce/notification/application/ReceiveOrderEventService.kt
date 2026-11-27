@@ -1,5 +1,7 @@
 package commerce.notification.application
 
+import commerce.notification.application.port.InboxRepository
+import commerce.notification.application.port.NotificationRepository
 import commerce.notification.domain.MessageTemplates
 import commerce.notification.domain.OrderEvent
 import org.slf4j.LoggerFactory

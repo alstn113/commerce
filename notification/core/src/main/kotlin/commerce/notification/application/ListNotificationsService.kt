@@ -1,5 +1,6 @@
 package commerce.notification.application
 
+import commerce.notification.application.port.NotificationRepository
 import org.springframework.stereotype.Service
 
 @Service

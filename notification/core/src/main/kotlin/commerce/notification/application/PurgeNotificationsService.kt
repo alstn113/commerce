@@ -1,5 +1,7 @@
 package commerce.notification.application
 
+import commerce.notification.application.port.InboxRepository
+import commerce.notification.application.port.NotificationRepository
 import org.springframework.stereotype.Service
 import java.time.Clock
 import java.time.Duration

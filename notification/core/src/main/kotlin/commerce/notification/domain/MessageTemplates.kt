@@ -1,13 +1,5 @@
 package commerce.notification.domain
 
-import java.time.Duration
-import java.time.Instant
-
-/** 주문 서비스가 order-events에 싣는 사건. eventId가 중복 제거의 기준입니다. */
-data class OrderEvent(
-    val eventId: String, val type: String, val orderId: Long, val userId: Long, val occurredAt: Instant, val data: Map<String, Any?>,
-)
-
 object MessageTemplates {
     /** 모르는 사건은 null: inbox에만 남기고 알림은 안 보냅니다(새 사건 종류가 생겨도 소비가 멈추지 않게). */
     fun of(e: OrderEvent): String? {
@@ -23,14 +15,4 @@ object MessageTemplates {
             else -> null
         }
     }
-}
-
-enum class NotificationStatus { PENDING, SENDING, SENT, DEAD }
-
-/** 발송 실패 뒤 다음 상태: 한도를 넘으면 DEAD(사람이 보는 실패함), 아니면 지수 백오프로 다시. */
-object RetryPolicy {
-    fun afterFailure(attemptsSoFar: Int, maxAttempts: Int): NotificationStatus =
-        if (attemptsSoFar + 1 >= maxAttempts) NotificationStatus.DEAD else NotificationStatus.PENDING
-
-    fun backoff(attemptsSoFar: Int): Duration = Duration.ofSeconds(1L shl minOf(attemptsSoFar, 6))
 }
