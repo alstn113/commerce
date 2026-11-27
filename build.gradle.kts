@@ -12,6 +12,7 @@ plugins {
     alias(libs.plugins.spring.boot) apply false
     alias(libs.plugins.spring.dependency.management) apply false
     alias(libs.plugins.spotless) apply false
+    alias(libs.plugins.detekt) apply false
     alias(libs.plugins.kotlin.jpa) apply false
     alias(libs.plugins.kotlin.allopen) apply false
     alias(libs.plugins.ksp) apply false
@@ -28,6 +29,7 @@ configureByTypePrefix("kotlin") {
     apply(plugin = "org.jetbrains.kotlin.plugin.spring")
     apply(plugin = "io.spring.dependency-management")
     apply(plugin = "com.diffplug.spotless")
+    apply(plugin = "dev.detekt")
 
     repositories {
         mavenCentral()
@@ -64,6 +66,20 @@ configureByTypePrefix("kotlin") {
             target("*.gradle.kts")
             ktlint(catalog.versions.ktlint.get())
         }
+    }
+
+    extensions.configure<dev.detekt.gradle.extensions.DetektExtension> {
+        config.setFrom(rootProject.file("config/detekt/detekt.yml"))
+        baseline = rootProject.file("config/detekt/baseline/${path.removePrefix(":").replace(':', '-')}.xml")
+    }
+
+    tasks.withType<dev.detekt.gradle.Detekt>().configureEach {
+        exclude("**/build/**", "**/generated/**")
+    }
+
+    tasks.named("detekt") {
+        enabled = false
+        dependsOn("detektMain", "detektTest")
     }
 
     dependencies {

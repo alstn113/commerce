@@ -71,7 +71,7 @@ class DispatchNotificationsService(
                 idempotencyKey = "notification-${notification.id}",
             )
             null
-        } catch (exception: MessageVendorUnavailableException) {
+        } catch (ignored: MessageVendorUnavailableException) {
             postpone(notification, token)
             return
         } catch (exception: Exception) {

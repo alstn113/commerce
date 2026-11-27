@@ -38,7 +38,7 @@ data class ProductSalesCursor(val approvedAt: Instant, val attemptId: String) {
         private fun decode(text: String): String? {
             return try {
                 String(Base64.getUrlDecoder().decode(text), Charsets.UTF_8)
-            } catch (exception: IllegalArgumentException) {
+            } catch (ignored: IllegalArgumentException) {
                 null
             }
         }

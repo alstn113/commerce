@@ -146,7 +146,7 @@ class PopularSnapshotHotKeyIT : AbstractRankingTest() {
     private fun servedStaleness(): Boolean? {
         try {
             return getPopularProductsService(query).stale
-        } catch (exception: PopularUnavailableException) {
+        } catch (ignored: PopularUnavailableException) {
             return null
         }
     }

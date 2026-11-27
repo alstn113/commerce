@@ -34,7 +34,7 @@ class TossPaymentsAdapter(
             ofStatus(payment.status) ?: PaymentOutcome.UNKNOWN
         } catch (exception: TossPaymentsApiException) {
             outcomeOfFailure(exception)
-        } catch (exception: PgTimeoutException) {
+        } catch (ignored: PgTimeoutException) {
             PaymentOutcome.UNKNOWN
         }
     }

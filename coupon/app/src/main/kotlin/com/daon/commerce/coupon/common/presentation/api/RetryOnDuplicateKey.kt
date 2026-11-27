@@ -5,7 +5,7 @@ import org.springframework.dao.DataIntegrityViolationException
 fun <T> retryOnDuplicateKey(block: () -> T): T {
     try {
         return block()
-    } catch (exception: DataIntegrityViolationException) {
+    } catch (ignored: DataIntegrityViolationException) {
         return block()
     }
 }

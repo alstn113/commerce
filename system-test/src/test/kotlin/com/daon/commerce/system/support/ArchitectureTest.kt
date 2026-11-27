@@ -3,22 +3,30 @@ package com.daon.commerce.system.support
 import com.tngtech.archunit.base.DescribedPredicate
 import com.tngtech.archunit.core.domain.JavaClass
 import com.tngtech.archunit.core.domain.JavaClasses
+import com.tngtech.archunit.core.domain.JavaMethodCall
 import com.tngtech.archunit.core.importer.ClassFileImporter
 import com.tngtech.archunit.core.importer.ImportOption
+import com.tngtech.archunit.lang.ArchCondition
 import com.tngtech.archunit.lang.ArchRule
+import com.tngtech.archunit.lang.ConditionEvents
+import com.tngtech.archunit.lang.SimpleConditionEvent
 import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes
+import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.fields
 import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods
 import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses
 import com.tngtech.archunit.library.Architectures.layeredArchitecture
+import com.tngtech.archunit.library.GeneralCodingRules
 import com.tngtech.archunit.library.dependencies.SliceAssignment
 import com.tngtech.archunit.library.dependencies.SliceIdentifier
 import com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices
 import com.tngtech.archunit.library.freeze.FreezingArchRule
 import io.kotest.core.spec.style.DescribeSpec
+import java.time.Clock
 
 class ArchitectureTest :
     DescribeSpec({
         val importedClasses = importProductionClasses()
+        val importedTestClasses = importTestClasses()
 
         describe("서비스 경계") {
             SERVICES.forEach { service ->
@@ -314,6 +322,51 @@ class ArchitectureTest :
                 )
             }
         }
+        describe("시계와 대기") {
+            it("main 코드는 현재 시각을 직접 읽지 않고 주입한 Clock을 쓴다") {
+                checkRule(
+                    rule = noClasses()
+                        .should()
+                        .callMethodWhere(CURRENT_TIME_CALL)
+                        .`as`("main 코드는 Instant.now() 같은 직접 호출 대신 주입한 Clock으로 시각을 읽어 주세요"),
+                    importedClasses = importedClasses,
+                )
+            }
+
+            it("테스트는 공용 대기 함수 밖에서 Thread.sleep으로 고정 시간을 기다리지 않는다") {
+                checkRule(
+                    rule = classes()
+                        .should(NOT_SLEEP_OUTSIDE_POLLING_HELPERS)
+                        .`as`("테스트는 Thread.sleep 대신 eventually 같은 공용 대기 함수로 조건을 기다려 주세요"),
+                    importedClasses = importedTestClasses,
+                )
+            }
+        }
+
+        describe("주입과 불변") {
+            it("main 코드는 필드 주입 대신 생성자로 의존성을 받는다") {
+                checkRule(
+                    rule = GeneralCodingRules.NO_CLASSES_SHOULD_USE_FIELD_INJECTION
+                        .`as`("main 코드는 @Autowired·@Value 필드 주입 대신 생성자 주입을 써 주세요"),
+                    importedClasses = importedClasses,
+                )
+            }
+
+            it("domain 클래스의 필드는 모두 val(final)이다") {
+                checkRule(
+                    rule = fields()
+                        .that()
+                        .areDeclaredInClassesThat()
+                        .resideInAPackage("com.daon.commerce..domain..")
+                        .and()
+                        .areNotStatic()
+                        .should()
+                        .beFinal()
+                        .`as`("domain 클래스의 필드는 var·lateinit 대신 val로 선언해 주세요"),
+                    importedClasses = importedClasses,
+                )
+            }
+        }
     })
 
 private val SERVICES = listOf("order", "coupon", "notification", "user", "catalog")
@@ -323,6 +376,37 @@ private val SERVICES_WITH_COMMON = listOf("order", "coupon", "catalog")
 private val ROLE_SERVICES = listOf("order", "coupon", "catalog")
 
 private val ORDER_DOMAIN_DIRECTION = listOf("reconciliation", "cancel", "payment", "ordering", "outbox")
+
+private val POLLING_HELPER_NAMES = Regex("eventually|consistently|awaitAssignedPartitions")
+
+private val CURRENT_TIME_CALL =
+    DescribedPredicate.describe<JavaMethodCall>("현재 시각 직접 호출") { call ->
+        val isClocklessNow =
+            call.target.name == "now" &&
+                call.targetOwner.packageName == "java.time" &&
+                call.target.rawParameterTypes.none { parameterType -> parameterType.isEquivalentTo(Clock::class.java) }
+        val isCurrentTimeMillis =
+            call.targetOwner.isEquivalentTo(System::class.java) && call.target.name == "currentTimeMillis"
+        isClocklessNow || isCurrentTimeMillis
+    }
+
+private val FIXED_SLEEP_CALL =
+    DescribedPredicate.describe<JavaMethodCall>("고정 시간 대기 호출") { call ->
+        call.target.name == "sleep" &&
+            (
+                call.targetOwner.isEquivalentTo(Thread::class.java) ||
+                    call.targetOwner.isEquivalentTo(java.util.concurrent.TimeUnit::class.java)
+                )
+    }
+
+private val NOT_SLEEP_OUTSIDE_POLLING_HELPERS =
+    object : ArchCondition<JavaClass>("공용 대기 함수 밖에서 고정 시간 대기를 부르지 않는다") {
+        override fun check(javaClass: JavaClass, events: ConditionEvents) {
+            javaClass.methodCallsFromSelf
+                .filter { call -> FIXED_SLEEP_CALL.test(call) && !POLLING_HELPER_NAMES.matches(call.origin.name) }
+                .forEach { call -> events.add(SimpleConditionEvent.violated(call, call.description)) }
+        }
+    }
 
 private const val DOMAIN_LAYER = "domain"
 private const val APPLICATION_LAYER = "application"
@@ -346,6 +430,12 @@ private fun importProductionClasses(): JavaClasses {
     return ClassFileImporter()
         .withImportOption(ImportOption.DoNotIncludeTests())
         .importPackages(SERVICES.map { service -> "com.daon.commerce.$service" })
+}
+
+private fun importTestClasses(): JavaClasses {
+    return ClassFileImporter()
+        .withImportOption(ImportOption.OnlyIncludeTests())
+        .importPackages("com.daon.commerce")
 }
 
 private fun checkRule(rule: ArchRule, importedClasses: JavaClasses) {

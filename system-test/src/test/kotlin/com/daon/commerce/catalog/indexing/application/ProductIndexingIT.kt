@@ -202,7 +202,7 @@ class ProductIndexingIT : AbstractCatalogIntegrationTest() {
             return openSearchClient
                 .get({ request -> request.index("products").id(productId.toString()) }, JsonData::class.java)
                 .version()
-        } catch (exception: OpenSearchException) {
+        } catch (ignored: OpenSearchException) {
             return null
         }
     }

@@ -1,0 +1,90 @@
+config:
+  validation: true
+  warningsAsErrors: false
+
+processors:
+  active: false
+
+# 켠 규칙만 적습니다(buildUponDefaultConfig=false). 기존 위반은 config/detekt/baseline/ 에 있고 새 위반만 막습니다.
+complexity:
+  active: true
+  LongMethod:
+    active: true
+    allowedLines: 60
+  CyclomaticComplexMethod:
+    active: true
+    allowedComplexity: 14
+    # 예외를 오류 코드로 옮기는 when 매핑은 분기가 아니라 표라서 분기 하나로 셉니다.
+    ignoreSimpleWhenEntries: true
+  NestedBlockDepth:
+    active: true
+    allowedDepth: 4
+  LongParameterList:
+    active: true
+    allowedFunctionParameters: 5
+    allowedConstructorParameters: 6
+    ignoreDataClasses: true
+    # JPA 엔티티·Spring Data 인터페이스는 컬럼·SQL 파라미터 수가 정해져 있고, 테스트 fixture는 기본값 인자로 씁니다.
+    excludes: ['**/entity/**', '**/*JpaRepository.kt', '**/test/**']
+  LargeClass:
+    active: true
+    allowedLines: 400
+    excludes: ['**/test/**']
+
+exceptions:
+  active: true
+  SwallowedException:
+    active: true
+  # 재시도·배치 경계에서 Exception을 잡는 곳이 많아 끕니다.
+  TooGenericExceptionCaught:
+    active: false
+
+empty-blocks:
+  active: true
+  EmptyCatchBlock:
+    active: true
+
+# 기본으로 켜지는 규칙에서 Spring의 JSpecify null 표기를 detekt가 못 읽어 거짓 양성을 내는
+# UnnecessaryNotNullOperator·UnnecessarySafeCall·UnreachableCode만 뺐습니다.
+potential-bugs:
+  active: true
+  AvoidReferentialEquality:
+    active: true
+  DoubleMutabilityForCollection:
+    active: true
+  EqualsAlwaysReturnsTrueOrFalse:
+    active: true
+  EqualsWithHashCodeExist:
+    active: true
+  ExplicitGarbageCollectionCall:
+    active: true
+  HasPlatformType:
+    active: true
+  IgnoredReturnValue:
+    active: true
+  ImplicitDefaultLocale:
+    active: true
+  InvalidRange:
+    active: true
+  IteratorHasNextCallsNextMethod:
+    active: true
+  IteratorNotThrowingNoSuchElementException:
+    active: true
+  LateinitUsage:
+    active: true
+    excludes: ['**/test/**']
+  MapGetWithNotNullAssertionOperator:
+    active: true
+  UnreachableCatchBlock:
+    active: true
+  UnsafeCallOnNullableType:
+    active: true
+    excludes: ['**/test/**']
+  UnsafeCast:
+    active: true
+  UnusedUnaryOperator:
+    active: true
+  UselessPostfixExpression:
+    active: true
+  WrongEqualsTypeParameter:
+    active: true

@@ -44,7 +44,7 @@ class ProductEventListener(
                 accepted += message.toRecord(origin)
             } catch (exception: InvalidProductEventException) {
                 rejected += RejectedProductEvent(origin = origin, reason = exception.message.orEmpty())
-            } catch (exception: JacksonException) {
+            } catch (ignored: JacksonException) {
                 rejected += RejectedProductEvent(origin = origin, reason = UNREADABLE_BODY)
             }
         }

@@ -42,7 +42,7 @@ class ConfirmPaymentService(
                 attemptId = command.attemptId,
                 amount = command.amount,
             )
-        } catch (exception: PgUnavailableException) {
+        } catch (ignored: PgUnavailableException) {
             paymentResultHandler.notSent(
                 orderId = command.orderId,
                 attemptId = command.attemptId,

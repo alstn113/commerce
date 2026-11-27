@@ -1,0 +1,7 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>LongMethod:CouponCommandDeliveryIT.kt:CouponCommandDeliveryIT$@Test fun `쿠폰 서비스가 죽은 동안 쌓인 명령은 중복되어도 복구되면 쿠폰 상태와 사건이 정확히 한 번씩 반영된다`</ID>
+  </CurrentIssues>
+</SmellBaseline>

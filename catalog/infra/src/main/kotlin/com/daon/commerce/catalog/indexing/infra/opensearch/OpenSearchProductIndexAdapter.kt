@@ -301,7 +301,9 @@ class OpenSearchProductIndexAdapter(
                 }
                 request
             }
-            return response.items().associate { item -> item.id()!!.toLong() to item.status() }
+            return response.items().associate { item ->
+                checkNotNull(item.id()) { "bulk response item has no id" }.toLong() to item.status()
+            }
         } catch (exception: OpenSearchException) {
             if (exception.status() == STATUS_TOO_MANY_REQUESTS) {
                 return documents.associate { document -> document.productId to STATUS_TOO_MANY_REQUESTS }

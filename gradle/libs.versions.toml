@@ -5,6 +5,7 @@ springCloud = "2025.1.5"
 springDependencyManagement = "1.1.7"
 spotless = "8.7.0"
 ktlint = "1.8.0"
+detekt = "2.0.0-alpha.3"
 ksp = "2.3.12"
 querydsl = "7.6"
 kotest = "6.2.5"
@@ -63,3 +64,4 @@ kotlin-spring = { id = "org.jetbrains.kotlin.plugin.spring", version.ref = "kotl
 spring-boot = { id = "org.springframework.boot", version.ref = "springBoot" }
 spring-dependency-management = { id = "io.spring.dependency-management", version.ref = "springDependencyManagement" }
 spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }
+detekt = { id = "dev.detekt", version.ref = "detekt" }

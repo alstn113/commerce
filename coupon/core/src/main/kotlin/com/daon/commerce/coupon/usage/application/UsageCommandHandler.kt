@@ -11,7 +11,7 @@ import java.time.Clock
 class UsageCommandHandler(private val commandLogRepository: CommandLogRepository, private val clock: Clock) {
     fun hash(vararg parts: Any?): String {
         val digest = MessageDigest.getInstance("SHA-256").digest(parts.joinToString("|").toByteArray())
-        return digest.joinToString("") { byte -> "%02x".format(byte) }
+        return digest.toHexString()
     }
 
     fun replay(usageId: String, sequence: Int, hash: String): UsageCommandResult? {

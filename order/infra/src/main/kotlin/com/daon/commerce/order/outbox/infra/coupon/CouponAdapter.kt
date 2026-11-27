@@ -32,9 +32,9 @@ class CouponAdapter(private val couponClient: CouponClient, circuitBreakerRegist
                     finalOrderAmount = finalOrderAmount,
                 ),
             )
-        } catch (exception: CallNotPermittedException) {
+        } catch (ignored: CallNotPermittedException) {
             return ReserveResult.NotSent
-        } catch (exception: CouponUnavailableException) {
+        } catch (ignored: CouponUnavailableException) {
             return ReserveResult.Unknown
         }
         val body = bodyOf(response)

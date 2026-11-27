@@ -236,7 +236,7 @@ object E2eEnv {
     private fun isServingJwks(url: String): Boolean {
         return try {
             Http { url }.get("/.well-known/jwks.json").status == 200
-        } catch (error: ResourceAccessException) {
+        } catch (ignored: ResourceAccessException) {
             false
         }
     }

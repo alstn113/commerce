@@ -56,7 +56,7 @@ class PopularSnapshotRefreshHandler(
                     running.set(false)
                 }
             }
-        } catch (exception: RejectedExecutionException) {
+        } catch (ignored: RejectedExecutionException) {
             running.set(false)
         }
     }

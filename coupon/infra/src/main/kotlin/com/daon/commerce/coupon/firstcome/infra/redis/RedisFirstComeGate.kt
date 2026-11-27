@@ -5,10 +5,12 @@ import com.daon.commerce.coupon.common.application.port.FirstComeGatePort.Entry
 import org.springframework.data.redis.core.StringRedisTemplate
 import org.springframework.data.redis.core.script.DefaultRedisScript
 import org.springframework.stereotype.Component
+import java.time.Clock
 import java.time.Instant
 
 @Component
-class RedisFirstComeGate(private val stringRedisTemplate: StringRedisTemplate) : FirstComeGatePort {
+class RedisFirstComeGate(private val stringRedisTemplate: StringRedisTemplate, private val clock: Clock) :
+    FirstComeGatePort {
     private val enterScript =
         DefaultRedisScript(
             """
@@ -68,7 +70,7 @@ class RedisFirstComeGate(private val stringRedisTemplate: StringRedisTemplate) :
         takenUserIds: List<Long>,
         waitingRoom: Boolean,
     ) {
-        if (!until.isAfter(Instant.now())) {
+        if (!until.isAfter(clock.instant())) {
             return
         }
         val limitValue =
