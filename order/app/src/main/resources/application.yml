@@ -38,6 +38,14 @@ spring:
       properties:
         enable.idempotence: true
         max.block.ms: 3000   # 브로커 메타데이터를 못 얻으면 send()가 기본 60초 막힘
+    consumer:
+      group-id: order-coupon-results
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    listener:
+      ack-mode: manual   # 쿠폰 결과를 주문 DB에 반영한 뒤에만 오프셋을 넘김
 commerce:
   coupon-base-url: http://localhost:8081
   pay-limit: 15m          # 결제 제한 시간 (51 §5)

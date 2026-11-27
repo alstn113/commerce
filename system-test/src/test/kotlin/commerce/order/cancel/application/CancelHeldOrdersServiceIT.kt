@@ -2,8 +2,8 @@ package commerce.order.cancel.application
 
 import commerce.order.cancel.application.dto.CancelOrderCommand
 import commerce.order.common.domain.CancelFault
+import commerce.order.outbox.domain.CouponCommandType
 import commerce.system.support.AbstractIntegrationTest
-import commerce.system.support.FaultyCouponHttp.Mode
 import commerce.system.support.TestClock
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
@@ -44,7 +44,7 @@ class CancelHeldOrdersServiceIT : AbstractIntegrationTest() {
             userId = 1,
         )
         val orderId = orderOf(1, product(10_000) to 2)
-        faultyCouponHttp.fail("/confirm", Mode.FAIL_BEFORE)
+        faultyCouponCommandPublisher.fail(CouponCommandType.CONFIRM)
         val attemptId = pay(
             orderId = orderId,
             userId = 1,

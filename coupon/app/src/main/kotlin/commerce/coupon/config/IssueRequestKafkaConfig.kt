@@ -38,7 +38,8 @@ class IssueRequestKafkaConfig {
             DefaultErrorHandler(
                 { record, exception ->
                     log.error(
-                        "ALERT issue request moved to DLT key={} offset={}: {}",
+                        "ALERT record moved to DLT topic={} key={} offset={}: {}",
+                        record.topic(),
                         record.key(),
                         record.offset(),
                         exception.message,
@@ -57,7 +58,7 @@ class IssueRequestKafkaConfig {
 
     companion object {
         private const val ISSUE_REQUESTS_TOPIC = "coupon-issue-requests"
-        private const val DEAD_LETTER_SUFFIX = ".DLT"
+        const val DEAD_LETTER_SUFFIX = ".DLT"
         private const val PARTITIONS = 3
         private const val INITIAL_BACKOFF_MILLIS = 500L
         private const val BACKOFF_MULTIPLIER = 2.0

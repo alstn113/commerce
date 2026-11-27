@@ -38,6 +38,7 @@
 |---|---|
 | 토픽마다 키, 식별자 또는 중복 제거 키, ack 시점, 재처리 책임을 정합니다. 현재 값은 [전송 계약](architecture.md#현재-전송-계약)에 기록합니다. 발행과 재전송·DLT 재처리는 최초에 저장한 메시지 ID 또는 중복 제거 키를 유지합니다. | 소비자·릴레이 통합 테스트 |
 | 기존 `order-events` JSON을 v1 fixture로 고정합니다. 현재 JSON에는 버전 필드가 없으며 `eventId`·`type`·`orderId`·`userId`·`occurredAt`·`data`를 보냅니다. 사건 종류별 `data` 필드도 계약에 포함합니다. | 추가할 계약 테스트에서 발행 JSON과 수신 역직렬화를 함께 확인합니다. |
+| `coupon-usage-commands`·`coupon-usage-results`도 버전 필드 없이 `contracts/<토픽>/v1/` fixture로 고정합니다. 명령은 `commandId`·`type`·`orderId`·`usageId`·`data`, 결과는 `commandId`·`orderId`·`usageId`·`type`·`kind`·`outcome`(보상일 때 `compensationCouponId`·`expiresAt`)입니다. 두 토픽은 `x-internal-signature` 헤더로 서명하고 `contracts/usage-signature/v1/vector.json`이 order·coupon 구현의 서명 일치를 고정합니다. | `CouponCommandContractIT`, `UsageCommandListenerIT`, `UsageResultMessageTest`, `HmacMessageSignerTest` |
 | 기존 소비자가 무시할 수 있는 선택 필드 추가는 호환 변경입니다. 필수 필드 추가, 필드 삭제·이름 변경, 타입·의미 변경은 별도 버전과 소비자 전환 순서를 정합니다. 양쪽 버전이 동시에 처리될 때 중복 제거 기준도 정합니다. | 구버전 fixture와 신구 생산자·소비자 조합 테스트, 리뷰 |
 
 메시지와 공용 fixture의 테스트 위치는 [테스트 규칙](testing.md)을 따릅니다.

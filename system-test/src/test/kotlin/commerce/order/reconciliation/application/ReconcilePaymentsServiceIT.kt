@@ -1,7 +1,6 @@
 package commerce.order.reconciliation.application
 
 import commerce.system.support.AbstractIntegrationTest
-import commerce.system.support.FaultyCouponHttp.Mode
 import commerce.system.support.FaultyTossPayments.Fault
 import commerce.system.support.TestClock
 import io.kotest.assertions.throwables.shouldThrow

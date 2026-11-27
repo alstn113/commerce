@@ -2,6 +2,7 @@ package commerce.order.outbox.application.port
 
 import commerce.order.outbox.application.dto.ClaimedCouponCommand
 import commerce.order.outbox.domain.CouponCommand
+import commerce.order.outbox.domain.CouponCommandType
 import java.time.Instant
 
 interface CouponOutboxRepository {
@@ -19,18 +20,10 @@ interface CouponOutboxRepository {
         token: String,
     ): List<ClaimedCouponCommand>
 
-    fun finish(
+    fun awaitResult(
         id: Long,
         token: String,
-        done: Boolean,
-        result: String,
-    ): Boolean
-
-    fun postpone(
-        id: Long,
-        token: String,
-        nextAttemptAt: Instant,
-        why: String,
+        resultDeadline: Instant,
     ): Boolean
 
     fun retry(
@@ -39,4 +32,30 @@ interface CouponOutboxRepository {
         nextAttemptAt: Instant,
         why: String,
     ): Boolean
+
+    fun fail(
+        id: Long,
+        token: String,
+        result: String,
+    ): Boolean
+
+    fun finish(
+        id: Long,
+        orderId: Long,
+        usageId: String,
+        type: CouponCommandType,
+        done: Boolean,
+        result: String,
+    ): Boolean
+
+    fun postpone(
+        id: Long,
+        orderId: Long,
+        usageId: String,
+        type: CouponCommandType,
+        nextAttemptAt: Instant,
+        why: String,
+    ): Boolean
+
+    fun attemptsOf(id: Long): Int?
 }

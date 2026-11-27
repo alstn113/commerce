@@ -6,6 +6,7 @@ import commerce.order.order.presentation.api.OrderController
 import commerce.order.order.presentation.scheduler.ExpireUnpaidOrdersJob
 import commerce.order.payment.presentation.api.DevController
 import commerce.order.payment.presentation.api.PaymentController
+import commerce.order.payment.presentation.consumer.CouponReplyListener
 import commerce.system.support.backgroundTypes
 import commerce.system.support.causes
 import commerce.system.support.controllerTypes
@@ -21,7 +22,7 @@ import org.springframework.context.ConfigurableApplicationContext
 
 class OrderRoleTest {
     @Test
-    fun `role을 주지 않으면 컨트롤러와 스케줄러가 모두 뜬다`() {
+    fun `role을 주지 않으면 컨트롤러와 스케줄러와 Kafka 소비자가 모두 뜬다`() {
         runOrder().use { context ->
             context.controllerTypes() shouldContainAll listOf(
                 OrderController::class.java,
@@ -31,12 +32,13 @@ class OrderRoleTest {
             context.backgroundTypes() shouldContainAll listOf(
                 ExpireUnpaidOrdersJob::class.java,
                 SchedulingConfig::class.java,
+                CouponReplyListener::class.java,
             )
         }
     }
 
     @Test
-    fun `role이 api이면 컨트롤러만 뜨고 스케줄러는 없다`() {
+    fun `role이 api이면 컨트롤러만 뜨고 스케줄러와 Kafka 소비자는 없다`() {
         runOrder("--commerce.role=api").use { context ->
             context.controllerTypes() shouldContain OrderController::class.java
             context.backgroundTypes().shouldBeEmpty()
@@ -44,11 +46,12 @@ class OrderRoleTest {
     }
 
     @Test
-    fun `role이 worker이면 스케줄러만 뜨고 컨트롤러는 없다`() {
+    fun `role이 worker이면 스케줄러와 Kafka 소비자만 뜨고 컨트롤러는 없다`() {
         runOrder("--commerce.role=worker").use { context ->
             context.backgroundTypes() shouldContainAll listOf(
                 ExpireUnpaidOrdersJob::class.java,
                 SchedulingConfig::class.java,
+                CouponReplyListener::class.java,
             )
             context.controllerTypes().shouldBeEmpty()
         }

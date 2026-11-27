@@ -2,6 +2,7 @@ package commerce.system.support
 
 import commerce.order.config.CommerceProperties
 import commerce.order.outbox.infra.coupon.RestCouponHttp
+import commerce.order.outbox.infra.kafka.KafkaCouponCommandPublisher
 import commerce.order.outbox.infra.kafka.KafkaEventPublisher
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.context.annotation.Bean
@@ -14,6 +15,14 @@ class TestBeans {
     @Primary
     fun testEventPublisher(kafkaEventPublisher: KafkaEventPublisher): FaultyEventPublisher {
         return FaultyEventPublisher(kafkaEventPublisher)
+    }
+
+    @Bean
+    @Primary
+    fun testCouponCommandPublisher(
+        kafkaCouponCommandPublisher: KafkaCouponCommandPublisher,
+    ): FaultyCouponCommandPublisher {
+        return FaultyCouponCommandPublisher(kafkaCouponCommandPublisher)
     }
 
     @Bean

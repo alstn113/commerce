@@ -6,7 +6,7 @@ import commerce.system.support.AbstractIntegrationTest
 import commerce.system.support.FaultyCouponHttp.Mode
 import commerce.system.support.TestClock
 import io.github.resilience4j.circuitbreaker.CircuitBreaker
-import io.kotest.matchers.ints.shouldBeGreaterThan
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import java.time.Duration
@@ -35,14 +35,10 @@ class CouponCircuitBreakerIT : AbstractIntegrationTest() {
         ).code shouldBe "COUPON_UNAVAILABLE"
         couponStatus(userCouponId) shouldBe "ISSUED"
 
-        relayCouponCommandsService() shouldBeGreaterThan 0
-        pendingOutbox() shouldBe FAILURES_TO_OPEN
-        outboxRows().map { row -> row.third } shouldBe List(FAILURES_TO_OPEN) { 0 }
-
         couponCircuitBreaker.transitionToHalfOpenState()
-        TestClock.advance(Duration.ofMinutes(1))
-        relayAll()
-        pendingOutbox() shouldBe 0
+        repeat(HALF_OPEN_CALLS) { index ->
+            prepareWithCoupon(userId = BLOCKED_USER + 1 + index).code shouldBe "READY"
+        }
         couponCircuitBreaker.state shouldBe CircuitBreaker.State.CLOSED
         prepareWithCoupon(
             userId = BLOCKED_USER,
@@ -75,50 +71,37 @@ class CouponCircuitBreakerIT : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `쿠폰 확정이 429를 받으면 실패로 닫지 않고 다음 회차에 다시 보내 쿠폰을 쓴다`() {
-        val userCouponId = issued(
+    fun `회로가 열려 있어도 확정과 해제 명령은 Kafka로 나가 쿠폰에 반영된다`() {
+        val confirmedCouponId = issued(
             templateId = template(),
             userId = BLOCKED_USER,
         )
-        val orderId = orderOf(BLOCKED_USER, product(20_000) to 1)
-        faultyCouponHttp.fail("/confirm", Mode.TOO_MANY_REQUESTS)
+        val confirmedOrderId = orderOf(BLOCKED_USER, product(20_000) to 1)
         pay(
-            orderId = orderId,
+            orderId = confirmedOrderId,
             userId = BLOCKED_USER,
-            userCouponId = userCouponId,
+            userCouponId = confirmedCouponId,
         ).code shouldBe "PAID"
-
-        relayCouponCommandsService() shouldBe 1
-        outboxRows().single().second shouldBe "PENDING"
-
-        TestClock.advance(Duration.ofMinutes(1))
-        relayAll()
-        outboxRows().single().second shouldBe "DONE"
-        couponStatus(userCouponId) shouldBe "USED"
-        orderStatus(orderId) shouldBe "PAID"
-    }
-
-    @Test
-    fun `쿠폰 해제가 429를 받으면 시도를 사람 확인으로 넘기지 않고 다음 회차에 풀어 닫는다`() {
-        val userCouponId = issued(
+        val releasedCouponId = issued(
             templateId = template(),
-            userId = BLOCKED_USER,
+            userId = BLOCKED_USER + 1,
         )
         prepareWithCoupon(
-            userId = BLOCKED_USER,
-            userCouponId = userCouponId,
+            userId = BLOCKED_USER + 1,
+            userCouponId = releasedCouponId,
         ).code shouldBe "READY"
         TestClock.advance(Duration.ofMinutes(16))
         expireUnpaidOrdersService()
-        faultyCouponHttp.fail("/release", Mode.TOO_MANY_REQUESTS)
 
-        relayCouponCommandsService() shouldBe 1
-        attemptStatuses() shouldBe listOf("RELEASING")
-
-        TestClock.advance(Duration.ofMinutes(1))
+        couponCircuitBreaker.transitionToOpenState()
         relayAll()
-        couponStatus(userCouponId) shouldBe "ISSUED"
-        attemptStatuses() shouldBe listOf("CLOSED")
+
+        couponCircuitBreaker.state shouldBe CircuitBreaker.State.OPEN
+        outboxRows().map { row -> row.second } shouldBe listOf("DONE", "DONE")
+        couponStatus(confirmedCouponId) shouldBe "USED"
+        orderStatus(confirmedOrderId) shouldBe "PAID"
+        couponStatus(releasedCouponId) shouldBe "ISSUED"
+        attemptStatuses() shouldContainExactlyInAnyOrder listOf("APPROVED", "CLOSED")
     }
 
     @Test
@@ -161,15 +144,9 @@ class CouponCircuitBreakerIT : AbstractIntegrationTest() {
             .list()
     }
 
-    private fun pendingOutbox(): Int {
-        return orderDatabase
-            .sql("SELECT COUNT(*) FROM outbox WHERE status = 'PENDING'")
-            .query(Int::class.java)
-            .single()
-    }
-
     companion object {
         const val FAILURES_TO_OPEN = 5
+        const val HALF_OPEN_CALLS = 3
         const val BLOCKED_USER = 100L
     }
 }

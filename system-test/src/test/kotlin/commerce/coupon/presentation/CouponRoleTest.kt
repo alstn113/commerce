@@ -5,6 +5,7 @@ import commerce.coupon.firstcome.presentation.api.FirstComeController
 import commerce.coupon.firstcome.presentation.consumer.FirstComeIssueListener
 import commerce.coupon.firstcome.presentation.scheduler.FirstComeJobs
 import commerce.coupon.usage.presentation.api.UsageController
+import commerce.coupon.usage.presentation.consumer.UsageCommandListener
 import commerce.coupon.usage.presentation.scheduler.UsageJobs
 import commerce.system.support.backgroundTypes
 import commerce.system.support.causes
@@ -30,6 +31,7 @@ class CouponRoleTest {
                 UsageJobs::class.java,
                 FirstComeJobs::class.java,
                 FirstComeIssueListener::class.java,
+                UsageCommandListener::class.java,
             )
         }
     }
@@ -52,6 +54,7 @@ class CouponRoleTest {
                 UsageJobs::class.java,
                 FirstComeJobs::class.java,
                 FirstComeIssueListener::class.java,
+                UsageCommandListener::class.java,
             )
             context.controllerTypes().shouldBeEmpty()
         }

@@ -22,6 +22,7 @@ object Env {
     const val TEST_PROFILE = "test"
     private const val REDIS_PORT = 6379
     private const val ORDER_EVENT_PARTITIONS = 3
+    private const val COUPON_ASSIGNED_PARTITIONS = 6
     private const val PARTITION_WAIT_MILLIS = 200L
     private val partitionWaitTimeout = Duration.ofSeconds(60)
 
@@ -75,7 +76,7 @@ object Env {
                 "--spring.data.redis.host=${redis.host}",
                 "--spring.data.redis.port=${redis.getMappedPort(REDIS_PORT)}",
             ) as ServletWebServerApplicationContext
-        ).also { context -> awaitAssignedPartitions(context) }
+        ).also { context -> awaitAssignedPartitions(registryOf(context), COUPON_ASSIGNED_PARTITIONS) }
 
     val couponUrl = "http://localhost:${couponApp.webServer!!.port}"
 
@@ -93,7 +94,7 @@ object Env {
                 "--notification.jobs-enabled=false",
                 "--spring.security.oauth2.resourceserver.jwt.jwk-set-uri=$jwkSetUri",
             ) as ServletWebServerApplicationContext
-        ).also { context -> awaitAssignedPartitions(context) }
+        ).also { context -> awaitAssignedPartitions(registryOf(context), ORDER_EVENT_PARTITIONS) }
 
     val notificationDatabase: JdbcClient =
         JdbcClient.create(DriverManagerDataSource(url("notification_db"), "root", "root"))
@@ -125,12 +126,18 @@ object Env {
         }
     }
 
-    private fun awaitAssignedPartitions(context: ServletWebServerApplicationContext) {
-        val registry = context.getBean(KafkaListenerEndpointRegistry::class.java)
+    fun awaitAssignedPartitions(
+        registry: KafkaListenerEndpointRegistry,
+        expectedPartitions: Int,
+    ) {
         val deadline = System.nanoTime() + partitionWaitTimeout.toNanos()
-        while (assignedPartitionCount(registry) < ORDER_EVENT_PARTITIONS && System.nanoTime() < deadline) {
+        while (assignedPartitionCount(registry) < expectedPartitions && System.nanoTime() < deadline) {
             Thread.sleep(PARTITION_WAIT_MILLIS)
         }
+    }
+
+    private fun registryOf(context: ServletWebServerApplicationContext): KafkaListenerEndpointRegistry {
+        return context.getBean(KafkaListenerEndpointRegistry::class.java)
     }
 
     private fun assignedPartitionCount(registry: KafkaListenerEndpointRegistry): Int {

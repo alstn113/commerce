@@ -9,6 +9,7 @@ import commerce.order.cart.application.AddCartItemService
 import commerce.order.cart.application.ChangeCartItemQuantityService
 import commerce.order.cart.application.GetCartService
 import commerce.order.cart.application.dto.AddCartItemCommand
+import commerce.order.config.UsageKafkaConfig
 import commerce.order.order.application.ExpireUnpaidOrdersService
 import commerce.order.order.application.GetOrderService
 import commerce.order.order.application.PlaceOrderService
@@ -30,9 +31,13 @@ import commerce.order.product.application.CreateProductService
 import commerce.order.product.application.dto.CreateProductCommand
 import commerce.order.reconciliation.application.ReconcilePaymentsService
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
+import io.kotest.assertions.withClue
+import io.kotest.matchers.shouldBe
 import org.apache.kafka.clients.admin.AdminClient
 import org.apache.kafka.clients.admin.OffsetSpec
+import org.apache.kafka.clients.consumer.OffsetAndMetadata
 import org.apache.kafka.clients.producer.KafkaProducer
+import org.apache.kafka.clients.producer.ProducerRecord
 import org.apache.kafka.common.TopicPartition
 import org.apache.kafka.common.serialization.StringSerializer
 import org.junit.jupiter.api.BeforeEach
@@ -40,10 +45,13 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Import
 import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.kafka.config.KafkaListenerEndpointRegistry
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
+import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.time.Duration
+import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -91,6 +99,10 @@ abstract class AbstractIntegrationTest {
 
     @Autowired lateinit var faultyCouponHttp: FaultyCouponHttp
 
+    @Autowired lateinit var faultyCouponCommandPublisher: FaultyCouponCommandPublisher
+
+    @Autowired lateinit var kafkaListenerEndpointRegistry: KafkaListenerEndpointRegistry
+
     @Autowired lateinit var fakeTossPayments: FaultyTossPayments
 
     @Autowired lateinit var faultyEventPublisher: FaultyEventPublisher
@@ -123,6 +135,11 @@ abstract class AbstractIntegrationTest {
     companion object {
         private const val ORDER_ID_RANGE = 1_000_000L
         private const val RELAY_ROUNDS = 50
+        private const val COUPON_RESULT_PARTITIONS = 3
+        private const val FAR_FUTURE_SECONDS = 86_400L
+        private const val COUPON_USAGE_GROUP = "coupon-usage"
+        private const val COUPON_ASSIGNED_PARTITIONS = 6
+        private const val COUPON_RESULT_TIMEOUT_MILLIS = 30_000L
         private const val CONCURRENT_TIMEOUT_SECONDS = 30L
         private const val POLL_INTERVAL_MILLIS = 100L
 
@@ -142,6 +159,7 @@ abstract class AbstractIntegrationTest {
 
     @BeforeEach
     fun clean() {
+        Env.awaitAssignedPartitions(kafkaListenerEndpointRegistry, COUPON_RESULT_PARTITIONS)
         DataCleaner.clean(orderDatabase)
         orderDatabase
             .sql("ALTER TABLE orders AUTO_INCREMENT = ${orderIdBase.addAndGet(ORDER_ID_RANGE)}")
@@ -152,6 +170,7 @@ abstract class AbstractIntegrationTest {
         Env.redis.execInContainer("redis-cli", "FLUSHALL")
         TestClock.reset()
         faultyCouponHttp.reset()
+        faultyCouponCommandPublisher.reset()
         fakeTossPayments.reset()
         faultyEventPublisher.failNext.set(0)
         fakeMessageSender.reset()
@@ -301,11 +320,184 @@ abstract class AbstractIntegrationTest {
 
     fun relayAll() {
         repeat(RELAY_ROUNDS) {
-            if (relayCouponCommandsService() == 0) {
+            val relayed = relayCouponCommandsService()
+            eventually(COUPON_RESULT_TIMEOUT_MILLIS) {
+                withClue({ "결과가 반영되지 않은 SENDING 행이 남음: ${outboxRows()}" }) {
+                    outboxCount("SENDING") shouldBe 0
+                }
+            }
+            if (relayed == 0) {
                 return
             }
         }
         error("쿠폰 명령 outbox를 ${RELAY_ROUNDS}바퀴 안에 비우지 못함")
+    }
+
+    fun insertOutboxRow(
+        orderId: Long,
+        command: String,
+        usageId: String,
+        status: String,
+    ): Long {
+        val payload = when (command) {
+            "confirm" -> """{"discountAmount":1,"seq":2}"""
+            "release" -> """{"reason":"PAYMENT_FAILED","seq":3}"""
+            else -> """{"cancelCompletedAt":"2026-11-26T03:00:00Z","fault":"CUSTOMER","seq":3}"""
+        }
+        val now = TestClock.instant().plusSeconds(FAR_FUTURE_SECONDS)
+        orderDatabase
+            .sql(
+                """
+                INSERT INTO outbox(order_id, command, usage_id, payload, status, next_attempt_at, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+            ).params(orderId, command, usageId, payload, status, now.toTimestamp(), now.toTimestamp())
+            .update()
+        return orderDatabase.sql("SELECT MAX(id) FROM outbox").query(Long::class.java).single()
+    }
+
+    fun usageResult(
+        commandId: Long,
+        orderId: Long,
+        usageId: String,
+        type: String,
+        kind: String,
+        outcome: String,
+        extra: Map<String, Any?> = emptyMap(),
+    ): String {
+        return jacksonObjectMapper().writeValueAsString(
+            mapOf(
+                "commandId" to commandId,
+                "orderId" to orderId,
+                "usageId" to usageId,
+                "type" to type,
+                "kind" to kind,
+                "outcome" to outcome,
+            ) + extra,
+        )
+    }
+
+    fun sendUsageResult(
+        orderId: Long,
+        body: String,
+        signature: String? = usageResultSignature(orderId, body),
+    ) {
+        val record = ProducerRecord(UsageKafkaConfig.USAGE_RESULTS_TOPIC, orderId.toString(), body)
+        if (signature != null) {
+            record.headers().add(MessageSignature.HEADER, signature.toByteArray(Charsets.UTF_8))
+        }
+        rawProducer().use { producer -> producer.send(record).get() }
+    }
+
+    fun usageResultSignature(
+        orderId: Long,
+        body: String,
+        secret: String = Env.internalServiceToken,
+    ): String {
+        return MessageSignature.of(
+            secret = secret,
+            topic = UsageKafkaConfig.USAGE_RESULTS_TOPIC,
+            key = orderId.toString(),
+            value = body,
+        )
+    }
+
+    fun awaitResultsProcessed(orderId: Long) {
+        val usageId = "sentinel_${UUID.randomUUID()}"
+        val id = insertOutboxRow(
+            orderId = orderId,
+            command = "confirm",
+            usageId = usageId,
+            status = "SENDING",
+        )
+        sendUsageResult(
+            orderId = orderId,
+            body = usageResult(
+                commandId = id,
+                orderId = orderId,
+                usageId = usageId,
+                type = "CONFIRM",
+                kind = "DONE",
+                outcome = "CONFIRMED",
+            ),
+        )
+        eventually(COUPON_RESULT_TIMEOUT_MILLIS) {
+            outboxStatus(id) shouldBe "DONE"
+        }
+    }
+
+    fun outboxStatus(id: Long): String {
+        return orderDatabase
+            .sql("SELECT status FROM outbox WHERE id = ?")
+            .param(id)
+            .query(String::class.java)
+            .single()
+    }
+
+    fun outboxCount(status: String): Int {
+        return orderDatabase
+            .sql("SELECT COUNT(*) FROM outbox WHERE status = ?")
+            .param(status)
+            .query(Int::class.java)
+            .single()
+    }
+
+    fun <T> whileCouponStopped(block: () -> T): T {
+        val registry = Env.couponApp.getBean(KafkaListenerEndpointRegistry::class.java)
+        try {
+            return whileStopped(registry, COUPON_USAGE_GROUP, block)
+        } finally {
+            Env.awaitAssignedPartitions(registry, COUPON_ASSIGNED_PARTITIONS)
+        }
+    }
+
+    fun <T> whileResultsStopped(block: () -> T): T {
+        try {
+            return whileStopped(kafkaListenerEndpointRegistry, UsageKafkaConfig.USAGE_RESULTS_GROUP, block)
+        } finally {
+            Env.awaitAssignedPartitions(kafkaListenerEndpointRegistry, COUPON_RESULT_PARTITIONS)
+        }
+    }
+
+    private fun <T> whileStopped(
+        registry: KafkaListenerEndpointRegistry,
+        groupId: String,
+        block: () -> T,
+    ): T {
+        val containers = registry.listenerContainers.filter { container -> container.groupId == groupId }
+        containers.forEach { container -> container.stop() }
+        try {
+            return block()
+        } finally {
+            containers.forEach { container -> container.start() }
+        }
+    }
+
+    fun skipPendingResults() {
+        val group = UsageKafkaConfig.USAGE_RESULTS_GROUP
+        val topic = UsageKafkaConfig.USAGE_RESULTS_TOPIC
+        AdminClient.create(mapOf<String, Any>("bootstrap.servers" to Env.kafka.bootstrapServers)).use { admin ->
+            eventually {
+                admin.describeConsumerGroups(listOf(group)).all().get().getValue(group).members().size shouldBe 0
+            }
+            val partitions = admin
+                .describeTopics(listOf(topic))
+                .allTopicNames()
+                .get()
+                .getValue(topic)
+                .partitions()
+                .map { partitionInfo -> TopicPartition(topic, partitionInfo.partition()) }
+            val endOffsets = admin
+                .listOffsets(partitions.associateWith { OffsetSpec.latest() })
+                .all()
+                .get()
+            admin
+                .alterConsumerGroupOffsets(
+                    group,
+                    endOffsets.mapValues { (_, endOffset) -> OffsetAndMetadata(endOffset.offset()) },
+                ).all()
+                .get()
+        }
     }
 
     fun consumerLag(): Long {

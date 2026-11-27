@@ -5,13 +5,14 @@
 ```
 클라이언트 ──▶ gateway(8000: 라우팅, Redis 요청 제한, /internal 미노출)
                 ├─▶ user-service ──JWT(RS256, JWKS 공개)
-                ├─▶ order-service ──HTTP(명령: reserve·confirm·release·restore)──▶ coupon-service
-                │      outbox(비동기 명령) · order_events(사건)       각자 DB
+                ├─▶ order-service ──HTTP reserve──▶ coupon-service
+                │      outbox ──Kafka coupon-usage-commands──▶ coupon-service ──coupon-usage-results──▶ order
+                │      order_events(사건)       각자 DB
                 ├─▶ coupon-service
                 └─▶ notification-service ◀──Kafka order-events(사건, 키 = orderId)── order-service
 ```
 
-- 쿠폰 `reserve`는 동기 HTTP입니다. `confirm`·`release`·`restore`는 outbox 릴레이가 HTTP로 보내고 425에 같은 명령을 재시도합니다. 주문 사건은 Kafka로 보냅니다. [전송 계약](.harness/rules/architecture.md#현재-전송-계약)
+- 쿠폰 `reserve`는 동기 HTTP입니다. `confirm`·`release`·`restore`는 outbox 릴레이가 Kafka 명령(`coupon-usage-commands`)으로 보내고 쿠폰이 결과 사건(`coupon-usage-results`)으로 답합니다. 결과가 없으면 같은 명령을 다시 보내고 확정 전에 온 `restore`는 `RETRY` 결과로 미룹니다. 주문 사건도 Kafka로 보냅니다. [전송 계약](.harness/rules/architecture.md#현재-전송-계약)
 
 목적은 "흐름에서 무엇이 실패하고 어떻게 맞추나"를 코드와 테스트로 보는 것입니다. 설명은 `../굿폰-재설계/66-커머스-흐름에서-배운것.md`.
 
@@ -56,11 +57,13 @@ java -jar gateway-service.jar   # 업스트림은 spring.cloud.discovery.client.
 |---|---|
 | `order/core/.../payment/application/PreparePaymentService.kt`, `ConfirmPaymentService.kt` | 결제 사가의 준비·승인(금액 대조, PENDING → PAYING) |
 | `order/core/.../payment/application/PaymentResultHandler.kt`, `order/core/.../reconciliation/application/ReconcilePaymentsService.kt` | PG 결과 반영과 대사 |
-| `order/core/.../payment/application/RelayCouponCommandsService.kt`, `outbox/application/RelayOrderEventsService.kt` | 쿠폰 명령의 HTTP 재시도와 주문 사건의 주문별 Kafka 발행 |
+| `order/core/.../payment/application/RelayCouponCommandsService.kt`, `outbox/application/RelayOrderEventsService.kt` | 쿠폰 명령의 Kafka 발행(결과 기한·재발행)과 주문 사건의 주문별 Kafka 발행 |
 | `order/core/.../cancel/application/CancelOrderService.kt`, `PgCancelHandler.kt` | 취소 의도 커밋, 주문 잠금 아래 PG 취소와 결과 반영, 마지막 수량에서 restore |
 | `order/core/.../order/domain/Order.kt`, `order/core/.../payment/domain/service/DiscountAllocator.kt` | 주문 상태 판정과 할인 안분 |
 | `order/infra/.../payment/infra/tosspayments/TossPaymentsAdapter.kt` | 토스 오류 코드·조회 상태를 승인·최종 실패·결과 불명으로 변환 |
-| `order/infra/.../outbox/infra/coupon/HttpCouponAdapter.kt` | 쿠폰 HTTP 상태를 완료·재시도·거절로 변환 |
+| `order/infra/.../outbox/infra/coupon/HttpCouponAdapter.kt` | 쿠폰 `reserve` HTTP 상태를 예약·거절·결과 불명으로 변환 |
+| `order/core/.../payment/application/ReceiveCouponReplyService.kt`, `order/app/.../payment/presentation/consumer/CouponReplyListener.kt` | 쿠폰 결과를 outbox 행에 조건부로 반영하고 후속 처리(해제 완료·보상 사건·보류) |
+| `coupon/app/.../usage/presentation/consumer/UsageCommandListener.kt` | 서명 검증 → 확정·해제·복원 Service → 결과 발행 → ack |
 | `coupon/core/.../usage/application/ReserveCouponService.kt` 외 `*UsageService.kt` | reserve·confirm·release·restore, 명령 기록, 묘비 |
 | `coupon/core/.../usage/domain/CouponUsage.kt`, `UsageRules.kt` | 사용 상태와 확정·해제·복원 판단 |
 | `coupon/core/.../firstcome/application/EnterFirstComeService.kt`, `IssueFirstComeService.kt` | 선착순 접수와 최종 발급(한도 조건부 증가, 1인 1장) |

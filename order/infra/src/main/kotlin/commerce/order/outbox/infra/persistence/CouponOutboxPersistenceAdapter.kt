@@ -3,6 +3,7 @@ package commerce.order.outbox.infra.persistence
 import commerce.order.outbox.application.dto.ClaimedCouponCommand
 import commerce.order.outbox.application.port.CouponOutboxRepository
 import commerce.order.outbox.domain.CouponCommand
+import commerce.order.outbox.domain.CouponCommandType
 import commerce.order.outbox.infra.coupon.dto.CouponUsageRequest
 import commerce.order.outbox.infra.persistence.entity.OutboxEntity
 import commerce.order.outbox.infra.persistence.entity.OutboxStatus
@@ -31,7 +32,7 @@ class CouponOutboxPersistenceAdapter(
         entityManager.persist(
             OutboxEntity(
                 orderId = orderId,
-                command = command.name,
+                command = command.type.column,
                 usageId = usageId,
                 payload = objectMapper.writeValueAsString(CouponUsageRequest.from(command)),
                 status = OutboxStatus.PENDING,
@@ -85,37 +86,15 @@ class CouponOutboxPersistenceAdapter(
         }
     }
 
-    override fun finish(
+    override fun awaitResult(
         id: Long,
         token: String,
-        done: Boolean,
-        result: String,
+        resultDeadline: Instant,
     ): Boolean {
-        val status = if (done) {
-            OutboxStatus.DONE
-        } else {
-            OutboxStatus.FAILED
-        }
-        return outboxQueryRepository.finish(
+        return outboxQueryRepository.awaitResult(
             id = id,
             token = token,
-            status = status,
-            result = result.take(RESULT_MAX_LENGTH),
-        )
-    }
-
-    override fun postpone(
-        id: Long,
-        token: String,
-        nextAttemptAt: Instant,
-        why: String,
-    ): Boolean {
-        return outboxQueryRepository.retry(
-            id = id,
-            token = token,
-            nextAttemptAt = nextAttemptAt,
-            why = why,
-            countAttempt = false,
+            resultDeadline = resultDeadline,
         )
     }
 
@@ -130,8 +109,64 @@ class CouponOutboxPersistenceAdapter(
             token = token,
             nextAttemptAt = nextAttemptAt,
             why = why,
-            countAttempt = true,
         )
+    }
+
+    override fun fail(
+        id: Long,
+        token: String,
+        result: String,
+    ): Boolean {
+        return outboxQueryRepository.fail(
+            id = id,
+            token = token,
+            result = result.take(RESULT_MAX_LENGTH),
+        )
+    }
+
+    override fun finish(
+        id: Long,
+        orderId: Long,
+        usageId: String,
+        type: CouponCommandType,
+        done: Boolean,
+        result: String,
+    ): Boolean {
+        val status = if (done) {
+            OutboxStatus.DONE
+        } else {
+            OutboxStatus.FAILED
+        }
+        return outboxQueryRepository.finish(
+            id = id,
+            orderId = orderId,
+            usageId = usageId,
+            command = type.column,
+            status = status,
+            result = result.take(RESULT_MAX_LENGTH),
+        )
+    }
+
+    override fun postpone(
+        id: Long,
+        orderId: Long,
+        usageId: String,
+        type: CouponCommandType,
+        nextAttemptAt: Instant,
+        why: String,
+    ): Boolean {
+        return outboxQueryRepository.postpone(
+            id = id,
+            orderId = orderId,
+            usageId = usageId,
+            command = type.column,
+            nextAttemptAt = nextAttemptAt,
+            why = why.take(RESULT_MAX_LENGTH),
+        )
+    }
+
+    override fun attemptsOf(id: Long): Int? {
+        return outboxQueryRepository.attemptsOf(id)
     }
 
     companion object {

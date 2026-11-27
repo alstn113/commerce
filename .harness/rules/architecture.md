@@ -63,7 +63,7 @@
 | order·coupon·notification은 Spring Security OAuth2 Resource Server로 토큰을 검증합니다. 키는 user의 `/.well-known/jwks.json`(`jwk-set-uri`)에서 받고 `issuer-uri`로 `iss`를 대조합니다. 네 서비스 모두 `AccessTokenClaimsValidator`로 `exp`가 있는지, `sub`가 정규 표기의 양의 정수인지 확인하고 아니면 401입니다. 컨트롤러는 `@CurrentUserId`(토큰 `sub`)로 사용자를 받고 `X-User-Id` 같은 헤더나 경로·본문의 사용자 ID를 믿지 않습니다(`/users/me/...`). | `AccessTokenClaimsApiTest`(만료·exp 없음·sub 없음·음수·0·문자·다른 발급자), `OrderControllerApiTest`(위조 헤더·서명 변조) |
 | 분산 배포에서는 각 서비스의 `jwk-set-uri`를 user의 내부 서비스 주소로 바꿉니다(기본값 `localhost:8083`은 단일 호스트 실습용). 공개 키를 받는 연결은 TLS(또는 서비스 메시 mTLS)를 전제로 하고, 평문 HTTP로 다른 호스트의 JWKS를 받지 않습니다. | 배포 설정 리뷰 |
 | 토큰 없이 받는 경로는 토스페이먼츠 웹훅 `POST /webhooks/toss`, 개발용 `/dev/**`, `/actuator/health/**`, `/error`와 user의 가입·로그인·JWKS뿐입니다. `/dev/**`의 `DevController`는 `@Profile("local", "test")`라 운영 프로필에는 빈이 없어 404입니다. 웹훅에는 토스페이먼츠 서명이 없으므로 본문을 믿지 않습니다. 우리 결제 시도가 없으면 PG를 부르지 않고 200을 주고, 있으면 PG에 다시 조회해 반영합니다. | `DevControllerProfileTest`, `TossPaymentsWebhookControllerApiTest` |
-| 쿠폰 `/internal/**`(order → coupon)은 `X-Internal-Service-Token` 헤더를 `commerce.internal-service-token`과 `MessageDigest.isEqual`로 비교합니다. 없거나 틀리면 401입니다. order·coupon 모두 값이 비면 기동에 실패하고, 테스트·로컬 값은 프로필 yml에 둡니다. order·notification에는 `/internal/**` 허용이 없습니다. gateway는 `/internal/**`·`/dev/**`·`/actuator/**`를 라우팅하지 않아 404이고, 경로 우회(`..`·`%`·`;`·`//`가 든 경로)는 400으로 막습니다. | `CouponControllerApiTest`, `InternalServicePropertiesTest`, `GatewayEndToEndTest` |
+| 쿠폰 `/internal/**`(order → coupon)은 `X-Internal-Service-Token` 헤더를 `commerce.internal-service-token`과 `MessageDigest.isEqual`로 비교합니다. 없거나 틀리면 401입니다. order·coupon 모두 값이 비면 기동에 실패하고, 테스트·로컬 값은 프로필 yml에 둡니다. order·notification에는 `/internal/**` 허용이 없습니다. Kafka의 쿠폰 명령·결과는 같은 토큰으로 HMAC 서명해 이 보호를 이어 갑니다. gateway는 `/internal/**`·`/dev/**`·`/actuator/**`를 라우팅하지 않아 404이고, 경로 우회(`..`·`%`·`;`·`//`가 든 경로)는 400으로 막습니다. | `CouponControllerApiTest`, `InternalServicePropertiesTest`, `GatewayEndToEndTest` |
 | 인증 실패는 401 `UNAUTHORIZED`, 권한 부족은 403 `FORBIDDEN`입니다. 상품 등록(`POST /products`)과 쿠폰 템플릿 생성(`POST /coupon-templates`)은 `ADMIN`만 부릅니다(`authorities-claim-name: roles`, `authority-prefix: ROLE_`). 관리자는 API로 만들지 않고 user DB의 `users.role`을 바꿔 만듭니다. | `ProductControllerApiTest`, `CouponControllerApiTest`, E2E |
 | 사용자 ID는 user DB가 새로 발급합니다. **기존 주문·쿠폰·알림 데이터가 없는 전제입니다.** 운영 이관 때는 기존 소유자 ID를 검증된 계정에 먼저 매핑하고, 신규 ID는 그보다 큰 값에서 시작하게 `AUTO_INCREMENT`를 올린 뒤 가입을 엽니다. | 이관 절차 리뷰 |
 | 서비스끼리 모듈을 공유하지 않으므로 보안 설정·`CurrentUserId`·`UnauthorizedEntryPoint`는 서비스마다 둡니다. | `ArchitectureTest`의 서비스 경계 |
@@ -72,12 +72,52 @@
 
 | 흐름 | 전달과 복구 | 검사 방법 |
 |---|---|---|
-| 쿠폰 사용 | `reserve`는 동기 HTTP입니다. `confirm`·`release`·`restore`는 주문 상태 변경과 같은 트랜잭션에서 outbox에 기록하고 릴레이가 HTTP로 보냅니다. 쿠폰 명령 릴레이는 앞 명령 완료를 기다리는 조건 없이 행을 집습니다. `restore`가 확정 결과보다 먼저 도착하면 쿠폰은 그 응답을 명령 기록에 저장하지 않고 425를 반환합니다. 릴레이는 같은 명령을 재시도합니다. 확정이 422로 거절되면 주문을 보류하고 승인 취소 흐름으로 넘깁니다. | `RelayCouponCommandsServiceIT`, `CancelHeldOrdersServiceIT` |
+| 쿠폰 사용 | `reserve`는 동기 HTTP입니다. `confirm`·`release`·`restore`는 주문 상태 변경과 같은 트랜잭션에서 outbox에 기록하고, 릴레이가 `orderId`를 키로 `coupon-usage-commands`에 서명해 발행합니다. 쿠폰은 같은 명령을 멱등으로 처리하고 `coupon-usage-results`로 결과를 돌려주며, 주문은 결과를 outbox 행에 조건부로 반영합니다. 결과가 오지 않으면 기한이 지나 같은 `commandId`로 재발행하고, 확정 전에 온 `restore`는 쿠폰이 `RETRY`를 돌려줘 주문이 백오프 뒤 다시 보냅니다. 확정이 최종 거절(422급)되면 주문을 보류하고 승인 취소 흐름으로 넘깁니다. 절차는 [쿠폰 명령의 Kafka 전환](#쿠폰-명령의-kafka-전환)입니다. | `RelayCouponCommandsServiceIT`, `CouponCommandDeliveryIT`, `CouponReplyListenerIT`, `UsageCommandListenerIT`, `CancelHeldOrdersServiceIT` |
 | 주문 사건 | 주문 상태와 직렬화한 사건을 함께 커밋합니다. 릴레이는 주문별 앞 사건이 발행되기를 기다리고, `orderId`를 키로 `order-events`에 발행합니다. 알림은 `eventId`로 중복을 제거하고(36자를 넘는 ID와 40자를 넘는 사건 종류는 잘려 저장되지 않게 소비 경계에서 거절해 DLT로 보냅니다) inbox와 알림을 함께 커밋한 뒤 ack합니다. 발행 성공 후 완료 기록에 실패하면 원래 사건을 재전송합니다. | `RelayOrderEventsServiceIT`, `OrderEventListenerIT` |
 | 선착순 발급 | 202는 DB 접수 완료를 뜻합니다. 접수 뒤 `templateId`를 키로 `coupon-issue-requests`에 발행을 시도합니다. 발행에 실패하거나 발급 결과가 없으면 배치가 접수 행을 다시 발행합니다. Redis 당첨 뒤 DB 기록에 실패하면 같은 사용자의 재요청이 접수를 이어받습니다. 소비자는 템플릿·사용자 조합으로 중복 발급을 막고 처리 커밋 뒤 ack합니다. | `EnterFirstComeServiceTest`, `FirstComeCouponIT` |
-| Kafka 소비 실패 | 두 토픽 모두 일시 장애는 재시도하고, 읽을 수 없는 메시지는 각 토픽의 DLT로 보냅니다. 소비 서비스가 원인을 확인하고 재처리합니다. 재처리 식별자와 호환성은 [메시지 계약](dto.md#메시지-계약)을 따릅니다. | 소비자 통합 테스트, 리뷰 |
+| Kafka 소비 실패 | 모든 토픽(`order-events`, `coupon-issue-requests`, `coupon-usage-commands`, `coupon-usage-results`)에서 일시 장애는 재시도하고, 읽을 수 없는 메시지는 각 토픽의 DLT로 보냅니다. 소비 서비스가 원인을 확인하고 재처리합니다. 재처리 식별자와 호환성은 [메시지 계약](dto.md#메시지-계약)을 따릅니다. | 소비자 통합 테스트, 리뷰 |
 
-쿠폰 명령의 Kafka 전환은 후속 단계입니다. 주문별 발행 순서를 보장하거나 수신 측에서 선행 상태를 검사하는 방법을 먼저 정합니다. 중복 처리 기준과 결과 메시지 계약을 정하고, 주문이 결과를 기다리거나 거절을 받아 보류할 때의 상태 전이를 정의합니다. 전환 전에 역순 도착과 소비 커밋 직후 재전송을 실DB·Kafka 테스트로 확인합니다.
+### 쿠폰 명령의 Kafka 전환
+
+`reserve`만 동기 HTTP로 남고 `confirm`·`release`·`restore`는 Kafka 명령으로 보냅니다. 결과는 쿠폰이 결과 사건으로 돌려주고 주문이 outbox 행에 반영합니다. 전송 보장은 「순서」가 아니라 「쿠폰 쪽 멱등 처리와 선행 상태 검사」, 그리고 「주문 쪽 조건부 종료」에 둡니다. 구현은 order의 `KafkaCouponCommandPublisher`·`RelayCouponCommandsService`·`ReceiveCouponReplyService`·`CouponReplyListener`, coupon의 `UsageCommandListener`·`KafkaUsageResultPublisher`이고 토픽·그룹 이름은 `UsageKafkaConfig`와 `UsageTopicContractTest`가 대조합니다.
+
+| 결정 | 내용 |
+|---|---|
+| 왜 reserve는 남기나 | 사용자가 결제 준비에서 결과를 기다리고, 실패하면 곧바로 사용자에게 답해야 합니다. 서킷 브레이커 `coupon`은 `reserve`에만 남고, 릴레이는 쿠폰이 아니라 Kafka 발행을 부릅니다(발행 타임아웃 3초, 실패는 outbox 재시도) |
+| 토픽 | `coupon-usage-commands`(order 발행 → coupon 소비, 그룹 `coupon-usage`), `coupon-usage-results`(coupon 발행 → order 소비, 그룹 `order-coupon-results`). 둘 다 파티션 3, 키는 `orderId`, 실패한 소비는 각 토픽의 `.DLT`로 갑니다. 주 토픽은 발행하는 쪽이, DLT는 소비하는 쪽이 선언합니다(coupon은 시작 순서 때문에 명령 토픽도 같은 설정으로 선언합니다) |
+| 순서 | 발행 순서를 믿지 않습니다. 릴레이는 앞 명령을 기다리지 않고 재시도로도 순서가 뒤집히므로 키(`orderId`)는 같은 주문을 한 소비 스레드가 차례로 처리해 잠금 경합을 줄이는 용도입니다. 정확성은 수신 측 선행 상태 검사가 맡습니다. 확정 전에 `restore`가 오면(`RESERVED`) 쿠폰은 상태를 바꾸지 않고 `CONFIRM_PENDING`을 결과로 돌려주고, 주문이 백오프 뒤 같은 명령을 다시 보냅니다. 소비자는 선행 명령을 기다리며 파티션을 막지 않습니다 |
+| 중복·재전송 | 명령 ID는 outbox 행 id(`commandId`)이고 업무 중복 제거는 기존 쿠폰 명령 기록의 (`usageId`, 순번)와 요청 해시입니다. 같은 명령을 다시 받으면 쿠폰은 상태를 바꾸지 않고 저장된 결과를 다시 발행합니다. 같은 순번에 다른 본문이면 `IDEMPOTENCY_MISMATCH`입니다. 소비 커밋 직후 ack 전에 죽어 다시 받아도 같습니다. HTTP 컨트롤러가 호출 바깥에서 하던 중복 키 재시도(`retryOnDuplicateKey`)는 소비자에서는 예외를 던져 컨테이너 재시도가 대신합니다 |
+| 명령 메시지 `coupon-usage-commands` | `commandId`, `type`(`CONFIRM`·`RELEASE`·`RESTORE`), `orderId`, `usageId`, `data`. `data`는 확정 `{discountAmount}`, 해제 `{reason}`, 복원 `{cancelCompletedAt, fault}`입니다. 순번은 `type`이 정합니다. 발행은 outbox에 저장한 값 그대로이고 재발행해도 `commandId`가 같습니다. 저장된 outbox 본문(`payload`, `seq` 포함)의 형식은 바꾸지 않습니다 |
+| 결과 메시지 `coupon-usage-results` | `commandId`, `orderId`, `usageId`, `type`, `kind`, `outcome`, `compensationCouponId`·`expiresAt`(복원 보상일 때만). `kind`는 주문이 다음 행동을 고르는 분류입니다: `DONE`(처리됨), `RETRY`(선행 상태가 아직 없음), `BAD_REQUEST`·`NOT_FOUND`·`CONFLICT`·`UNPROCESSABLE`(최종 거절, 지금 HTTP 400·404·409·422와 같은 뜻). `outcome`은 쿠폰의 `UsageOutcome` 이름이고 주문은 `RESTORE`의 `DONE`에서 복원 결과(`RESTORED`·`NOT_RESTORED`·`COMPENSATED`)로 씁니다. 쿠폰이 `UsageOutcome`을 `kind`로 분류하는 표가 `httpStatusOf`와 어긋나지 않는지 모든 `UsageOutcome`에 대해 테스트합니다 |
+| 결과 검증 | 주문은 결과를 행에 반영하기 전에 소비 경계에서 검증합니다: `kind`·`type`이 알려진 값이고, `RESTORE`의 `DONE`은 `outcome`이 `RESTORED`·`NOT_RESTORED`·`COMPENSATED`·`RELEASED`(확정이 거절된 사용 건의 복원은 해제로 끝남) 중 하나이며, `COMPENSATED`는 보상 쿠폰 id와 읽을 수 있는 만료 시각이 있어야 합니다. 어기면 행을 닫지 않고 DLT로 보냅니다(`DONE`인데 보상 사건이 빠지는 일을 막음). 행의 `command`와 결과의 `type`이 다르면 결과를 버립니다 |
+| 버전 | 기존 `order-events`처럼 JSON에 버전 필드를 두지 않고 fixture 디렉터리로 고정합니다(`contracts/coupon-usage-commands/v1/`, `contracts/coupon-usage-results/v1/`). 선택 필드 추가는 호환 변경이고 필수 필드 추가·삭제·의미 변경은 새 버전과 소비자 전환 순서를 먼저 정합니다. 받는 쪽은 모르는 필드를 무시합니다 |
+| 서명 | `/internal/**`의 서비스 토큰(`commerce.internal-service-token`) 보호를 Kafka에서도 이어 갑니다. 발행하는 쪽이 `토픽\n키\n본문`에 HMAC-SHA256(키는 서비스 토큰)을 구해 레코드 헤더 `x-internal-signature`에 16진수로 싣고, 받는 쪽이 같은 값을 다시 구해 `MessageDigest.isEqual`로 비교합니다(명령은 order가 서명하고 coupon이 검증, 결과는 반대). 헤더가 없거나 틀리면 재시도 없이 DLT로 보내고 업무 상태를 바꾸지 않습니다. 토큰 값이 비면 기동에 실패하는 기존 규칙이 그대로 적용됩니다. 토픽 ACL은 이와 별개로 두는 것이 좋지만 이 보호의 전제가 아닙니다 |
+| 주문 쪽 행 전이 | 릴레이: `PENDING` → 집어서 `SENDING`(임대 30초, 새 토큰) → 발행 성공하면 같은 토큰으로 임대 기한을 「결과 기한」(`max(30초, 백오프)`, 백오프는 1·2·4…최대 60초)으로 늘리고 시도 +1. 발행 실패는 같은 토큰으로 `PENDING`(시도 +1, 백오프). 릴레이의 모든 갱신은 `SENDING`이고 자기 토큰일 때만 먹힙니다(이미 닫혔거나 다른 작업자가 집었으면 아무것도 바꾸지 않음). 결과: 최종 결과(`DONE`·최종 거절)는 행이 `SENDING` 또는 `PENDING`이면 토큰과 무관하게 조건부 갱신으로 닫습니다(릴레이가 타임아웃으로 `PENDING`으로 돌려놓은 뒤 진짜 결과가 와도 반영). 닫힌 행(`DONE`·`FAILED`)은 다시 열지 않습니다. `RETRY`는 `SENDING`일 때만 `PENDING`(백오프)으로 돌립니다(늦게 온 옛 `RETRY`는 최종 결과를 막지 못함). 행을 닫는 갱신에 성공한 한 트랜잭션만 후속 처리를 하고 커밋 뒤 ack합니다 |
+| 후속 처리 | HTTP 때와 같습니다: 해제 완료 → 시도 `CLOSED`, 복원 완료 → 주문 쿠폰 결과와 `COUPON_COMPENSATED` 사건(보상일 때), 확정이 `UNPROCESSABLE`이면 주문을 보류하고 승인 취소 흐름으로, 해제 최종 거절은 시도를 `MANUAL_REVIEW`로, 그 밖의 최종 거절은 행을 `FAILED`로 닫고 `ALERT` 로그 |
+| 주문 상태 | 주문은 쿠폰 결과를 기다리지 않습니다. 결제 승인(`PAID`)·취소는 지금처럼 outbox 기록과 같은 트랜잭션에서 끝나고, 결과 사건은 outbox 행과 위 후속 처리만 바꿉니다 |
+| 커밋·ack 순서 | 쿠폰: 쿠폰 DB 커밋 → 결과 발행 확인 → 명령 ack. 결과 발행이 실패하면 ack하지 않고 같은 명령을 다시 받아 저장된 결과를 재생합니다. 주문: 주문 DB 커밋 → 결과 ack. DLT 발행이 실패하면 원본 offset을 넘기지 않습니다(Spring Kafka `DefaultErrorHandler` 기본) |
+| 결과 사건 유실 | 결과가 중간에서 사라지면 주문의 결과 기한이 지나 같은 `commandId`로 재발행하고, 쿠폰이 저장된 결과를 다시 보냅니다 |
+| 쿠폰 서비스 다운 | 명령은 토픽에 쌓이고(보존 기간 안), 주문은 기한마다 같은 명령을 다시 발행하므로 중복이 행마다 최대 60초에 한 건씩 쌓입니다. 복구하면 첫 건이 상태를 바꾸고 나머지는 저장된 결과를 재생합니다 |
+| 실패·DLT | 쿠폰·주문 소비자 모두 일시 장애는 0.5초 시작·2배·최대 30초 간격으로 재시도합니다. 기존 오류 처리기는 재시도 횟수·시간 상한이 없어(기존 토픽과 같은 관례) 계속 실패하는 레코드는 그 파티션을 막고, 읽을 수 없는 메시지·알 수 없는 `type`·필수 필드 누락·서명 오류·결과 검증 실패는 재시도 없이 DLT로 갑니다. 명령이 DLT로 가면 결과가 없으므로 주문 행은 기한마다 재발행을 반복하고 시도가 10번째부터 `ALERT` 로그를 남깁니다(HTTP 때와 같은 방식). 결과에 맞는 행이 없거나 이미 닫혔으면 로그만 남기고 ack합니다. 재처리는 사람이 원인을 확인한 뒤 합니다 |
+| 기존 HTTP 엔드포인트와 배포 순서 | 쿠폰의 `/internal/usages/*/confirm`·`release`·`restore`와 Service는 이번 변경에서 지우지 않습니다. 소비자가 같은 Service를 부르고, 롤링 배포 중 옛 주문과 새 쿠폰이 함께 있거나 주문을 되돌릴 때 필요합니다. 주문 쪽 HTTP 전송 코드(`HttpCouponAdapter.send`, `CouponReply.NotSent`)는 지웁니다. 배포는 쿠폰(소비자 추가, HTTP 유지) → 주문 순서이고, outbox 스키마와 저장된 본문을 바꾸지 않아 롤백은 주문을 이전 버전으로 되돌리면 됩니다. 새 주문과 옛 주문이 같은 행을 번갈아 집어도 쿠폰 명령은 멱등이고 행 종료는 조건부라 한 번만 반영됩니다. 제거 조건은 모든 주문 인스턴스가 새 버전이고 옛 방식으로 보내던 `SENDING` 행이 없는 것이며, 다음 단계에서 세 엔드포인트와 요청 DTO를 지웁니다 |
+| 실행 역할 | 쿠폰의 명령 소비자와 주문의 결과 소비자는 `@WorkerOnly`입니다 |
+
+알려진 한계:
+
+| 한계 | 지금 처리 |
+|---|---|
+| 쿠폰 명령 기록은 종료 30일 뒤 정리됩니다. 그 뒤에는 옛 명령을 다시 받아도 저장된 결과를 재생하지 못합니다(HTTP 때와 같음) | 주문이 결과를 30일 안에 반영한다고 봅니다. 쿠폰이 30일 넘게 죽어 있으면 사람이 대조합니다 |
+| 확정 명령이 계속 DLT로 가면 주문은 `PAID`·쿠폰은 `RESERVED`에 남고 이후 취소의 복원이 `CONFIRM_PENDING`을 반복합니다 | 시도 10회째부터 `ALERT` 로그. `outbox`의 오래된 `PENDING`·`SENDING` 행이 대조 대상입니다. 자동 대조 작업은 없습니다 |
+| 영구 오류 명령은 기한마다 DLT 기록을 새로 만듭니다 | 재발행을 멈추는 상한은 두지 않습니다. 사람이 행을 닫거나 원인을 고칩니다 |
+| 오래 막힌 행이 배치 한도를 먼저 차지해 새 행 발행이 늦을 수 있습니다 | 한 번에 20건을 집고 가득 차면 이어서 집습니다 |
+| `commandId`는 DB 자동 증가 값이라 DB 스냅샷을 되돌리면 재사용될 수 있습니다 | 결과는 `usageId`·`orderId`·`type`도 같아야 반영합니다 |
+| 결과 반영은 소비 폴링만큼 늦습니다 | 확정은 원래 비동기입니다 |
+| 서명은 서비스 토큰 하나를 양쪽이 공유합니다 | 토큰이 새면 `/internal/**`과 같이 뚫립니다. 키 회전은 없습니다 |
+| 결과가 릴레이의 「결과 기한」 기록보다 먼저 반영되는 드문 경쟁에서는 그 발행의 시도 횟수가 집계되지 않습니다 | 행은 정상적으로 닫힙니다 |
+| `ALERT` 로그 문구가 「결과 대기」와 「복원이 확정을 기다림」을 구분하지 않습니다 | 사유는 `last_result`와 쿠폰 쪽 결과로 확인합니다 |
+| DLT로 보낸 레코드 뒤에 같은 파티션의 정상 레코드가 없으면 오프셋이 커밋되지 않아 재기동 때 DLT가 한 번 더 쌓일 수 있습니다 | 기존 두 서비스와 같은 오류 처리기 관례입니다 |
+| 주문 서버가 여러 대일 때 어느 서버가 어느 결과 파티션을 받는지는 E2E가 단언하지 않습니다 | 결과 반영은 DB 조건부 갱신이라 서버가 달라도 같습니다 |
+| 쿠폰의 DB 지연 중 중복 처리 같은 동시성은 쿠폰 쪽 잠금과 명령 기록에 맡기고 이 단계에서 따로 재현하지 않았습니다 | 기존 쿠폰 IT가 확인합니다 |
 
 ## 트랜잭션과 영속성
 
@@ -117,7 +157,7 @@
 | 호출 | 지금 처리 | 서킷 브레이커 | 열렸을 때 |
 |---|---|---|---|
 | order → coupon `reserve`(사용자 대기) | HTTP 타임아웃 3초. 타임아웃·5xx는 결과 불명이라 해제 명령을 남김. 429 등 4xx는 처리되지 않은 거절(`Refused`)로 해제 명령 없이 시도를 닫음 | `coupon` | 보내지 않았으므로(`ReserveResult.NotSent`) 해제 명령 없이 시도를 닫고 503. 회복 직후 같은 주문을 다시 준비할 수 있음 |
-| order → coupon 릴레이(confirm·release·restore) | outbox + 백오프 재시도, 425·429·5xx 재시도 | `coupon`(같은 인스턴스) | 보내지 않고 시도 횟수도 올리지 않고 임대를 풀어 미룸(`CouponReply.NotSent` → `postpone`) |
+| order → coupon 명령 발행(confirm·release·restore) | Kafka 발행 타임아웃 3초. 실패는 `PENDING`으로 되돌리고 시도 +1·백오프. 결과가 없으면 결과 기한이 지나 같은 `commandId`로 재발행 | 두지 않음(Kafka 발행) | — |
 | order → 토스페이먼츠 confirm | `PAYING`을 커밋한 뒤 호출, 타임아웃은 결과 불명으로 대사가 마무리 | `tosspayments` | 이번 호출은 보내지 않았으므로 503(`PG_UNAVAILABLE`). 대사가 PG를 부르기 전에 시도를 조건부 `touch`로 집으므로, `PAYING` 이후 대사가 건드리지 않은 시도만 `READY`·주문 `PENDING`으로 되돌림. 대사가 집은 시도는 대사가 결과를 반영. 자동 재시도는 하지 않고, 대사의 재승인은 결과 불명으로 남겨 다음 회차로 |
 | order → 토스페이먼츠 취소 | 저장한 키·금액·사유로 재시도 | `tosspayments` | `PgUnavailableException`으로 트랜잭션을 되돌려 다음 회차로(사용자 취소 요청은 503). 14일 재전송 창은 의도 기록 시각부터 세므로, 막힌 채 14일이 지나면 사람 확인으로 넘어감(전송 시각을 PG 호출 전에 따로 커밋하려면 취소 트랜잭션 구조를 바꿔야 해 후속) |
 | notification → 문자·푸시 업체 | 실패마다 시도 횟수 증가, 5번이면 DEAD | `message-vendor` | 보내지 않고 시도 횟수도 올리지 않고 `PENDING`으로 미룸(업체 장애가 알림을 DEAD로 만들지 않게) |
@@ -129,7 +169,7 @@
   - `tosspayments`: `TossPaymentsFailurePredicate`(`PgTimeoutException`, `TossPaymentsApiException` 중 5xx·429)
   - `message-vendor`: `MessageSendFailedException`
 - `register-health-indicator: false`. 회로가 열렸다고 서버를 죽이지 않습니다.
-- 브레이커는 infra 어댑터(`HttpCouponAdapter`·`TossPaymentsAdapter`·`MessageVendorAdapter`) 안에서 `CircuitBreakerRegistry`로 꺼내 감싸고, `CallNotPermittedException`은 port의 결과나 예외(`ReserveResult.NotSent`·`CouponReply.NotSent`·`PgUnavailableException`·`MessageVendorUnavailableException`)로 번역합니다. 차단은 「보내지 않음」이라 결과 불명·발송 실패와 구분합니다. application은 Resilience4j를 모릅니다.
+- 브레이커는 infra 어댑터(`HttpCouponAdapter`·`TossPaymentsAdapter`·`MessageVendorAdapter`) 안에서 `CircuitBreakerRegistry`로 꺼내 감싸고, `CallNotPermittedException`은 port의 결과나 예외(`ReserveResult.NotSent`·`PgUnavailableException`·`MessageVendorUnavailableException`)로 번역합니다. 차단은 「보내지 않음」이라 결과 불명·발송 실패와 구분합니다. application은 Resilience4j를 모릅니다.
 - 재시도(`Retry`)는 넣지 않습니다. 재시도는 outbox 릴레이·대사·재발행 배치가 이미 맡고 있고, 결제 승인은 자동 재시도하지 않습니다. 격벽·TimeLimiter도 HTTP 클라이언트 타임아웃과 브레이커로 충분해 두지 않습니다.
 - 브레이커마다 열림 → 빠른 실패 → 반열림 복구를 통합 테스트로 확인합니다. 반열림은 레지스트리로 전환하고, 테스트마다 레지스트리를 초기화합니다.
 
@@ -141,7 +181,7 @@
 | api·worker | `commerce.role`이 `all`(기본, 속성이 없으면 전부)·`api`(컨트롤러만)·`worker`(스케줄러·Kafka 소비자만)를 고릅니다. 예: `java -jar order-service.jar --commerce.role=worker`. 서비스 `app/config/`의 `@ApiOnly`·`@WorkerOnly`가 `RoleCondition`을 걸고, 값이 틀리면(`wroker`) 기동에 실패합니다. `ArchitectureTest`는 `@RestController`가 `@ApiOnly`를, `presentation/scheduler`·`presentation/consumer` 클래스가 `@WorkerOnly`를 달았는지 확인하고, 역할 테스트(`OrderRoleTest`·`CouponRoleTest`)가 스케줄링을 켜는 설정까지 포함해 역할별 빈 정의를 확인합니다. 기존 `commerce.jobs-enabled`·`coupon.jobs-enabled`는 역할과 별개로 스케줄러만 끄는 스위치(테스트용)입니다. worker도 웹 서버는 떠 있고 컨트롤러가 없어 404입니다. notification은 나누지 않습니다 |
 | 나누는 기준 | 트래픽 모양이 달라 따로 늘려야 할 때, 한쪽이 죽어도 다른 쪽이 살아야 할 때, 보안 경계가 다를 때. 같은 트랜잭션·잠금으로 묶인 것은 나누지 않습니다 |
 | 동기 내부 호출 | REST(HTTP + JSON)를 씁니다. gRPC는 동기 호출이 여러 갈래로 늘거나 부채꼴 호출이 생기거나 내부 호출 지연이 p99를 좌우할 때 바꿉니다. 바깥 API는 REST로 둡니다 |
-| 비동기 | Kafka. 쿠폰 확정 계열을 Kafka 명령으로 옮기면 동기 내부 호출은 `reserve` 하나가 됩니다 |
+| 비동기 | Kafka. 쿠폰 확정 계열은 Kafka 명령으로 옮겼고 동기 내부 호출은 `reserve` 하나입니다 |
 | gateway | Spring Cloud Gateway Server WebFlux(Spring Cloud `2025.1.5`, Gateway `5.0.5`, 포트 8000). Redis 요청 제한(`RequestRateLimiter`)이 WebFlux에만 내장이라 이 유형을 골랐고, `2026.0`(Gateway 5.1)은 Boot 4.2용이라 쓰지 않습니다. 라우트는 `application.yml`의 바깥 API뿐이고 경로 우회는 `PathGuardFilter`가 400으로 막습니다. 업스트림은 `spring.cloud.discovery.client.simple.instances.<서비스>[n].uri`와 `lb://`로 가리키고 order는 라운드 로빈입니다. Gateway `Retry` 필터를 두지 않습니다(결제 승인 POST). 외부에는 gateway만 열고 서비스 포트는 사설 네트워크에 둡니다 |
 | 요청 제한 | gateway가 맡습니다. 접속 주소 키로 가입·로그인(`POST /users`, `POST /auth/tokens`)은 초당 2·버스트 10, 선착순 입장·대기열(`/coupon-templates/*/entries/**`, `/coupon-templates/*/queue/**`)은 초당 20·버스트 40이고 넘으면 429입니다. 값은 `commerce.rate-limit.account.*`·`commerce.rate-limit.first-come.*`로 바꿉니다. Redis가 죽거나 멈추면 제한 없이 통과합니다(요청을 막지 않음, Redis 타임아웃 200ms). `X-Forwarded-For`는 믿지 않습니다. 쿠폰의 서버별 상한(`LocalRateLimitConfig`)은 그대로 둡니다 |
 | 인증 | 서비스마다 JWT를 검증하고 gateway는 검증하지 않습니다. gateway는 `Authorization`을 그대로 전달하고, 쿠폰 `/internal/**`의 서비스 토큰도 그대로입니다 |
