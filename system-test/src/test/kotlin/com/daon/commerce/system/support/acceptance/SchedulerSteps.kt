@@ -2,12 +2,12 @@ package com.daon.commerce.system.support.acceptance
 
 import com.daon.commerce.system.support.AbstractAcceptanceTest
 
-class 배치Steps(private val acceptanceTest: AbstractAcceptanceTest) {
-    fun 쿠폰_명령을_보낸다() {
+class SchedulerSteps(private val acceptanceTest: AbstractAcceptanceTest) {
+    fun relayCouponCommands() {
         acceptanceTest.relayAll()
     }
 
-    fun 사건을_보낸다() {
+    fun relayOrderEvents() {
         repeat(EVENT_RELAY_ROUNDS) {
             if (acceptanceTest.relayOrderEventsService() == 0) {
                 return

@@ -13,7 +13,7 @@ import org.springframework.core.io.ClassPathResource
 class GatewayRoutesTest :
     DescribeSpec({
         val propertySource = YamlPropertySourceLoader()
-            .load("application", ClassPathResource("application.yml"))
+            .load("gateway", ClassPathResource("gateway.yml"))
             .single()
         val routes = Binder(ConfigurationPropertySources.from(propertySource).filterNotNull())
             .bind("spring.cloud.gateway.server.webflux", GatewayProperties::class.java)

@@ -16,6 +16,7 @@
 |---|---|
 | 서비스는 각자의 DB를 소유합니다. 다른 서비스와는 HTTP·Kafka로 통신합니다. `system-test`에서 네 서비스를 조립하고, gateway는 bootJar를 별도 프로세스로 띄웁니다(E2E). | Gradle 모듈 설정 검토, 통합 테스트 |
 | gateway는 `app` 모듈 하나입니다. core·infra·도메인이 없고 서비스 모듈을 의존하지 않습니다. 계층·서비스 경계 검사는 네 서비스에만 걸리고 gateway 소스는 코드 작성 규칙을 받습니다. WebFlux라 서비스의 webmvc와 클래스패스를 섞지 않습니다. | `CodeRuleTest`, E2E |
+| 설정 파일은 서비스마다 `<서비스>.yml`·`<서비스>-<프로필>.yml`이고 진입점이 `spring.config.name`을 지정합니다(`system-test`가 네 서비스를 한 클래스패스에 올려 `application.yml`이 섞이지 않게 함). | 기동 실패, `OrderRoleTest`, `GatewayEndToEndTest` |
 | `core`는 domain·application을 담습니다. domain은 Kotlin·Java와 자기 서비스의 domain에만 의존합니다. application은 domain·application과 Spring의 stereotype·transaction·dao, SLF4J를 사용합니다. | Gradle 컴파일, `LayerRuleTest` |
 | `infra`는 자기 서비스의 `core`에 의존합니다. `app`은 자기 서비스의 `core`·`infra`를 조립합니다. presentation과 infra 사이의 직접 참조는 금지합니다. | Gradle 컴파일, `LayerRuleTest` |
 | 폴더와 타입의 배치는 [DTO·폴더 배치표](dto.md)를 따릅니다. | `LayerRuleTest`의 모듈·계층 검사, 세부 배치는 리뷰 |
@@ -169,7 +170,7 @@
 | notification → 문자·푸시 업체 | 실패마다 시도 횟수 증가, 5번이면 DEAD | `message-vendor` | 보내지 않고 시도 횟수도 올리지 않고 `PENDING`으로 미룸(업체 장애가 알림을 DEAD로 만들지 않게) |
 | Redis · Kafka 발행 | 짧은 타임아웃과 503, outbox·재발행 배치 | 두지 않음 | — |
 
-- 설정은 heymoa와 같습니다: `COUNT_BASED` 10회, 최소 5회, 실패율 50%, 열림 30초, 반열림 3회.
+- 설정: `COUNT_BASED` 10회, 최소 5회, 실패율 50%, 열림 30초, 반열림 3회.
 - 실패로 세는 것은 5xx·타임아웃·연결 실패·429뿐입니다. 업무 거절(4xx)은 성공으로 셉니다.
   - `coupon`: `CouponUnavailableException`(연결 실패·타임아웃)과 `CouponFailurePredicate`(응답 5xx·429)
   - `tosspayments`: `TossPaymentsFailurePredicate`(`PgTimeoutException`, `TossPaymentsApiException` 중 5xx·429)
@@ -188,7 +189,7 @@
 | 나누는 기준 | 트래픽 모양이 달라 따로 늘려야 할 때, 한쪽이 죽어도 다른 쪽이 살아야 할 때, 보안 경계가 다를 때. 같은 트랜잭션·잠금으로 묶인 것은 나누지 않습니다 |
 | 동기 내부 호출 | REST(HTTP + JSON)를 씁니다. gRPC는 동기 호출이 여러 갈래로 늘거나 부채꼴 호출이 생기거나 내부 호출 지연이 p99를 좌우할 때 바꿉니다. 바깥 API는 REST로 둡니다 |
 | 비동기 | Kafka. 쿠폰 확정 계열은 Kafka 명령으로 옮겼고 동기 내부 호출은 `reserve` 하나입니다 |
-| gateway | Spring Cloud Gateway Server WebFlux(Spring Cloud `2025.1.5`, Gateway `5.0.5`, 포트 8000). Redis 요청 제한(`RequestRateLimiter`)이 WebFlux에만 내장이라 이 유형을 골랐고, `2026.0`(Gateway 5.1)은 Boot 4.2용이라 쓰지 않습니다. 라우트는 `application.yml`의 바깥 API뿐이고 경로 우회는 `PathGuardFilter`가 400으로 막습니다. 업스트림은 `spring.cloud.discovery.client.simple.instances.<서비스>[n].uri`와 `lb://`로 가리키고 order는 라운드 로빈입니다. Gateway `Retry` 필터를 두지 않습니다(결제 승인 POST). 외부에는 gateway만 열고 서비스 포트는 사설 네트워크에 둡니다 |
+| gateway | Spring Cloud Gateway Server WebFlux(Spring Cloud `2025.1.5`, Gateway `5.0.5`, 포트 8000). Redis 요청 제한(`RequestRateLimiter`)이 WebFlux에만 내장이라 이 유형을 골랐고, `2026.0`(Gateway 5.1)은 Boot 4.2용이라 쓰지 않습니다. 라우트는 `gateway.yml`의 바깥 API뿐이고 경로 우회는 `PathGuardFilter`가 400으로 막습니다. 업스트림은 `spring.cloud.discovery.client.simple.instances.<서비스>[n].uri`와 `lb://`로 가리키고 order는 라운드 로빈입니다. Gateway `Retry` 필터를 두지 않습니다(결제 승인 POST). 외부에는 gateway만 열고 서비스 포트는 사설 네트워크에 둡니다 |
 | 요청 제한 | gateway가 맡습니다. 접속 주소 키로 가입·로그인(`POST /users`, `POST /auth/tokens`)은 초당 2·버스트 10, 선착순 입장·대기열(`/coupon-templates/*/entries/**`, `/coupon-templates/*/queue/**`)은 초당 20·버스트 40이고 넘으면 429입니다. 값은 `commerce.rate-limit.account.*`·`commerce.rate-limit.first-come.*`로 바꿉니다. Redis가 죽거나 멈추면 제한 없이 통과합니다(요청을 막지 않음, Redis 타임아웃 200ms). `X-Forwarded-For`는 믿지 않습니다. 쿠폰의 서버별 상한(`LocalRateLimitConfig`)은 그대로 둡니다 |
 | 인증 | 서비스마다 JWT를 검증하고 gateway는 검증하지 않습니다. gateway는 `Authorization`을 그대로 전달하고, 쿠폰 `/internal/**`의 서비스 토큰도 그대로입니다 |
 | 한계 | 토큰 발급을 직접 구현했습니다. 운영이라면 IdP나 Spring Authorization Server를 씁니다. refresh 토큰·로그아웃·키 회전은 없습니다 |

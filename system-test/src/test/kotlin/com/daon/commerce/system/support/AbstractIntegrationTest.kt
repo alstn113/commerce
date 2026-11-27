@@ -60,7 +60,7 @@ import java.util.concurrent.atomic.AtomicLong
 @SpringBootTest(
     classes = [OrderApplication::class],
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    properties = ["commerce.jobs-enabled=false"],
+    properties = ["spring.config.name=order", "commerce.jobs-enabled=false"],
 )
 @Import(TestBeans::class)
 @ActiveProfiles(Env.TEST_PROFILE)

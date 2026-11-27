@@ -7,5 +7,7 @@ import org.springframework.boot.runApplication
 class GatewayApplication
 
 fun main(args: Array<String>) {
-    runApplication<GatewayApplication>(*args)
+    runApplication<GatewayApplication>(*args) {
+        setDefaultProperties(mapOf("spring.config.name" to "gateway"))
+    }
 }

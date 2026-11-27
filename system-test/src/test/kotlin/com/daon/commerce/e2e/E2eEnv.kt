@@ -92,6 +92,7 @@ object E2eEnv {
     val orderUrls: List<String> = (1..ORDER_SERVER_COUNT).map {
         baseUrlOf(
             SpringApplicationBuilder(OrderApplication::class.java)
+                .properties("spring.config.name=order")
                 .profiles(TEST_PROFILE)
                 .initializers(
                     ApplicationContextInitializer<GenericApplicationContext> { context ->

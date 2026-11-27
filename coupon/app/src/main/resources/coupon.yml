@@ -12,7 +12,7 @@ spring:
     username: root
     password: root
     hikari:
-      # 49: REPEATABLE READ의 gap lock 데드락을 피하려고 서비스 전체를 READ COMMITTED로 둡니다.
+      # REPEATABLE READ의 gap lock 데드락을 피하려고 서비스 전체를 READ COMMITTED로 둡니다.
       transaction-isolation: TRANSACTION_READ_COMMITTED
   task:
     scheduling:
@@ -57,6 +57,6 @@ commerce:
 coupon:
   jobs-enabled: true
   first-come:
-    admit-per-second: 500        # 대기열 입장 속도 = 발급 소비자가 감당할 속도(69 §4-0 어림: 초당 수백 장)
+    admit-per-second: 500        # 대기열 입장 속도 = 발급 소비자가 감당할 속도(어림: 초당 수백 장)
     pass-seconds: 60             # 입장권 유효 시간(쓰지 않으면 자리는 다음 사람에게)
     local-limit-per-second: 2000 # 서버 한 대가 받는 선착순 요청 상한, 넘치면 429

@@ -48,7 +48,7 @@ spring:
       ack-mode: manual   # 쿠폰 결과를 주문 DB에 반영한 뒤에만 오프셋을 넘김
 commerce:
   coupon-base-url: http://localhost:8081
-  pay-limit: 15m          # 결제 제한 시간 (51 §5)
+  pay-limit: 15m          # 결제 제한 시간
   reconcile-after: 1m     # PAYING/UNKNOWN 시도를 이만큼 지나면 PG에 대조
   manual-review-after: 30m
   # role: all(기본, 전부) | api(HTTP만) | worker(스케줄러만). 예: --commerce.role=worker

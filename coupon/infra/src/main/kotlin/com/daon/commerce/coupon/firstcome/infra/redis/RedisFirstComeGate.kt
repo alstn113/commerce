@@ -118,19 +118,19 @@ class RedisFirstComeGate(private val stringRedisTemplate: StringRedisTemplate) :
     }
 
     private fun limitKey(templateId: Long): String {
-        return "fc:{$templateId}:max"
+        return "coupon:first-come:{$templateId}:max"
     }
 
     private fun entriesKey(templateId: Long): String {
-        return "fc:{$templateId}:entries"
+        return "coupon:first-come:{$templateId}:entries"
     }
 
     private fun takenCountKey(templateId: Long): String {
-        return "fc:{$templateId}:count"
+        return "coupon:first-come:{$templateId}:count"
     }
 
     private fun passesKey(templateId: Long): String {
-        return "fc:{$templateId}:passes"
+        return "coupon:first-come:{$templateId}:passes"
     }
 
     companion object {
