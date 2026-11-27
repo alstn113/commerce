@@ -215,3 +215,14 @@
 | 서비스 전용 설정 키가 `commerce.`를 공유합니다. order의 `commerce.coupon-base-url`·`commerce.pay-limit`·`commerce.jobs-enabled` 등과 gateway의 `commerce.rate-limit.*`가 서비스 공통 키(`commerce.role`, `commerce.internal-service-token`)와 같은 접두사를 쓰고, 스케줄러 스위치 `jobs-enabled`는 `commerce.`·`coupon.`·`notification.`로 갈립니다 | 키가 yml·테스트·로드테스트 스크립트에 흩어져 있고 하나라도 놓치면 조용히 기본값으로 돌아가 이번 이름 변경에서는 옮기지 않았습니다. 옮길 때는 `order.*`·`gateway.*`로 나누고 키마다 값이 바인딩되는지 테스트로 확인합니다 |
 | 관리자 API(`POST /products`, `POST /coupon-templates`)의 익명·일반 사용자 거부는 서비스 테스트가 확인하고 gateway 경유 E2E는 관리자 성공만 봅니다 | 권한 판정은 서비스에만 있습니다 |
 | 제한 응답에 `X-RateLimit-*` 헤더가 실립니다 | 값은 비밀이 아닙니다 |
+
+### 이름 변경의 알려진 한계
+
+| 한계 | 지금 처리 |
+|---|---|
+| 주문·gateway의 설정 파일 이름이 `application.yml`에서 `<서비스>.yml`(`spring.config.name`)로 바뀌었습니다. `./config/application.yml`을 쓰던 배포는 그 파일을 읽지 못합니다 | 이 저장소는 배포 설정을 추적하지 않고 coupon·notification·user는 이미 같은 방식입니다. 외부 설정 파일 이름을 `<서비스>.yml`로 바꿔 배포합니다 |
+| Kafka DLT 레코드의 예외 헤더(`kafka_dlt-exception-*`)와 로거 이름은 패키지 이름을 담아 루트 패키지 변경으로 값이 바뀌었습니다(`…notification.Dlt`는 `…notification.DeadLetter`가 됨) | 진단용이고 읽는 소비자가 없습니다. 저장소 밖의 로그 검색·알림 규칙은 새 이름으로 고쳐야 합니다 |
+| `reconciliation_items.ours`는 `InternalPayment.toString()`을 저장하므로 이름 변경 전 행은 `OurPayment(`, 이후 행은 `InternalPayment(`로 시작합니다. 대사 로그의 `ours=`도 `internal=`로 바뀌었습니다 | 사람이 읽는 진단 값이고 읽어서 해석하는 코드가 없습니다. 열 이름은 적용된 마이그레이션이라 유지합니다 |
+| 포트 이름의 자동 검사(`ArchitectureTest`)는 `application/port` 아래 최상위 타입의 `Repository`·`Port` 접미사만 봅니다. `PublishPort` 구분과 그 폴더 밖에 둔 포트는 보지 못합니다 | 리뷰가 봅니다([DTO·폴더 배치표](dto.md)) |
+| ArchUnit 동결 저장소가 `allowStoreCreation=true`라 규칙 설명(키)이 어긋나면 위반이 조용히 다시 동결됩니다 | 이번 변경에서 재동결 흔적은 없었습니다(`git status`로 확인). 정적 분석 도입 단계에서 다시 정합니다 |
+| 선착순 Redis 키 접두 `fc:`는 약어지만 문자열 키이고, 진행 중인 행사의 대기 순번·입장권이 배포 중 끊기지 않게 유지합니다 | 바꾸려면 진행 중인 행사가 없을 때 키를 옮깁니다 |

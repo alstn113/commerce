@@ -142,13 +142,13 @@ class RedisWaitingRoom(private val stringRedisTemplate: StringRedisTemplate) : W
 
     private fun keysOf(templateId: Long): List<String> {
         return listOf(
-            "coupon:first-come:{$templateId}:max",
-            "coupon:first-come:{$templateId}:count",
-            "coupon:first-come:{$templateId}:queue",
-            "coupon:first-come:{$templateId}:passes",
-            "coupon:first-come:{$templateId}:admit",
-            "coupon:first-come:{$templateId}:seq",
-            "coupon:first-come:{$templateId}:entries",
+            "fc:{$templateId}:max",
+            "fc:{$templateId}:count",
+            "fc:{$templateId}:queue",
+            "fc:{$templateId}:passes",
+            "fc:{$templateId}:admit",
+            "fc:{$templateId}:seq",
+            "fc:{$templateId}:entries",
         )
     }
 

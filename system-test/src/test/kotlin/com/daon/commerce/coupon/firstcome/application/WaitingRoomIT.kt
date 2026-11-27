@@ -45,7 +45,7 @@ class WaitingRoomIT : AbstractIntegrationTest() {
     }
 
     private fun passAdmitLockOfThisSecond(templateId: Long) {
-        redisCli("DEL", "coupon:first-come:{$templateId}:admit")
+        redisCli("DEL", "fc:{$templateId}:admit")
     }
 
     private fun redisCli(vararg arguments: String) {
@@ -92,7 +92,7 @@ class WaitingRoomIT : AbstractIntegrationTest() {
         val templateId = template(maxIssue = 100, firstCome = true, waitingRoom = true)
         join(templateId, 1)
         admit() shouldBe 1
-        redisCli("HSET", "coupon:first-come:{$templateId}:passes", "1", "1")
+        redisCli("HSET", "fc:{$templateId}:passes", "1", "1")
         enter(templateId, 1).map["code"] shouldBe "NOT_ADMITTED"
         myPosition(templateId, 1).map["status"] shouldBe "NONE"
     }
@@ -122,11 +122,11 @@ class WaitingRoomIT : AbstractIntegrationTest() {
         (1L..3L).forEach { userId ->
             join(templateId, userId)
         }
-        redisCli("DEL", "coupon:first-come:{$templateId}:seq")
+        redisCli("DEL", "fc:{$templateId}:seq")
         join(templateId, 4).map["rank"] shouldBe 3
         admit() shouldBe 3
         enter(templateId, 1).status shouldBe 202
-        redisCli("DEL", "coupon:first-come:{$templateId}:entries")
+        redisCli("DEL", "fc:{$templateId}:entries")
         passAdmitLockOfThisSecond(templateId)
         admit() shouldBe 0
         join(templateId, 5).map["code"] shouldBe "QUEUE_RECOVERING"
@@ -139,7 +139,7 @@ class WaitingRoomIT : AbstractIntegrationTest() {
         (1L..3L).forEach { userId ->
             join(templateId, userId)
         }
-        redisCli("DEL", "coupon:first-come:{$templateId}:count")
+        redisCli("DEL", "fc:{$templateId}:count")
         join(templateId, 4).status shouldBe 503
         myPosition(templateId, 2).map["code"] shouldBe "QUEUE_RECOVERING"
         admit() shouldBe 0
@@ -151,12 +151,12 @@ class WaitingRoomIT : AbstractIntegrationTest() {
     fun `입장권은 행사 종료를 넘지 않고 안 쓰면 필드째 만료된다`() {
         val templateId = template(maxIssue = 100, firstCome = true, waitingRoom = true)
         join(templateId, 1)
-        redisCli("PEXPIRE", "coupon:first-come:{$templateId}:max", "5000")
+        redisCli("PEXPIRE", "fc:{$templateId}:max", "5000")
         admit() shouldBe 1
         (myPosition(templateId, 1).map["passSeconds"] as Number).toInt() shouldBe 5
         val fieldTimeToLive =
             Env.redis
-                .execInContainer("redis-cli", "HPTTL", "coupon:first-come:{$templateId}:passes", "FIELDS", "1", "1")
+                .execInContainer("redis-cli", "HPTTL", "fc:{$templateId}:passes", "FIELDS", "1", "1")
                 .stdout
                 .trim()
                 .lines()
@@ -168,7 +168,7 @@ class WaitingRoomIT : AbstractIntegrationTest() {
     @Test
     fun `대기열 여부는 Redis를 잃고 복구해도 유지된다`() {
         val templateId = template(maxIssue = 10, firstCome = true, waitingRoom = true)
-        redisCli("DEL", "coupon:first-come:{$templateId}:max", "coupon:first-come:{$templateId}:count")
+        redisCli("DEL", "fc:{$templateId}:max", "fc:{$templateId}:count")
         recoverTwice()
         enter(templateId, 1).map["code"] shouldBe "NOT_ADMITTED"
     }

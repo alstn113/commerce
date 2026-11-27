@@ -111,8 +111,8 @@ class FirstComeCouponIT : AbstractIntegrationTest() {
         eventually {
             issuedCount(templateId) shouldBe 2
         }
-        redisCli("DEL", "coupon:first-come:{$templateId}:entries")
-        redisCli("SET", "coupon:first-come:{$templateId}:count", "0")
+        redisCli("DEL", "fc:{$templateId}:entries")
+        redisCli("SET", "fc:{$templateId}:count", "0")
         (3L..4L).forEach { userId ->
             enter(templateId, userId).status shouldBe 202
         }
@@ -147,7 +147,7 @@ class FirstComeCouponIT : AbstractIntegrationTest() {
     @Test
     fun `Redis에 이벤트가 안 열렸으면 복구 배치가 DB 기준으로 다시 연다`() {
         val templateId = template(maxIssue = 5, firstCome = true)
-        redisCli("DEL", "coupon:first-come:{$templateId}:max")
+        redisCli("DEL", "fc:{$templateId}:max")
         enter(templateId, 1).map["code"] shouldBe "NOT_FIRST_COME"
         recover(templateId)
         enter(templateId, 1).status shouldBe 202
@@ -191,12 +191,7 @@ class FirstComeCouponIT : AbstractIntegrationTest() {
         (1L..2L).forEach { userId ->
             enter(templateId, userId).status shouldBe 202
         }
-        redisCli(
-            "DEL",
-            "coupon:first-come:{$templateId}:max",
-            "coupon:first-come:{$templateId}:entries",
-            "coupon:first-come:{$templateId}:count",
-        )
+        redisCli("DEL", "fc:{$templateId}:max", "fc:{$templateId}:entries", "fc:{$templateId}:count")
         recover(templateId)
         enter(templateId, 3).map["code"] shouldBe "SOLD_OUT"
         enter(templateId, 1).map["code"] shouldBe "ALREADY_ENTERED"
@@ -205,8 +200,8 @@ class FirstComeCouponIT : AbstractIntegrationTest() {
     @Test
     fun `Redis엔 당첨인데 DB 접수가 없으면 같은 사람의 재시도로 이어서 접수한다`() {
         val templateId = template(maxIssue = 5, firstCome = true)
-        redisCli("HSET", "coupon:first-come:{$templateId}:entries", "8", "0")
-        redisCli("INCR", "coupon:first-come:{$templateId}:count")
+        redisCli("HSET", "fc:{$templateId}:entries", "8", "0")
+        redisCli("INCR", "fc:{$templateId}:count")
         entryStatus(templateId, 8) shouldBe "NONE"
         enter(templateId, 8).status shouldBe 202
         eventually {
@@ -218,7 +213,7 @@ class FirstComeCouponIT : AbstractIntegrationTest() {
     fun `순번 키만 잃으면 0부터 세지 않고 닫았다가 복구 배치가 DB 기준으로 다시 연다`() {
         val templateId = template(maxIssue = 1, firstCome = true)
         enter(templateId, 1).status shouldBe 202
-        redisCli("DEL", "coupon:first-come:{$templateId}:count")
+        redisCli("DEL", "fc:{$templateId}:count")
         enter(templateId, 2).map["code"] shouldBe "NOT_FIRST_COME"
         recover(templateId)
         enter(templateId, 2).map["code"] shouldBe "SOLD_OUT"
@@ -236,9 +231,8 @@ class FirstComeCouponIT : AbstractIntegrationTest() {
                 .trim()
                 .toLong()
         }
-        (expireTimeOf("coupon:first-come:{$templateId}:entries") > 0) shouldBe true
-        expireTimeOf("coupon:first-come:{$templateId}:entries") shouldBe
-            expireTimeOf("coupon:first-come:{$templateId}:max")
+        (expireTimeOf("fc:{$templateId}:entries") > 0) shouldBe true
+        expireTimeOf("fc:{$templateId}:entries") shouldBe expireTimeOf("fc:{$templateId}:max")
     }
 
     @Test
@@ -248,7 +242,7 @@ class FirstComeCouponIT : AbstractIntegrationTest() {
         eventually {
             entryStatus(templateId, 1) shouldBe "ISSUED"
         }
-        redisCli("DEL", "coupon:first-come:{$templateId}:entries")
+        redisCli("DEL", "fc:{$templateId}:entries")
         enter(templateId, 1).map["code"] shouldBe "NOT_FIRST_COME"
         recover(templateId)
         enter(templateId, 1).map["code"] shouldBe "ALREADY_ENTERED"
