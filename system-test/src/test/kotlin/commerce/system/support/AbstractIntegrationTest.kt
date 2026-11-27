@@ -119,6 +119,11 @@ abstract class AbstractIntegrationTest {
             return Env.notificationApp.getBean(FakeMessageSender::class.java)
         }
 
+    val faultyUsageResultPublisher: FaultyUsageResultPublisher
+        get() {
+            return Env.couponApp.getBean(FaultyUsageResultPublisher::class.java)
+        }
+
     val dispatchNotificationsService: DispatchNotificationsService
         get() {
             return Env.notificationApp.getBean(DispatchNotificationsService::class.java)
@@ -171,6 +176,7 @@ abstract class AbstractIntegrationTest {
         TestClock.reset()
         faultyCouponHttp.reset()
         faultyCouponCommandPublisher.reset()
+        faultyUsageResultPublisher.reset()
         fakeTossPayments.reset()
         faultyEventPublisher.failNext.set(0)
         fakeMessageSender.reset()

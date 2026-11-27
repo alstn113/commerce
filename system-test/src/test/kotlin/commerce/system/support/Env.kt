@@ -1,10 +1,12 @@
 package commerce.system.support
 
 import commerce.coupon.CouponApplication
+import commerce.coupon.usage.infra.kafka.KafkaUsageResultPublisher
 import commerce.notification.NotificationApplication
 import commerce.user.UserApplication
 import org.apache.kafka.clients.admin.AdminClient
 import org.apache.kafka.clients.admin.NewTopic
+import org.springframework.beans.factory.config.BeanDefinitionCustomizer
 import org.springframework.boot.builder.SpringApplicationBuilder
 import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext
 import org.springframework.context.ApplicationContextInitializer
@@ -17,6 +19,7 @@ import org.testcontainers.containers.MySQLContainer
 import org.testcontainers.kafka.KafkaContainer
 import java.sql.DriverManager
 import java.time.Duration
+import java.util.function.Supplier
 
 object Env {
     const val TEST_PROFILE = "test"
@@ -65,7 +68,7 @@ object Env {
         SpringApplicationBuilder(CouponApplication::class.java)
             .properties("spring.config.name=coupon")
             .profiles(TEST_PROFILE)
-            .initializers(testClockInitializer())
+            .initializers(testClockInitializer(), faultyUsageResultPublisherInitializer())
             .run(
                 "--server.port=0",
                 "--spring.datasource.url=${url("coupon_db")}",
@@ -123,6 +126,16 @@ object Env {
     private fun testClockInitializer(): ApplicationContextInitializer<GenericApplicationContext> {
         return ApplicationContextInitializer<GenericApplicationContext> { context ->
             context.beanFactory.registerSingleton("clock", TestClock)
+        }
+    }
+
+    private fun faultyUsageResultPublisherInitializer(): ApplicationContextInitializer<GenericApplicationContext> {
+        return ApplicationContextInitializer<GenericApplicationContext> { context ->
+            context.registerBean(
+                FaultyUsageResultPublisher::class.java,
+                Supplier { FaultyUsageResultPublisher(context.getBean(KafkaUsageResultPublisher::class.java)) },
+                BeanDefinitionCustomizer { definition -> definition.isPrimary = true },
+            )
         }
     }
 
