@@ -1,9 +1,12 @@
+import com.linecorp.support.project.multi.recipe.configureByTypeHaving
+import com.linecorp.support.project.multi.recipe.configureByTypePrefix
 import io.spring.gradle.dependencymanagement.dsl.DependencyManagementExtension
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension
 import org.springframework.boot.gradle.tasks.bundling.BootJar
 
 plugins {
+    alias(libs.plugins.build.recipe)
     alias(libs.plugins.kotlin.jvm) apply false
     alias(libs.plugins.kotlin.spring) apply false
     alias(libs.plugins.spring.boot) apply false
@@ -16,19 +19,9 @@ plugins {
 
 val catalog = libs
 
-@Suppress("UNCHECKED_CAST")
-val projectFlags = gradle.extra["projectFlags"] as Map<String, Set<String>>
-
-fun Project.flags(): Set<String> = projectFlags[path] ?: emptySet()
-
-fun projectsWithFlags(vararg flags: String): List<Project> =
-    subprojects.filter { project ->
-        project.flags().containsAll(flags.toList())
-    }
-
 val services = listOf("order", "coupon", "notification", "user")
 
-configure(projectsWithFlags("kotlin")) {
+configureByTypePrefix("kotlin") {
     apply(plugin = "org.jetbrains.kotlin.jvm")
     apply(plugin = "org.jetbrains.kotlin.plugin.spring")
     apply(plugin = "io.spring.dependency-management")
@@ -72,11 +65,11 @@ configure(projectsWithFlags("kotlin")) {
     }
 
     dependencies {
-        "implementation"("org.jetbrains.kotlin:kotlin-reflect")
+        "implementation"(catalog.kotlin.reflect)
         "testImplementation"(catalog.kotest.runner.junit5)
         "testImplementation"(catalog.kotest.assertions.core)
         "testImplementation"(catalog.mockk)
-        "testRuntimeOnly"("org.junit.platform:junit-platform-launcher")
+        "testRuntimeOnly"(catalog.junit.platform.launcher)
     }
 
     tasks.withType<Test> {
@@ -85,28 +78,27 @@ configure(projectsWithFlags("kotlin")) {
     }
 }
 
-configure(projectsWithFlags("core")) {
+configureByTypeHaving("core") {
     dependencies {
-        "implementation"("org.springframework:spring-context")
-        "implementation"("org.springframework:spring-tx")
-        "implementation"("org.slf4j:slf4j-api")
+        "implementation"(catalog.spring.context)
+        "implementation"(catalog.spring.tx)
+        "implementation"(catalog.slf4j.api)
     }
 }
 
-configure(projectsWithFlags("infra")) {
+configureByTypeHaving("infra") {
     val service = parent!!.name
 
     dependencies {
         "implementation"(project(":$service:core"))
-        "implementation"("org.springframework.boot:spring-boot-starter-jdbc")
-        "implementation"("org.springframework.boot:spring-boot-starter-flyway")
-        "implementation"("tools.jackson.module:jackson-module-kotlin")
-        "implementation"("org.flywaydb:flyway-mysql")
-        "runtimeOnly"("com.mysql:mysql-connector-j")
+        "implementation"(catalog.spring.boot.starter.flyway)
+        "implementation"(catalog.jackson.module.kotlin)
+        "implementation"(catalog.flyway.mysql)
+        "runtimeOnly"(catalog.mysql.connector.j)
     }
 }
 
-configure(projectsWithFlags("app")) {
+configureByTypeHaving("app") {
     apply(plugin = "org.springframework.boot")
 
     val service = parent!!.name
@@ -114,10 +106,8 @@ configure(projectsWithFlags("app")) {
     dependencies {
         "implementation"(project(":$service:core"))
         "implementation"(project(":$service:infra"))
-        "implementation"("org.springframework.boot:spring-boot-starter-webmvc")
-        "implementation"("org.springframework.boot:spring-boot-starter-jdbc")
-        "implementation"("org.springframework.boot:spring-boot-starter-flyway")
-        "implementation"("tools.jackson.module:jackson-module-kotlin")
+        "implementation"(catalog.spring.boot.starter.webmvc)
+        "implementation"(catalog.jackson.module.kotlin)
     }
 
     tasks.named<BootJar>("bootJar") {
@@ -125,7 +115,7 @@ configure(projectsWithFlags("app")) {
     }
 }
 
-configure(projectsWithFlags("jpa")) {
+configureByTypeHaving("jpa") {
     apply(plugin = "org.jetbrains.kotlin.plugin.jpa")
     apply(plugin = "org.jetbrains.kotlin.plugin.allopen")
     apply(plugin = "com.google.devtools.ksp")
@@ -137,69 +127,71 @@ configure(projectsWithFlags("jpa")) {
     }
 
     dependencies {
-        "implementation"("org.springframework.boot:spring-boot-starter-data-jpa")
+        "implementation"(catalog.spring.boot.starter.data.jpa)
         "implementation"(catalog.querydsl.jpa)
         "ksp"(catalog.querydsl.ksp.codegen)
     }
 }
 
-configure(projectsWithFlags("kafka")) {
+configureByTypeHaving("jdbc") {
     dependencies {
-        "implementation"("org.springframework.boot:spring-boot-starter-kafka")
+        "implementation"(catalog.spring.boot.starter.jdbc)
     }
 }
 
-configure(projectsWithFlags("redis")) {
+configureByTypeHaving("kafka") {
     dependencies {
-        "implementation"("org.springframework.boot:spring-boot-starter-data-redis")
+        "implementation"(catalog.spring.boot.starter.kafka)
     }
 }
 
-configure(projectsWithFlags("resilience")) {
+configureByTypeHaving("redis") {
+    dependencies {
+        "implementation"(catalog.spring.boot.starter.data.redis)
+    }
+}
+
+configureByTypeHaving("resilience") {
     dependencies {
         "implementation"(catalog.resilience4j.spring.boot4)
     }
 }
 
-configure(projectsWithFlags("security")) {
+configureByTypeHaving("security") {
     dependencies {
-        "implementation"("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server")
+        "implementation"(catalog.spring.boot.starter.security.oauth2.resource.server)
     }
 }
 
-configure(projectsWithFlags("validation")) {
+configureByTypeHaving("validation") {
     dependencies {
-        "implementation"("org.springframework.boot:spring-boot-starter-validation")
+        "implementation"(catalog.spring.boot.starter.validation)
     }
 }
 
-project(":order:infra") {
+configureByTypeHaving("restclient") {
     dependencies {
-        "implementation"("org.springframework.boot:spring-boot-starter-restclient")
+        "implementation"(catalog.spring.boot.starter.restclient)
     }
 }
 
-configure(projectsWithFlags("system-test")) {
+configureByTypeHaving("systemtest") {
     dependencies {
         services.forEach { service ->
             "testImplementation"(project(":$service:core"))
             "testImplementation"(project(":$service:infra"))
             "testImplementation"(project(":$service:app"))
         }
-        "testImplementation"("org.springframework.boot:spring-boot-starter-test")
-        "testImplementation"("org.springframework.boot:spring-boot-starter-webmvc")
-        "testImplementation"("org.springframework.boot:spring-boot-starter-jdbc")
-        "testImplementation"("org.springframework.boot:spring-boot-starter-flyway")
-        "testImplementation"("org.springframework.boot:spring-boot-starter-kafka")
-        "testImplementation"("org.springframework.boot:spring-boot-starter-data-redis")
-        "testImplementation"("org.springframework.boot:spring-boot-starter-restclient")
-        "testImplementation"("tools.jackson.module:jackson-module-kotlin")
+        "testImplementation"(catalog.spring.boot.starter.test)
+        "testImplementation"(catalog.spring.boot.starter.webmvc)
+        "testImplementation"(catalog.spring.boot.starter.jdbc)
+        "testImplementation"(catalog.spring.boot.starter.kafka)
+        "testImplementation"(catalog.jackson.module.kotlin)
         "testImplementation"(catalog.archunit)
         "testImplementation"(catalog.spring.security.oauth2.jose)
         "testImplementation"(catalog.resilience4j.spring.boot4)
-        "testImplementation"("org.testcontainers:testcontainers-mysql")
-        "testImplementation"("org.testcontainers:testcontainers-kafka")
-        "testRuntimeOnly"("com.mysql:mysql-connector-j")
+        "testImplementation"(catalog.testcontainers.mysql)
+        "testImplementation"(catalog.testcontainers.kafka)
     }
 
     val testSourceSet = the<SourceSetContainer>()["test"]

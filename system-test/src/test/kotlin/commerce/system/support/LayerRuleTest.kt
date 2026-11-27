@@ -9,7 +9,7 @@ class LayerRuleTest :
     DescribeSpec({
         val rootDirectory = generateSequence(File("").absoluteFile) { directory -> directory.parentFile }
             .first { directory -> File(directory, "settings.gradle.kts").exists() }
-        val modules = Regex("includeWithFlags\\(\":([a-z:-]+)\"")
+        val modules = Regex("include\\(\":([a-z:-]+)\"\\)")
             .findAll(File(rootDirectory, "settings.gradle.kts").readText())
             .map { match -> match.groupValues[1].replace(':', '/') }
             .toList()

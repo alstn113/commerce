@@ -30,7 +30,7 @@
 ./gradlew :order:core:test
 ```
 
-JDK 25 툴체인을 사용합니다. 커밋 전 두 번째 명령을 실행합니다. 통합·E2E 테스트를 실행하려면 Docker가 필요합니다.
+JDK 25 툴체인을 사용합니다. 커밋 전 두 번째 명령을 실행합니다. 통합·E2E 테스트를 실행하려면 Docker가 필요합니다. 새 모듈은 `settings.gradle.kts`에 `include` 한 줄과 모듈 `gradle.properties`의 `type=`으로 추가하고, 의존성은 `gradle/libs.versions.toml`에 둡니다([빌드 type](.harness/rules/architecture.md#빌드-type)).
 
 ## 변경 범위
 

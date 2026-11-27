@@ -22,6 +22,34 @@
 
 `LayerRuleTest`는 읽은 계층이 비어 있거나 해소된 예외가 허용 목록에 남아 있으면 실패합니다. 기존 위반 허용 목록은 줄여 갑니다. 구문 검사로 확인하기 어려운 실제 타입 의존까지 자동 검사할 필요가 생기면 컴파일 결과를 검사하는 도구 도입을 리뷰에서 판단합니다.
 
+### 빌드 type
+
+모듈 구성은 [LINE build-recipe-plugin](https://github.com/line/gradle-multi-project-support)으로 합니다. `settings.gradle.kts`는 `include(":order:core")`를 한 줄에 하나 쓰고, 각 모듈의 `gradle.properties`에 `type=`을 둡니다. 루트 `build.gradle.kts`가 `configureByTypePrefix("kotlin")`과 `configureByTypeHaving("조각")`으로 의존성과 플러그인을 붙입니다(type을 `-`로 나눈 조각). 의존성 좌표는 모두 `gradle/libs.versions.toml`에 두고, 빌드 스크립트에 `"group:artifact"` 문자열을 쓰지 않습니다(`CodeRuleTest`).
+
+| 조각 | 붙는 것 |
+|---|---|
+| `kotlin` | Kotlin·JDK 25, Boot BOM, Spotless, kotlin-reflect, Kotest·MockK |
+| `core` | spring-context·tx, SLF4J |
+| `infra` | 자기 `core`, Flyway(+MySQL), jackson-module-kotlin, MySQL 드라이버 |
+| `app` | Boot 플러그인, 자기 `core`·`infra`, webmvc, jackson-module-kotlin, `<서비스>-service.jar` |
+| `jpa` | data-jpa(JDBC 포함), Querydsl(KSP), JPA·allopen 플러그인 |
+| `jdbc` `kafka` `redis` `resilience` `security` `validation` `restclient` | 각 스타터(Resilience4j, OAuth2 리소스 서버) |
+| `systemtest` | 네 서비스 전체와 Testcontainers·ArchUnit, `e2eTest` 작업 |
+
+| 모듈 | type |
+|---|---|
+| `*:core` | `kotlin-core` |
+| `order:infra` | `kotlin-infra-jpa-kafka-resilience-restclient` |
+| `coupon:infra` | `kotlin-infra-jpa-kafka-redis` |
+| `notification:infra` | `kotlin-infra-jpa-resilience` |
+| `user:infra` | `kotlin-infra-jpa-security` |
+| `order:app` | `kotlin-app-jdbc-kafka-security` |
+| `coupon:app`, `notification:app` | `kotlin-app-kafka-security` |
+| `user:app` | `kotlin-app-security-validation` |
+| `system-test` | `kotlin-systemtest` |
+
+조각은 그 모듈이 컴파일에 쓰는 것만 붙입니다. app이 런타임에만 필요한 Flyway·Redis·Resilience4j는 infra에서 따라옵니다. `./gradlew allProjectReport`로 모듈마다 붙은 조각을 봅니다.
+
 ## 인증
 
 | 규칙 | 검사 방법 |

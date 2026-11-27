@@ -31,6 +31,17 @@ class CodeRuleTest :
                 violations.shouldBeEmpty()
             }
 
+            it("빌드 스크립트는 의존성 좌표 문자열 대신 버전 카탈로그를 쓴다") {
+                val coordinate = Regex("\"[a-z0-9.]+:[a-z0-9-]+(:[^\"]*)?\"")
+                val violations = buildScripts.flatMap { buildScript ->
+                    buildScript.lines
+                        .withIndex()
+                        .filter { indexedLine -> coordinate.containsMatchIn(indexedLine.value) }
+                        .map { indexedLine -> "${buildScript.path}:${indexedLine.index + 1}" }
+                }
+                violations.shouldBeEmpty()
+            }
+
             it("함수는 표현식 본문 대신 블록 본문과 return으로 쓴다") {
                 val violations = sourceFiles.flatMap { sourceFile ->
                     findExpressionBodyLines(sourceFile.lines).map { lineIndex -> "${sourceFile.path}:${lineIndex + 1}" }
@@ -174,7 +185,7 @@ private fun findRootDirectory(): File {
 
 private fun findSourceFiles(rootDirectory: File): List<SourceFile> {
     val settingsText = File(rootDirectory, "settings.gradle.kts").readText()
-    val modulePaths = Regex("includeWithFlags\\(\":([a-z:-]+)\"")
+    val modulePaths = Regex("include\\(\":([a-z:-]+)\"\\)")
         .findAll(settingsText)
         .map { match -> match.groupValues[1].replace(':', '/') }
         .toList()
@@ -192,7 +203,10 @@ private fun findSourceFiles(rootDirectory: File): List<SourceFile> {
 private fun findBuildScripts(rootDirectory: File): List<SourceFile> {
     return rootDirectory
         .walkTopDown()
-        .onEnter { directory -> directory.name !in setOf("build", ".gradle", ".git", "node_modules") }
+        .onEnter { directory ->
+            directory == rootDirectory ||
+                directory.name !in setOf("build", ".gradle", ".git", "node_modules")
+        }
         .filter { file -> file.name.endsWith(".gradle.kts") }
         .map { file -> readSourceFile(rootDirectory, file) }
         .toList()

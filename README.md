@@ -31,6 +31,7 @@ user/         core · infra(JPA·BCrypt·JWT 서명) · app(가입·로그인·J
 system-test/  통합·API·인수 테스트, LayerRuleTest
 ```
 
+- 모듈 구성은 각 모듈 `gradle.properties`의 `type=`(LINE build-recipe-plugin), 의존성 좌표는 `gradle/libs.versions.toml`에 있습니다([빌드 type](.harness/rules/architecture.md#빌드-type)).
 - core에는 Spring context·tx와 SLF4J가 있습니다. 모듈과 계층 경계는 [아키텍처 규칙](.harness/rules/architecture.md#서비스와-모듈)을 따릅니다.
 - 서비스끼리는 서로의 모듈을 의존하지 않습니다(HTTP·Kafka로만). 서버를 나눌 때 `order/*`만 떼어 가면 됩니다.
 
