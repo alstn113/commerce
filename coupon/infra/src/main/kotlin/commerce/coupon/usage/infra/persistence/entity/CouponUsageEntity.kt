@@ -1,0 +1,30 @@
+package commerce.coupon.usage.infra.persistence.entity
+
+import commerce.coupon.usage.domain.CouponUsage
+import commerce.coupon.usage.domain.UsageStatus
+import jakarta.persistence.Entity
+import jakarta.persistence.Id
+import jakarta.persistence.Table
+import java.time.Instant
+
+@Entity
+@Table(name = "coupon_usages")
+class CouponUsageEntity(
+    @Id
+    var usageId: String,
+    var orderId: Long?,
+    var paymentAttemptId: String,
+    var userCouponId: Long,
+    var status: String,
+    var discountAmount: Long?,
+    var updatedAt: Instant,
+) {
+    fun toDomain() =
+        CouponUsage(
+            usageId = usageId,
+            attemptId = paymentAttemptId,
+            userCouponId = userCouponId,
+            status = UsageStatus.valueOf(status),
+            discount = discountAmount,
+        )
+}

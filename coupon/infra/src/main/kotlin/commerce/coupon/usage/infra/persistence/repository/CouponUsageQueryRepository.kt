@@ -1,0 +1,33 @@
+package commerce.coupon.usage.infra.persistence.repository
+
+import com.querydsl.jpa.JPAExpressions
+import com.querydsl.jpa.impl.JPAQueryFactory
+import commerce.coupon.usage.domain.UsageStatus
+import commerce.coupon.usage.infra.persistence.entity.QCouponUsageCommandEntity
+import commerce.coupon.usage.infra.persistence.entity.QCouponUsageEntity
+import org.springframework.stereotype.Repository
+import java.time.Instant
+
+@Repository
+class CouponUsageQueryRepository(private val queryFactory: JPAQueryFactory) {
+    fun findClosedWithCommands(
+        before: Instant,
+        limit: Int,
+    ): List<String> {
+        val usage = QCouponUsageEntity.couponUsageEntity
+        val command = QCouponUsageCommandEntity.couponUsageCommandEntity
+        val closed = UsageStatus.entries.filter { it.closed }.map { it.name }
+        val hasCommands =
+            JPAExpressions
+                .selectOne()
+                .from(command)
+                .where(command.usageId.eq(usage.usageId))
+                .exists()
+        return queryFactory
+            .select(usage.usageId)
+            .from(usage)
+            .where(usage.status.`in`(closed), usage.updatedAt.lt(before), hasCommands)
+            .limit(limit.toLong())
+            .fetch()
+    }
+}

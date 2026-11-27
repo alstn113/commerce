@@ -25,12 +25,12 @@ class WaitingRoomService(private val room: WaitingRoom, private val policy: Wait
         }
         return when (p) {
             is WaitingRoom.Position.Waiting -> {
-                val etaSec = p.rank / policy.admitPerSecond.coerceAtLeast(1)
+                val etaSec = policy.etaSeconds(p.rank)
                 // 순번이 멀면 덜 자주 묻게: 예상 대기의 절반, 1~10초
-                WaitingRoomResult.Waiting(rank = p.rank, etaSeconds = etaSec, pollAfterMs = (etaSec * 500).coerceIn(1_000, 10_000))
+                WaitingRoomResult.Waiting(rank = p.rank, etaSeconds = etaSec, pollAfterMs = policy.pollAfterMs(etaSec))
             }
             // 올림: 999ms 남았는데 0초로 보이지 않게. 정확한 값은 passMs
-            is WaitingRoom.Position.Admitted -> WaitingRoomResult.Admitted(passSeconds = (p.remainingMs + 999) / 1000, passMs = p.remainingMs)
+            is WaitingRoom.Position.Admitted -> WaitingRoomResult.Admitted(passSeconds = policy.passSeconds(p.remainingMs), passMs = p.remainingMs)
             WaitingRoom.Position.SoldOut -> throw CouponSoldOutException(templateId)
             WaitingRoom.Position.NoQueue -> throw WaitingRoomNotFoundException(templateId)
             WaitingRoom.Position.Recovering -> throw WaitingRoomRecoveringException(templateId) // 일부 키 유실: 줄은 그대로, 복구 뒤 다시 물으면 됨

@@ -1,7 +1,6 @@
 package commerce.coupon.usage.application
 
 import commerce.coupon.common.application.port.UserCouponRepository
-import commerce.coupon.common.domain.UserCouponStatus
 import commerce.coupon.usage.application.dto.ReserveCommand
 import commerce.coupon.usage.application.dto.UsageCommandResult
 import commerce.coupon.usage.application.dto.UsageOutcome
@@ -9,6 +8,7 @@ import commerce.coupon.usage.application.port.UsageRepository
 import commerce.coupon.usage.domain.CouponUsage
 import commerce.coupon.usage.domain.Seq
 import commerce.coupon.usage.domain.UsageStatus
+import commerce.coupon.usage.domain.service.CouponReservationPolicy
 import commerce.coupon.usage.domain.usageIdOf
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -28,18 +28,22 @@ class ReserveCouponService(
         usages.lock(usageId)?.let { return replayReserve(it, hash) }
 
         val coupon = coupons.findReservable(userCouponId)
-        if (coupon == null || coupon.userId != c.userId) return UsageCommandResult(UsageOutcome.COUPON_NOT_FOUND)
         // 51 §4-1: 조건은 승인 전에 최종 금액으로 한 번에 검증하고, 할인액은 여기서 고정합니다.
-        if (!coupon.policy.meetsMinimum(c.finalOrderAmount)) return UsageCommandResult(UsageOutcome.MIN_ORDER_AMOUNT_NOT_MET)
-        val discount = coupon.policy.discountFor(c.finalOrderAmount)
+        val discount = when (val decision = CouponReservationPolicy.decide(coupon?.userId, c.userId, coupon?.policy, c.finalOrderAmount)) {
+            CouponReservationPolicy.Decision.CouponNotFound -> return UsageCommandResult(UsageOutcome.COUPON_NOT_FOUND)
+            CouponReservationPolicy.Decision.MinimumNotMet -> return UsageCommandResult(UsageOutcome.MIN_ORDER_AMOUNT_NOT_MET)
+            is CouponReservationPolicy.Decision.Reserve -> decision.discount
+        }
         val now = clock.instant()
 
         if (!coupons.tryReserve(userCouponId, c.userId, c.paymentAttemptId, now)) {
             // 진 쪽: 같은 예약이 동시에 들어와 먼저 커밋됐을 수 있으니 사용 건부터 다시 봅니다(잠금 순서 사용 건 → 쿠폰).
             usages.lock(usageId)?.let { return replayReserve(it, hash) }
             val (status, holder) = coupons.status(userCouponId) // 이유 판정은 잠금 없이
-            return if (status == UserCouponStatus.ISSUED) UsageCommandResult(UsageOutcome.COUPON_EXPIRED)
-            else UsageCommandResult(UsageOutcome.COUPON_HELD, holderAttemptId = holder)
+            return when (CouponReservationPolicy.lossReason(status)) {
+                CouponReservationPolicy.Loss.EXPIRED -> UsageCommandResult(UsageOutcome.COUPON_EXPIRED)
+                CouponReservationPolicy.Loss.HELD -> UsageCommandResult(UsageOutcome.COUPON_HELD, holderAttemptId = holder)
+            }
         }
         usages.insert(usageId, c.orderId, c.paymentAttemptId, userCouponId, UsageStatus.RESERVED, discount, now)
         return log.record(usageId, Seq.RESERVE, "reserve", hash, UsageCommandResult(UsageOutcome.RESERVED, usageId = usageId, discountAmount = discount))
