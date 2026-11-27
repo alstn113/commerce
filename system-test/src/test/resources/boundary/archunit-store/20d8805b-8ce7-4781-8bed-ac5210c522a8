@@ -1,0 +1,5 @@
+Constructor <commerce.order.payment.presentation.api.DevController.<init>(commerce.order.payment.infra.toss.TossPaymentsClient, org.springframework.jdbc.core.simple.JdbcClient)> has parameter of type <commerce.order.payment.infra.toss.TossPaymentsClient> in (DevController.kt:0)
+Field <commerce.order.payment.presentation.api.DevController.tossPaymentsClient> has type <commerce.order.payment.infra.toss.TossPaymentsClient> in (DevController.kt:0)
+Method <commerce.order.payment.presentation.api.DevController.authenticate(commerce.order.payment.presentation.api.dto.DevAuthenticateRequest)> calls method <commerce.order.payment.infra.toss.FakeTossPayments.authenticate(java.lang.String, long)> in (DevController.kt:23)
+Method <commerce.order.payment.presentation.api.DevController.consistency()> calls method <commerce.order.payment.infra.toss.FakeTossPayments.getConfirmCalls()> in (DevController.kt:39)
+Method <commerce.order.payment.presentation.api.DevController.fakeTossPayments()> has return type <commerce.order.payment.infra.toss.FakeTossPayments> in (DevController.kt:0)

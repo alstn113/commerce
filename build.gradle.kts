@@ -176,6 +176,7 @@ configure(projectsWithFlags("system-test")) {
         "testImplementation"("org.springframework.boot:spring-boot-starter-data-redis")
         "testImplementation"("org.springframework.boot:spring-boot-starter-restclient")
         "testImplementation"("tools.jackson.module:jackson-module-kotlin")
+        "testImplementation"(catalog.archunit)
         "testImplementation"("org.testcontainers:testcontainers-mysql")
         "testImplementation"("org.testcontainers:testcontainers-kafka")
         "testRuntimeOnly"("com.mysql:mysql-connector-j")
