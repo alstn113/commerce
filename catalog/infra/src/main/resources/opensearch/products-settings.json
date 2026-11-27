@@ -1,0 +1,37 @@
+{
+  "number_of_shards": 1,
+  "refresh_interval": "1s",
+  "analysis": {
+    "tokenizer": {
+      "product_nori_index": {
+        "type": "nori_tokenizer",
+        "decompound_mode": "mixed",
+        "user_dictionary_rules": ["애플워치 애플 워치", "에어팟 에어 팟", "삼성전자 삼성 전자"]
+      },
+      "product_nori_search": {
+        "type": "nori_tokenizer",
+        "decompound_mode": "none",
+        "user_dictionary_rules": ["애플워치 애플 워치", "에어팟 에어 팟", "삼성전자 삼성 전자"]
+      }
+    },
+    "filter": {
+      "product_pos": {"type": "nori_part_of_speech"},
+      "product_synonym": {
+        "type": "synonym_graph",
+        "synonyms": ["노트북, 랩탑", "핸드폰, 휴대폰, 스마트폰", "티셔츠, 반팔티"]
+      }
+    },
+    "analyzer": {
+      "product_index": {
+        "type": "custom",
+        "tokenizer": "product_nori_index",
+        "filter": ["lowercase", "product_pos"]
+      },
+      "product_search": {
+        "type": "custom",
+        "tokenizer": "product_nori_search",
+        "filter": ["lowercase", "product_pos", "product_synonym"]
+      }
+    }
+  }
+}
