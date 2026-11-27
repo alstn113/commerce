@@ -6,6 +6,7 @@ import commerce.user.domain.Email
 import commerce.user.domain.User
 import commerce.user.infra.persistence.entity.UserEntity
 import commerce.user.infra.persistence.repository.UserJpaRepository
+import org.hibernate.exception.ConstraintViolationException
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Component
@@ -30,8 +31,16 @@ class UserPersistenceAdapter(private val userJpaRepository: UserJpaRepository) :
         try {
             return checkNotNull(userJpaRepository.saveAndFlush(entity).id) { "user not persisted" }
         } catch (exception: DataIntegrityViolationException) {
-            throw EmailAlreadyUsedException(exception)
+            if (violatesEmailUnique(exception)) {
+                throw EmailAlreadyUsedException(exception)
+            }
+            throw exception
         }
+    }
+
+    private fun violatesEmailUnique(exception: DataIntegrityViolationException): Boolean {
+        val constraintName = (exception.cause as? ConstraintViolationException)?.constraintName ?: return false
+        return constraintName.substringAfterLast('.') == EMAIL_UNIQUE_KEY
     }
 
     @Transactional(readOnly = true)
@@ -42,5 +51,9 @@ class UserPersistenceAdapter(private val userJpaRepository: UserJpaRepository) :
     @Transactional(readOnly = true)
     override fun findById(id: Long): User? {
         return userJpaRepository.findByIdOrNull(id)?.toDomain()
+    }
+
+    companion object {
+        private const val EMAIL_UNIQUE_KEY = "uk_users_email"
     }
 }
