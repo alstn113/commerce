@@ -16,7 +16,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.FutureTask
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.TimeoutException
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import java.util.function.Supplier
 import javax.sql.DataSource
@@ -27,6 +27,7 @@ class BacklogAgeMeterBinder(private val dataSource: DataSource, private val cloc
     SmartLifecycle {
     private val log = LoggerFactory.getLogger(javaClass)
     private val oldestAt = AtomicReference(clock.instant())
+    private val reading = AtomicBoolean(false)
 
     @Volatile
     private var refresher: ScheduledExecutorService? = null
@@ -78,6 +79,7 @@ class BacklogAgeMeterBinder(private val dataSource: DataSource, private val cloc
     }
 
     private fun readOldest(observedAt: Instant): Instant? {
+        check(reading.compareAndSet(false, true)) { "previous read is still running" }
         val task = FutureTask(
             Callable {
                 dataSource.connection.use { connection ->
@@ -85,14 +87,19 @@ class BacklogAgeMeterBinder(private val dataSource: DataSource, private val cloc
                 }
             },
         )
-        Thread.startVirtualThread(task)
+        Thread.startVirtualThread {
+            try {
+                task.run()
+            } finally {
+                reading.set(false)
+            }
+        }
         try {
             return task.get(READ_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)
-        } catch (timeout: TimeoutException) {
-            task.cancel(true)
-            throw timeout
         } catch (failure: ExecutionException) {
             throw failure.cause ?: failure
+        } finally {
+            task.cancel(true)
         }
     }
 

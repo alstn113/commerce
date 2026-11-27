@@ -15,6 +15,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource
 import java.time.Duration
 import java.time.LocalDateTime
 import java.time.ZoneOffset
+import kotlin.concurrent.thread
 
 class BacklogAgeMeterBinderIT : AbstractIntegrationTest() {
     private lateinit var flakyDataSource: FlakyDataSource
@@ -96,6 +97,40 @@ class BacklogAgeMeterBinderIT : AbstractIntegrationTest() {
         binder.stop()
 
         eventually { threadCount() shouldBe threadCount }
+    }
+
+    @Test
+    fun `읽기가 끝나지 않은 동안 다음 주기는 연결을 새로 열지 않고 건너뛴다`() {
+        val release = flakyDataSource.hangNextConnection()
+        val stuckRefresh = thread { binder.refresh() }
+        eventually { flakyDataSource.connectionCount.get() shouldBe 1 }
+
+        LogCapture(BacklogAgeMeterBinder::class.java).use { logCapture ->
+            binder.refresh()
+
+            logCapture.warnings shouldContainExactly listOf(
+                "backlog age refresh failed: pipeline=first-come, " +
+                    "cause=java.lang.IllegalStateException: previous read is still running",
+            )
+        }
+        flakyDataSource.connectionCount.get() shouldBe 1
+
+        release.countDown()
+        stuckRefresh.join()
+        binder.refresh()
+
+        flakyDataSource.connectionCount.get() shouldBe 2
+    }
+
+    @Test
+    fun `멈추면 끝나지 않은 읽기를 취소한다`() {
+        flakyDataSource.hangNextConnection()
+
+        binder.start()
+        eventually { flakyDataSource.connectionCount.get() shouldBe 1 }
+        binder.stop()
+
+        eventually { flakyDataSource.interruptedWhileHanging.get() shouldBe 1 }
     }
 
     private fun age(): Double {

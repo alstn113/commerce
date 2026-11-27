@@ -100,6 +100,19 @@ tests:
         exp_samples:
           - labels: 'slo:error_ratio:1h{slo="order-request"}'
             value: 0
+      - expr: 1 - last_over_time(slo:error_ratio:28d[20m])
+        eval_time: 70m
+        exp_samples:
+          - labels: '{slo="coupon-followup"}'
+            value: 1
+          - labels: '{slo="notification-fresh"}'
+            value: 1
+          - labels: '{slo="order-request"}'
+            value: 1
+          - labels: '{slo="payment-safety"}'
+            value: 1
+          - labels: '{slo="ranking-fresh"}'
+            value: 1
 
   - name: 신선도형에서 필수 pipeline 하나만 빠져도 그 SLO만 page가 울린다
     interval: 1m
@@ -128,10 +141,6 @@ tests:
       - eval_time: 70m
         alertname: SloBurnPage
         exp_alerts:
-          - exp_labels: {severity: page, slo: catalog-fresh}
-            exp_annotations:
-              summary: "SLO catalog-fresh의 오류 예산이 빠르게 줄고 있습니다 (1시간 번레이트 14.4배 초과)"
-              runbook: "운영 대시보드에서 slo를 확인하고 장애 확인 런북의 해당 행을 따라갑니다. 최근 재시작이 있으면 되돌리기가 먼저입니다."
           - exp_labels: {severity: page, slo: coupon-followup}
             exp_annotations:
               summary: "SLO coupon-followup의 오류 예산이 빠르게 줄고 있습니다 (1시간 번레이트 14.4배 초과)"
@@ -143,6 +152,10 @@ tests:
           - exp_labels: {severity: page, slo: payment-safety}
             exp_annotations:
               summary: "SLO payment-safety의 오류 예산이 빠르게 줄고 있습니다 (1시간 번레이트 14.4배 초과)"
+              runbook: "운영 대시보드에서 slo를 확인하고 장애 확인 런북의 해당 행을 따라갑니다. 최근 재시작이 있으면 되돌리기가 먼저입니다."
+          - exp_labels: {severity: page, slo: ranking-fresh}
+            exp_annotations:
+              summary: "SLO ranking-fresh의 오류 예산이 빠르게 줄고 있습니다 (1시간 번레이트 14.4배 초과)"
               runbook: "운영 대시보드에서 slo를 확인하고 장애 확인 런북의 해당 행을 따라갑니다. 최근 재시작이 있으면 되돌리기가 먼저입니다."
       - eval_time: 70m
         alertname: TargetDown
@@ -202,6 +215,32 @@ tests:
               summary: "SLO coupon-followup의 오류 예산이 빠르게 줄고 있습니다 (1시간 번레이트 14.4배 초과)"
               runbook: "운영 대시보드에서 slo를 확인하고 장애 확인 런북의 해당 행을 따라갑니다. 최근 재시작이 있으면 되돌리기가 먼저입니다."
 
+  - name: 이중 노출에서 한쪽이 NaN이면 다른 쪽이 0이어도 나쁨이다
+    interval: 1m
+    input_series:
+      - {series: 'commerce_backlog_age_seconds{pipeline="coupon-command",application="order",role="api"}', values: '0+0x200'}
+      - {series: 'commerce_backlog_age_seconds{pipeline="coupon-command",application="order",role="worker"}', values: 'NaN+0x200'}
+      - *first_come
+      - *order_event
+      - *notification
+      - *payment_recheck
+      - *reconcile
+      - *popular_snapshot
+    promql_expr_test:
+      - expr: slo:fresh_ok:bool{slo="coupon-followup"}
+        eval_time: 10m
+        exp_samples:
+          - labels: 'slo:fresh_ok:bool{slo="coupon-followup"}'
+            value: 0
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: SloBurnPage
+        exp_alerts:
+          - exp_labels: {severity: page, slo: coupon-followup}
+            exp_annotations:
+              summary: "SLO coupon-followup의 오류 예산이 빠르게 줄고 있습니다 (1시간 번레이트 14.4배 초과)"
+              runbook: "운영 대시보드에서 slo를 확인하고 장애 확인 런북의 해당 행을 따라갑니다. 최근 재시작이 있으면 되돌리기가 먼저입니다."
+
   - name: 스크레이프가 3분 넘게 끊기면 TargetDown이 울린다
     interval: 1m
     input_series:
@@ -226,46 +265,51 @@ tests:
               summary: "order host:9080를 긁어 오지 못합니다"
               runbook: "프로세스와 포트를 확인해 재기동합니다. 관리 포트 인수(--management.server.port)를 빼먹으면 -1로 닫힌 채 뜹니다."
 
-  - name: 색인 지연이 60초를 넘는 구간은 S6이 나쁨이다
+  - name: 색인 사건이 오래 없어 index-lag만 계속 커져도 S6은 나쁨이 아니고 page가 울리지 않는다
     interval: 1m
     input_series:
-      - {series: 'commerce_backlog_age_seconds{pipeline="index-lag",application="catalog",role="all"}', values: '0+0x9 90+0x9 60+0x100'}
+      - *coupon_command
+      - *first_come
+      - *order_event
+      - *notification
+      - *payment_recheck
+      - *reconcile
+      - {series: 'commerce_backlog_age_seconds{pipeline="index-lag",application="catalog",role="all"}', values: '0+60x200'}
       - *popular_snapshot
     promql_expr_test:
-      - expr: slo:fresh_ok:bool{slo="catalog-fresh"}
-        eval_time: 5m
-        exp_samples:
-          - labels: 'slo:fresh_ok:bool{slo="catalog-fresh"}'
-            value: 1
-      - expr: slo:fresh_ok:bool{slo="catalog-fresh"}
+      - expr: slo:fresh_ok:bool{slo="ranking-fresh"}
         eval_time: 15m
         exp_samples:
-          - labels: 'slo:fresh_ok:bool{slo="catalog-fresh"}'
-            value: 0
-      - expr: slo:fresh_ok:bool{slo="catalog-fresh"}
-        eval_time: 30m
-        exp_samples:
-          - labels: 'slo:fresh_ok:bool{slo="catalog-fresh"}'
+          - labels: 'slo:fresh_ok:bool{slo="ranking-fresh"}'
             value: 1
+      - expr: slo:error_ratio:1h{slo="ranking-fresh"}
+        eval_time: 70m
+        exp_samples:
+          - labels: 'slo:error_ratio:1h{slo="ranking-fresh"}'
+            value: 0
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: SloBurnPage
+        exp_alerts: []
 
-  - name: 인기 스냅샷이 30초보다 오래되면 S6이 나쁨이다
+  - name: 랭킹 스냅샷이 30초보다 오래되면 S6이 나쁨이다
     interval: 1m
     input_series:
       - *index_lag
       - {series: 'commerce_backlog_age_seconds{pipeline="popular-snapshot",application="catalog",role="all"}', values: '0+0x9 40+0x9 30+0x100'}
     promql_expr_test:
-      - expr: slo:fresh_ok:bool{slo="catalog-fresh"}
+      - expr: slo:fresh_ok:bool{slo="ranking-fresh"}
         eval_time: 5m
         exp_samples:
-          - labels: 'slo:fresh_ok:bool{slo="catalog-fresh"}'
+          - labels: 'slo:fresh_ok:bool{slo="ranking-fresh"}'
             value: 1
-      - expr: slo:fresh_ok:bool{slo="catalog-fresh"}
+      - expr: slo:fresh_ok:bool{slo="ranking-fresh"}
         eval_time: 15m
         exp_samples:
-          - labels: 'slo:fresh_ok:bool{slo="catalog-fresh"}'
+          - labels: 'slo:fresh_ok:bool{slo="ranking-fresh"}'
             value: 0
-      - expr: slo:fresh_ok:bool{slo="catalog-fresh"}
+      - expr: slo:fresh_ok:bool{slo="ranking-fresh"}
         eval_time: 30m
         exp_samples:
-          - labels: 'slo:fresh_ok:bool{slo="catalog-fresh"}'
+          - labels: 'slo:fresh_ok:bool{slo="ranking-fresh"}'
             value: 1

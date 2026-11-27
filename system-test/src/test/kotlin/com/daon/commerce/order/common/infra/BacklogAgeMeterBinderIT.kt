@@ -19,6 +19,7 @@ import java.time.Duration
 import java.time.LocalDateTime
 import java.time.ZoneOffset
 import javax.sql.DataSource
+import kotlin.concurrent.thread
 
 class BacklogAgeMeterBinderIT : AbstractIntegrationTest() {
     @Autowired lateinit var dataSource: DataSource
@@ -162,6 +163,42 @@ class BacklogAgeMeterBinderIT : AbstractIntegrationTest() {
 
         binder.isRunning shouldBe false
         eventually { threadCount() shouldBe threadCount }
+    }
+
+    @Test
+    fun `읽기가 끝나지 않은 파이프라인은 다음 주기에 건너뛰고 나머지는 계속 읽는다`() {
+        val release = flakyDataSource.hangNextConnection()
+        val stuckRefresh = thread { binder.refresh() }
+        eventually { flakyDataSource.connectionCount.get() shouldBe 1 }
+        TestClock.advance(Duration.ofSeconds(60))
+
+        LogCapture(BacklogAgeMeterBinder::class.java).use { logCapture ->
+            binder.refresh()
+
+            logCapture.warnings shouldBe listOf(
+                "backlog age refresh failed: pipeline=${BacklogPipeline.COUPON_COMMAND.tag}, " +
+                    "cause=java.lang.IllegalStateException: previous read is still running",
+            )
+        }
+        age(BacklogPipeline.COUPON_COMMAND) shouldBe 60.0
+        age(BacklogPipeline.ORDER_EVENT) shouldBe 0.0
+
+        release.countDown()
+        stuckRefresh.join()
+        binder.refresh()
+
+        age(BacklogPipeline.COUPON_COMMAND) shouldBe 0.0
+    }
+
+    @Test
+    fun `멈추면 끝나지 않은 읽기를 취소한다`() {
+        flakyDataSource.hangNextConnection()
+
+        binder.start()
+        eventually { flakyDataSource.connectionCount.get() shouldBe 1 }
+        binder.stop()
+
+        eventually { flakyDataSource.interruptedWhileHanging.get() shouldBe 1 }
     }
 
     private fun age(pipeline: BacklogPipeline): Double {

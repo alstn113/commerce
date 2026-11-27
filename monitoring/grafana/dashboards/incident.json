@@ -824,7 +824,7 @@
       "id": 19,
       "type": "timeseries",
       "title": "적체 나이",
-      "description": "",
+      "description": "항목이 없으면 0~15초입니다. index-lag은 마지막으로 색인한 상품 사건의 나이라서 상품 변경이 없으면 계속 늘어나는 것이 정상이고, 검색 반영이 늦는지 볼 때만 읽는 진단 값입니다(SLO 아님).",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"

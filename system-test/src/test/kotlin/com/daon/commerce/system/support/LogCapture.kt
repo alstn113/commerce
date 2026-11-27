@@ -20,6 +20,13 @@ class LogCapture(loggerType: Class<*>) : AutoCloseable {
                 .map { event -> event.formattedMessage }
         }
 
+    val errors: List<String>
+        get() {
+            return appender.list
+                .filter { event -> event.level == Level.ERROR }
+                .map { event -> event.formattedMessage }
+        }
+
     override fun close() {
         logger.detachAppender(appender)
     }

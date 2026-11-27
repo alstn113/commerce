@@ -57,11 +57,16 @@ management:
     port: -1   # 관리 포트를 켤 때는 실행 인수 --management.server.port=<서비스 포트 + 1000>. 루프백에만 바인딩
     address: 127.0.0.1
   endpoints:
+    access:
+      default: none
     web:
       exposure:
         include: prometheus
       discovery:
         enabled: false
+  endpoint:
+    prometheus:
+      access: read-only
   metrics:
     distribution:
       slo:

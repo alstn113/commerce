@@ -158,7 +158,7 @@
       "id": 1,
       "type": "table",
       "title": "SLO 현황 (28일 롤링)",
-      "description": "예산 잔량은 1에서 (오류율 ÷ 허용 오류율)을 뺀 값입니다. 10% 미만이면 빨강, 30% 미만이면 주황입니다. 1시간 번레이트 1이면 예산을 딱 소진하는 속도이고 14.4가 page 기준입니다. 요청형 SLO는 부하가 없으면 데이터가 없습니다.",
+      "description": "28일 값은 15분마다 기록돼 20분 안의 마지막 값을 씁니다. 예산 잔량은 1에서 (오류율 ÷ 허용 오류율)을 뺀 값입니다. 10% 미만이면 빨강, 30% 미만이면 주황입니다. 1시간 번레이트 1이면 예산을 딱 소진하는 속도이고 14.4가 page 기준입니다. 요청형 SLO는 부하가 없으면 데이터가 없습니다.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -184,7 +184,7 @@
         },
         {
           "refId": "B",
-          "expr": "1 - slo:error_ratio:28d",
+          "expr": "1 - last_over_time(slo:error_ratio:28d[20m])",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -196,7 +196,7 @@
         },
         {
           "refId": "C",
-          "expr": "1 - (slo:error_ratio:28d / slo:error_budget:ratio)",
+          "expr": "1 - (last_over_time(slo:error_ratio:28d[20m]) / slo:error_budget:ratio)",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -489,7 +489,7 @@
       "id": 6,
       "type": "timeseries",
       "title": "적체 나이",
-      "description": "항목이 없으면 0~15초입니다. coupon-command·first-come 120초, order-event·notification 60초, payment-recheck 180초, reconcile 30분, index-lag 60초, popular-snapshot 30초가 SLO 임계입니다.",
+      "description": "항목이 없으면 0~15초입니다. coupon-command·first-come 120초, order-event·notification 60초, payment-recheck 180초, reconcile 30분, popular-snapshot 30초가 SLO 임계입니다. index-lag은 SLO가 아니라 장애 확인 화면에서만 봅니다.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -503,7 +503,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (pipeline) (commerce_backlog_age_seconds)",
+          "expr": "max by (pipeline) (commerce_backlog_age_seconds{pipeline!=\"index-lag\"})",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"

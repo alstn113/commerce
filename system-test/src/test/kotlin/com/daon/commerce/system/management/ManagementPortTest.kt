@@ -12,11 +12,13 @@ import com.daon.commerce.system.support.TextHttp
 import com.daon.commerce.user.UserApplication
 import com.daon.commerce.user.application.port.AccessTokenPort
 import com.daon.commerce.user.domain.UserRole
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
 import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.BeanCreationException
 import org.springframework.boot.builder.SpringApplicationBuilder
 import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext
 import java.net.ServerSocket
@@ -90,6 +92,44 @@ class ManagementPortTest {
         ).use { context -> assertOnlyPrometheusIsOpen(context, accessToken = null) }
     }
 
+    @Test
+    fun `노출 목록을 와일드카드로 넓혀도 prometheus 밖 엔드포인트는 접근 권한이 없어 열리지 않는다`() {
+        start(
+            application = UserApplication::class.java,
+            configName = "user",
+            "--management.endpoints.web.exposure.include=*",
+            "--spring.datasource.url=${Env.url("user_db")}",
+        ).use { context ->
+            val accessToken = context
+                .getBean(AccessTokenPort::class.java)
+                .issue(
+                    userId = 1,
+                    role = UserRole.ADMIN,
+                    issuedAt = Instant.now(),
+                ).accessToken
+            val management = "http://127.0.0.1:${context.environment.getRequiredProperty("management.server.port")}"
+
+            TextHttp.get("$management/actuator/prometheus").status shouldBe 200
+            WIDE_EXPOSURE_PATHS.forEach { path ->
+                TextHttp.get(management + path, accessToken).status shouldBe 404
+            }
+        }
+    }
+
+    @Test
+    fun `관리 주소를 루프백이 아닌 값으로 풀면 기동하지 못한다`() {
+        val failure = shouldThrow<BeanCreationException> {
+            start(
+                application = UserApplication::class.java,
+                configName = "user",
+                "--management.server.address=0.0.0.0",
+                "--spring.datasource.url=${Env.url("user_db")}",
+            )
+        }
+
+        failure.stackTraceToString() shouldContain "management.server.address는 루프백이어야 합니다: 0.0.0.0"
+    }
+
     private fun start(
         application: Class<*>,
         configName: String,
@@ -140,6 +180,16 @@ class ManagementPortTest {
             "/orders",
             "/cart",
             "/catalog/search",
+        )
+        private val WIDE_EXPOSURE_PATHS = listOf(
+            "/actuator/health",
+            "/actuator/env",
+            "/actuator/loggers",
+            "/actuator/beans",
+            "/actuator/configprops",
+            "/actuator/heapdump",
+            "/actuator/threaddump",
+            "/actuator/mappings",
         )
         private val MAIN_PORT_PATHS = listOf(
             "/actuator",

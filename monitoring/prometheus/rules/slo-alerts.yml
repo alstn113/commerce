@@ -58,4 +58,4 @@ groups:
           severity: ticket
         annotations:
           summary: "{{ $labels.application }}에 ERROR 로그가 있습니다"
-          runbook: "해당 서비스 로그의 ALERT 줄을 찾아 런북 12행의 표로 갈라 봅니다. ALERT가 없으면 매핑 누락 500(코드 버그)이라 이슈 1건입니다."
+          runbook: "해당 서비스 로그의 ERROR 원문을 확인합니다. ALERT 줄이면 런북 12행의 표로 갈라 보고, 아니면 예외와 스택으로 원인을 찾아 코드 버그면 이슈 1건입니다."

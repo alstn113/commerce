@@ -8,9 +8,11 @@ import com.daon.commerce.order.reconciliation.application.dto.TransactionReconci
 import com.daon.commerce.order.reconciliation.domain.ReconciliationIssue
 import com.daon.commerce.system.support.AbstractIntegrationTest
 import com.daon.commerce.system.support.FaultyTossPayments.Fault
+import com.daon.commerce.system.support.LogCapture
 import com.daon.commerce.system.support.TestClock
 import com.daon.commerce.system.support.toTimestamp
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldNotContain
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import java.time.Duration
@@ -117,7 +119,12 @@ class ReconcileTransactionsServiceIT : AbstractIntegrationTest() {
             cancelAmount = 10_000,
             idempotencyKey = "cancel:x",
         )
-        reconcile().issues shouldBe mapOf(ReconciliationIssue.CANCEL_MISMATCH to 1)
+        LogCapture(ReconcileTransactionsService::class.java).use { logCapture ->
+            reconcile().issues shouldBe mapOf(ReconciliationIssue.CANCEL_MISMATCH to 1)
+
+            logCapture.errors shouldBe listOf("ALERT reconcile CANCEL_MISMATCH ${paid.attemptId}")
+            logCapture.errors.single() shouldNotContain paymentKey(paid.attemptId!!)
+        }
     }
 
     @Test

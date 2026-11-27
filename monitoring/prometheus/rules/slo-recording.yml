@@ -5,23 +5,22 @@ groups:
       - record: slo:fresh_ok:bool
         labels: {slo: coupon-followup}
         expr: |
-          ((max(commerce_backlog_age_seconds{pipeline="coupon-command"}) <= bool 120) or on() vector(0))
-          * ((max(commerce_backlog_age_seconds{pipeline="first-come"}) <= bool 120) or on() vector(0))
+          (min(commerce_backlog_age_seconds{pipeline="coupon-command"} <= bool 120) or on() vector(0))
+          * (min(commerce_backlog_age_seconds{pipeline="first-come"} <= bool 120) or on() vector(0))
       - record: slo:fresh_ok:bool
         labels: {slo: notification-fresh}
         expr: |
-          ((max(commerce_backlog_age_seconds{pipeline="order-event"}) <= bool 60) or on() vector(0))
-          * ((max(commerce_backlog_age_seconds{pipeline="notification"}) <= bool 60) or on() vector(0))
+          (min(commerce_backlog_age_seconds{pipeline="order-event"} <= bool 60) or on() vector(0))
+          * (min(commerce_backlog_age_seconds{pipeline="notification"} <= bool 60) or on() vector(0))
       - record: slo:fresh_ok:bool
         labels: {slo: payment-safety}
         expr: |
-          ((max(commerce_backlog_age_seconds{pipeline="payment-recheck"}) <= bool 180) or on() vector(0))
-          * ((max(commerce_backlog_age_seconds{pipeline="reconcile"}) <= bool 1800) or on() vector(0))
+          (min(commerce_backlog_age_seconds{pipeline="payment-recheck"} <= bool 180) or on() vector(0))
+          * (min(commerce_backlog_age_seconds{pipeline="reconcile"} <= bool 1800) or on() vector(0))
       - record: slo:fresh_ok:bool
-        labels: {slo: catalog-fresh}
+        labels: {slo: ranking-fresh}
         expr: |
-          ((max(commerce_backlog_age_seconds{pipeline="index-lag"}) <= bool 60) or on() vector(0))
-          * ((max(commerce_backlog_age_seconds{pipeline="popular-snapshot"}) <= bool 30) or on() vector(0))
+          min(commerce_backlog_age_seconds{pipeline="popular-snapshot"} <= bool 30) or on() vector(0)
       - record: slo:good_events:5m
         labels: {slo: order-request}
         expr: |
@@ -138,7 +137,7 @@ groups:
         labels: {slo: payment-safety}
         expr: vector(0.005)
       - record: slo:error_budget:ratio
-        labels: {slo: catalog-fresh}
+        labels: {slo: ranking-fresh}
         expr: vector(0.01)
   - name: slo-3d
     interval: 5m

@@ -6,7 +6,6 @@ import com.daon.commerce.order.ordering.application.port.OrderRepository
 import com.daon.commerce.order.payment.application.PaymentResultHandler
 import com.daon.commerce.order.payment.application.port.PaymentAttemptRepository
 import com.daon.commerce.order.payment.application.port.PaymentGatewayPort
-import com.daon.commerce.order.payment.domain.InternalPayment
 import com.daon.commerce.order.payment.domain.PaymentOutcome
 import com.daon.commerce.order.payment.domain.PgPayment
 import com.daon.commerce.order.payment.domain.PgTransaction
@@ -139,7 +138,6 @@ class ReconcileTransactionsService(
         val action = actOn(
             issue = issue,
             attemptId = attemptId,
-            internalPayment = internalPayment,
             pgPayment = pgPayment,
         )
         reconciliationRepository.addItem(
@@ -156,12 +154,7 @@ class ReconcileTransactionsService(
         return issue
     }
 
-    private fun actOn(
-        issue: ReconciliationIssue,
-        attemptId: String,
-        internalPayment: InternalPayment?,
-        pgPayment: PgPayment?,
-    ): String {
+    private fun actOn(issue: ReconciliationIssue, attemptId: String, pgPayment: PgPayment?): String {
         if (issue == ReconciliationIssue.APPLY_APPROVAL) {
             paymentResultHandler.apply(
                 orderId = checkNotNull(paymentAttemptRepository.find(attemptId)).orderId,
@@ -175,7 +168,7 @@ class ReconcileTransactionsService(
             netCancel(attemptId, approvedPayment)
             return "망취소 ${approvedPayment.totalAmount - approvedPayment.canceledAmount}원"
         }
-        log.error("ALERT reconcile {} {} internal={} pg={}", issue, attemptId, internalPayment, pgPayment)
+        log.error("ALERT reconcile {} {}", issue, attemptId)
         return MANUAL_REVIEW_ACTION
     }
 

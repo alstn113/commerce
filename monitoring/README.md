@@ -4,7 +4,7 @@ SLO 6개, 알림 4개, 대시보드 2장이 전부입니다. Prometheus가 서�
 
 ## 기동
 
-서비스는 관리 포트를 **실행 인수로 켭니다.** 기본값은 `-1`(닫힘)이라 인수를 빼먹으면 대상이 DOWN으로 보입니다. 관리 포트는 `127.0.0.1`에만 열리고 `/actuator/prometheus` 하나만 노출합니다.
+서비스는 관리 포트를 **실행 인수로 켭니다.** 기본값은 `-1`(닫힘)이라 인수를 빼먹으면 대상이 DOWN으로 보입니다. 관리 포트는 `127.0.0.1`에만 열리고 `/actuator/prometheus` 하나만 노출합니다. 포트가 열렸는데 주소가 루프백이 아니거나 서비스 포트와 같으면 서비스가 기동을 거절합니다(`ManagementLoopbackGuard`). 엔드포인트 접근 기본값도 `none`이라 `management.endpoints.web.exposure.include`를 넓혀도 prometheus 밖은 열리지 않습니다.
 
 | 서비스 | 주 포트 | 관리 포트 인수 |
 |---|---|---|
@@ -21,9 +21,9 @@ docker compose up -d        # Prometheus http://127.0.0.1:9090, Grafana http://1
 docker compose down         # 데이터는 이름 있는 볼륨에 남습니다. 지우려면 down -v
 ```
 
-셸에 `MANAGEMENT_SERVER_PORT` 환경변수가 남아 있으면 조심합니다. gateway 프로세스는 그 값과 다른 양수 포트를 인수로 줘도 환경변수 포트로 관리 서버가 열렸고(실측), `-1`은 인수가 이겼습니다. 서비스를 띄우는 셸에서는 이 변수를 지우고(`unset MANAGEMENT_SERVER_PORT`) 인수로만 줍니다.
+서비스를 띄우는 셸에서는 `MANAGEMENT_SERVER_PORT`·`MANAGEMENT_SERVER_ADDRESS` 환경변수를 지우고(`unset`) 인수로만 줍니다. 다른 값이 남아 있으면 엉뚱한 포트가 열릴 수 있습니다(알려진 한계 참고).
 
-`load-test/run.sh up`은 서비스 네 개를 위 관리 포트(9080~9083)로 띄웁니다. catalog·gateway는 그 판에 없으니 대상 `up`이 0으로 보이는 것이 정상입니다.
+`load-test/run.sh up`은 서비스 네 개를 위 관리 포트(9080~9083)로 띄웁니다. catalog·gateway는 그 판에 없어서 생기는 알림은 알려진 한계에 적었습니다.
 
 Docker Desktop은 컨테이너에서 `host.docker.internal`로 호스트의 루프백 바인딩 포트에 닿습니다(확인함). 안 닿는 환경이면 **주소를 풀지 말고** Prometheus·Grafana를 호스트 프로세스로 실행하고 `prometheus.yml`의 `host.docker.internal`을 `127.0.0.1`로 바꿉니다. gateway에는 보안 계층이 없어 루프백 바인딩이 유일한 보호입니다.
 
@@ -49,11 +49,25 @@ Prometheus 보존 기간은 35일입니다(SLO 28일 창을 계산하려고). �
 | `coupon-followup` | 99% | `coupon-command`·`first-come` 적체 나이가 각각 120초 이하인 분 |
 | `notification-fresh` | 99% | `order-event`·`notification` 적체 나이가 각각 60초 이하인 분 |
 | `payment-safety` | 99.5% | `payment-recheck` 180초, `reconcile` 30분 이하인 분 |
-| `catalog-fresh` | 99% | `index-lag` 60초, `popular-snapshot` 30초 이하인 분 |
+| `ranking-fresh` | 99% | 랭킹 스냅샷 신선도: `popular-snapshot` 나이가 30초 이하인 분 |
 
-모든 임계와 목표는 첫 값이라 2~4주 관측 뒤에 조정합니다. 429는 유효 요청에서 뺍니다. 신선도형은 필수 시리즈가 빠진 분을 나쁨으로 셉니다(서비스를 안 띄운 SLO는 나쁨).
+모든 임계와 목표는 첫 값이라 2~4주 관측 뒤에 조정합니다. 429는 유효 요청에서 뺍니다. 신선도형은 필수 시리즈가 빠진 분을 나쁨으로 셉니다(서비스를 안 띄운 SLO는 나쁨). 한 pipeline을 api·worker가 둘 다 내면 인스턴스마다 임계를 먼저 비교하고 하나라도 넘거나 NaN이면 나쁨입니다.
+
+`index-lag`(마지막으로 색인한 상품 사건의 나이)은 SLO에 넣지 않았습니다. 상품 변경이 없으면 백로그가 비어 있어도 계속 늘어서 정상 상태에서 page가 울리기 때문입니다. 게이지는 남아 있고 「장애 확인」의 적체 나이 패널에서만 봅니다. 검색 반영이 늦다는 신고가 있으면 이 값과 `catalog` 로그를 같이 봅니다.
 
 `commerce_backlog_age_seconds{pipeline}`는 아직 끝나지 않은 가장 오래된 항목의 나이(초)입니다. 서비스마다 15초 주기로 DB(catalog는 OpenSearch·Redis)를 읽어 메모리에 두고, 스크레이프는 그 값으로 나이만 계산합니다. 갱신이 실패하면 나이가 계속 늘어납니다.
+
+## 배포 점검
+
+서비스를 띄운 뒤 한 번 확인합니다.
+
+```bash
+lsof -nP -iTCP:9080 -sTCP:LISTEN     # 관리 포트가 127.0.0.1에만 붙어 있어야 합니다(서비스별로 9081~9084, 9000)
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:9080/actuator/env   # 200이 아니어야 합니다(401·403·404)
+```
+
+- 운영 JDBC URL에는 드라이버의 `connectTimeout`·`socketTimeout`을 둡니다. 기본 URL에는 없어서 응답이 멈춘 DB에서는 적체 나이 갱신 읽기가 인터럽트로 끊기지 않습니다. 갱신기는 pipeline마다 이전 읽기가 끝나기 전에는 새 읽기를 시작하지 않으므로 남는 연결은 pipeline당 하나입니다.
+- gateway는 보안 계층이 없어 루프백 바인딩과 `ManagementLoopbackGuard`가 보호의 전부입니다. 관리 포트를 열 때는 위 명령으로 바인딩 주소를 꼭 확인합니다.
 
 ## 규칙 검증
 
@@ -64,7 +78,7 @@ docker run --rm --entrypoint promtool -v "$PWD":/w -w /w prom/prometheus:v3.16.0
 docker run --rm --entrypoint promtool -v "$PWD":/w -w /w prom/prometheus:v3.16.0 test rules tests/slo-test.yml
 ```
 
-시험 11개: 요청형 전면 실패, 100건 미만 억제, confirm 202·200, 필수 pipeline 하나 누락, 전부 누락, 재기동 직후 구간, 이중 노출에서 한쪽 정지, TargetDown, S6 두 임계. 알림 발화는 이 시험으로, 값의 방향은 k6로 확인합니다(30초 부하로는 page 조건에 닿지 않는 것이 정상입니다).
+시험 12개: 요청형 전면 실패, 100건 미만 억제, confirm 202·200, 필수 pipeline 하나 누락, 전부 누락, 재기동 직후 구간, 이중 노출에서 한쪽 정지·한쪽 NaN, TargetDown, 색인 사건 없이 `index-lag`만 커져도 S6 정상, 랭킹 스냅샷 30초 임계. 알림 발화는 이 시험으로, 값의 방향은 k6로 확인합니다(30초 부하로는 page 조건에 닿지 않는 것이 정상입니다).
 
 ## 부하 대조 (2026-11-28, 노트북 한 번씩, 방향·단위 확인용)
 
@@ -112,6 +126,10 @@ process_start_time_seconds
 ## 알려진 한계
 
 - 요청형 SLO는 서비스가 처리한 지정 HTTP 요청만 셉니다. gateway가 만든 429·업스트림 오류, 보안 필터에서 끝나는 401(`uri=UNKNOWN`)은 들어가지 않습니다.
-- `catalog-fresh`의 `index-lag`는 마지막으로 색인한 사건의 `occurredAt` 나이(검색 응답의 `indexLagSeconds`와 같은 정의)라서, 상품 사건이 60초 넘게 없으면 백로그가 없어도 나빠집니다.
 - 갱신 쿼리가 업무 DB 풀을 같이 씁니다. 풀이 막히면 신선도형도 같이 나빠집니다.
-- `ErrorLogs`는 거칠어서 이름만으로 조치할 수 없습니다. 한 주에 조치 없이 닫은 ticket이 3번 넘으면 알림을 빼고 패널로만 둡니다.
+- `ErrorLogs`는 거칠어서 이름만으로 조치할 수 없습니다. 라이브러리 ERROR와 매핑 누락 500도 같이 세므로 서비스 로그의 ERROR 원문을 읽고 판단합니다. 한 주에 조치 없이 닫은 ticket이 3번 넘으면 알림을 빼고 패널로만 둡니다.
+- 대사 불일치 로그에는 이제 불일치 종류와 시도 ID만 남깁니다. 다만 `reconciliation_items`의 스냅샷 열에는 PG 결제 객체 문자열이 그대로 저장돼 있어 결제 키를 DB 접근 권한으로만 보호합니다.
+- 관리 포트 환경변수: `MANAGEMENT_SERVER_PORT`가 있는 셸에서 gateway에 다른 양수 포트를 인수로 줬을 때 환경변수 포트가 열린 일이 있었지만, Boot의 일반 우선순위(실행 인수가 환경변수보다 위)와 달라 원인을 확정하지 못했습니다. e2e는 양수 관리 포트 시험에서만 이 변수를 지웁니다. 서비스를 띄우는 셸에서 변수를 지우는 것이 대처입니다.
+- 서비스 4개만 띄우는 부하 시험(`load-test/run.sh up`)에서도 Prometheus는 여섯 대상을 긁으므로 catalog·gateway의 `TargetDown`(3분 뒤)과 catalog 미기동으로 나빠지는 `ranking-fresh`가 울립니다. 이 시험 중에는 두 알림을 소음으로 보거나, 띄운 네 대상만 넣은 `prometheus.yml`로 Prometheus를 따로 띄웁니다.
+- 요청형 SLO의 분자·분모는 `uri`와 `status`만 보고 HTTP 메서드를 나누지 않습니다. Spring MVC는 GET 매핑으로 HEAD도 처리하므로 설계에 없는 HEAD·OPTIONS 요청이 많아지면 좋은 사건·유효 사건 수가 설계보다 늘 수 있습니다. 그런 트래픽이 보이면 여섯 창의 selector에 `method`를 더합니다.
+- 관리 포트 시험은 익명 요청의 401·403·404를 모두 「열리지 않음」으로 받아들이고(인증 거절과 엔드포인트 부재를 구분하지 않음), 노출 목록을 와일드카드로 넓히는 시험은 user만 부팅해 확인합니다. 나머지 서비스·gateway는 같은 yml 설정을 쓰고 gateway의 비정상 주소 설정은 e2e가 기동 실패로 확인합니다.
