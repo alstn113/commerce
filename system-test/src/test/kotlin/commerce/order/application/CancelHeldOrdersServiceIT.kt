@@ -1,9 +1,14 @@
 package commerce.order.application
 
 import commerce.order.application.*
+import commerce.order.application.port.*
+import commerce.order.application.dto.*
+import commerce.order.application.exception.*
 import commerce.order.domain.*
 import commerce.order.infra.coupon.*
+import commerce.order.infra.coupon.dto.*
 import commerce.order.infra.toss.*
+import commerce.order.infra.toss.dto.*
 import commerce.order.infra.toss.FakeTossPayments.Fault
 import commerce.system.support.*
 import commerce.system.support.FaultyCouponHttp.Mode
@@ -58,7 +63,7 @@ class CancelHeldOrdersServiceIT : AbstractIntegrationTest() {
         couponFaults.fail("/confirm", Mode.FAIL_BEFORE)
         val r = pay(o, 1, c)
         relayAll() // confirm 일시 실패
-        val item = units(o).first()["itemId"] as Long
+        val item = units(o).first().itemId
         val refunded = cancelOrder(o, 1, mapOf(item to 1), "CUSTOMER")
         db.sql("UPDATE outbox SET payload = '{\"discountAmount\":1,\"seq\":2}' WHERE command = 'confirm'").update()
         TestClock.advance(Duration.ofMinutes(1))

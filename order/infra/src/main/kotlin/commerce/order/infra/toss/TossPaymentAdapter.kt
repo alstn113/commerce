@@ -1,14 +1,14 @@
 package commerce.order.infra.toss
 
-import commerce.order.application.PaymentGatewayPort
+import commerce.order.application.port.PaymentGatewayPort
 import commerce.order.domain.PaymentOutcome
 import commerce.order.domain.PgPayment
 import commerce.order.domain.PgSettlement
 import commerce.order.domain.PgTransaction
-import java.time.Instant
-import java.time.LocalDate
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
+import java.time.Instant
+import java.time.LocalDate
 
 /**
  * 토스 응답을 사가가 쓰는 세 갈래(PaymentOutcome)로 바꿉니다. 토스 오류 코드를 아는 곳은 여기뿐입니다(문서 59 §6 매핑).

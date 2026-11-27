@@ -1,18 +1,13 @@
 package commerce.order.application
 
+import commerce.order.application.dto.PgCancelRequest
+import commerce.order.application.exception.CancelNeedsReviewException
+import commerce.order.application.port.PaymentGatewayPort
+import commerce.order.application.port.PgCancelRequestRepository
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import java.time.Clock
 import java.time.Duration
-import java.time.Instant
-
-data class PgCancelRequest(val key: String, val attemptId: String, val paymentKey: String, val amount: Long, val reason: String, val firstSentAt: Instant)
-
-interface PgCancelRequestRepository {
-    /** 처음이면 저장하고 그대로, 이미 있으면 저장된 요청(첫 금액·사유·시각)을 돌려줍니다. */
-    fun recordIfAbsent(r: PgCancelRequest): PgCancelRequest
-    fun markDone(key: String, now: Instant)
-}
 
 /**
  * 토스 취소는 모두 여기를 거칩니다(부분 취소 cancel:{unitId}, 전액 취소 void:{attemptId}). 부르는 쪽은 두 트랜잭션으로 나눕니다.
@@ -37,7 +32,7 @@ class PgCancelHandler(
     fun send(r: PgCancelRequest) {
         if (r.firstSentAt.isBefore(clock.instant().minus(SAFE_RETRY))) {
             log.error("ALERT cancel {} first sent at {}: idempotency key may have expired, not resending (check PG cancels)", r.key, r.firstSentAt)
-            throw ApiException(409, "CANCEL_NEEDS_REVIEW")
+            throw CancelNeedsReviewException()
         }
         pg.cancel(r.paymentKey, r.reason, r.amount, r.key)
         requests.markDone(r.key, clock.instant())

@@ -1,5 +1,6 @@
 package commerce.order.application
 
+import commerce.order.application.port.OrderRepository
 import commerce.order.domain.AttemptStatus
 import commerce.order.domain.OrderEventType
 import commerce.order.domain.ReleaseReason

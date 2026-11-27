@@ -11,6 +11,9 @@ import io.mockk.verify
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
+import commerce.order.application.port.*
+import commerce.order.application.dto.*
+import commerce.order.application.exception.*
 
 class OrderExpiryHandlerTest : DescribeSpec({
     describe("만료와 결제 준비가 겹칠 때") {

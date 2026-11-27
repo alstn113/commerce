@@ -55,6 +55,6 @@ class OrderControllerApiTest : AbstractApiTest() {
         TestClock.advance(Duration.ofDays(2))
         orderApi.asUser(1).post("/orders/$o/cancel", mapOf("fault" to "SELLER")).status shouldBe 200
         relayAll()
-        getOrder(o)["couponResult"] shouldBe "NOT_RESTORED"
+        getOrder(o).couponResult shouldBe "NOT_RESTORED"
     }
 }

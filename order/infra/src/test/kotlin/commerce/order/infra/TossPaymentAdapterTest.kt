@@ -3,7 +3,7 @@ package commerce.order.infra
 import commerce.order.domain.PaymentOutcome
 import commerce.order.infra.toss.PgTimeoutException
 import commerce.order.infra.toss.TossApiException
-import commerce.order.infra.toss.TossPayment
+import commerce.order.infra.toss.dto.TossPayment
 import commerce.order.infra.toss.TossPaymentAdapter
 import commerce.order.infra.toss.TossPaymentsClient
 import io.kotest.core.spec.style.DescribeSpec

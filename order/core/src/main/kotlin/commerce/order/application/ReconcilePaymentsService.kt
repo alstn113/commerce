@@ -1,5 +1,8 @@
 package commerce.order.application
 
+import commerce.order.application.dto.StuckAttempt
+import commerce.order.application.port.PaymentAttemptRepository
+import commerce.order.application.port.PaymentGatewayPort
 import commerce.order.domain.AttemptStatus
 import commerce.order.domain.PaymentOutcome
 import org.slf4j.LoggerFactory

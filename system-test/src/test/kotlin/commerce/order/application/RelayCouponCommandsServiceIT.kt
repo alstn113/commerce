@@ -1,9 +1,14 @@
 package commerce.order.application
 
 import commerce.order.application.*
+import commerce.order.application.port.*
+import commerce.order.application.dto.*
+import commerce.order.application.exception.*
 import commerce.order.domain.*
 import commerce.order.infra.coupon.*
+import commerce.order.infra.coupon.dto.*
 import commerce.order.infra.toss.*
+import commerce.order.infra.toss.dto.*
 import commerce.order.infra.toss.FakeTossPayments.Fault
 import commerce.system.support.*
 import commerce.system.support.FaultyCouponHttp.Mode
@@ -48,7 +53,7 @@ class RelayCouponCommandsServiceIT : AbstractIntegrationTest() {
         relayAll()                              // confirm(먼저 쌓인 행) → restore 순서로 성공
         outboxRows().map { it.second } shouldBe listOf("DONE", "DONE")
         couponStatus(c) shouldBe "ISSUED"
-        getOrder(o)["couponResult"] shouldBe "RESTORED"
+        getOrder(o).couponResult shouldBe "RESTORED"
     }
 
     @Test
@@ -82,7 +87,7 @@ class RelayCouponCommandsServiceIT : AbstractIntegrationTest() {
                VALUES (?, 'release', ?, '{"reason":"PAYMENT_FAILED","seq":3}', 'PENDING', ?, ?)""",
         ).params(o, usageId, TestClock.instant().ts(), TestClock.instant().ts()).update()
         relayAll()
-        attempts(o).single()["status"] shouldBe "MANUAL_REVIEW"
+        attempts(o).single().status shouldBe "MANUAL_REVIEW"
         couponStatus(c) shouldBe "USED"
     }
 

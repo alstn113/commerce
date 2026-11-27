@@ -8,6 +8,9 @@ import org.springframework.beans.factory.annotation.Autowired
 import java.time.Duration
 import java.time.LocalDate
 import java.time.ZoneId
+import commerce.order.application.port.*
+import commerce.order.application.dto.*
+import commerce.order.application.exception.*
 
 /** 정산 대사: 정산일의 PG 정산 줄과 그날 우리 순매출(승인 − 취소)을 비교합니다. 정산은 다음 날부터 조회됩니다. */
 class ReconcileSettlementsServiceIT : AbstractIntegrationTest() {
@@ -20,7 +23,7 @@ class ReconcileSettlementsServiceIT : AbstractIntegrationTest() {
         val day = today
         val o = orderOf(1, product(10_000) to 2)
         pay(o, 1)
-        cancelOrder(o, 1, mapOf((units(o).first()["itemId"] as Long) to 1), "CUSTOMER")
+        cancelOrder(o, 1, mapOf((units(o).first().itemId) to 1), "CUSTOMER")
         TestClock.advance(Duration.ofDays(1))
         val s = reconcileSettlements(day).single()
         s.mismatched shouldBe 0

@@ -1,9 +1,14 @@
 package commerce.order.application
 
 import commerce.order.application.*
+import commerce.order.application.port.*
+import commerce.order.application.dto.*
+import commerce.order.application.exception.*
 import commerce.order.domain.*
 import commerce.order.infra.coupon.*
+import commerce.order.infra.coupon.dto.*
 import commerce.order.infra.toss.*
+import commerce.order.infra.toss.dto.*
 import commerce.order.infra.toss.FakeTossPayments.Fault
 import commerce.system.support.*
 import commerce.system.support.FaultyCouponHttp.Mode
@@ -37,7 +42,7 @@ class PreparePaymentServiceIT : AbstractIntegrationTest() {
         val o = orderOf(1, p to 1)
         preparePayment(o, 1, c).code shouldBe "MIN_ORDER_AMOUNT_NOT_MET"
         couponStatus(c) shouldBe "ISSUED"
-        attempts(o).single()["status"] shouldBe "CLOSED" // 예약 안 된 시도는 바로 닫혀서 쿠폰 없이 다시 결제 가능
+        attempts(o).single().status shouldBe "CLOSED" // 예약 안 된 시도는 바로 닫혀서 쿠폰 없이 다시 결제 가능
         pay(o, 1).code shouldBe "PAID"
     }
 

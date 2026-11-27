@@ -1,6 +1,6 @@
 package commerce.order.infra.kafka
 
-import commerce.order.application.EventPublishPort
+import commerce.order.application.port.EventPublishPort
 import org.springframework.kafka.core.KafkaTemplate
 import org.springframework.stereotype.Component
 

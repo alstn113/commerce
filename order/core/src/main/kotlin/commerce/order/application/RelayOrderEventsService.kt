@@ -1,11 +1,12 @@
 package commerce.order.application
 
+import commerce.order.application.port.EventPublishPort
+import commerce.order.application.port.OrderEventRepository
 import commerce.order.domain.backoffSeconds
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
-import java.time.Duration
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
@@ -46,10 +47,4 @@ class RelayOrderEventsService(
         }
         return rows.size
     }
-}
-
-/** 오래된 발행 완료 행 정리. 쌓이면 집기 쿼리가 훑을 행이 계속 늘어납니다. */
-@Service
-class PurgeOrderEventsService(private val events: OrderEventRepository, private val clock: Clock) {
-    operator fun invoke(olderThan: Duration = Duration.ofDays(7)) = events.purgePublished(clock.instant().minus(olderThan))
 }

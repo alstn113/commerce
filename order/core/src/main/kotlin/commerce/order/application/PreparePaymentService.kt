@@ -1,5 +1,14 @@
 package commerce.order.application
 
+import commerce.order.application.dto.Attempt
+import commerce.order.application.dto.PayResult
+import commerce.order.application.exception.AttemptInProgressException
+import commerce.order.application.exception.OrderExpiredException
+import commerce.order.application.exception.OrderNotFoundException
+import commerce.order.application.exception.OrderNotPayableException
+import commerce.order.application.port.CouponPort
+import commerce.order.application.port.OrderRepository
+import commerce.order.application.port.PaymentAttemptRepository
 import commerce.order.domain.AttemptStatus
 import commerce.order.domain.OrderStatus
 import commerce.order.domain.ReleaseReason
@@ -14,7 +23,6 @@ import java.util.UUID
 // 1) prepare : 시도 생성(RESERVING) → 쿠폰 reserve(최종 금액으로 검증, 할인 고정) → READY, 결제창에 넣을 금액 반환
 // 2) 사용자  : 결제창에서 인증 → successUrl로 paymentKey, orderId(=attemptId), amount
 // 3) confirm : 금액 대조(변조 방지) → PENDING→PAYING 조건부 전이 → PG 승인 → PAID + outbox(confirm)
-
 @Service
 class PreparePaymentService(
     private val orders: OrderRepository,
@@ -59,13 +67,13 @@ class PreparePaymentService(
      * 같은 쿠폰의 READY 시도가 있으면 그것을 돌려줍니다.
      */
     private fun openAttempt(orderId: Long, userId: Long, userCouponId: Long?): Pair<Attempt, Long> = tx.execute {
-        val o = orders.lock(orderId, userId) ?: throw ApiException(404, "ORDER_NOT_FOUND")
+        val o = orders.lock(orderId, userId) ?: throw OrderNotFoundException()
         val now = clock.instant()
-        if (o.status != OrderStatus.PENDING) throw ApiException(409, "ORDER_NOT_PAYABLE")
-        if (!o.payDeadline.isAfter(now)) throw ApiException(409, "ORDER_EXPIRED")
+        if (o.status != OrderStatus.PENDING) throw OrderNotPayableException()
+        if (!o.payDeadline.isAfter(now)) throw OrderExpiredException()
         attempts.openAttempts(orderId).firstOrNull()?.let {
             if (it.status == AttemptStatus.READY && it.userCouponId == userCouponId) return@execute it to o.total
-            throw ApiException(409, "ATTEMPT_IN_PROGRESS")
+            throw AttemptInProgressException()
         }
         val id = UUID.randomUUID().toString()
         val usageId = userCouponId?.let { usageIdOf(id, it) }

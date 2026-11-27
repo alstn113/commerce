@@ -9,6 +9,9 @@ import org.springframework.beans.factory.annotation.Autowired
 import java.time.Duration
 import java.time.LocalDate
 import java.time.ZoneId
+import commerce.order.application.port.*
+import commerce.order.application.dto.*
+import commerce.order.application.exception.*
 
 /** 카드사 타임아웃: 토스가 500 FAILED_CARD_COMPANY_RESPONSE를 주고, 카드사 결론은 나중에 납니다. */
 class CardCompanyTimeoutIT : AbstractIntegrationTest() {
@@ -59,7 +62,7 @@ class CardCompanyTimeoutIT : AbstractIntegrationTest() {
         val r = pay(o, 1, c)
         TestClock.advance(Duration.ofMinutes(31))
         reconcilePayments()
-        attempts(o).single()["status"] shouldBe "MANUAL_REVIEW" // 인증 10분이 지났어도 카드사 대기 중이라 만료로 보지 않음
+        attempts(o).single().status shouldBe "MANUAL_REVIEW" // 인증 10분이 지났어도 카드사 대기 중이라 만료로 보지 않음
         couponStatus(c) shouldBe "RESERVED"
 
         pg.resolveCardCompany(r.attemptId!!, approved = true)

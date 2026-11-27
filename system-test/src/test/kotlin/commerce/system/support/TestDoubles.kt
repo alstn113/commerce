@@ -1,11 +1,16 @@
 package commerce.system.support
 
 import commerce.order.application.*
+import commerce.order.application.port.*
+import commerce.order.application.dto.*
+import commerce.order.application.exception.*
 import commerce.order.domain.*
 import commerce.order.infra.coupon.*
+import commerce.order.infra.coupon.dto.*
 import commerce.order.infra.toss.*
+import commerce.order.infra.toss.dto.*
 import commerce.order.infra.kafka.*
-import commerce.order.presentation.*
+import commerce.order.presentation.api.*
 import java.util.concurrent.ConcurrentLinkedQueue
 
 /** 쿠폰 서비스로 가는 호출에 장애를 끼웁니다. */

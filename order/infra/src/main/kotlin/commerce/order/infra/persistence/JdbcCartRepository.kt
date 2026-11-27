@@ -1,7 +1,7 @@
 package commerce.order.infra.persistence
 
-import commerce.order.application.CartLine
-import commerce.order.application.CartRepository
+import commerce.order.application.dto.CartLine
+import commerce.order.application.port.CartRepository
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
 

@@ -1,5 +1,8 @@
 package commerce.order.infra.toss
 
+import commerce.order.infra.toss.dto.TossPayment
+import commerce.order.infra.toss.dto.TossSettlement
+import commerce.order.infra.toss.dto.TossTransaction
 import java.time.Instant
 
 /**
@@ -21,16 +24,3 @@ interface TossPaymentsClient {
     /** GET /v1/settlements?startDate&endDate(soldDate 기준): 결제 다음 날부터 조회됨 */
     fun settlements(soldDate: java.time.LocalDate): List<TossSettlement>
 }
-
-/** 거래 하나. status: DONE(승인) / CANCELED·PARTIAL_CANCELED(취소). amount는 그 거래의 금액(양수). */
-data class TossTransaction(val transactionKey: String, val paymentKey: String, val orderId: String, val status: String, val amount: Long, val transactionAt: Instant)
-
-/** 정산 한 줄. 취소 거래는 amount·fees·payOutAmount가 음수(가정: 문서에서 부호를 확인 못 함). */
-data class TossSettlement(val paymentKey: String, val orderId: String, val transactionKey: String, val amount: Long, val fees: Long, val payOutAmount: Long, val soldDate: java.time.LocalDate)
-
-/** Payment 객체 중 쓰는 필드. status: READY, IN_PROGRESS, DONE, CANCELED, PARTIAL_CANCELED, ABORTED, EXPIRED */
-data class TossPayment(val paymentKey: String, val orderId: String, val status: String, val totalAmount: Long, val balanceAmount: Long)
-
-class TossApiException(val httpStatus: Int, val code: String) : RuntimeException("$httpStatus $code")
-
-class PgTimeoutException : RuntimeException("PG timeout")

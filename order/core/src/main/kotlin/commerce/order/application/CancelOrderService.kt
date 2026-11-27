@@ -1,5 +1,12 @@
 package commerce.order.application
 
+import commerce.order.application.exception.BadCancelQuantityException
+import commerce.order.application.exception.NothingToCancelException
+import commerce.order.application.exception.OrderNotCancelableException
+import commerce.order.application.port.CouponOutboxRepository
+import commerce.order.application.port.OrderRepository
+import commerce.order.application.port.PaymentAttemptRepository
+import commerce.order.application.port.ProductRepository
 import commerce.order.domain.AttemptStatus
 import commerce.order.domain.CancelFault
 import commerce.order.domain.CouponCommand
@@ -28,14 +35,14 @@ class CancelOrderService(
         val reason = if (fault == CancelFault.SELLER) "판매자 사정" else "고객 요청"
         // 1) 잠그고 고른 수량의 취소 요청을 기록한 뒤 커밋: 토스를 부르기 전에 "보낸다"가 남습니다.
         val plan = tx.execute {
-            val paid = orders.lockPaid(orderId, userId) ?: throw ApiException(409, "ORDER_NOT_CANCELABLE")
+            val paid = orders.lockPaid(orderId, userId) ?: throw OrderNotCancelableException()
             val active = orders.activeUnits(orderId)
             val chosen = quantities?.flatMap { (itemId, qty) ->
                 val units = active.filter { it.itemId == itemId }
-                if (qty <= 0 || units.size < qty) throw ApiException(400, "BAD_CANCEL_QUANTITY")
+                if (qty <= 0 || units.size < qty) throw BadCancelQuantityException()
                 units.takeLast(qty) // 뒤 수량부터(어느 수량이든 저장된 실결제액을 환불하므로 결과는 같음)
             } ?: active
-            if (chosen.isEmpty()) throw ApiException(400, "NOTHING_TO_CANCEL")
+            if (chosen.isEmpty()) throw NothingToCancelException()
             // 취소 멱등키는 수량 하나마다 하나. 커밋이 실패한 뒤 다른 묶음으로 다시 취소해도 같은 수량은 한 번만 환불됩니다.
             chosen.filter { it.paid > 0 }.forEach { pgCancel.record("cancel:${it.id}", paid.attemptId, paid.paymentKey, it.paid, reason) }
             chosen.map { it.id }.toSet()
@@ -43,10 +50,10 @@ class CancelOrderService(
         // 2) 다시 잠그고 토스에 보낸 뒤 반영. 주문 행 잠금이 같은 결제의 취소를 한 줄로 세웁니다.
         // shortcut: 토스 응답을 기다리는 동안 커넥션 하나와 주문 행 잠금을 쥡니다. 취소가 몰리면 "보내기는 트랜잭션 밖 + 결제별 진행 중 표시"로 나눕니다.
         return tx.execute {
-            val paid = orders.lockPaid(orderId, userId) ?: throw ApiException(409, "ORDER_NOT_CANCELABLE")
+            val paid = orders.lockPaid(orderId, userId) ?: throw OrderNotCancelableException()
             val active = orders.activeUnits(orderId)
             val chosen = active.filter { it.id in plan } // 그사이 다른 취소가 끝낸 수량은 빠집니다
-            if (chosen.isEmpty()) throw ApiException(409, "ORDER_NOT_CANCELABLE")
+            if (chosen.isEmpty()) throw OrderNotCancelableException()
             chosen.filter { it.paid > 0 }.forEach { pgCancel.send(pgCancel.record("cancel:${it.id}", paid.attemptId, paid.paymentKey, it.paid, reason)) }
 
             val refund = chosen.sumOf { it.paid }

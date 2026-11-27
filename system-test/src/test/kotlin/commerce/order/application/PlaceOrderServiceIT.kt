@@ -1,9 +1,15 @@
 package commerce.order.application
 
 import commerce.order.application.*
+import commerce.order.application.port.*
+import commerce.order.application.dto.*
+import commerce.order.application.exception.*
+import commerce.order.presentation.api.exception.errorTypeOf
 import commerce.order.domain.*
 import commerce.order.infra.coupon.*
+import commerce.order.infra.coupon.dto.*
 import commerce.order.infra.toss.*
+import commerce.order.infra.toss.dto.*
 import commerce.order.infra.toss.FakeTossPayments.Fault
 import commerce.system.support.*
 import commerce.system.support.FaultyCouponHttp.Mode
@@ -41,7 +47,7 @@ class PlaceOrderServiceIT : AbstractIntegrationTest() {
 
         val orderId = placeOrder(1)
 
-        getOrder(orderId)["totalAmount"] shouldBe 24_000L
+        getOrder(orderId).totalAmount shouldBe 24_000L
         getCart(1).single().quantity shouldBe 2 // 주문만으로는 장바구니를 비우지 않음
     }
 
@@ -50,7 +56,7 @@ class PlaceOrderServiceIT : AbstractIntegrationTest() {
         val p = product(1_000)
         addCartItem(1, p, 1)
         changeCartItemQuantity(1, p, 0)
-        shouldThrow<ApiException> { placeOrder(1) }.code shouldBe "CART_EMPTY"
+        shouldThrow<CartEmptyException> { placeOrder(1) }
     }
 
     @Test
@@ -62,7 +68,7 @@ class PlaceOrderServiceIT : AbstractIntegrationTest() {
         val results = (1L..10L).map { u ->
             pool.submit<String> {
                 start.await()
-                runCatching { placeOrder(u) }.fold({ "OK" }, { (it as ApiException).code })
+                runCatching { placeOrder(u) }.fold({ "OK" }, { errorTypeOf(it as BaseException).code })
             }
         }
         start.countDown()
@@ -76,7 +82,7 @@ class PlaceOrderServiceIT : AbstractIntegrationTest() {
         val b = product(2_000, stock = 0)
         addCartItem(1, a, 1)
         addCartItem(1, b, 1)
-        shouldThrow<ApiException> { placeOrder(1) }.code shouldBe "OUT_OF_STOCK"
+        shouldThrow<OutOfStockException> { placeOrder(1) }
         db.sql("SELECT stock FROM products WHERE id = ?").param(a).query(Int::class.java).single() shouldBe 5
     }
 

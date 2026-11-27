@@ -1,5 +1,6 @@
 package commerce.system.support.acceptance
 
+import commerce.order.application.dto.OrderView
 import commerce.system.support.AbstractAcceptanceTest
 import commerce.system.support.Env
 import commerce.system.support.Res
@@ -42,8 +43,8 @@ class 주문Steps(private val t: AbstractAcceptanceTest) {
     }
 
     /** 주문 조회는 주인만 됩니다. 인수 테스트는 내부 조회로 상태를 봅니다(전제·관찰). */
-    fun 조회한다(주문ID: Long): Map<String, Any?> = t.getOrder(주문ID)
-    fun 상태(주문ID: Long) = 조회한다(주문ID)["status"]
+    fun 조회한다(주문ID: Long): OrderView = t.getOrder(주문ID)
+    fun 상태(주문ID: Long) = 조회한다(주문ID).status
 
     fun 취소한다(주문ID: Long, 사용자: Long, 수량: Map<Long, Int>? = null): Long {
         val r = t.orderApi.asUser(사용자).post("/orders/$주문ID/cancel", mapOf("quantities" to 수량))
@@ -51,8 +52,7 @@ class 주문Steps(private val t: AbstractAcceptanceTest) {
         return (r.map["refund"] as Number).toLong()
     }
 
-    @Suppress("UNCHECKED_CAST")
-    fun 품목ID들(주문ID: Long) = (조회한다(주문ID)["units"] as List<Map<String, Any?>>).map { (it["itemId"] as Number).toLong() }.distinct()
+    fun 품목ID들(주문ID: Long) = 조회한다(주문ID).units.map { it.itemId }.distinct()
 }
 
 data class 결제준비(val 시도ID: String, val 금액: Long)

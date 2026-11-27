@@ -1,5 +1,9 @@
 package commerce.order.application
 
+import commerce.order.application.port.CartRepository
+import commerce.order.application.port.CouponOutboxRepository
+import commerce.order.application.port.OrderRepository
+import commerce.order.application.port.PaymentAttemptRepository
 import commerce.order.domain.CouponCommand
 import commerce.order.domain.OrderEventType
 import commerce.order.domain.PaymentOutcome

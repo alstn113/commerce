@@ -1,6 +1,6 @@
 package commerce.order.infra.persistence
 
-import commerce.order.application.JobLockPort
+import commerce.order.application.port.JobLockPort
 import org.springframework.stereotype.Component
 import javax.sql.DataSource
 

@@ -1,11 +1,16 @@
 package commerce.system.support
 
 import commerce.order.application.*
+import commerce.order.application.port.*
+import commerce.order.application.dto.*
+import commerce.order.application.exception.*
 import commerce.order.domain.*
 import commerce.order.infra.coupon.*
+import commerce.order.infra.coupon.dto.*
 import commerce.order.infra.toss.*
+import commerce.order.infra.toss.dto.*
 import commerce.order.infra.kafka.*
-import commerce.order.presentation.*
+import commerce.order.presentation.api.*
 import org.junit.jupiter.api.BeforeEach
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -111,10 +116,9 @@ abstract class AbstractIntegrationTest {
     fun usageStatus(usageId: String): String? =
         Env.couponDb.sql("SELECT status FROM coupon_usages WHERE usage_id = ?").param(usageId).query(String::class.java).optional().orElse(null)
 
-    fun orderStatus(orderId: Long) = getOrder(orderId)["status"]
+    fun orderStatus(orderId: Long) = getOrder(orderId).status
 
-    @Suppress("UNCHECKED_CAST")
-    fun attempts(orderId: Long) = getOrder(orderId)["attempts"] as List<Map<String, Any?>>
+    fun attempts(orderId: Long) = getOrder(orderId).attempts
 
     /** 사용자가 토스 결제창에서 인증을 마침 → successUrl로 받는 paymentKey */
     fun widget(p: PayResult): String = pg.authenticate(p.attemptId!!, p.amount!!)
@@ -182,8 +186,7 @@ abstract class AbstractIntegrationTest {
 
     fun stock(productId: Long) = db.sql("SELECT stock FROM products WHERE id = ?").param(productId).query(Int::class.java).single()
 
-    @Suppress("UNCHECKED_CAST")
-    fun units(orderId: Long) = getOrder(orderId)["units"] as List<Map<String, Any?>>
+    fun units(orderId: Long) = getOrder(orderId).units
 
     /** 결제 완료까지 마친 주문과 그 사용 건 ID */
     fun paidOrder(userCouponId: Long?, vararg lines: Pair<Long, Int>): Pair<Long, String> {

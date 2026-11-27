@@ -1,5 +1,10 @@
 package commerce.order.application
 
+import commerce.order.application.dto.OutboxRow
+import commerce.order.application.port.CouponOutboxRepository
+import commerce.order.application.port.CouponPort
+import commerce.order.application.port.OrderRepository
+import commerce.order.application.port.PaymentAttemptRepository
 import commerce.order.domain.AttemptStatus
 import commerce.order.domain.CouponCommand
 import commerce.order.domain.CouponReply

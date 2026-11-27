@@ -1,11 +1,14 @@
 package commerce.order.infra.persistence
 
-import commerce.order.application.CartLine
-import commerce.order.application.HeldOrder
-import commerce.order.application.LockedOrder
-import commerce.order.application.OrderRepository
-import commerce.order.application.OrderUnit
-import commerce.order.application.PaidOrder
+import commerce.order.application.dto.CartLine
+import commerce.order.application.dto.HeldOrder
+import commerce.order.application.dto.LockedOrder
+import commerce.order.application.dto.OrderUnit
+import commerce.order.application.dto.OrderUnitView
+import commerce.order.application.dto.OrderView
+import commerce.order.application.dto.PaidOrder
+import commerce.order.application.dto.PaymentAttemptView
+import commerce.order.application.port.OrderRepository
 import commerce.order.domain.CancelFault
 import commerce.order.domain.OrderStatus
 import org.springframework.jdbc.core.simple.JdbcClient
@@ -124,25 +127,27 @@ class JdbcOrderRepository(private val db: JdbcClient) : OrderRepository {
             .forEach { (productId, q) -> db.sql("UPDATE products SET stock = stock + ? WHERE id = ?").params(q, productId).update() }
     }
 
-    override fun view(orderId: Long): Map<String, Any?>? {
-        val o = db.sql(
+    override fun view(orderId: Long): OrderView? {
+        val order = db.sql(
             "SELECT id, user_id, status, total_amount, discount_amount, paid_amount, active_attempt_id, coupon_result FROM orders WHERE id = ?",
         ).param(orderId).query { rs, _ ->
-            mapOf(
-                "orderId" to rs.getLong(1), "userId" to rs.getLong(2), "status" to rs.getString(3),
-                "totalAmount" to rs.getLong(4), "discountAmount" to rs.getLong(5), "paidAmount" to rs.getLong(6),
-                "activeAttemptId" to rs.getString(7), "couponResult" to rs.getString(8),
+            OrderView(
+                orderId = rs.getLong(1), userId = rs.getLong(2), status = rs.getString(3),
+                totalAmount = rs.getLong(4), discountAmount = rs.getLong(5), paidAmount = rs.getLong(6),
+                activeAttemptId = rs.getString(7), couponResult = rs.getString(8),
+                units = emptyList(), attempts = emptyList(),
             )
         }.optional().orElse(null) ?: return null
         val units = db.sql("SELECT id, item_id, unit_price, discount, paid, canceled_at IS NOT NULL FROM order_units WHERE order_id = ? ORDER BY id")
             .param(orderId).query { rs, _ ->
-                mapOf("unitId" to rs.getLong(1), "itemId" to rs.getLong(2), "unitPrice" to rs.getLong(3),
-                    "discount" to rs.getLong(4), "paid" to rs.getLong(5), "canceled" to rs.getBoolean(6))
+                OrderUnitView(unitId = rs.getLong(1), itemId = rs.getLong(2), unitPrice = rs.getLong(3),
+                    discount = rs.getLong(4), paid = rs.getLong(5), canceled = rs.getBoolean(6))
             }.list()
         val attempts = db.sql("SELECT id, status, usage_id, amount FROM payment_attempts WHERE order_id = ? ORDER BY created_at")
             .param(orderId).query { rs, _ ->
-                mapOf("attemptId" to rs.getString(1), "status" to rs.getString(2), "usageId" to rs.getString(3), "amount" to rs.getObject(4))
+                PaymentAttemptView(attemptId = rs.getString(1), status = rs.getString(2), usageId = rs.getString(3),
+                    amount = rs.getObject(4)?.let { (it as Number).toLong() })
             }.list()
-        return o + mapOf("units" to units, "attempts" to attempts)
+        return order.copy(units = units, attempts = attempts)
     }
 }

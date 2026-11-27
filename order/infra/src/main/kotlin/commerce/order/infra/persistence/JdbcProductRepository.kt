@@ -1,6 +1,6 @@
 package commerce.order.infra.persistence
 
-import commerce.order.application.ProductRepository
+import commerce.order.application.port.ProductRepository
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
 

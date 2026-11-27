@@ -1,8 +1,8 @@
 package commerce.order.infra.persistence
 
-import commerce.order.application.Attempt
-import commerce.order.application.PaymentAttemptRepository
-import commerce.order.application.StuckAttempt
+import commerce.order.application.dto.Attempt
+import commerce.order.application.dto.StuckAttempt
+import commerce.order.application.port.PaymentAttemptRepository
 import commerce.order.domain.AttemptStatus
 import commerce.order.domain.OurPayment
 import org.springframework.jdbc.core.simple.JdbcClient

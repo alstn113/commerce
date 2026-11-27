@@ -1,6 +1,6 @@
 package commerce.order.infra
 
-import commerce.order.application.JobLockPort
+import commerce.order.application.port.JobLockPort
 import commerce.system.support.AbstractIntegrationTest
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test

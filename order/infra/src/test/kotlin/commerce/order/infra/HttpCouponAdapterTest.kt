@@ -6,7 +6,7 @@ import commerce.order.domain.RejectKind
 import commerce.order.domain.ReleaseReason
 import commerce.order.domain.ReserveResult
 import commerce.order.infra.coupon.CouponHttp
-import commerce.order.infra.coupon.CouponResponse
+import commerce.order.infra.coupon.dto.CouponResponse
 import commerce.order.infra.coupon.CouponUnavailableException
 import commerce.order.infra.coupon.HttpCouponAdapter
 import io.kotest.core.spec.style.DescribeSpec

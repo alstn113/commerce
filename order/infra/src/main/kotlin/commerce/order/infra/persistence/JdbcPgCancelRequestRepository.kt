@@ -5,8 +5,8 @@ import org.springframework.stereotype.Repository
 import java.time.Instant
 
 @Repository
-class JdbcPgCancelRequestRepository(private val db: JdbcClient) : commerce.order.application.PgCancelRequestRepository {
-    override fun recordIfAbsent(r: commerce.order.application.PgCancelRequest): commerce.order.application.PgCancelRequest {
+class JdbcPgCancelRequestRepository(private val db: JdbcClient) : commerce.order.application.port.PgCancelRequestRepository {
+    override fun recordIfAbsent(r: commerce.order.application.dto.PgCancelRequest): commerce.order.application.dto.PgCancelRequest {
         try {
             db.sql(
                 """INSERT INTO pg_cancel_requests(idempotency_key, attempt_id, payment_key, amount, reason, first_sent_at)
@@ -16,7 +16,7 @@ class JdbcPgCancelRequestRepository(private val db: JdbcClient) : commerce.order
         } catch (e: org.springframework.dao.DuplicateKeyException) {
             return db.sql("SELECT idempotency_key, attempt_id, payment_key, amount, reason, first_sent_at FROM pg_cancel_requests WHERE idempotency_key = ?")
                 .param(r.key).query { rs, _ ->
-                    commerce.order.application.PgCancelRequest(rs.getString(1), rs.getString(2), rs.getString(3), rs.getLong(4), rs.getString(5), rs.getTimestamp(6).toInstant())
+                    commerce.order.application.dto.PgCancelRequest(rs.getString(1), rs.getString(2), rs.getString(3), rs.getLong(4), rs.getString(5), rs.getTimestamp(6).toInstant())
                 }.single()
         }
     }

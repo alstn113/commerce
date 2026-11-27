@@ -1,9 +1,14 @@
 package commerce.order.application
 
 import commerce.order.application.*
+import commerce.order.application.port.*
+import commerce.order.application.dto.*
+import commerce.order.application.exception.*
 import commerce.order.domain.*
 import commerce.order.infra.coupon.*
+import commerce.order.infra.coupon.dto.*
 import commerce.order.infra.toss.*
+import commerce.order.infra.toss.dto.*
 import commerce.order.infra.toss.FakeTossPayments.Fault
 import commerce.system.support.*
 import commerce.system.support.FaultyCouponHttp.Mode
@@ -37,7 +42,7 @@ class CancelOrderServiceIT : AbstractIntegrationTest() {
         cancelOrder(o, 1, null, "CUSTOMER") shouldBe 17_000L
         relayAll()
         couponStatus(c) shouldBe "ISSUED"
-        getOrder(o)["couponResult"] shouldBe "RESTORED"
+        getOrder(o).couponResult shouldBe "RESTORED"
     }
 
     @Test
@@ -48,7 +53,7 @@ class CancelOrderServiceIT : AbstractIntegrationTest() {
         cancelOrder(o, 1, null, "CUSTOMER")
         TestClock.advance(Duration.ofMinutes(2))                // 메시지는 만료 뒤 도착
         relayAll()
-        getOrder(o)["couponResult"] shouldBe "RESTORED"
+        getOrder(o).couponResult shouldBe "RESTORED"
         couponStatus(c) shouldBe "EXPIRED" // 원래 만료일 유지: 되돌려졌지만 이미 지남
     }
 
@@ -59,7 +64,7 @@ class CancelOrderServiceIT : AbstractIntegrationTest() {
         TestClock.advance(Duration.ofDays(2))
         cancelOrder(o, 1, null, "CUSTOMER")
         relayAll()
-        getOrder(o)["couponResult"] shouldBe "NOT_RESTORED"
+        getOrder(o).couponResult shouldBe "NOT_RESTORED"
         couponStatus(c) shouldBe "USED"
     }
 
@@ -70,7 +75,7 @@ class CancelOrderServiceIT : AbstractIntegrationTest() {
         TestClock.advance(Duration.ofDays(2))
         cancelOrder(o, 1, null, "SELLER")
         relayAll()
-        getOrder(o)["couponResult"] shouldBe "COMPENSATED"
+        getOrder(o).couponResult shouldBe "COMPENSATED"
 
         val payload = db.sql("SELECT payload FROM outbox WHERE command = 'restore'").query(String::class.java).single()
         @Suppress("UNCHECKED_CAST")
@@ -89,12 +94,12 @@ class CancelOrderServiceIT : AbstractIntegrationTest() {
         val (o, _) = paidOrder(c, big to 3, small to 1)
 
         @Suppress("UNCHECKED_CAST")
-        val units = getOrder(o)["units"] as List<Map<String, Any?>>
-        units.map { it["discount"] } shouldBe listOf(51L, 51L, 50L, 0L) // 합 152 = 304의 50%, 어느 수량도 음수 결제 없음
-        units.sumOf { it["paid"] as Long } shouldBe 152L
+        val units = getOrder(o).units
+        units.map { it.discount } shouldBe listOf(51L, 51L, 50L, 0L) // 합 152 = 304의 50%, 어느 수량도 음수 결제 없음
+        units.sumOf { it.paid } shouldBe 152L
 
-        val bigItem = units.first()["itemId"] as Long
-        val smallItem = units.last()["itemId"] as Long
+        val bigItem = units.first().itemId
+        val smallItem = units.last().itemId
         cancelOrder(o, 1, mapOf(bigItem to 1), "CUSTOMER") shouldBe 51L // 뒤 수량(할인 50) → 실결제 51
         relayAll()
         orderStatus(o) shouldBe "PAID"
@@ -106,7 +111,7 @@ class CancelOrderServiceIT : AbstractIntegrationTest() {
         orderStatus(o) shouldBe "CANCELED"
         outboxRows().count { it.first == "restore" } shouldBe 1
         couponStatus(c) shouldBe "ISSUED"
-        val attemptId = attempts(o).single()["attemptId"] as String
+        val attemptId = attempts(o).single().attemptId
         pg.canceledAmount(attemptId) shouldBe 152L // 승인액 전부, 넘지 않음
     }
 
@@ -115,7 +120,7 @@ class CancelOrderServiceIT : AbstractIntegrationTest() {
         val o = orderOf(1, product(1_000) to 2)
         val r = pay(o, 1)
         @Suppress("UNCHECKED_CAST")
-        val item = (getOrder(o)["units"] as List<Map<String, Any?>>).first()["itemId"] as Long
+        val item = getOrder(o).units.first().itemId
         cancelOrder(o, 1, mapOf(item to 1), "CUSTOMER")
         pg.getByOrderId(r.attemptId!!)!!.status shouldBe "PARTIAL_CANCELED"
         cancelOrder(o, 1, null, "CUSTOMER")
@@ -128,7 +133,7 @@ class CancelOrderServiceIT : AbstractIntegrationTest() {
         val attemptId = pay(o, 1).attemptId!!
         val first = units(o).last()
         // 1번 수량 환불은 PG에서 됐는데 우리 커밋이 실패한 상황
-        pg.cancel(paymentKey(attemptId), "고객 요청", first["paid"] as Long, "cancel:${first["unitId"]}")
+        pg.cancel(paymentKey(attemptId), "고객 요청", first.paid, "cancel:${first.unitId}")
 
         cancelOrder(o, 1, null, "CUSTOMER") shouldBe 3_000L
         pg.canceledAmount(attemptId) shouldBe 3_000L // 4,000이 아님
@@ -151,12 +156,12 @@ class CancelOrderServiceIT : AbstractIntegrationTest() {
     fun `첫 전송 뒤 14일이 지난 취소는 다시 보내지 않고 사람 확인으로 넘긴다`() {
         val o = orderOf(1, product(10_000) to 1)
         val r = pay(o, 1)
-        val unitId = units(o).single()["unitId"] as Long
+        val unitId = units(o).single().unitId
         // 15일 전에 보냈는데 우리 커밋이 실패했던 취소(토스 멱등키는 이미 만료)
         db.sql("""INSERT INTO pg_cancel_requests(idempotency_key, attempt_id, payment_key, amount, reason, first_sent_at)
                   VALUES (?, ?, ?, 10000, '고객 요청', ?)""")
             .params("cancel:$unitId", r.attemptId!!, paymentKey(r.attemptId!!), TestClock.instant().minus(Duration.ofDays(15)).ts()).update()
-        shouldThrow<ApiException> { cancelOrder(o, 1, null, "CUSTOMER") }.code shouldBe "CANCEL_NEEDS_REVIEW"
+        shouldThrow<CancelNeedsReviewException> { cancelOrder(o, 1, null, "CUSTOMER") }
         pg.canceledAmount(r.attemptId!!) shouldBe 0L
         orderStatus(o) shouldBe "PAID"
     }

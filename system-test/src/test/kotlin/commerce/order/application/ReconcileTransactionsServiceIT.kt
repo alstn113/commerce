@@ -9,6 +9,9 @@ import org.springframework.beans.factory.annotation.Autowired
 import java.time.Duration
 import java.time.LocalDate
 import java.time.ZoneId
+import commerce.order.application.port.*
+import commerce.order.application.dto.*
+import commerce.order.application.exception.*
 
 /** 거래 대사: PG 누적 상태와 우리 장부를 한 건씩 맞춥니다. */
 class ReconcileTransactionsServiceIT : AbstractIntegrationTest() {
@@ -21,7 +24,7 @@ class ReconcileTransactionsServiceIT : AbstractIntegrationTest() {
     fun `승인과 부분 취소가 양쪽에 똑같으면 아무것도 기록하지 않는다`() {
         val o = orderOf(1, product(10_000) to 2)
         pay(o, 1)
-        cancelOrder(o, 1, mapOf((units(o).first()["itemId"] as Long) to 1), "CUSTOMER")
+        cancelOrder(o, 1, mapOf((units(o).first().itemId) to 1), "CUSTOMER")
         val s = reconcile()
         s.checked shouldBe 1
         s.issues shouldBe emptyMap()
@@ -67,7 +70,7 @@ class ReconcileTransactionsServiceIT : AbstractIntegrationTest() {
         val o = orderOf(1, product(10_000) to 2)
         val r = pay(o, 1)
         db.sql("UPDATE payment_attempts SET approved_at = NULL WHERE id = ?").param(r.attemptId).update() // V5 이전 데이터 흉내
-        cancelOrder(o, 1, mapOf((units(o).first()["itemId"] as Long) to 1), "CUSTOMER") // PG CANCEL 거래가 후보로 끌어옴
+        cancelOrder(o, 1, mapOf((units(o).first().itemId) to 1), "CUSTOMER") // PG CANCEL 거래가 후보로 끌어옴
         reconcile().issues shouldBe emptyMap()
         pg.canceledAmount(r.attemptId!!) shouldBe 10_000L // 부분 취소한 만큼만
     }

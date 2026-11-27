@@ -1,13 +1,13 @@
 package commerce.order.infra.persistence
 
-import tools.jackson.databind.ObjectMapper
-import commerce.order.application.CouponOutboxRepository
-import commerce.order.application.OutboxRow
+import commerce.order.application.dto.OutboxRow
+import commerce.order.application.port.CouponOutboxRepository
 import commerce.order.domain.CancelFault
 import commerce.order.domain.CouponCommand
 import commerce.order.domain.ReleaseReason
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
+import tools.jackson.databind.ObjectMapper
 import java.time.Instant
 
 /**

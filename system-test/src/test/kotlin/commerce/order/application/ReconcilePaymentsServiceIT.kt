@@ -1,9 +1,14 @@
 package commerce.order.application
 
 import commerce.order.application.*
+import commerce.order.application.port.*
+import commerce.order.application.dto.*
+import commerce.order.application.exception.*
 import commerce.order.domain.*
 import commerce.order.infra.coupon.*
+import commerce.order.infra.coupon.dto.*
 import commerce.order.infra.toss.*
+import commerce.order.infra.toss.dto.*
 import commerce.order.infra.toss.FakeTossPayments.Fault
 import commerce.system.support.*
 import commerce.system.support.FaultyCouponHttp.Mode
@@ -39,7 +44,7 @@ class ReconcilePaymentsServiceIT : AbstractIntegrationTest() {
 
         val r = pay(o, 1, c)
         r.code shouldBe "PAYMENT_UNKNOWN"
-        attempts(o).single()["status"] shouldBe "UNKNOWN"
+        attempts(o).single().status shouldBe "UNKNOWN"
         couponStatus(c) shouldBe "RESERVED"
 
         TestClock.advance(Duration.ofMinutes(20)) // 결제 제한 15분 지남
@@ -73,10 +78,10 @@ class ReconcilePaymentsServiceIT : AbstractIntegrationTest() {
         pg.down = true
         TestClock.advance(Duration.ofMinutes(2))
         reconcilePayments()
-        attempts(o).single()["status"] shouldBe "UNKNOWN" // 아직 인계 전: 다음 회차에 다시 대조
+        attempts(o).single().status shouldBe "UNKNOWN" // 아직 인계 전: 다음 회차에 다시 대조
         TestClock.advance(Duration.ofMinutes(30))
         reconcilePayments()
-        attempts(o).single()["status"] shouldBe "MANUAL_REVIEW"
+        attempts(o).single().status shouldBe "MANUAL_REVIEW"
         couponStatus(c) shouldBe "RESERVED"
     }
 

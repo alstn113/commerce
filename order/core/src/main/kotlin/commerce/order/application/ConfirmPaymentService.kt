@@ -1,5 +1,10 @@
 package commerce.order.application
 
+import commerce.order.application.dto.PayResult
+import commerce.order.application.exception.AttemptNotFoundException
+import commerce.order.application.port.OrderRepository
+import commerce.order.application.port.PaymentAttemptRepository
+import commerce.order.application.port.PaymentGatewayPort
 import commerce.order.domain.AttemptStatus
 import commerce.order.domain.DiscountAllocator
 import commerce.order.domain.PaymentOutcome
@@ -33,8 +38,8 @@ class ConfirmPaymentService(
      * 전이에 성공한 시도만 PG를 부릅니다. 할인 안분도 여기서 고정합니다. @return null이면 진행
      */
     private fun startPaying(orderId: Long, userId: Long, attemptId: String, paymentKey: String, amount: Long): PayResult? = tx.execute {
-        orders.lock(orderId, userId) ?: throw ApiException(404, "ATTEMPT_NOT_FOUND") // 잠금 순서 orders → attempts
-        val a = attempts.lock(attemptId)?.takeIf { it.orderId == orderId } ?: throw ApiException(404, "ATTEMPT_NOT_FOUND")
+        orders.lock(orderId, userId) ?: throw AttemptNotFoundException() // 잠금 순서 orders → attempts
+        val a = attempts.lock(attemptId)?.takeIf { it.orderId == orderId } ?: throw AttemptNotFoundException()
         if (a.status != AttemptStatus.READY) return@execute PayResult(409, "ATTEMPT_NOT_READY", attemptId)
         // successUrl의 amount는 클라이언트가 바꿀 수 있으므로 서버가 저장한 금액과 대조합니다(토스 위젯 연동 가이드).
         if (a.amount != amount) return@execute PayResult(400, "AMOUNT_TAMPERED", attemptId)

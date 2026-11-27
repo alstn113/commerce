@@ -1,6 +1,6 @@
 package commerce.order.infra.coupon
 
-import commerce.order.application.CouponPort
+import commerce.order.application.port.CouponPort
 import commerce.order.domain.CouponCommand
 import commerce.order.domain.CouponReply
 import commerce.order.domain.RejectKind

@@ -1,11 +1,11 @@
 package commerce.order.infra.persistence
 
-import tools.jackson.databind.ObjectMapper
-import commerce.order.application.EventRow
-import commerce.order.application.OrderEvent
-import commerce.order.application.OrderEventRepository
+import commerce.order.application.dto.EventRow
+import commerce.order.application.dto.OrderEvent
+import commerce.order.application.port.OrderEventRepository
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
+import tools.jackson.databind.ObjectMapper
 import java.time.Instant
 
 @Repository

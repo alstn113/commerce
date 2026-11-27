@@ -1,5 +1,7 @@
 package commerce.order.application
 
+import commerce.order.application.port.PaymentAttemptRepository
+import commerce.order.application.port.PaymentGatewayPort
 import org.springframework.stereotype.Service
 
 /**

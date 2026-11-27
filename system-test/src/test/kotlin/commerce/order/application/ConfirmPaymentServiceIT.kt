@@ -1,9 +1,14 @@
 package commerce.order.application
 
 import commerce.order.application.*
+import commerce.order.application.port.*
+import commerce.order.application.dto.*
+import commerce.order.application.exception.*
 import commerce.order.domain.*
 import commerce.order.infra.coupon.*
+import commerce.order.infra.coupon.dto.*
 import commerce.order.infra.toss.*
+import commerce.order.infra.toss.dto.*
 import commerce.order.infra.toss.FakeTossPayments.Fault
 import commerce.system.support.*
 import commerce.system.support.FaultyCouponHttp.Mode
@@ -77,7 +82,7 @@ class ConfirmPaymentServiceIT : AbstractIntegrationTest() {
         val first = pay(o, 1, c)
         first.code shouldBe "CARD_DECLINED"
         orderStatus(o) shouldBe "PENDING"
-        shouldThrow<ApiException> { preparePayment(o, 1, c) }.code shouldBe "ATTEMPT_IN_PROGRESS" // 이전 시도의 해제가 확정되기 전에는 새 시도 없음
+        shouldThrow<AttemptInProgressException> { preparePayment(o, 1, c) } // 이전 시도의 해제가 확정되기 전에는 새 시도 없음
 
         relayAll()
         couponStatus(c) shouldBe "ISSUED"
