@@ -35,7 +35,10 @@ class OrderConfig {
     @Bean
     @ConditionalOnMissingBean
     fun couponHttp(commerceProperties: CommerceProperties): CouponHttp {
-        return RestCouponHttp(commerceProperties.couponBaseUrl)
+        return RestCouponHttp(
+            baseUrl = commerceProperties.couponBaseUrl,
+            internalServiceToken = commerceProperties.internalServiceToken,
+        )
     }
 
     @Bean

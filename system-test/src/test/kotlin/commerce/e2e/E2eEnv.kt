@@ -19,6 +19,7 @@ import java.time.Clock
 import java.time.Duration
 
 object E2eEnv {
+    private const val TEST_PROFILE = "test"
     private const val REDIS_PORT = 6379
     private const val ORDER_EVENT_PARTITIONS = 3
     private const val ORDER_SERVER_COUNT = 2
@@ -44,6 +45,7 @@ object E2eEnv {
     val userUrl: String = baseUrlOf(
         SpringApplicationBuilder(UserApplication::class.java)
             .properties("spring.config.name=user")
+            .profiles(TEST_PROFILE)
             .run(
                 "--server.port=0",
                 "--spring.datasource.url=${url("user_db")}",
@@ -55,6 +57,7 @@ object E2eEnv {
     val couponUrl: String = baseUrlOf(
         SpringApplicationBuilder(CouponApplication::class.java)
             .properties("spring.config.name=coupon")
+            .profiles(TEST_PROFILE)
             .run(
                 "--server.port=0",
                 "--spring.datasource.url=${url("coupon_db")}",
@@ -68,6 +71,7 @@ object E2eEnv {
     val notificationUrl: String = baseUrlOf(
         SpringApplicationBuilder(NotificationApplication::class.java)
             .properties("spring.config.name=notification")
+            .profiles(TEST_PROFILE)
             .run(
                 "--server.port=0",
                 "--spring.datasource.url=${url("notification_db")}",
@@ -79,6 +83,7 @@ object E2eEnv {
     val orderUrls: List<String> = (1..ORDER_SERVER_COUNT).map {
         baseUrlOf(
             SpringApplicationBuilder(OrderApplication::class.java)
+                .profiles(TEST_PROFILE)
                 .initializers(
                     ApplicationContextInitializer<GenericApplicationContext> { context ->
                         context.beanFactory.registerSingleton("tossPayments", fakeTossPayments)
@@ -88,7 +93,6 @@ object E2eEnv {
                     "--spring.datasource.url=${url("order_db")}",
                     "--spring.kafka.bootstrap-servers=${kafka.bootstrapServers}",
                     "--commerce.coupon-base-url=$couponUrl",
-                    "--commerce.dev-endpoints=true",
                     "--commerce.pay-limit=20s",
                     "--commerce.reconcile-after=2s",
                     "--commerce.relay-workers=2",

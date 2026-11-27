@@ -1,6 +1,8 @@
 package commerce.coupon.presentation
 
+import commerce.coupon.config.InternalServiceAuthorizationManager.Companion.INTERNAL_SERVICE_TOKEN_HEADER
 import commerce.system.support.AbstractApiTest
+import commerce.system.support.Env
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 
@@ -39,9 +41,21 @@ class CouponControllerApiTest : AbstractApiTest() {
         coupon.post("/internal/usages/$usageId/confirm", confirmBody).status shouldBe 200
         coupon.post("/internal/usages/$usageId/confirm", confirmBody).body["replayed"] shouldBe true
         couponStatus(userCouponId) shouldBe "USED"
-        val usages = couponApi.get("/internal/usages?usageId=$usageId").map["usages"] as List<*>
+        val usages = coupon.get("/internal/usages?usageId=$usageId").body["usages"] as List<*>
         val commands = (usages.single() as Map<*, *>)["commands"] as List<*>
         commands.map { command -> (command as Map<*, *>)["seq"] } shouldBe listOf(1, 2)
+    }
+
+    @Test
+    fun `서비스 토큰이 없거나 틀린 내부 호출은 401을 주고 맞는 토큰만 컨트롤러까지 간다`() {
+        val path = "/internal/usages?usageId=a_1"
+        val missing = couponApi.get(path)
+        missing.status shouldBe 401
+        missing.map["code"] shouldBe "UNAUTHORIZED"
+        couponApi.withHeader(INTERNAL_SERVICE_TOKEN_HEADER, "wrong-token").get(path).status shouldBe 401
+        val passed = couponApi.withHeader(INTERNAL_SERVICE_TOKEN_HEADER, Env.internalServiceToken).get(path)
+        passed.status shouldBe 404
+        passed.map["code"] shouldBe "USAGE_NOT_FOUND"
     }
 
     @Test

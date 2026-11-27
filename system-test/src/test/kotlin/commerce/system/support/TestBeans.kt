@@ -26,7 +26,12 @@ class TestBeans {
     @Bean
     @Primary
     fun testCouponHttp(commerceProperties: CommerceProperties): FaultyCouponHttp {
-        return FaultyCouponHttp(RestCouponHttp(commerceProperties.couponBaseUrl))
+        return FaultyCouponHttp(
+            RestCouponHttp(
+                baseUrl = commerceProperties.couponBaseUrl,
+                internalServiceToken = commerceProperties.internalServiceToken,
+            ),
+        )
     }
 
     @Bean

@@ -49,6 +49,8 @@ spring:
       value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
     listener:
       ack-mode: manual      # 발급 커밋 뒤에만 오프셋을 넘김
+commerce:
+  internal-service-token: ${INTERNAL_SERVICE_TOKEN:}
 coupon:
   jobs-enabled: true
   first-come:

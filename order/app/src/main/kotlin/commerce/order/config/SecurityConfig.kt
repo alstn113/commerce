@@ -28,7 +28,6 @@ class SecurityConfig {
                 jwt { }
             }
             authorizeHttpRequests {
-                authorize("/internal/**", permitAll)
                 authorize(HttpMethod.POST, "/webhooks/toss", permitAll)
                 authorize("/dev/**", permitAll)
                 authorize("/actuator/health/**", permitAll)

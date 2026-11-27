@@ -6,10 +6,14 @@ import org.springframework.web.client.ResourceAccessException
 import org.springframework.web.client.RestClient
 import java.time.Duration
 
-class RestCouponHttp(baseUrl: String) : CouponHttp {
+class RestCouponHttp(
+    baseUrl: String,
+    internalServiceToken: String,
+) : CouponHttp {
     private val restClient = RestClient
         .builder()
         .baseUrl(baseUrl)
+        .defaultHeader(INTERNAL_SERVICE_TOKEN_HEADER, internalServiceToken)
         .requestFactory(
             SimpleClientHttpRequestFactory().apply {
                 setConnectTimeout(CONNECT_TIMEOUT)
@@ -45,6 +49,7 @@ class RestCouponHttp(baseUrl: String) : CouponHttp {
     }
 
     companion object {
+        const val INTERNAL_SERVICE_TOKEN_HEADER = "X-Internal-Service-Token"
         val CONNECT_TIMEOUT: Duration = Duration.ofSeconds(1)
         val READ_TIMEOUT: Duration = Duration.ofSeconds(3)
     }

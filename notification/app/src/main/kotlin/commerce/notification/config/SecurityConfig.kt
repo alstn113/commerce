@@ -27,7 +27,6 @@ class SecurityConfig {
                 jwt { }
             }
             authorizeHttpRequests {
-                authorize("/internal/**", permitAll)
                 authorize("/actuator/health/**", permitAll)
                 authorize("/error", permitAll)
                 authorize(anyRequest, authenticated)

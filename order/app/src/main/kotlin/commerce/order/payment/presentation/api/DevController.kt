@@ -5,7 +5,7 @@ import commerce.order.payment.infra.tosspayments.TossPaymentsClient
 import commerce.order.payment.presentation.api.dto.DevAuthenticateRequest
 import commerce.order.payment.presentation.api.dto.DevConsistencyResponse
 import commerce.order.payment.presentation.api.dto.DevPaymentKeyResponse
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
+import org.springframework.context.annotation.Profile
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PostMapping
@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RestController
 
 @RestController
-@ConditionalOnProperty("commerce.dev-endpoints", havingValue = "true")
+@Profile("local", "test")
 class DevController(
     private val tossPaymentsClient: TossPaymentsClient,
     private val jdbcClient: JdbcClient,

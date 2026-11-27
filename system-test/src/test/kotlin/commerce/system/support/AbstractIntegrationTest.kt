@@ -42,6 +42,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Import
 import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import java.time.Duration
@@ -56,6 +57,7 @@ import java.util.concurrent.atomic.AtomicLong
     properties = ["commerce.jobs-enabled=false"],
 )
 @Import(TestBeans::class)
+@ActiveProfiles(Env.TEST_PROFILE)
 abstract class AbstractIntegrationTest {
     @Autowired lateinit var orderDatabase: JdbcClient
 
@@ -112,7 +114,12 @@ abstract class AbstractIntegrationTest {
             return Env.notificationApp.getBean(DispatchNotificationsService::class.java)
         }
 
-    val coupon: CouponHttp by lazy { RestCouponHttp(Env.couponUrl) }
+    val coupon: CouponHttp by lazy {
+        RestCouponHttp(
+            baseUrl = Env.couponUrl,
+            internalServiceToken = Env.internalServiceToken,
+        )
+    }
 
     val couponApi by lazy { Http { Env.couponUrl } }
 

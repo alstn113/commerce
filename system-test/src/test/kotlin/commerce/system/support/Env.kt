@@ -19,6 +19,7 @@ import java.sql.DriverManager
 import java.time.Duration
 
 object Env {
+    const val TEST_PROFILE = "test"
     private const val REDIS_PORT = 6379
     private const val ORDER_EVENT_PARTITIONS = 3
     private const val PARTITION_WAIT_MILLIS = 200L
@@ -49,6 +50,7 @@ object Env {
 
     val userApp: ServletWebServerApplicationContext = SpringApplicationBuilder(UserApplication::class.java)
         .properties("spring.config.name=user")
+        .profiles(TEST_PROFILE)
         .run(
             "--server.port=0",
             "--spring.datasource.url=${url("user_db")}",
@@ -61,6 +63,7 @@ object Env {
     val couponApp: ServletWebServerApplicationContext = (
         SpringApplicationBuilder(CouponApplication::class.java)
             .properties("spring.config.name=coupon")
+            .profiles(TEST_PROFILE)
             .initializers(testClockInitializer())
             .run(
                 "--server.port=0",
@@ -76,9 +79,12 @@ object Env {
 
     val couponUrl = "http://localhost:${couponApp.webServer!!.port}"
 
+    val internalServiceToken: String = couponApp.environment.getRequiredProperty("commerce.internal-service-token")
+
     val notificationApp: ServletWebServerApplicationContext = (
         SpringApplicationBuilder(NotificationApplication::class.java)
             .properties("spring.config.name=notification")
+            .profiles(TEST_PROFILE)
             .initializers(testClockInitializer())
             .run(
                 "--server.port=0",
