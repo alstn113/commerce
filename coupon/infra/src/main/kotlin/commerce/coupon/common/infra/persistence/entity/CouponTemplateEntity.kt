@@ -26,35 +26,44 @@ class CouponTemplateEntity(
     var createdAt: Instant?,
     var waitingRoom: Boolean,
 ) {
-    fun toDomain(): CouponTemplate =
-        CouponTemplate(
+    fun toDomain(): CouponTemplate {
+        return CouponTemplate(
             id = checkNotNull(id) { "template not persisted" },
-            policy = DiscountPolicy(discountType, discountValue, maxDiscount, minOrderAmount),
+            discountPolicy =
+            DiscountPolicy(
+                type = discountType,
+                value = discountValue,
+                maxDiscount = maxDiscount,
+                minOrderAmount = minOrderAmount,
+            ),
             maxIssueCount = maxIssueCount,
             validDays = validDays,
             firstCome = firstCome,
         )
+    }
 
     companion object {
         fun of(
             name: String,
-            policy: DiscountPolicy,
+            discountPolicy: DiscountPolicy,
             maxIssueCount: Int,
             validDays: Int,
             firstCome: Boolean,
             createdAt: Instant,
             waitingRoom: Boolean,
-        ) = CouponTemplateEntity(
-            name = name,
-            discountType = policy.type,
-            discountValue = policy.value,
-            maxDiscount = policy.maxDiscount,
-            minOrderAmount = policy.minOrderAmount,
-            maxIssueCount = maxIssueCount,
-            validDays = validDays,
-            firstCome = firstCome,
-            createdAt = createdAt,
-            waitingRoom = waitingRoom,
-        )
+        ): CouponTemplateEntity {
+            return CouponTemplateEntity(
+                name = name,
+                discountType = discountPolicy.type,
+                discountValue = discountPolicy.value,
+                maxDiscount = discountPolicy.maxDiscount,
+                minOrderAmount = discountPolicy.minOrderAmount,
+                maxIssueCount = maxIssueCount,
+                validDays = validDays,
+                firstCome = firstCome,
+                createdAt = createdAt,
+                waitingRoom = waitingRoom,
+            )
+        }
     }
 }

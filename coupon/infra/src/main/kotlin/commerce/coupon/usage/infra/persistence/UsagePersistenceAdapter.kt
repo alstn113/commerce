@@ -13,10 +13,12 @@ import java.time.Instant
 @Repository
 @Transactional
 class UsagePersistenceAdapter(
-    private val usages: CouponUsageJpaRepository,
+    private val couponUsageJpaRepository: CouponUsageJpaRepository,
     private val entityManager: EntityManager,
 ) : UsageRepository {
-    override fun lock(usageId: String): CouponUsage? = usages.findForUpdate(usageId)?.toDomain()
+    override fun lock(usageId: String): CouponUsage? {
+        return couponUsageJpaRepository.findForUpdate(usageId)?.toDomain()
+    }
 
     override fun insert(
         usageId: String,
@@ -46,11 +48,15 @@ class UsagePersistenceAdapter(
         status: UsageStatus,
         now: Instant,
     ) {
-        usages.updateStatus(usageId, status.name, now)
+        couponUsageJpaRepository.updateStatus(usageId = usageId, status = status.name, now = now)
     }
 
     override fun findByUsageOrAttempt(
         usageId: String?,
         attemptId: String?,
-    ): List<CouponUsage> = usages.findByUsageOrAttempt(usageId, attemptId).map { it.toDomain() }
+    ): List<CouponUsage> {
+        return couponUsageJpaRepository
+            .findByUsageOrAttempt(usageId = usageId, attemptId = attemptId)
+            .map { usage -> usage.toDomain() }
+    }
 }

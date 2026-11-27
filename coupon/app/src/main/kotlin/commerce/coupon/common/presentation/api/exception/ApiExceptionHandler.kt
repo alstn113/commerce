@@ -24,13 +24,13 @@ class ApiExceptionHandler {
             log.info("{}: {}", errorType.code, exception.message)
         }
         val userCouponId = (exception as? CouponAlreadyIssuedException)?.userCouponId
-        return ResponseEntity.status(errorType.status).body(ErrorResponse(errorType.code, userCouponId))
+        val body = ErrorResponse(code = errorType.code, userCouponId = userCouponId)
+        return ResponseEntity.status(errorType.status).body(body)
     }
 
-    /** 잘못된 템플릿 값(require 실패)은 500이 아니라 400. */
     @ExceptionHandler(IllegalArgumentException::class)
     fun badRequest(exception: IllegalArgumentException): ResponseEntity<FieldErrorResponse> {
         log.info("BAD_REQUEST: {}", exception.message)
-        return ResponseEntity.badRequest().body(FieldErrorResponse("BAD_REQUEST", exception.message))
+        return ResponseEntity.badRequest().body(FieldErrorResponse(code = "BAD_REQUEST", field = exception.message))
     }
 }

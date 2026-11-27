@@ -1,8 +1,21 @@
 package commerce.coupon.usage.presentation.api.dto
 
-import commerce.coupon.usage.application.dto.RestoreCommand
+import com.fasterxml.jackson.annotation.JsonProperty
+import commerce.coupon.usage.application.dto.RestoreUsageCommand
 import java.time.Instant
 
-data class RestoreUsageRequest(val cancelCompletedAt: Instant, val fault: String, val seq: Int) {
-    fun toCommand() = RestoreCommand(cancelCompletedAt = cancelCompletedAt, fault = fault, seq = seq)
+data class RestoreUsageRequest(
+    val cancelCompletedAt: Instant,
+    val fault: String,
+    @JsonProperty("seq")
+    val sequence: Int,
+) {
+    fun toCommand(usageId: String): RestoreUsageCommand {
+        return RestoreUsageCommand(
+            usageId = usageId,
+            cancelCompletedAt = cancelCompletedAt,
+            fault = fault,
+            sequence = sequence,
+        )
+    }
 }

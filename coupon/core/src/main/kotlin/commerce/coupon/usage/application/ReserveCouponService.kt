@@ -1,12 +1,12 @@
 package commerce.coupon.usage.application
 
 import commerce.coupon.common.application.port.UserCouponRepository
-import commerce.coupon.usage.application.dto.ReserveCommand
+import commerce.coupon.usage.application.dto.ReserveCouponCommand
 import commerce.coupon.usage.application.dto.UsageCommandResult
 import commerce.coupon.usage.application.dto.UsageOutcome
 import commerce.coupon.usage.application.port.UsageRepository
+import commerce.coupon.usage.domain.CommandSequence
 import commerce.coupon.usage.domain.CouponUsage
-import commerce.coupon.usage.domain.Seq
 import commerce.coupon.usage.domain.UsageStatus
 import commerce.coupon.usage.domain.service.CouponReservationPolicy
 import commerce.coupon.usage.domain.usageIdOf
@@ -16,42 +16,114 @@ import java.time.Clock
 
 @Service
 class ReserveCouponService(
-    private val usages: UsageRepository,
-    private val coupons: UserCouponRepository,
-    private val log: UsageCommandHandler,
+    private val usageRepository: UsageRepository,
+    private val userCouponRepository: UserCouponRepository,
+    private val usageCommandHandler: UsageCommandHandler,
     private val clock: Clock,
 ) {
     @Transactional
-    operator fun invoke(userCouponId: Long, c: ReserveCommand): UsageCommandResult {
-        val usageId = usageIdOf(c.paymentAttemptId, userCouponId)
-        val hash = log.hash("reserve", userCouponId, c.orderId, c.paymentAttemptId, c.userId, c.finalOrderAmount)
-        usages.lock(usageId)?.let { return replayReserve(it, hash) }
-
-        val coupon = coupons.findReservable(userCouponId)
-        // 51 §4-1: 조건은 승인 전에 최종 금액으로 한 번에 검증하고, 할인액은 여기서 고정합니다.
-        val discount = when (val decision = CouponReservationPolicy.decide(coupon?.userId, c.userId, coupon?.policy, c.finalOrderAmount)) {
-            CouponReservationPolicy.Decision.CouponNotFound -> return UsageCommandResult(UsageOutcome.COUPON_NOT_FOUND)
-            CouponReservationPolicy.Decision.MinimumNotMet -> return UsageCommandResult(UsageOutcome.MIN_ORDER_AMOUNT_NOT_MET)
-            is CouponReservationPolicy.Decision.Reserve -> decision.discount
+    operator fun invoke(command: ReserveCouponCommand): UsageCommandResult {
+        val userCouponId = command.userCouponId
+        val usageId = usageIdOf(paymentAttemptId = command.paymentAttemptId, userCouponId = userCouponId)
+        val hash =
+            usageCommandHandler.hash(
+                COMMAND_NAME,
+                userCouponId,
+                command.orderId,
+                command.paymentAttemptId,
+                command.userId,
+                command.finalOrderAmount,
+            )
+        val existingUsage = usageRepository.lock(usageId)
+        if (existingUsage != null) {
+            return replayReserve(usage = existingUsage, hash = hash)
         }
+
+        val coupon = userCouponRepository.findReservable(userCouponId)
+        val decision =
+            CouponReservationPolicy.decide(
+                ownerUserId = coupon?.userId,
+                requesterUserId = command.userId,
+                discountPolicy = coupon?.discountPolicy,
+                finalOrderAmount = command.finalOrderAmount,
+            )
+        val discount =
+            when (decision) {
+                CouponReservationPolicy.Decision.CouponNotFound -> {
+                    return UsageCommandResult(UsageOutcome.COUPON_NOT_FOUND)
+                }
+
+                CouponReservationPolicy.Decision.MinimumNotMet -> {
+                    return UsageCommandResult(UsageOutcome.MIN_ORDER_AMOUNT_NOT_MET)
+                }
+
+                is CouponReservationPolicy.Decision.Reserve -> {
+                    decision.discount
+                }
+            }
         val now = clock.instant()
 
-        if (!coupons.tryReserve(userCouponId, c.userId, c.paymentAttemptId, now)) {
-            // 진 쪽: 같은 예약이 동시에 들어와 먼저 커밋됐을 수 있으니 사용 건부터 다시 봅니다(잠금 순서 사용 건 → 쿠폰).
-            usages.lock(usageId)?.let { return replayReserve(it, hash) }
-            val (status, holder) = coupons.status(userCouponId) // 이유 판정은 잠금 없이
-            return when (CouponReservationPolicy.lossReason(status)) {
-                CouponReservationPolicy.Loss.EXPIRED -> UsageCommandResult(UsageOutcome.COUPON_EXPIRED)
-                CouponReservationPolicy.Loss.HELD -> UsageCommandResult(UsageOutcome.COUPON_HELD, holderAttemptId = holder)
-            }
+        val reserved =
+            userCouponRepository.tryReserveIfIssuedAndUnexpired(
+                userCouponId = userCouponId,
+                userId = command.userId,
+                attemptId = command.paymentAttemptId,
+                now = now,
+            )
+        if (!reserved) {
+            return answerLostReservation(usageId = usageId, userCouponId = userCouponId, hash = hash)
         }
-        usages.insert(usageId, c.orderId, c.paymentAttemptId, userCouponId, UsageStatus.RESERVED, discount, now)
-        return log.record(usageId, Seq.RESERVE, "reserve", hash, UsageCommandResult(UsageOutcome.RESERVED, usageId = usageId, discountAmount = discount))
+        usageRepository.insert(
+            usageId = usageId,
+            orderId = command.orderId,
+            attemptId = command.paymentAttemptId,
+            userCouponId = userCouponId,
+            status = UsageStatus.RESERVED,
+            discount = discount,
+            now = now,
+        )
+        return usageCommandHandler.record(
+            usageId = usageId,
+            sequence = CommandSequence.RESERVE,
+            command = COMMAND_NAME,
+            hash = hash,
+            result = UsageCommandResult(UsageOutcome.RESERVED, usageId = usageId, discountAmount = discount),
+        )
     }
 
-    private fun replayReserve(u: CouponUsage, hash: String): UsageCommandResult {
-        // 51 §3-3: 종료된 사용 건의 늦은 예약은 저장된 응답보다 409가 우선입니다.
-        if (u.status.closed) return UsageCommandResult(UsageOutcome.USAGE_CLOSED, usageStatus = u.status)
-        return log.replay(u.usageId, Seq.RESERVE, hash) ?: UsageCommandResult(UsageOutcome.USAGE_CLOSED, usageStatus = u.status)
+    private fun answerLostReservation(
+        usageId: String,
+        userCouponId: Long,
+        hash: String,
+    ): UsageCommandResult {
+        val committedUsage = usageRepository.lock(usageId)
+        if (committedUsage != null) {
+            return replayReserve(usage = committedUsage, hash = hash)
+        }
+        val (status, holderAttemptId) = userCouponRepository.status(userCouponId)
+        return when (CouponReservationPolicy.lossReason(status)) {
+            CouponReservationPolicy.Loss.EXPIRED -> {
+                UsageCommandResult(UsageOutcome.COUPON_EXPIRED)
+            }
+
+            CouponReservationPolicy.Loss.HELD -> {
+                UsageCommandResult(UsageOutcome.COUPON_HELD, holderAttemptId = holderAttemptId)
+            }
+        }
+    }
+
+    private fun replayReserve(
+        usage: CouponUsage,
+        hash: String,
+    ): UsageCommandResult {
+        if (usage.status.closed) {
+            return UsageCommandResult(UsageOutcome.USAGE_CLOSED, usageStatus = usage.status)
+        }
+        return usageCommandHandler.replay(usageId = usage.usageId, sequence = CommandSequence.RESERVE, hash = hash)
+            ?: UsageCommandResult(UsageOutcome.USAGE_CLOSED, usageStatus = usage.status)
+    }
+
+    companion object {
+        private const val COMMAND_NAME = "reserve"
     }
 }

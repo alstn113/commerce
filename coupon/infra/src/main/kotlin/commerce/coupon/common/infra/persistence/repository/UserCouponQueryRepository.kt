@@ -12,13 +12,16 @@ import org.springframework.stereotype.Repository
 import java.time.Instant
 
 @Repository
-class UserCouponQueryRepository(private val queryFactory: JPAQueryFactory, private val entityManager: EntityManager) {
+class UserCouponQueryRepository(
+    private val jpaQueryFactory: JPAQueryFactory,
+    private val entityManager: EntityManager,
+) {
     private val coupon = QUserCouponEntity.userCouponEntity
     private val template = QCouponTemplateEntity.couponTemplateEntity
 
     fun findReservable(userCouponId: Long): ReservableCoupon? {
-        val row =
-            queryFactory
+        val tuple =
+            jpaQueryFactory
                 .select(
                     coupon.userId,
                     coupon.expiresAt,
@@ -32,28 +35,28 @@ class UserCouponQueryRepository(private val queryFactory: JPAQueryFactory, priva
                 .where(coupon.id.eq(userCouponId))
                 .fetchOne() ?: return null
         return ReservableCoupon(
-            userId = checkNotNull(row.get(coupon.userId)),
-            expiresAt = checkNotNull(row.get(coupon.expiresAt)),
-            policy =
-                DiscountPolicy(
-                    type = checkNotNull(row.get(template.discountType)),
-                    value = checkNotNull(row.get(template.discountValue)),
-                    maxDiscount = row.get(template.maxDiscount),
-                    minOrderAmount = checkNotNull(row.get(template.minOrderAmount)),
-                ),
+            userId = checkNotNull(tuple.get(coupon.userId)),
+            expiresAt = checkNotNull(tuple.get(coupon.expiresAt)),
+            discountPolicy =
+            DiscountPolicy(
+                type = checkNotNull(tuple.get(template.discountType)),
+                value = checkNotNull(tuple.get(template.discountValue)),
+                maxDiscount = tuple.get(template.maxDiscount),
+                minOrderAmount = checkNotNull(tuple.get(template.minOrderAmount)),
+            ),
         )
     }
 
     fun status(userCouponId: Long): Pair<UserCouponStatus, String?> {
-        val row =
+        val tuple =
             checkNotNull(
-                queryFactory
+                jpaQueryFactory
                     .select(coupon.status, coupon.holderAttemptId)
                     .from(coupon)
                     .where(coupon.id.eq(userCouponId))
                     .fetchOne(),
             ) { "user coupon $userCouponId" }
-        return UserCouponStatus.valueOf(checkNotNull(row.get(coupon.status))) to row.get(coupon.holderAttemptId)
+        return UserCouponStatus.valueOf(checkNotNull(tuple.get(coupon.status))) to tuple.get(coupon.holderAttemptId)
     }
 
     fun reserveIfIssued(
@@ -63,7 +66,7 @@ class UserCouponQueryRepository(private val queryFactory: JPAQueryFactory, priva
         now: Instant,
     ): Boolean {
         val update =
-            queryFactory
+            jpaQueryFactory
                 .update(coupon)
                 .set(coupon.status, UserCouponStatus.RESERVED.name)
                 .set(coupon.holderAttemptId, attemptId)
@@ -82,7 +85,7 @@ class UserCouponQueryRepository(private val queryFactory: JPAQueryFactory, priva
         from: UserCouponStatus,
         to: UserCouponStatus,
     ): Boolean {
-        val update = queryFactory.update(coupon).set(coupon.status, to.name)
+        val update = jpaQueryFactory.update(coupon).set(coupon.status, to.name)
         if (to == UserCouponStatus.ISSUED) {
             update.setNull(coupon.holderAttemptId)
         } else {

@@ -9,14 +9,25 @@ import org.springframework.stereotype.Component
 import tools.jackson.databind.ObjectMapper
 import java.time.Instant
 
-/** 선착순 발급 요청 소비자. DB에 커밋된 뒤에만 ack. 읽을 수 없는 메시지는 오류 처리기가 DLT로(설정). */
 @Component
-class FirstComeIssueListener(private val issue: IssueFirstComeService, private val json: ObjectMapper) {
+class FirstComeIssueListener(
+    private val issueFirstComeService: IssueFirstComeService,
+    private val objectMapper: ObjectMapper,
+) {
     @KafkaListener(topics = ["coupon-issue-requests"], concurrency = "3")
-    fun on(record: ConsumerRecord<String, String>, ack: Acknowledgment) {
-        val n = json.readTree(record.value())
-        require(n.path("templateId").isNumber && n.path("userId").isNumber) { "bad issue request" }
-        issue(IssueFirstComeCommand(n["templateId"].asLong(), n["userId"].asLong(), Instant.parse(n.required("requestedAt").asText())))
-        ack.acknowledge()
+    fun on(
+        record: ConsumerRecord<String, String>,
+        acknowledgment: Acknowledgment,
+    ) {
+        val message = objectMapper.readTree(record.value())
+        require(message.path("templateId").isNumber && message.path("userId").isNumber) { "bad issue request" }
+        val command =
+            IssueFirstComeCommand(
+                templateId = message["templateId"].asLong(),
+                userId = message["userId"].asLong(),
+                requestedAt = Instant.parse(message.required("requestedAt").asText()),
+            )
+        issueFirstComeService(command)
+        acknowledgment.acknowledge()
     }
 }

@@ -7,7 +7,7 @@ import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 
 interface CouponUsageCommandJpaRepository : JpaRepository<CouponUsageCommandEntity, CouponUsageCommandId> {
-    fun findAllByUsageIdOrderBySeq(usageId: String): List<CouponUsageCommandEntity>
+    fun findAllByUsageIdOrderBySequence(usageId: String): List<CouponUsageCommandEntity>
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("delete from CouponUsageCommandEntity command where command.usageId in :usageIds")

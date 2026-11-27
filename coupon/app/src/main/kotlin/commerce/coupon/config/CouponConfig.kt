@@ -9,14 +9,18 @@ import java.time.Clock
 import java.time.Duration
 
 @Configuration
-class CouponConfiguration {
+class CouponConfig {
     @Bean
     @ConditionalOnMissingBean
-    fun clock(): Clock = Clock.systemUTC()
+    fun clock(): Clock {
+        return Clock.systemUTC()
+    }
 
     @Bean
     fun waitingRoomPolicy(
         @Value("\${coupon.first-come.admit-per-second:500}") admitPerSecond: Int,
         @Value("\${coupon.first-come.pass-seconds:60}") passSeconds: Long,
-    ) = WaitingRoomPolicy(admitPerSecond, Duration.ofSeconds(passSeconds))
+    ): WaitingRoomPolicy {
+        return WaitingRoomPolicy(admitPerSecond = admitPerSecond, passFor = Duration.ofSeconds(passSeconds))
+    }
 }

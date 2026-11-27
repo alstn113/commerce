@@ -2,7 +2,10 @@ package commerce.coupon.common.presentation.api.exception
 
 import org.springframework.http.HttpStatus
 
-enum class ErrorType(val status: HttpStatus, val code: String) {
+enum class ErrorType(
+    val status: HttpStatus,
+    val code: String,
+) {
     TEMPLATE_NOT_FOUND(HttpStatus.NOT_FOUND, "TEMPLATE_NOT_FOUND"),
     USE_FIRST_COME_ENTRY(HttpStatus.CONFLICT, "USE_FIRST_COME_ENTRY"),
     ALREADY_ISSUED(HttpStatus.CONFLICT, "ALREADY_ISSUED"),

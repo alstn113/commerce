@@ -1,7 +1,14 @@
 package commerce.coupon.usage.presentation.api.dto
 
-import commerce.coupon.usage.application.dto.ReleaseCommand
+import com.fasterxml.jackson.annotation.JsonProperty
+import commerce.coupon.usage.application.dto.ReleaseUsageCommand
 
-data class ReleaseUsageRequest(val reason: String, val seq: Int) {
-    fun toCommand() = ReleaseCommand(reason, seq)
+data class ReleaseUsageRequest(
+    val reason: String,
+    @JsonProperty("seq")
+    val sequence: Int,
+) {
+    fun toCommand(usageId: String): ReleaseUsageCommand {
+        return ReleaseUsageCommand(usageId = usageId, reason = reason, sequence = sequence)
+    }
 }

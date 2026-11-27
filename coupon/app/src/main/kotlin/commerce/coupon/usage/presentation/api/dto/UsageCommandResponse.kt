@@ -20,21 +20,24 @@ data class UsageCommandResponse(
     val replayed: Boolean? = null,
 ) {
     companion object {
-        private val FINISH_OUTCOMES = setOf(UsageOutcome.RELEASED, UsageOutcome.RESTORED, UsageOutcome.NOT_RESTORED, UsageOutcome.COMPENSATED)
+        private val FINISH_OUTCOMES =
+            setOf(UsageOutcome.RELEASED, UsageOutcome.RESTORED, UsageOutcome.NOT_RESTORED, UsageOutcome.COMPENSATED)
 
-        fun from(result: UsageCommandResult) = UsageCommandResponse(
-            code = result.outcome.takeIf { it.failure }?.name,
-            usageId = result.usageId,
-            discountAmount = result.discountAmount,
-            status = result.outcome.takeIf { it == UsageOutcome.CONFIRMED }?.name,
-            result = result.outcome.takeIf { it in FINISH_OUTCOMES }?.name,
-            tombstone = result.tombstone.takeIf { it },
-            compensationCouponId = result.compensationCouponId,
-            expiresAt = result.expiresAt?.toString(),
-            reservedDiscount = result.reservedDiscount,
-            usageStatus = result.usageStatus?.name,
-            holderAttemptId = result.holderAttemptId,
-            replayed = result.replayed.takeIf { it },
-        )
+        fun from(result: UsageCommandResult): UsageCommandResponse {
+            return UsageCommandResponse(
+                code = result.outcome.takeIf { outcome -> outcome.failure }?.name,
+                usageId = result.usageId,
+                discountAmount = result.discountAmount,
+                status = result.outcome.takeIf { outcome -> outcome == UsageOutcome.CONFIRMED }?.name,
+                result = result.outcome.takeIf { outcome -> outcome in FINISH_OUTCOMES }?.name,
+                tombstone = result.tombstone.takeIf { tombstone -> tombstone },
+                compensationCouponId = result.compensationCouponId,
+                expiresAt = result.expiresAt?.toString(),
+                reservedDiscount = result.reservedDiscount,
+                usageStatus = result.usageStatus?.name,
+                holderAttemptId = result.holderAttemptId,
+                replayed = result.replayed.takeIf { replayed -> replayed },
+            )
+        }
     }
 }

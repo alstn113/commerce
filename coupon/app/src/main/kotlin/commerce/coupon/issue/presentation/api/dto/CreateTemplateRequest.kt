@@ -13,15 +13,17 @@ data class CreateTemplateRequest(
     val firstCome: Boolean = false,
     val waitingRoom: Boolean = false,
 ) {
-    fun toCommand() = CreateTemplateCommand(
-        name = name,
-        discountType = discountType,
-        discountValue = discountValue,
-        maxDiscount = maxDiscount,
-        minOrderAmount = minOrderAmount,
-        maxIssueCount = maxIssueCount,
-        validDays = validDays,
-        firstCome = firstCome,
-        waitingRoom = waitingRoom,
-    )
+    fun toCommand(): CreateTemplateCommand {
+        return CreateTemplateCommand(
+            name = name,
+            discountType = discountType,
+            discountValue = discountValue,
+            maxDiscount = maxDiscount,
+            minOrderAmount = minOrderAmount,
+            maxIssueCount = maxIssueCount,
+            validDays = validDays,
+            firstCome = firstCome,
+            waitingRoom = waitingRoom,
+        )
+    }
 }

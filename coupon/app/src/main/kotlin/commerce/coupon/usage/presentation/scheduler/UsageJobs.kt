@@ -9,8 +9,11 @@ import org.springframework.stereotype.Component
 @Component
 @EnableScheduling
 @ConditionalOnProperty("coupon.jobs-enabled", havingValue = "true")
-class UsageJobs(
-    private val purgeCommandLogs: PurgeCommandLogsService,
-) {
-    @Scheduled(fixedDelay = 3_600_000) fun purge() { while (purgeCommandLogs() == PurgeCommandLogsService.BATCH) Unit }
+class UsageJobs(private val purgeCommandLogsService: PurgeCommandLogsService) {
+    @Scheduled(fixedDelay = 3_600_000)
+    fun purge() {
+        do {
+            val purgedCount = purgeCommandLogsService()
+        } while (purgedCount == PurgeCommandLogsService.BATCH_SIZE)
+    }
 }

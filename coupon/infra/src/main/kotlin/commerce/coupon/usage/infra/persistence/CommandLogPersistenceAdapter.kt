@@ -19,24 +19,27 @@ import java.time.Instant
 @Repository
 @Transactional
 class CommandLogPersistenceAdapter(
-    private val commands: CouponUsageCommandJpaRepository,
-    private val usageQueries: CouponUsageQueryRepository,
+    private val couponUsageCommandJpaRepository: CouponUsageCommandJpaRepository,
+    private val couponUsageQueryRepository: CouponUsageQueryRepository,
     private val entityManager: EntityManager,
-    private val json: ObjectMapper,
+    private val objectMapper: ObjectMapper,
 ) : CommandLogRepository {
     override fun find(
         usageId: String,
-        seq: Int,
+        sequence: Int,
     ): StoredUsageCommand? {
-        val command = commands.findByIdOrNull(CouponUsageCommandId(usageId, seq)) ?: return null
-        val result = json.readValue(command.responseBody, StoredUsageReplyBody::class.java).toResult()
-        check(StoredUsageReplyBody.responseStatusOf(result.outcome) == command.responseStatus) { "stored status mismatch $usageId/$seq" }
-        return StoredUsageCommand(command.requestHash, result)
+        val commandId = CouponUsageCommandId(usageId = usageId, sequence = sequence)
+        val command = couponUsageCommandJpaRepository.findByIdOrNull(commandId) ?: return null
+        val result = objectMapper.readValue(command.responseBody, StoredUsageReplyBody::class.java).toResult()
+        check(StoredUsageReplyBody.responseStatusOf(result.outcome) == command.responseStatus) {
+            "stored status mismatch $usageId/$sequence"
+        }
+        return StoredUsageCommand(requestHash = command.requestHash, result = result)
     }
 
     override fun save(
         usageId: String,
-        seq: Int,
+        sequence: Int,
         command: String,
         requestHash: String,
         result: UsageCommandResult,
@@ -45,31 +48,36 @@ class CommandLogPersistenceAdapter(
         entityManager.persist(
             CouponUsageCommandEntity(
                 usageId = usageId,
-                seq = seq,
+                sequence = sequence,
                 command = command,
                 requestHash = requestHash,
                 responseStatus = StoredUsageReplyBody.responseStatusOf(result.outcome),
-                responseBody = json.writeValueAsString(StoredUsageReplyBody.from(result)),
+                responseBody = objectMapper.writeValueAsString(StoredUsageReplyBody.from(result)),
                 createdAt = now,
             ),
         )
         entityManager.flush()
     }
 
-    override fun list(usageId: String): List<CommandRecord> =
-        commands.findAllByUsageIdOrderBySeq(usageId).map { command ->
-            CommandRecord(command.seq, command.command, command.responseStatus)
+    override fun list(usageId: String): List<CommandRecord> {
+        return couponUsageCommandJpaRepository.findAllByUsageIdOrderBySequence(usageId).map { command ->
+            CommandRecord(
+                sequence = command.sequence,
+                command = command.command,
+                responseStatus = command.responseStatus,
+            )
         }
+    }
 
     override fun purgeClosed(
         before: Instant,
         limit: Int,
     ): Int {
-        val usageIds = usageQueries.findClosedWithCommands(before, limit)
+        val usageIds = couponUsageQueryRepository.findClosedWithCommands(before = before, limit = limit)
         if (usageIds.isEmpty()) {
             return 0
         }
-        commands.deleteAllByUsageIds(usageIds)
+        couponUsageCommandJpaRepository.deleteAllByUsageIds(usageIds)
         return usageIds.size
     }
 }

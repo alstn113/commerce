@@ -19,12 +19,13 @@ class CouponUsageEntity(
     var discountAmount: Long?,
     var updatedAt: Instant,
 ) {
-    fun toDomain() =
-        CouponUsage(
+    fun toDomain(): CouponUsage {
+        return CouponUsage(
             usageId = usageId,
             attemptId = paymentAttemptId,
             userCouponId = userCouponId,
             status = UsageStatus.valueOf(status),
             discount = discountAmount,
         )
+    }
 }

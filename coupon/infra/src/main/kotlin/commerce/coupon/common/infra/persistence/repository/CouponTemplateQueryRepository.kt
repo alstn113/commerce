@@ -8,7 +8,10 @@ import jakarta.persistence.EntityManager
 import org.springframework.stereotype.Repository
 
 @Repository
-class CouponTemplateQueryRepository(private val queryFactory: JPAQueryFactory, private val entityManager: EntityManager) {
+class CouponTemplateQueryRepository(
+    private val jpaQueryFactory: JPAQueryFactory,
+    private val entityManager: EntityManager,
+) {
     fun incrementIssueCountWithinLimit(templateId: Long): Boolean {
         val stats = QCouponTemplateStatsEntity.couponTemplateStatsEntity
         val template = QCouponTemplateEntity.couponTemplateEntity
@@ -19,7 +22,7 @@ class CouponTemplateQueryRepository(private val queryFactory: JPAQueryFactory, p
                 .where(template.id.eq(templateId))
         entityManager.flush()
         val updated =
-            queryFactory
+            jpaQueryFactory
                 .update(stats)
                 .set(stats.issueCount, stats.issueCount.add(1))
                 .where(stats.templateId.eq(templateId), stats.issueCount.lt(maxIssueCount))

@@ -14,17 +14,18 @@ import java.time.Instant
 
 @Repository
 @Transactional
-class FirstComeEntryPersistenceAdapter(private val entries: FirstComeEntryJpaRepository) : FirstComeEntryRepository {
+class FirstComeEntryPersistenceAdapter(private val firstComeEntryJpaRepository: FirstComeEntryJpaRepository) :
+    FirstComeEntryRepository {
     override fun accept(
         templateId: Long,
         userId: Long,
-        at: Instant,
+        acceptedAt: Instant,
     ) {
-        entries.insertAcceptedIfAbsent(
+        firstComeEntryJpaRepository.insertAcceptedIfAbsent(
             templateId = templateId,
             userId = userId,
-            acceptedAt = at,
-            nextAttemptAt = at.plus(FIRST_REPUBLISH_DELAY),
+            acceptedAt = acceptedAt,
+            nextAttemptAt = acceptedAt.plus(FIRST_REPUBLISH_DELAY),
         )
     }
 
@@ -33,40 +34,53 @@ class FirstComeEntryPersistenceAdapter(private val entries: FirstComeEntryJpaRep
         userId: Long,
         status: String,
         userCouponId: Long?,
-        now: Instant,
+        decidedAt: Instant,
     ) {
-        entries.upsertDecision(
+        firstComeEntryJpaRepository.upsertDecision(
             templateId = templateId,
             userId = userId,
             status = status,
             userCouponId = userCouponId,
-            decidedAt = now,
+            decidedAt = decidedAt,
         )
     }
 
     override fun find(
         templateId: Long,
         userId: Long,
-    ): FirstComeResult? = entries.findByIdOrNull(FirstComeEntryId(templateId, userId))?.toResult()
+    ): FirstComeResult? {
+        val entryId = FirstComeEntryId(templateId = templateId, userId = userId)
+        return firstComeEntryJpaRepository.findByIdOrNull(entryId)?.toResult()
+    }
 
     override fun dueForRepublish(
         now: Instant,
         limit: Int,
-    ): List<IssueFirstComeCommand> =
-        entries
-            .findAllByStatusAndNextAttemptAtLessThanEqualOrderByNextAttemptAt(ACCEPTED, now, Limit.of(limit))
-            .map { it.toIssueCommand() }
+    ): List<IssueFirstComeCommand> {
+        return firstComeEntryJpaRepository
+            .findAllByStatusAndNextAttemptAtLessThanEqualOrderByNextAttemptAt(
+                status = ACCEPTED,
+                now = now,
+                limit = Limit.of(limit),
+            ).map { entry -> entry.toIssueCommand() }
+    }
 
     override fun markRepublished(
         templateId: Long,
         userId: Long,
-        next: Instant,
+        republishedAt: Instant,
     ): Int {
-        entries.pushBackRepublish(templateId, userId, next)
-        return entries.findRepublishCount(templateId, userId) ?: 0
+        firstComeEntryJpaRepository.pushBackRepublish(
+            templateId = templateId,
+            userId = userId,
+            republishedAt = republishedAt,
+        )
+        return firstComeEntryJpaRepository.findRepublishCount(templateId = templateId, userId = userId) ?: 0
     }
 
-    override fun takenUsers(templateId: Long): List<Long> = entries.findUserIds(templateId, listOf(ACCEPTED, ISSUED))
+    override fun takenUsers(templateId: Long): List<Long> {
+        return firstComeEntryJpaRepository.findUserIds(templateId = templateId, statuses = listOf(ACCEPTED, ISSUED))
+    }
 
     companion object {
         private const val ACCEPTED = "ACCEPTED"

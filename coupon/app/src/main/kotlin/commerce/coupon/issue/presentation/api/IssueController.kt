@@ -4,6 +4,7 @@ import commerce.coupon.common.presentation.api.retryOnDuplicateKey
 import commerce.coupon.issue.application.CreateTemplateService
 import commerce.coupon.issue.application.GetUserCouponsService
 import commerce.coupon.issue.application.IssueCouponService
+import commerce.coupon.issue.application.dto.UserCouponsQuery
 import commerce.coupon.issue.presentation.api.dto.CreateTemplateRequest
 import commerce.coupon.issue.presentation.api.dto.IssueCouponRequest
 import commerce.coupon.issue.presentation.api.dto.IssuedCouponResponse
@@ -17,17 +18,29 @@ import org.springframework.web.bind.annotation.RestController
 
 @RestController
 class IssueController(
-    private val createTemplate: CreateTemplateService,
-    private val issueCoupon: IssueCouponService,
-    private val getUserCoupons: GetUserCouponsService,
+    private val createTemplateService: CreateTemplateService,
+    private val issueCouponService: IssueCouponService,
+    private val getUserCouponsService: GetUserCouponsService,
 ) {
     @PostMapping("/coupon-templates")
-    fun createTemplate(@RequestBody req: CreateTemplateRequest) = TemplateResponse(createTemplate(req.toCommand()))
+    fun createTemplate(@RequestBody request: CreateTemplateRequest): TemplateResponse {
+        val templateId = createTemplateService(request.toCommand())
+        return TemplateResponse(templateId)
+    }
 
     @PostMapping("/coupon-templates/{templateId}/issue")
-    fun issue(@PathVariable templateId: Long, @RequestBody req: IssueCouponRequest) =
-        IssuedCouponResponse.from(retryOnDuplicateKey { issueCoupon(templateId, req.userId) })
+    fun issue(
+        @PathVariable templateId: Long,
+        @RequestBody request: IssueCouponRequest,
+    ): IssuedCouponResponse {
+        val command = request.toCommand(templateId)
+        val result = retryOnDuplicateKey { issueCouponService(command) }
+        return IssuedCouponResponse.from(result)
+    }
 
     @GetMapping("/users/{userId}/coupons")
-    fun coupons(@PathVariable userId: Long) = getUserCoupons(userId).map { UserCouponResponse.from(it) }
+    fun coupons(@PathVariable userId: Long): List<UserCouponResponse> {
+        val results = getUserCouponsService(UserCouponsQuery(userId))
+        return results.map { result -> UserCouponResponse.from(result) }
+    }
 }

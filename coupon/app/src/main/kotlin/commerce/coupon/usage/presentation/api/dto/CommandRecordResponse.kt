@@ -1,3 +1,10 @@
 package commerce.coupon.usage.presentation.api.dto
 
-data class CommandRecordResponse(val seq: Int, val command: String, val status: Int)
+import com.fasterxml.jackson.annotation.JsonProperty
+
+data class CommandRecordResponse(
+    @JsonProperty("seq")
+    val sequence: Int,
+    val command: String,
+    val status: Int,
+)

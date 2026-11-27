@@ -3,7 +3,12 @@ package commerce.coupon.firstcome.presentation.api
 import commerce.coupon.common.presentation.api.retryOnDuplicateKey
 import commerce.coupon.firstcome.application.EnterFirstComeService
 import commerce.coupon.firstcome.application.GetFirstComeEntryService
-import commerce.coupon.firstcome.application.WaitingRoomService
+import commerce.coupon.firstcome.application.GetWaitingRoomPositionService
+import commerce.coupon.firstcome.application.JoinWaitingRoomService
+import commerce.coupon.firstcome.application.dto.EnterFirstComeCommand
+import commerce.coupon.firstcome.application.dto.FirstComeEntryQuery
+import commerce.coupon.firstcome.application.dto.JoinWaitingRoomCommand
+import commerce.coupon.firstcome.application.dto.WaitingRoomPositionQuery
 import commerce.coupon.firstcome.presentation.api.dto.FirstComeEntryResponse
 import commerce.coupon.firstcome.presentation.api.dto.StatusResponse
 import commerce.coupon.firstcome.presentation.api.dto.WaitingRoomResponse
@@ -17,30 +22,52 @@ import org.springframework.web.bind.annotation.RestController
 
 @RestController
 class FirstComeController(
-    private val enterFirstCome: EnterFirstComeService,
-    private val getFirstComeEntry: GetFirstComeEntryService,
-    private val waitingRoom: WaitingRoomService,
+    private val enterFirstComeService: EnterFirstComeService,
+    private val getFirstComeEntryService: GetFirstComeEntryService,
+    private val joinWaitingRoomService: JoinWaitingRoomService,
+    private val getWaitingRoomPositionService: GetWaitingRoomPositionService,
 ) {
-    /** 선착순 응모: 202 접수(발급은 큐에서), 409 매진·이미 응모, 503 판정·큐 장애. 결과는 아래 조회로. */
-    // 사용자 ID는 게이트웨이가 인증한 뒤 넣는 헤더에서만(본문·경로의 ID는 남의 명의로 응모·조회할 수 있음)
     @PostMapping("/coupon-templates/{templateId}/entries")
-    fun enter(@RequestHeader("X-User-Id") userId: Long, @PathVariable templateId: Long): ResponseEntity<StatusResponse> {
-        retryOnDuplicateKey { enterFirstCome(templateId, userId) }
+    fun enter(
+        @RequestHeader(USER_ID_HEADER) userId: Long,
+        @PathVariable templateId: Long,
+    ): ResponseEntity<StatusResponse> {
+        val command = EnterFirstComeCommand(templateId = templateId, userId = userId)
+        retryOnDuplicateKey { enterFirstComeService(command) }
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(StatusResponse("ACCEPTED"))
     }
 
     @GetMapping("/coupon-templates/{templateId}/entries/me")
-    fun entry(@RequestHeader("X-User-Id") userId: Long, @PathVariable templateId: Long): Any {
-        val entry = retryOnDuplicateKey { getFirstComeEntry(templateId, userId) } ?: return StatusResponse("NONE")
+    fun entry(
+        @RequestHeader(USER_ID_HEADER) userId: Long,
+        @PathVariable templateId: Long,
+    ): Any {
+        val query = FirstComeEntryQuery(templateId = templateId, userId = userId)
+        val entry = retryOnDuplicateKey { getFirstComeEntryService(query) } ?: return StatusResponse("NONE")
         return FirstComeEntryResponse.from(entry)
     }
 
-    /** 대기열(로드맵 3단계): 줄 서기 → 순번·다시 물을 간격 → 입장(ADMITTED)되면 60초 안에 위 응모. 404 대기열 없는 이벤트, 409 매진. */
     @PostMapping("/coupon-templates/{templateId}/queue")
-    fun join(@RequestHeader("X-User-Id") userId: Long, @PathVariable templateId: Long) =
-        WaitingRoomResponse.from(retryOnDuplicateKey { waitingRoom(templateId, userId, join = true) })
+    fun join(
+        @RequestHeader(USER_ID_HEADER) userId: Long,
+        @PathVariable templateId: Long,
+    ): WaitingRoomResponse {
+        val command = JoinWaitingRoomCommand(templateId = templateId, userId = userId)
+        val result = retryOnDuplicateKey { joinWaitingRoomService(command) }
+        return WaitingRoomResponse.from(result)
+    }
 
     @GetMapping("/coupon-templates/{templateId}/queue/me")
-    fun position(@RequestHeader("X-User-Id") userId: Long, @PathVariable templateId: Long) =
-        WaitingRoomResponse.from(retryOnDuplicateKey { waitingRoom(templateId, userId, join = false) })
+    fun position(
+        @RequestHeader(USER_ID_HEADER) userId: Long,
+        @PathVariable templateId: Long,
+    ): WaitingRoomResponse {
+        val query = WaitingRoomPositionQuery(templateId = templateId, userId = userId)
+        val result = retryOnDuplicateKey { getWaitingRoomPositionService(query) }
+        return WaitingRoomResponse.from(result)
+    }
+
+    companion object {
+        private const val USER_ID_HEADER = "X-User-Id"
+    }
 }

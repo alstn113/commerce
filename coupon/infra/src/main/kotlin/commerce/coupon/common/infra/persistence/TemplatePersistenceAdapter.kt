@@ -19,14 +19,14 @@ import java.time.Instant
 @Repository
 @Transactional
 class TemplatePersistenceAdapter(
-    private val templates: CouponTemplateJpaRepository,
-    private val stats: CouponTemplateStatsJpaRepository,
-    private val queries: CouponTemplateQueryRepository,
+    private val couponTemplateJpaRepository: CouponTemplateJpaRepository,
+    private val couponTemplateStatsJpaRepository: CouponTemplateStatsJpaRepository,
+    private val couponTemplateQueryRepository: CouponTemplateQueryRepository,
     private val entityManager: EntityManager,
 ) : TemplateRepository {
     override fun create(
         name: String,
-        policy: DiscountPolicy,
+        discountPolicy: DiscountPolicy,
         maxIssueCount: Int,
         validDays: Int,
         firstCome: Boolean,
@@ -36,7 +36,7 @@ class TemplatePersistenceAdapter(
         val template =
             CouponTemplateEntity.of(
                 name = name,
-                policy = policy,
+                discountPolicy = discountPolicy,
                 maxIssueCount = maxIssueCount,
                 validDays = validDays,
                 firstCome = firstCome,
@@ -44,23 +44,27 @@ class TemplatePersistenceAdapter(
                 waitingRoom = waitingRoom,
             )
         entityManager.persist(template)
-        val id = checkNotNull(template.id) { "template id not generated" }
-        entityManager.persist(CouponTemplateStatsEntity(templateId = id, issueCount = 0))
+        val templateId = checkNotNull(template.id) { "template id not generated" }
+        entityManager.persist(CouponTemplateStatsEntity(templateId = templateId, issueCount = 0))
         entityManager.flush()
-        return id
+        return templateId
     }
 
-    override fun issueCount(templateId: Long): Int? = stats.findIssueCount(templateId)
+    override fun issueCountWithoutLock(templateId: Long): Int? {
+        return couponTemplateStatsJpaRepository.findIssueCount(templateId)
+    }
 
-    override fun lockIssueCount(templateId: Long): Int? = stats.findForUpdate(templateId)?.issueCount
+    override fun lockIssueCount(templateId: Long): Int? {
+        return couponTemplateStatsJpaRepository.findForUpdate(templateId)?.issueCount
+    }
 
     override fun find(templateId: Long): CouponTemplate {
-        val template = checkNotNull(templates.findByIdOrNull(templateId)) { "template $templateId" }
+        val template = checkNotNull(couponTemplateJpaRepository.findByIdOrNull(templateId)) { "template $templateId" }
         return template.toDomain()
     }
 
-    override fun openFirstComeEvents(now: Instant): List<FirstComeEvent> =
-        templates.findOpenFirstComeEvents(now).map { template ->
+    override fun openFirstComeEvents(now: Instant): List<FirstComeEvent> {
+        return couponTemplateJpaRepository.findOpenFirstComeEvents(now).map { template ->
             val createdAt = checkNotNull(template.createdAt) { "template ${template.id} has no created_at" }
             FirstComeEvent(
                 templateId = checkNotNull(template.id),
@@ -69,10 +73,13 @@ class TemplatePersistenceAdapter(
                 waitingRoom = template.waitingRoom,
             )
         }
+    }
 
-    override fun tryIncrementIssueCount(templateId: Long): Boolean = queries.incrementIssueCountWithinLimit(templateId)
+    override fun tryIncrementIssueCountWithinLimit(templateId: Long): Boolean {
+        return couponTemplateQueryRepository.incrementIssueCountWithinLimit(templateId)
+    }
 
     override fun incrementIssueCount(templateId: Long) {
-        stats.increment(templateId)
+        couponTemplateStatsJpaRepository.increment(templateId)
     }
 }

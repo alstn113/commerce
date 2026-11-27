@@ -1,7 +1,7 @@
 package commerce.coupon.common.infra.persistence.entity
 
 import commerce.coupon.common.application.dto.CouponOwner
-import commerce.coupon.common.application.dto.UserCouponView
+import commerce.coupon.common.application.dto.StoredUserCouponResult
 import commerce.coupon.common.domain.UserCouponStatus
 import jakarta.persistence.Entity
 import jakarta.persistence.GeneratedValue
@@ -26,10 +26,12 @@ class UserCouponEntity(
     var sourceUsageId: String?,
     var issuedAt: Instant,
 ) {
-    fun toOwner() = CouponOwner(userId = userId, templateId = templateId, expiresAt = expiresAt)
+    fun toOwner(): CouponOwner {
+        return CouponOwner(userId = userId, templateId = templateId, expiresAt = expiresAt)
+    }
 
-    fun toView() =
-        UserCouponView(
+    fun toResult(): StoredUserCouponResult {
+        return StoredUserCouponResult(
             id = checkNotNull(id) { "user coupon not persisted" },
             templateId = templateId,
             status = UserCouponStatus.valueOf(status),
@@ -37,4 +39,5 @@ class UserCouponEntity(
             expiresAt = expiresAt,
             source = source,
         )
+    }
 }

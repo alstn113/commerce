@@ -11,13 +11,15 @@ data class UserCouponResponse(
     val source: String,
 ) {
     companion object {
-        fun from(result: UserCouponResult) = UserCouponResponse(
-            userCouponId = result.userCouponId,
-            templateId = result.templateId,
-            status = result.status,
-            holderAttemptId = result.holderAttemptId,
-            expiresAt = result.expiresAt.toString(),
-            source = result.source,
-        )
+        fun from(result: UserCouponResult): UserCouponResponse {
+            return UserCouponResponse(
+                userCouponId = result.userCouponId,
+                templateId = result.templateId,
+                status = result.status,
+                holderAttemptId = result.holderAttemptId,
+                expiresAt = result.expiresAt.toString(),
+                source = result.source,
+            )
+        }
     }
 }

@@ -23,12 +23,15 @@ class FirstComeEntryEntity(
     var republishCount: Int,
     var nextAttemptAt: Instant?,
 ) {
-    fun toResult() = FirstComeResult(status = status, userCouponId = userCouponId)
+    fun toResult(): FirstComeResult {
+        return FirstComeResult(status = status, userCouponId = userCouponId)
+    }
 
-    fun toIssueCommand() =
-        IssueFirstComeCommand(
+    fun toIssueCommand(): IssueFirstComeCommand {
+        return IssueFirstComeCommand(
             templateId = templateId,
             userId = userId,
             requestedAt = checkNotNull(acceptedAt) { "first-come entry $templateId/$userId has no accepted_at" },
         )
+    }
 }

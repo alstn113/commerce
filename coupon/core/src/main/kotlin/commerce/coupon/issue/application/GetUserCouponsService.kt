@@ -3,21 +3,25 @@ package commerce.coupon.issue.application
 import commerce.coupon.common.application.port.UserCouponRepository
 import commerce.coupon.common.domain.displayStatus
 import commerce.coupon.issue.application.dto.UserCouponResult
+import commerce.coupon.issue.application.dto.UserCouponsQuery
 import org.springframework.stereotype.Service
 import java.time.Clock
 
 @Service
-class GetUserCouponsService(private val coupons: UserCouponRepository, private val clock: Clock) {
-    operator fun invoke(userId: Long): List<UserCouponResult> {
+class GetUserCouponsService(
+    private val userCouponRepository: UserCouponRepository,
+    private val clock: Clock,
+) {
+    operator fun invoke(query: UserCouponsQuery): List<UserCouponResult> {
         val now = clock.instant()
-        return coupons.listByUser(userId).map {
+        return userCouponRepository.listByUser(query.userId).map { coupon ->
             UserCouponResult(
-                userCouponId = it.id,
-                templateId = it.templateId,
-                status = displayStatus(it.status, it.expiresAt, now),
-                holderAttemptId = it.holderAttemptId,
-                expiresAt = it.expiresAt,
-                source = it.source,
+                userCouponId = coupon.id,
+                templateId = coupon.templateId,
+                status = displayStatus(status = coupon.status, expiresAt = coupon.expiresAt, now = now),
+                holderAttemptId = coupon.holderAttemptId,
+                expiresAt = coupon.expiresAt,
+                source = coupon.source,
             )
         }
     }

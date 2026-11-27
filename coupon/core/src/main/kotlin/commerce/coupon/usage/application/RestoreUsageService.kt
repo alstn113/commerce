@@ -2,13 +2,13 @@ package commerce.coupon.usage.application
 
 import commerce.coupon.common.application.port.UserCouponRepository
 import commerce.coupon.common.domain.UserCouponStatus
-import commerce.coupon.usage.application.dto.RestoreCommand
+import commerce.coupon.usage.application.dto.RestoreUsageCommand
 import commerce.coupon.usage.application.dto.UsageCommandResult
 import commerce.coupon.usage.application.dto.UsageOutcome
 import commerce.coupon.usage.application.port.UsageRepository
 import commerce.coupon.usage.domain.COMPENSATION_VALIDITY
+import commerce.coupon.usage.domain.CommandSequence
 import commerce.coupon.usage.domain.FAULTS
-import commerce.coupon.usage.domain.Seq
 import commerce.coupon.usage.domain.UsageRules
 import commerce.coupon.usage.domain.UsageStatus
 import org.springframework.stereotype.Service
@@ -17,42 +17,110 @@ import java.time.Clock
 
 @Service
 class RestoreUsageService(
-    private val usages: UsageRepository,
-    private val coupons: UserCouponRepository,
-    private val releaser: UsageReleaseHandler,
-    private val log: UsageCommandHandler,
+    private val usageRepository: UsageRepository,
+    private val userCouponRepository: UserCouponRepository,
+    private val usageReleaseHandler: UsageReleaseHandler,
+    private val usageCommandHandler: UsageCommandHandler,
     private val clock: Clock,
 ) {
     @Transactional
-    operator fun invoke(usageId: String, c: RestoreCommand): UsageCommandResult {
-        if (c.seq != Seq.FINISH) return UsageCommandResult(UsageOutcome.BAD_SEQ)
-        if (c.fault !in FAULTS) return UsageCommandResult(UsageOutcome.BAD_FAULT)
-        val hash = log.hash("restore", usageId, c.cancelCompletedAt, c.fault)
-        val u = usages.lock(usageId) ?: return UsageCommandResult(UsageOutcome.USAGE_NOT_FOUND)
-        log.replay(usageId, Seq.FINISH, hash)?.let { return it }
-        val owner by lazy { coupons.lockOwner(u.userCouponId) }
-        val now = clock.instant()
-        return when (UsageRules.restore(u, { owner.expiresAt }, c.cancelCompletedAt, c.fault)) {
-            UsageRules.Restore.TOO_EARLY -> UsageCommandResult(UsageOutcome.CONFIRM_PENDING) // 저장 안 함, 순번도 안 씀
-            UsageRules.Restore.RELEASE -> releaser.release(u, hash, "restore")
-            UsageRules.Restore.RESTORE -> {
-                check(coupons.move(u.userCouponId, u.attemptId, UserCouponStatus.USED, UserCouponStatus.ISSUED))
-                usages.setStatus(usageId, UsageStatus.RESTORED, now)
-                log.record(usageId, Seq.FINISH, "restore", hash, UsageCommandResult(UsageOutcome.RESTORED))
-            }
-            UsageRules.Restore.NOT_RESTORE -> {
-                usages.setStatus(usageId, UsageStatus.NOT_RESTORED, now)
-                log.record(usageId, Seq.FINISH, "restore", hash, UsageCommandResult(UsageOutcome.NOT_RESTORED))
-            }
-            UsageRules.Restore.COMPENSATE -> {
-                // 원래 쿠폰을 되살리지 않고 보상 쿠폰 한 장. UNIQUE(source_usage_id)로 원 사용 건당 한 장.
-                val expiresAt = now.plus(COMPENSATION_VALIDITY)
-                val id = coupons.insert(owner.userId, owner.templateId, expiresAt, "COMPENSATION", null, usageId, now)
-                usages.setStatus(usageId, UsageStatus.COMPENSATED, now)
-                log.record(usageId, Seq.FINISH, "restore", hash,
-                    UsageCommandResult(UsageOutcome.COMPENSATED, compensationCouponId = id, expiresAt = expiresAt))
-            }
-            UsageRules.Restore.CLOSED -> UsageCommandResult(UsageOutcome.USAGE_CLOSED, usageStatus = u.status)
+    operator fun invoke(command: RestoreUsageCommand): UsageCommandResult {
+        if (command.sequence != CommandSequence.FINISH) {
+            return UsageCommandResult(UsageOutcome.BAD_SEQ)
         }
+        if (command.fault !in FAULTS) {
+            return UsageCommandResult(UsageOutcome.BAD_FAULT)
+        }
+        val usageId = command.usageId
+        val hash = usageCommandHandler.hash(COMMAND_NAME, usageId, command.cancelCompletedAt, command.fault)
+        val usage = usageRepository.lock(usageId) ?: return UsageCommandResult(UsageOutcome.USAGE_NOT_FOUND)
+        val replayed = usageCommandHandler.replay(usageId = usageId, sequence = CommandSequence.FINISH, hash = hash)
+        if (replayed != null) {
+            return replayed
+        }
+        val owner by lazy { userCouponRepository.lockOwner(usage.userCouponId) }
+        val now = clock.instant()
+        val decision =
+            UsageRules.restore(
+                usage = usage,
+                couponExpiresAt = { owner.expiresAt },
+                cancelCompletedAt = command.cancelCompletedAt,
+                fault = command.fault,
+            )
+        return when (decision) {
+            UsageRules.Restore.TOO_EARLY -> {
+                UsageCommandResult(UsageOutcome.CONFIRM_PENDING)
+            }
+
+            UsageRules.Restore.RELEASE -> {
+                usageReleaseHandler.release(usage = usage, hash = hash, command = COMMAND_NAME)
+            }
+
+            UsageRules.Restore.RESTORE -> {
+                check(
+                    userCouponRepository.moveIfHeldBy(
+                        userCouponId = usage.userCouponId,
+                        attemptId = usage.attemptId,
+                        from = UserCouponStatus.USED,
+                        to = UserCouponStatus.ISSUED,
+                    ),
+                )
+                usageRepository.setStatus(usageId = usageId, status = UsageStatus.RESTORED, now = now)
+                record(usageId = usageId, hash = hash, result = UsageCommandResult(UsageOutcome.RESTORED))
+            }
+
+            UsageRules.Restore.NOT_RESTORE -> {
+                usageRepository.setStatus(usageId = usageId, status = UsageStatus.NOT_RESTORED, now = now)
+                record(usageId = usageId, hash = hash, result = UsageCommandResult(UsageOutcome.NOT_RESTORED))
+            }
+
+            UsageRules.Restore.COMPENSATE -> {
+                val expiresAt = now.plus(COMPENSATION_VALIDITY)
+                val compensationCouponId =
+                    userCouponRepository.insert(
+                        userId = owner.userId,
+                        templateId = owner.templateId,
+                        expiresAt = expiresAt,
+                        source = COMPENSATION_SOURCE,
+                        issueKey = null,
+                        sourceUsageId = usageId,
+                        now = now,
+                    )
+                usageRepository.setStatus(usageId = usageId, status = UsageStatus.COMPENSATED, now = now)
+                record(
+                    usageId = usageId,
+                    hash = hash,
+                    result =
+                    UsageCommandResult(
+                        UsageOutcome.COMPENSATED,
+                        compensationCouponId = compensationCouponId,
+                        expiresAt = expiresAt,
+                    ),
+                )
+            }
+
+            UsageRules.Restore.CLOSED -> {
+                UsageCommandResult(UsageOutcome.USAGE_CLOSED, usageStatus = usage.status)
+            }
+        }
+    }
+
+    private fun record(
+        usageId: String,
+        hash: String,
+        result: UsageCommandResult,
+    ): UsageCommandResult {
+        return usageCommandHandler.record(
+            usageId = usageId,
+            sequence = CommandSequence.FINISH,
+            command = COMMAND_NAME,
+            hash = hash,
+            result = result,
+        )
+    }
+
+    companion object {
+        private const val COMMAND_NAME = "restore"
+        private const val COMPENSATION_SOURCE = "COMPENSATION"
     }
 }

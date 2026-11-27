@@ -48,14 +48,14 @@ interface FirstComeEntryJpaRepository : JpaRepository<FirstComeEntryEntity, Firs
         """
         UPDATE first_come_entries
         SET republish_count = republish_count + 1,
-            next_attempt_at = DATE_ADD(:next, INTERVAL LEAST(POW(2, LEAST(republish_count, 5)), 30) MINUTE)
+            next_attempt_at = DATE_ADD(:republishedAt, INTERVAL LEAST(POW(2, LEAST(republish_count, 5)), 30) MINUTE)
         WHERE template_id = :templateId AND user_id = :userId AND status = 'ACCEPTED'
         """,
     )
     fun pushBackRepublish(
         templateId: Long,
         userId: Long,
-        next: Instant,
+        republishedAt: Instant,
     ): Int
 
     @Query(

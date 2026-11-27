@@ -17,16 +17,16 @@ object CouponReservationPolicy {
     fun decide(
         ownerUserId: Long?,
         requesterUserId: Long,
-        policy: DiscountPolicy?,
+        discountPolicy: DiscountPolicy?,
         finalOrderAmount: Long,
     ): Decision {
-        if (ownerUserId != requesterUserId || policy == null) {
+        if (ownerUserId != requesterUserId || discountPolicy == null) {
             return Decision.CouponNotFound
         }
-        if (!policy.meetsMinimum(finalOrderAmount)) {
+        if (!discountPolicy.meetsMinimum(finalOrderAmount)) {
             return Decision.MinimumNotMet
         }
-        return Decision.Reserve(policy.discountFor(finalOrderAmount))
+        return Decision.Reserve(discountPolicy.discountFor(finalOrderAmount))
     }
 
     fun lossReason(status: UserCouponStatus): Loss {

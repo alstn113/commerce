@@ -13,15 +13,29 @@ data class WaitingRoomResponse(
     val passMs: Long? = null,
 ) {
     companion object {
-        fun from(result: WaitingRoomResult) = when (result) {
-            is WaitingRoomResult.Waiting -> WaitingRoomResponse(
-                status = "WAITING",
-                rank = result.rank,
-                etaSeconds = result.etaSeconds,
-                pollAfterMs = result.pollAfterMs,
-            )
-            is WaitingRoomResult.Admitted -> WaitingRoomResponse(status = "ADMITTED", passSeconds = result.passSeconds, passMs = result.passMs)
-            WaitingRoomResult.None -> WaitingRoomResponse(status = "NONE")
+        fun from(result: WaitingRoomResult): WaitingRoomResponse {
+            return when (result) {
+                is WaitingRoomResult.Waiting -> {
+                    WaitingRoomResponse(
+                        status = "WAITING",
+                        rank = result.rank,
+                        etaSeconds = result.etaSeconds,
+                        pollAfterMs = result.pollAfterMillis,
+                    )
+                }
+
+                is WaitingRoomResult.Admitted -> {
+                    WaitingRoomResponse(
+                        status = "ADMITTED",
+                        passSeconds = result.passSeconds,
+                        passMs = result.passMillis,
+                    )
+                }
+
+                WaitingRoomResult.None -> {
+                    WaitingRoomResponse(status = "NONE")
+                }
+            }
         }
     }
 }
