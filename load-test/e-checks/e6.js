@@ -1,0 +1,40 @@
+// E6 시드: 사용자 N명을 가입·로그인해 주문 → 결제 준비(prepare) → 가짜 PG 인증(authenticate)까지 해 두고, 본 시나리오에서 N건 승인(confirm)을 한꺼번에 보낸다.
+// 가짜 PG 지연을 길게(3초) 준 앱에 보내면 승인 시작(PAYING)이 커밋된 채 PG 응답을 기다리는 상태가 N건 생긴다(e6.sh가 이때 앱을 강제 종료).
+import http from 'k6/http';
+import { sleep } from 'k6';
+
+const O = __ENV.ORDER, U = __ENV.USER;
+const N = +(__ENV.N || 200);
+const PASSWORD = 'load-test-1234';
+const J = { headers: { 'Content-Type': 'application/json' }, timeout: '60s' };
+const auth = (t) => ({ headers: { ...J.headers, Authorization: `Bearer ${t}` }, timeout: '60s' });
+
+export const options = {
+  scenarios: { confirm: { executor: 'per-vu-iterations', vus: N, iterations: 1, maxDuration: '90s' } },
+  setupTimeout: '300s',
+};
+
+export function setup() {
+  const admin = http.post(`${U}/auth/tokens`, JSON.stringify({ email: __ENV.ADMIN_EMAIL, password: PASSWORD }), J).json('accessToken');
+  const product = http.post(`${O}/products`, JSON.stringify({ name: `${N * 10}`, price: 10000, stock: N * 10 }), auth(admin)).json('productId');
+  const rows = [];
+  for (let i = 0; i < N; i++) {
+    const email = `e6u${i}-${__ENV.SALT}@load.test`;
+    http.post(`${U}/users`, JSON.stringify({ email, password: PASSWORD, name: 'u' }), J);
+    const token = http.post(`${U}/auth/tokens`, JSON.stringify({ email, password: PASSWORD }), J).json('accessToken');
+    http.post(`${O}/cart/items/${product}`, JSON.stringify({ quantity: 1 }), auth(token));
+    const orderId = http.post(`${O}/orders`, null, auth(token)).json('orderId');
+    const prepared = http.post(`${O}/orders/${orderId}/payments/prepare`, JSON.stringify({}), auth(token));
+    if (prepared.status !== 200) throw new Error(`prepare ${prepared.status} ${prepared.body}`);
+    const attemptId = prepared.json('attemptId'), amount = prepared.json('amount');
+    const paymentKey = http.post(`${O}/dev/toss/authenticate`, JSON.stringify({ orderId: attemptId, amount }), J).json('paymentKey');
+    rows.push({ token, orderId, attemptId, amount, paymentKey });
+  }
+  return rows;
+}
+
+export default function (rows) {
+  const r = rows[__VU - 1];
+  http.post(`${O}/orders/${r.orderId}/payments/confirm`,
+    JSON.stringify({ paymentKey: r.paymentKey, paymentAttemptId: r.attemptId, amount: r.amount }), auth(r.token));
+}
