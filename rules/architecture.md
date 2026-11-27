@@ -44,25 +44,47 @@
 
 ## 패키지
 
-패키지는 `commerce.<서비스>.<계층>`입니다.
+패키지는 `commerce.<서비스>.<도메인>.<계층>`입니다. 서비스가 작아 도메인이 하나뿐이면 `commerce.<서비스>.<계층>`으로 둡니다(notification).
+
+### 폴더 크기
+
+| 기준 | 값 | 이유 |
+|---|---|---|
+| 한 폴더의 `.kt` 파일 | 3~15개 | 한 화면(약 15줄)에 목록이 다 보여야 훑을 수 있습니다. heymoa-server는 폴더 215개 중앙값 4개, 상위 10%가 23개 이상인데 그 폴더들이 찾기 어렵습니다 |
+| 15개를 넘으면 | 하위 도메인으로 나눕니다 | 기술(`jdbc`, `util`)이 아니라 같이 바뀌는 업무 단위로 나눕니다 |
+| 1~2개뿐인 폴더 | 계층 폴더(`presentation/api` 등)만 허용 | 도메인 폴더를 파일 하나 때문에 만들지 않습니다. 비슷한 도메인에 합칩니다 |
+| 깊이 | `commerce` 아래 5단계까지 | `commerce.order.payment.application.port`가 가장 깊은 곳입니다 |
+
+### 도메인
+
+| 서비스 | 도메인 |
+|---|---|
+| order | `product`(상품·재고) · `cart` · `order`(주문·만료) · `payment`(prepare·confirm·포기·웹훅·결과 반영) · `cancel`(전체·부분 취소, PG 취소) · `reconciliation`(결제·거래·정산 대사) · `outbox`(쿠폰 명령·주문 사건 릴레이) · `common`(작업 잠금 등 여러 도메인이 쓰는 것) |
+| coupon | `issue`(템플릿·일반 발급) · `usage`(reserve·confirm·release·restore·명령 기록) · `firstcome`(선착순 응모·대기열·발급 소비) · `common` |
+| notification | 하나(나누지 않음) |
+
+`common`에는 둘 이상의 도메인이 쓰는 것만 둡니다. 한 도메인만 쓰면 그 도메인으로 옮깁니다.
+
+### 계층 폴더
 
 ```
-<서비스>/core/src/main/kotlin/commerce/<서비스>/
+<서비스>/core/src/main/kotlin/commerce/<서비스>/<도메인>/
   domain/                      도메인 모델·규칙. Spring을 모릅니다
   application/                 Service(유스케이스 하나) · Handler(여러 Service가 함께 쓰는 조율)
   application/port/            밖으로 나가는 인터페이스(저장소·PG·쿠폰 HTTP·발행·잠금)
   application/dto/             Command · Result
-  application/exception/       BaseException과 하위 예외
-<서비스>/infra/src/main/kotlin/commerce/<서비스>/infra/
+  application/exception/       그 도메인의 예외(BaseException은 common/application/exception/)
+<서비스>/infra/src/main/kotlin/commerce/<서비스>/<도메인>/infra/
   persistence/                 Jdbc 구현(port 구현)
   kafka/ · redis/ · toss/ · coupon/   외부 연동. 폴더 이름은 연동 대상
   <연동>/dto/                   외부와 주고받는 Message · 외부 API Request·Response
 <서비스>/app/src/main/kotlin/commerce/<서비스>/
   <서비스>Application.kt
   config/                      @Configuration · @ConfigurationProperties
+<서비스>/app/src/main/kotlin/commerce/<서비스>/<도메인>/
   presentation/api/            @RestController
   presentation/api/dto/        Request · Response
-  presentation/api/exception/  ErrorType · 예외 → 응답 변환
+  presentation/api/exception/  common에만: ErrorType · errorTypeOf · ApiExceptionHandler
   presentation/scheduler/      @Scheduled
   presentation/consumer/       @KafkaListener
   presentation/consumer/dto/   받는 Message
