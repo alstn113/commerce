@@ -10,7 +10,11 @@ import java.time.Instant
 class NotificationQueryRepository(private val jpaQueryFactory: JPAQueryFactory) {
     private val notification = QNotificationEntity.notificationEntity
 
-    fun lease(ids: List<Long>, token: String, until: Instant): Long {
+    fun lease(
+        ids: List<Long>,
+        token: String,
+        until: Instant,
+    ): Long {
         return jpaQueryFactory.update(notification)
             .set(notification.status, NotificationStatus.SENDING)
             .set(notification.leaseToken, token)
@@ -19,7 +23,11 @@ class NotificationQueryRepository(private val jpaQueryFactory: JPAQueryFactory) 
             .execute()
     }
 
-    fun markSent(id: Long, token: String, now: Instant): Long {
+    fun markSent(
+        id: Long,
+        token: String,
+        now: Instant,
+    ): Long {
         return jpaQueryFactory.update(notification)
             .set(notification.status, NotificationStatus.SENT)
             .set(notification.attempts, notification.attempts.add(1))
@@ -29,7 +37,13 @@ class NotificationQueryRepository(private val jpaQueryFactory: JPAQueryFactory) 
             .execute()
     }
 
-    fun markFailed(id: Long, token: String, status: NotificationStatus, nextAttemptAt: Instant, error: String): Long {
+    fun markFailed(
+        id: Long,
+        token: String,
+        status: NotificationStatus,
+        nextAttemptAt: Instant,
+        error: String,
+    ): Long {
         return jpaQueryFactory.update(notification)
             .set(notification.status, status)
             .set(notification.attempts, notification.attempts.add(1))

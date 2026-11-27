@@ -7,7 +7,10 @@ object RetryPolicy {
     val EXPIRY: Duration = Duration.ofMinutes(30)
     private const val MAX_BACKOFF_EXPONENT = 6
 
-    fun afterFailure(attemptsSoFar: Int, maxAttempts: Int): NotificationStatus {
+    fun afterFailure(
+        attemptsSoFar: Int,
+        maxAttempts: Int,
+    ): NotificationStatus {
         if (attemptsSoFar + 1 >= maxAttempts) {
             return NotificationStatus.DEAD
         }
@@ -18,7 +21,10 @@ object RetryPolicy {
         return Duration.ofSeconds(1L shl minOf(attemptsSoFar, MAX_BACKOFF_EXPONENT))
     }
 
-    fun isExpired(occurredAt: Instant?, now: Instant): Boolean {
+    fun isExpired(
+        occurredAt: Instant?,
+        now: Instant,
+    ): Boolean {
         if (occurredAt == null) {
             return false
         }

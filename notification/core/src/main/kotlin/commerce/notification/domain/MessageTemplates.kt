@@ -14,7 +14,10 @@ object MessageTemplates {
         }
     }
 
-    private fun amountOf(event: OrderEvent, key: String): Long {
+    private fun amountOf(
+        event: OrderEvent,
+        key: String,
+    ): Long {
         return (event.data[key] as? Number)?.toLong() ?: 0
     }
 }

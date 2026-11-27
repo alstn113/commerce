@@ -47,7 +47,10 @@ class DispatchNotificationsService(
         return claimed.size
     }
 
-    private fun dropExpired(notification: PendingNotification, token: String) {
+    private fun dropExpired(
+        notification: PendingNotification,
+        token: String,
+    ) {
         val now = clock.instant()
         log.warn(
             "notification {} dropped: {} old, not sent",
@@ -63,7 +66,10 @@ class DispatchNotificationsService(
         )
     }
 
-    private fun dispatch(notification: PendingNotification, token: String) {
+    private fun dispatch(
+        notification: PendingNotification,
+        token: String,
+    ) {
         val error = sendOrError(notification)
         val now = clock.instant()
         val recorded = if (error == null) {
@@ -93,7 +99,12 @@ class DispatchNotificationsService(
         }
     }
 
-    private fun recordFailure(notification: PendingNotification, token: String, now: Instant, error: String): Boolean {
+    private fun recordFailure(
+        notification: PendingNotification,
+        token: String,
+        now: Instant,
+        error: String,
+    ): Boolean {
         val next = RetryPolicy.afterFailure(notification.attempts, dispatchPolicy.maxAttempts)
         if (next == NotificationStatus.DEAD) {
             log.error(

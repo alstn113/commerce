@@ -15,7 +15,13 @@ interface InboxJpaRepository : JpaRepository<InboxEntity, String> {
             VALUES (:eventId, :orderId, :type, :occurredAt, :receivedAt)
         """,
     )
-    fun insertIgnore(eventId: String, orderId: Long, type: String, occurredAt: Instant, receivedAt: Instant): Int
+    fun insertIgnore(
+        eventId: String,
+        orderId: Long,
+        type: String,
+        occurredAt: Instant,
+        receivedAt: Instant,
+    ): Int
 
     @Modifying
     @Query(
@@ -26,5 +32,8 @@ interface InboxJpaRepository : JpaRepository<InboxEntity, String> {
             LIMIT :limit
         """,
     )
-    fun purge(before: Instant, limit: Int): Int
+    fun purge(
+        before: Instant,
+        limit: Int,
+    ): Int
 }

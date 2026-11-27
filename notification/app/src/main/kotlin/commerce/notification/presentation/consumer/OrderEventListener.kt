@@ -15,7 +15,10 @@ class OrderEventListener(
     private val objectMapper: ObjectMapper,
 ) {
     @KafkaListener(topics = [KafkaConsumerConfig.ORDER_EVENTS_TOPIC], concurrency = "3")
-    fun on(record: ConsumerRecord<String, String>, acknowledgment: Acknowledgment) {
+    fun on(
+        record: ConsumerRecord<String, String>,
+        acknowledgment: Acknowledgment,
+    ) {
         val message = objectMapper.readValue(record.value(), OrderEventMessage::class.java)
         receiveOrderEventService(message.toCommand())
         acknowledgment.acknowledge()

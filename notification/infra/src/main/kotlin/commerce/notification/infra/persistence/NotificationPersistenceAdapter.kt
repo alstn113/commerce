@@ -18,12 +18,21 @@ class NotificationPersistenceAdapter(
     private val notificationQueryRepository: NotificationQueryRepository,
 ) : NotificationRepository {
     @Transactional
-    override fun insert(event: OrderEvent, message: String, now: Instant) {
+    override fun insert(
+        event: OrderEvent,
+        message: String,
+        now: Instant,
+    ) {
         notificationJpaRepository.save(NotificationEntity.from(event = event, message = message, now = now))
     }
 
     @Transactional
-    override fun claim(limit: Int, now: Instant, leaseUntil: Instant, token: String): List<PendingNotification> {
+    override fun claim(
+        limit: Int,
+        now: Instant,
+        leaseUntil: Instant,
+        token: String,
+    ): List<PendingNotification> {
         val expiredLeases = notificationJpaRepository.lockExpiredLeases(now, limit)
         val duePending = notificationJpaRepository.lockDuePending(now, limit - expiredLeases.size)
         val claimed = (expiredLeases + duePending).map { entity -> entity.toPending() }
@@ -38,7 +47,11 @@ class NotificationPersistenceAdapter(
     }
 
     @Transactional
-    override fun markSent(id: Long, token: String, now: Instant): Boolean {
+    override fun markSent(
+        id: Long,
+        token: String,
+        now: Instant,
+    ): Boolean {
         return notificationQueryRepository.markSent(id = id, token = token, now = now) == 1L
     }
 
@@ -66,7 +79,10 @@ class NotificationPersistenceAdapter(
     }
 
     @Transactional
-    override fun purgeFinished(before: Instant, limit: Int): Int {
+    override fun purgeFinished(
+        before: Instant,
+        limit: Int,
+    ): Int {
         return notificationJpaRepository.purgeFinished(before, limit)
     }
 }

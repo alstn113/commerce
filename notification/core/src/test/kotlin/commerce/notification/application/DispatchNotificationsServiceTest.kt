@@ -53,7 +53,11 @@ class DispatchNotificationsServiceTest :
                 every { notificationRepository.markSent(id = any(), token = any(), now = any()) } returns true
                 var sendCount = 0
                 val slowMessageSenderPort = object : MessageSenderPort {
-                    override fun send(userId: Long, message: String, idempotencyKey: String) {
+                    override fun send(
+                        userId: Long,
+                        message: String,
+                        idempotencyKey: String,
+                    ) {
                         sendCount++
                         clock.now = clock.now.plus(Duration.ofSeconds(10))
                     }
@@ -96,7 +100,11 @@ class DispatchNotificationsServiceTest :
                 every { notificationRepository.markSent(id = any(), token = any(), now = any()) } returns true
                 val sentMessages = mutableListOf<String>()
                 val messageSenderPort = object : MessageSenderPort {
-                    override fun send(userId: Long, message: String, idempotencyKey: String) {
+                    override fun send(
+                        userId: Long,
+                        message: String,
+                        idempotencyKey: String,
+                    ) {
                         sentMessages += message
                     }
                 }
