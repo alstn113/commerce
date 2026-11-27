@@ -93,6 +93,8 @@ configureByTypePrefix("kotlin") {
     tasks.withType<Test> {
         useJUnitPlatform()
         systemProperty("api.version", "1.44")
+        systemProperty("management.server.port", "-1")
+        systemProperty("management.metrics.use-global-registry", "false")
     }
 }
 
@@ -122,6 +124,8 @@ configureByTypeHaving("app") {
         "implementation"(project(":$service:core"))
         "implementation"(project(":$service:infra"))
         "implementation"(catalog.spring.boot.starter.webmvc)
+        "implementation"(catalog.spring.boot.starter.actuator)
+        "runtimeOnly"(catalog.micrometer.registry.prometheus)
         "implementation"(catalog.jackson.module.kotlin)
     }
 
@@ -143,6 +147,8 @@ configureByTypeHaving("gateway") {
         "implementation"(catalog.spring.cloud.starter.gateway.server.webflux)
         "implementation"(catalog.spring.cloud.starter.loadbalancer)
         "implementation"(catalog.spring.boot.starter.data.redis.reactive)
+        "implementation"(catalog.spring.boot.starter.actuator)
+        "runtimeOnly"(catalog.micrometer.registry.prometheus)
     }
 
     tasks.named<BootJar>("bootJar") {
@@ -219,6 +225,12 @@ configureByTypeHaving("opensearch") {
     }
 }
 
+configureByTypeHaving("metrics") {
+    dependencies {
+        "implementation"(catalog.micrometer.core)
+    }
+}
+
 configureByTypeHaving("caffeine") {
     dependencies {
         "implementation"(catalog.caffeine)
@@ -241,6 +253,7 @@ configureByTypeHaving("systemtest") {
         "testImplementation"(catalog.archunit)
         "testImplementation"(catalog.spring.security.oauth2.jose)
         "testImplementation"(catalog.resilience4j.spring.boot4)
+        "testImplementation"(catalog.micrometer.registry.prometheus)
         "testImplementation"(catalog.testcontainers.mysql)
         "testImplementation"(catalog.testcontainers.kafka)
         "testImplementation"(catalog.opensearch.java)

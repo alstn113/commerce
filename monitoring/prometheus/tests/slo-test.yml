@@ -1,0 +1,271 @@
+rule_files:
+  - ../rules/slo-recording.yml
+  - ../rules/slo-alerts.yml
+
+evaluation_interval: 1m
+
+tests:
+  - name: 요청형 전면 실패에서 좋은 시리즈가 처음부터 없어도 page가 울린다
+    interval: 1m
+    input_series:
+      - &coupon_command {series: 'commerce_backlog_age_seconds{pipeline="coupon-command",application="order",role="all"}', values: '0+0x200'}
+      - &first_come {series: 'commerce_backlog_age_seconds{pipeline="first-come",application="coupon",role="all"}', values: '0+0x200'}
+      - &order_event {series: 'commerce_backlog_age_seconds{pipeline="order-event",application="order",role="all"}', values: '0+0x200'}
+      - &notification {series: 'commerce_backlog_age_seconds{pipeline="notification",application="notification",role="all"}', values: '0+0x200'}
+      - &payment_recheck {series: 'commerce_backlog_age_seconds{pipeline="payment-recheck",application="order",role="all"}', values: '0+0x200'}
+      - &reconcile {series: 'commerce_backlog_age_seconds{pipeline="reconcile",application="order",role="all"}', values: '0+0x200'}
+      - &index_lag {series: 'commerce_backlog_age_seconds{pipeline="index-lag",application="catalog",role="all"}', values: '0+0x200'}
+      - &popular_snapshot {series: 'commerce_backlog_age_seconds{pipeline="popular-snapshot",application="catalog",role="all"}', values: '0+0x200'}
+      - {series: 'http_server_requests_seconds_count{application="order",role="all",method="POST",uri="/orders",status="500"}', values: '0+10x200'}
+      - {series: 'http_server_requests_seconds_bucket{application="order",role="all",method="POST",uri="/orders",status="500",le="1.0"}', values: '0+10x200'}
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: SloBurnPage
+        exp_alerts:
+          - exp_labels: {severity: page, slo: order-request}
+            exp_annotations: &order_request_page_annotations
+              summary: "SLO order-request의 오류 예산이 빠르게 줄고 있습니다 (1시간 번레이트 14.4배 초과)"
+              runbook: "운영 대시보드에서 slo를 확인하고 장애 확인 런북의 해당 행을 따라갑니다. 최근 재시작이 있으면 되돌리기가 먼저입니다."
+    promql_expr_test:
+      - expr: slo:error_ratio:1h{slo="order-request"}
+        eval_time: 70m
+        exp_samples:
+          - labels: 'slo:error_ratio:1h{slo="order-request"}'
+            value: 1
+
+  - name: 유효 요청이 100건 미만이면 전부 실패해도 요청형 알림이 꺼진다
+    interval: 1m
+    input_series:
+      - *coupon_command
+      - *first_come
+      - *order_event
+      - *notification
+      - *payment_recheck
+      - *reconcile
+      - *index_lag
+      - *popular_snapshot
+      - {series: 'http_server_requests_seconds_count{application="order",role="all",method="POST",uri="/orders",status="500"}', values: '0+1x200'}
+      - {series: 'http_server_requests_seconds_bucket{application="order",role="all",method="POST",uri="/orders",status="500",le="1.0"}', values: '0+1x200'}
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: SloBurnPage
+        exp_alerts: []
+    promql_expr_test:
+      - expr: slo:error_ratio:1h{slo="order-request"}
+        eval_time: 70m
+        exp_samples:
+          - labels: 'slo:error_ratio:1h{slo="order-request"}'
+            value: 1
+
+  - name: confirm의 202만 나오면 응답했어도 좋음이 아니라서 S1 page가 울린다
+    interval: 1m
+    input_series:
+      - *coupon_command
+      - *first_come
+      - *order_event
+      - *notification
+      - *payment_recheck
+      - *reconcile
+      - *index_lag
+      - *popular_snapshot
+      - {series: 'http_server_requests_seconds_count{application="order",role="all",method="POST",uri="/orders/{orderId}/payments/confirm",status="202"}', values: '0+10x200'}
+      - {series: 'http_server_requests_seconds_bucket{application="order",role="all",method="POST",uri="/orders/{orderId}/payments/confirm",status="202",le="1.0"}', values: '0+10x200'}
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: SloBurnPage
+        exp_alerts:
+          - exp_labels: {severity: page, slo: order-request}
+            exp_annotations: *order_request_page_annotations
+
+  - name: confirm이 200으로 1초 안에 끝나면 page가 울리지 않는다
+    interval: 1m
+    input_series:
+      - *coupon_command
+      - *first_come
+      - *order_event
+      - *notification
+      - *payment_recheck
+      - *reconcile
+      - *index_lag
+      - *popular_snapshot
+      - {series: 'http_server_requests_seconds_count{application="order",role="all",method="POST",uri="/orders/{orderId}/payments/confirm",status="200"}', values: '0+10x200'}
+      - {series: 'http_server_requests_seconds_bucket{application="order",role="all",method="POST",uri="/orders/{orderId}/payments/confirm",status="200",le="1.0"}', values: '0+10x200'}
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: SloBurnPage
+        exp_alerts: []
+    promql_expr_test:
+      - expr: slo:error_ratio:1h{slo="order-request"}
+        eval_time: 70m
+        exp_samples:
+          - labels: 'slo:error_ratio:1h{slo="order-request"}'
+            value: 0
+
+  - name: 신선도형에서 필수 pipeline 하나만 빠져도 그 SLO만 page가 울린다
+    interval: 1m
+    input_series:
+      - *coupon_command
+      - *order_event
+      - *notification
+      - *payment_recheck
+      - *reconcile
+      - *index_lag
+      - *popular_snapshot
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: SloBurnPage
+        exp_alerts:
+          - exp_labels: {severity: page, slo: coupon-followup}
+            exp_annotations:
+              summary: "SLO coupon-followup의 오류 예산이 빠르게 줄고 있습니다 (1시간 번레이트 14.4배 초과)"
+              runbook: "운영 대시보드에서 slo를 확인하고 장애 확인 런북의 해당 행을 따라갑니다. 최근 재시작이 있으면 되돌리기가 먼저입니다."
+
+  - name: up은 1인데 게이지만 전부 없으면 신선도형 SLO 넷이 모두 나쁨이고 TargetDown은 울리지 않는다
+    interval: 1m
+    input_series:
+      - {series: 'up{job="commerce",application="order",role="all",instance="host:9080"}', values: '1+0x200'}
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: SloBurnPage
+        exp_alerts:
+          - exp_labels: {severity: page, slo: catalog-fresh}
+            exp_annotations:
+              summary: "SLO catalog-fresh의 오류 예산이 빠르게 줄고 있습니다 (1시간 번레이트 14.4배 초과)"
+              runbook: "운영 대시보드에서 slo를 확인하고 장애 확인 런북의 해당 행을 따라갑니다. 최근 재시작이 있으면 되돌리기가 먼저입니다."
+          - exp_labels: {severity: page, slo: coupon-followup}
+            exp_annotations:
+              summary: "SLO coupon-followup의 오류 예산이 빠르게 줄고 있습니다 (1시간 번레이트 14.4배 초과)"
+              runbook: "운영 대시보드에서 slo를 확인하고 장애 확인 런북의 해당 행을 따라갑니다. 최근 재시작이 있으면 되돌리기가 먼저입니다."
+          - exp_labels: {severity: page, slo: notification-fresh}
+            exp_annotations:
+              summary: "SLO notification-fresh의 오류 예산이 빠르게 줄고 있습니다 (1시간 번레이트 14.4배 초과)"
+              runbook: "운영 대시보드에서 slo를 확인하고 장애 확인 런북의 해당 행을 따라갑니다. 최근 재시작이 있으면 되돌리기가 먼저입니다."
+          - exp_labels: {severity: page, slo: payment-safety}
+            exp_annotations:
+              summary: "SLO payment-safety의 오류 예산이 빠르게 줄고 있습니다 (1시간 번레이트 14.4배 초과)"
+              runbook: "운영 대시보드에서 slo를 확인하고 장애 확인 런북의 해당 행을 따라갑니다. 최근 재시작이 있으면 되돌리기가 먼저입니다."
+      - eval_time: 70m
+        alertname: TargetDown
+        exp_alerts: []
+
+  - name: 재기동 직후 시리즈가 사라졌다 다시 나타나는 구간은 나쁨으로 기록된다
+    interval: 1m
+    input_series:
+      - {series: 'commerce_backlog_age_seconds{pipeline="coupon-command",application="order",role="all"}', values: '0+0x100'}
+      - {series: 'commerce_backlog_age_seconds{pipeline="first-come",application="coupon",role="all"}', values: '0+0x19 _x20 0+0x60'}
+    promql_expr_test:
+      - expr: slo:fresh_ok:bool{slo="coupon-followup"}
+        eval_time: 10m
+        exp_samples:
+          - labels: 'slo:fresh_ok:bool{slo="coupon-followup"}'
+            value: 1
+      - expr: slo:fresh_ok:bool{slo="coupon-followup"}
+        eval_time: 30m
+        exp_samples:
+          - labels: 'slo:fresh_ok:bool{slo="coupon-followup"}'
+            value: 0
+      - expr: slo:fresh_ok:bool{slo="coupon-followup"}
+        eval_time: 45m
+        exp_samples:
+          - labels: 'slo:fresh_ok:bool{slo="coupon-followup"}'
+            value: 1
+
+  - name: 이중 노출에서 한쪽 갱신이 멈추면 정상 쪽이 덮지 못하고 나쁨이 된다
+    interval: 1m
+    input_series:
+      - {series: 'commerce_backlog_age_seconds{pipeline="coupon-command",application="order",role="api"}', values: '0+0x200'}
+      - {series: 'commerce_backlog_age_seconds{pipeline="coupon-command",application="order",role="worker"}', values: '0+60x200'}
+      - *first_come
+      - *order_event
+      - *notification
+      - *payment_recheck
+      - *reconcile
+      - *index_lag
+      - *popular_snapshot
+    promql_expr_test:
+      - expr: slo:fresh_ok:bool{slo="coupon-followup"}
+        eval_time: 1m
+        exp_samples:
+          - labels: 'slo:fresh_ok:bool{slo="coupon-followup"}'
+            value: 1
+      - expr: slo:fresh_ok:bool{slo="coupon-followup"}
+        eval_time: 10m
+        exp_samples:
+          - labels: 'slo:fresh_ok:bool{slo="coupon-followup"}'
+            value: 0
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: SloBurnPage
+        exp_alerts:
+          - exp_labels: {severity: page, slo: coupon-followup}
+            exp_annotations:
+              summary: "SLO coupon-followup의 오류 예산이 빠르게 줄고 있습니다 (1시간 번레이트 14.4배 초과)"
+              runbook: "운영 대시보드에서 slo를 확인하고 장애 확인 런북의 해당 행을 따라갑니다. 최근 재시작이 있으면 되돌리기가 먼저입니다."
+
+  - name: 스크레이프가 3분 넘게 끊기면 TargetDown이 울린다
+    interval: 1m
+    input_series:
+      - *coupon_command
+      - *first_come
+      - *order_event
+      - *notification
+      - *payment_recheck
+      - *reconcile
+      - *index_lag
+      - *popular_snapshot
+      - {series: 'up{job="commerce",application="order",role="all",instance="host:9080"}', values: '1+0x9 0+0x190'}
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: TargetDown
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: TargetDown
+        exp_alerts:
+          - exp_labels: {severity: page, job: commerce, application: order, role: all, instance: "host:9080"}
+            exp_annotations:
+              summary: "order host:9080를 긁어 오지 못합니다"
+              runbook: "프로세스와 포트를 확인해 재기동합니다. 관리 포트 인수(--management.server.port)를 빼먹으면 -1로 닫힌 채 뜹니다."
+
+  - name: 색인 지연이 60초를 넘는 구간은 S6이 나쁨이다
+    interval: 1m
+    input_series:
+      - {series: 'commerce_backlog_age_seconds{pipeline="index-lag",application="catalog",role="all"}', values: '0+0x9 90+0x9 60+0x100'}
+      - *popular_snapshot
+    promql_expr_test:
+      - expr: slo:fresh_ok:bool{slo="catalog-fresh"}
+        eval_time: 5m
+        exp_samples:
+          - labels: 'slo:fresh_ok:bool{slo="catalog-fresh"}'
+            value: 1
+      - expr: slo:fresh_ok:bool{slo="catalog-fresh"}
+        eval_time: 15m
+        exp_samples:
+          - labels: 'slo:fresh_ok:bool{slo="catalog-fresh"}'
+            value: 0
+      - expr: slo:fresh_ok:bool{slo="catalog-fresh"}
+        eval_time: 30m
+        exp_samples:
+          - labels: 'slo:fresh_ok:bool{slo="catalog-fresh"}'
+            value: 1
+
+  - name: 인기 스냅샷이 30초보다 오래되면 S6이 나쁨이다
+    interval: 1m
+    input_series:
+      - *index_lag
+      - {series: 'commerce_backlog_age_seconds{pipeline="popular-snapshot",application="catalog",role="all"}', values: '0+0x9 40+0x9 30+0x100'}
+    promql_expr_test:
+      - expr: slo:fresh_ok:bool{slo="catalog-fresh"}
+        eval_time: 5m
+        exp_samples:
+          - labels: 'slo:fresh_ok:bool{slo="catalog-fresh"}'
+            value: 1
+      - expr: slo:fresh_ok:bool{slo="catalog-fresh"}
+        eval_time: 15m
+        exp_samples:
+          - labels: 'slo:fresh_ok:bool{slo="catalog-fresh"}'
+            value: 0
+      - expr: slo:fresh_ok:bool{slo="catalog-fresh"}
+        eval_time: 30m
+        exp_samples:
+          - labels: 'slo:fresh_ok:bool{slo="catalog-fresh"}'
+            value: 1

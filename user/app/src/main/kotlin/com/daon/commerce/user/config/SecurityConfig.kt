@@ -3,6 +3,7 @@ package com.daon.commerce.user.config
 import com.daon.commerce.user.presentation.api.exception.UnauthorizedEntryPoint
 import com.nimbusds.jose.jwk.JWKSet
 import com.nimbusds.jose.jwk.RSAKey
+import org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.http.HttpMethod
@@ -36,6 +37,7 @@ class SecurityConfig {
                 authorize(HttpMethod.GET, "/.well-known/jwks.json", permitAll)
                 authorize("/actuator/health/**", permitAll)
                 authorize("/error", permitAll)
+                authorize(EndpointRequest.to("prometheus"), permitAll)
                 authorize(anyRequest, authenticated)
             }
         }

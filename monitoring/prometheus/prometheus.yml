@@ -1,0 +1,24 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 1m
+
+rule_files:
+  - rules/slo-recording.yml
+  - rules/slo-alerts.yml
+
+scrape_configs:
+  - job_name: commerce
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["host.docker.internal:9080"]
+        labels: {application: order, role: all}
+      - targets: ["host.docker.internal:9081"]
+        labels: {application: coupon, role: all}
+      - targets: ["host.docker.internal:9082"]
+        labels: {application: notification, role: all}
+      - targets: ["host.docker.internal:9083"]
+        labels: {application: user, role: all}
+      - targets: ["host.docker.internal:9084"]
+        labels: {application: catalog, role: all}
+      - targets: ["host.docker.internal:9000"]
+        labels: {application: gateway, role: all}

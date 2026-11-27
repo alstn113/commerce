@@ -1,0 +1,61 @@
+groups:
+  - name: slo-alerts
+    interval: 1m
+    rules:
+      - alert: SloBurnPage
+        expr: |
+          (
+            slo:error_ratio:1h > on(slo) (14.4 * slo:error_budget:ratio)
+            and slo:error_ratio:5m > on(slo) (14.4 * slo:error_budget:ratio)
+          )
+          and on(slo) (
+            slo:valid_events:1h >= 100
+            or on(slo) slo:error_budget:ratio{slo!~"order-request|coupon-request"}
+          )
+        for: 2m
+        keep_firing_for: 10m
+        labels:
+          severity: page
+        annotations:
+          summary: "SLO {{ $labels.slo }}의 오류 예산이 빠르게 줄고 있습니다 (1시간 번레이트 14.4배 초과)"
+          runbook: "운영 대시보드에서 slo를 확인하고 장애 확인 런북의 해당 행을 따라갑니다. 최근 재시작이 있으면 되돌리기가 먼저입니다."
+      - alert: SloBurnTicket
+        expr: |
+          (
+            (
+              slo:error_ratio:6h > on(slo) (6 * slo:error_budget:ratio)
+              and slo:error_ratio:30m > on(slo) (6 * slo:error_budget:ratio)
+            )
+            or
+            (
+              slo:error_ratio:3d > on(slo) (1 * slo:error_budget:ratio)
+              and slo:error_ratio:6h > on(slo) (1 * slo:error_budget:ratio)
+            )
+          )
+          and on(slo) (
+            slo:valid_events:6h >= 100
+            or on(slo) slo:error_budget:ratio{slo!~"order-request|coupon-request"}
+          )
+          unless on(slo) ALERTS{alertname="SloBurnPage", alertstate="firing"}
+        for: 15m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "SLO {{ $labels.slo }}의 오류 예산이 천천히 새고 있습니다 (6시간 6배 또는 3일 1배 초과)"
+          runbook: "하루 안에 장애 확인 런북의 같은 행을 확인하고, 원인이 코드면 이슈 1건을 만듭니다."
+      - alert: TargetDown
+        expr: up{job="commerce"} == 0
+        for: 3m
+        labels:
+          severity: page
+        annotations:
+          summary: "{{ $labels.application }} {{ $labels.instance }}를 긁어 오지 못합니다"
+          runbook: "프로세스와 포트를 확인해 재기동합니다. 관리 포트 인수(--management.server.port)를 빼먹으면 -1로 닫힌 채 뜹니다."
+      - alert: ErrorLogs
+        expr: sum by (application) (increase(logback_events_total{level="error"}[10m])) > 0
+        keep_firing_for: 1h
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.application }}에 ERROR 로그가 있습니다"
+          runbook: "해당 서비스 로그의 ALERT 줄을 찾아 런북 12행의 표로 갈라 봅니다. ALERT가 없으면 매핑 누락 500(코드 버그)이라 이슈 1건입니다."

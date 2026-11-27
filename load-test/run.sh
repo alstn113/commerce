@@ -11,6 +11,8 @@ URL="jdbc:mysql://localhost:3307/%s?connectionTimeZone=UTC&forceConnectionTimeZo
 LATENCY=${PG_LATENCY:-300ms} # 가짜 토스 승인 지연(가정 값)
 # 다른 실습이 8080대를 쓰는 일이 있어 측정용 포트를 따로 둡니다.
 OP=18080; CP=18081; NP=18082; UP=18083
+# 관리 포트(Prometheus가 긁는 /actuator/prometheus)는 monitoring/prometheus/prometheus.yml의 대상 포트와 맞춥니다. 루프백에만 열립니다.
+OM=9080; CM=9081; NM=9082; UM=9083
 JWKS="--spring.security.oauth2.resourceserver.jwt.jwk-set-uri=http://localhost:$UP/.well-known/jwks.json"
 # local 프로필: /dev 엔드포인트, 서명 키 자동 생성, 로컬 내부 서비스 토큰. 루프백에만 바인딩합니다.
 COMMON="--spring.profiles.active=local --server.address=127.0.0.1"
@@ -32,18 +34,18 @@ up)
   docker inspect commerce-k6-kafka >/dev/null 2>&1 || docker run -d --name commerce-k6-kafka -p 9092:9092 apache/kafka:4.1.1 >/dev/null
   JAVA_HOME=$JDK ./gradlew -q bootJar
   $JDK/bin/java -Xms256m -Xmx256m -jar user/app/build/libs/user-service.jar $COMMON \
-    --spring.datasource.url="$(printf "$URL" user_db)" --server.port=$UP > $OUT/user.log 2>&1 &
+    --spring.datasource.url="$(printf "$URL" user_db)" --server.port=$UP --management.server.port=$UM > $OUT/user.log 2>&1 &
   echo $! > $OUT/user.pid
   until curl -sf -o /dev/null localhost:$UP/.well-known/jwks.json; do sleep 1; done
   $JDK/bin/java -Xms512m -Xmx512m -jar coupon/app/build/libs/coupon-service.jar $COMMON $JWKS \
-    --spring.datasource.url="$(printf "$URL" coupon_db)" --server.port=$CP > $OUT/coupon.log 2>&1 &
+    --spring.datasource.url="$(printf "$URL" coupon_db)" --server.port=$CP --management.server.port=$CM > $OUT/coupon.log 2>&1 &
   echo $! > $OUT/coupon.pid
   $JDK/bin/java -Xms512m -Xmx512m -jar order/app/build/libs/order-service.jar $COMMON $JWKS \
-    --spring.datasource.url="$(printf "$URL" order_db)" --server.port=$OP --commerce.coupon-base-url=http://localhost:$CP \
+    --spring.datasource.url="$(printf "$URL" order_db)" --server.port=$OP --management.server.port=$OM --commerce.coupon-base-url=http://localhost:$CP \
     --commerce.fake-pg-latency=$LATENCY --commerce.relay-workers=${RELAY_WORKERS:-1} > $OUT/order.log 2>&1 &
   echo $! > $OUT/order.pid
   $JDK/bin/java -Xms256m -Xmx256m -jar notification/app/build/libs/notification-service.jar $COMMON $JWKS \
-    --spring.datasource.url="$(printf "$URL" notification_db)" --server.port=$NP > $OUT/notification.log 2>&1 &
+    --spring.datasource.url="$(printf "$URL" notification_db)" --server.port=$NP --management.server.port=$NM > $OUT/notification.log 2>&1 &
   echo $! > $OUT/notification.pid
   # 보안 설정까지 올라왔는지 보려고 토큰 없는 요청이 401인지 확인합니다.
   until [ "$(curl -s -o /dev/null -w '%{http_code}' localhost:$OP/cart)" = 401 ] \

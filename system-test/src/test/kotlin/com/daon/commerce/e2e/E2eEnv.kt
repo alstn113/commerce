@@ -32,6 +32,7 @@ object E2eEnv {
     private const val OPEN_RATE = 1_000
     private const val STRICT_REPLENISH_RATE = 1
     private const val STRICT_BURST_CAPACITY = 2
+    private const val MANAGEMENT_DISABLED = -1
 
     val mysql: MySQLContainer<*> = MySQLContainer("mysql:8.4")
         .withDatabaseName("order_db")
@@ -166,6 +167,19 @@ object E2eEnv {
         burstCapacity = STRICT_BURST_CAPACITY,
     )
 
+    val managementPort: Int by lazy { ServerSocket(0).use { socket -> socket.localPort } }
+
+    val managementGatewayUrl: String by lazy {
+        startGateway(
+            name = "management-gateway",
+            redisPort = redis.getMappedPort(REDIS_PORT),
+            redisDatabase = 0,
+            replenishRate = OPEN_RATE,
+            burstCapacity = OPEN_RATE,
+            managementPort = managementPort,
+        )
+    }
+
     private fun createDatabases(container: MySQLContainer<*>) {
         DriverManager.getConnection(container.jdbcUrl, "root", "root").use { connection ->
             connection.createStatement().execute("CREATE DATABASE coupon_db")
@@ -196,6 +210,7 @@ object E2eEnv {
         redisDatabase: Int,
         replenishRate: Int,
         burstCapacity: Int,
+        managementPort: Int = MANAGEMENT_DISABLED,
     ): String {
         val port = ServerSocket(0).use { socket -> socket.localPort }
         val orderInstances = orderUrls.mapIndexed { index, orderUrl ->
@@ -206,6 +221,7 @@ object E2eEnv {
             "-jar",
             System.getProperty("gateway.jar"),
             "--server.port=$port",
+            "--management.server.port=$managementPort",
             "--spring.data.redis.host=${redis.host}",
             "--spring.data.redis.port=$redisPort",
             "--spring.data.redis.database=$redisDatabase",
@@ -220,10 +236,13 @@ object E2eEnv {
             "--spring.cloud.discovery.client.simple.instances.notification[0].uri=$notificationUrl",
             "--spring.cloud.discovery.client.simple.instances.catalog[0].uri=http://localhost:$catalogPort",
         ) + orderInstances
-        val process = ProcessBuilder(command)
+        val processBuilder = ProcessBuilder(command)
             .redirectErrorStream(true)
             .redirectOutput(File("build/e2e-$name.log"))
-            .start()
+        if (managementPort != MANAGEMENT_DISABLED) {
+            processBuilder.environment().remove("MANAGEMENT_SERVER_PORT")
+        }
+        val process = processBuilder.start()
         Runtime.getRuntime().addShutdownHook(Thread { process.destroyForcibly() })
         val url = "http://localhost:$port"
         eventually {

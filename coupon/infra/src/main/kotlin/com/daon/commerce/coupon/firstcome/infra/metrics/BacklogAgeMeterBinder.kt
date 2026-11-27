@@ -1,0 +1,128 @@
+package com.daon.commerce.coupon.firstcome.infra.metrics
+
+import io.micrometer.core.instrument.Gauge
+import io.micrometer.core.instrument.MeterRegistry
+import io.micrometer.core.instrument.binder.MeterBinder
+import org.slf4j.LoggerFactory
+import org.springframework.context.SmartLifecycle
+import org.springframework.stereotype.Component
+import java.sql.Connection
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.util.concurrent.Callable
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executors
+import java.util.concurrent.FutureTask
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
+import java.util.concurrent.atomic.AtomicReference
+import java.util.function.Supplier
+import javax.sql.DataSource
+
+@Component
+class BacklogAgeMeterBinder(private val dataSource: DataSource, private val clock: Clock) :
+    MeterBinder,
+    SmartLifecycle {
+    private val log = LoggerFactory.getLogger(javaClass)
+    private val oldestAt = AtomicReference(clock.instant())
+
+    @Volatile
+    private var refresher: ScheduledExecutorService? = null
+
+    override fun bindTo(registry: MeterRegistry) {
+        Gauge
+            .builder(METRIC_NAME, Supplier { ageSeconds() })
+            .tag("pipeline", PIPELINE)
+            .baseUnit("seconds")
+            .register(registry)
+    }
+
+    override fun start() {
+        refresher = Executors
+            .newSingleThreadScheduledExecutor { runnable ->
+                Thread(runnable, THREAD_NAME).also { thread -> thread.isDaemon = true }
+            }.also { executor ->
+                executor.scheduleWithFixedDelay(
+                    { refresh() },
+                    0,
+                    REFRESH_INTERVAL.toMillis(),
+                    TimeUnit.MILLISECONDS,
+                )
+            }
+    }
+
+    override fun stop() {
+        refresher?.shutdownNow()
+        refresher = null
+    }
+
+    override fun isRunning(): Boolean {
+        return refresher != null
+    }
+
+    fun refresh() {
+        try {
+            val observedAt = clock.instant()
+            oldestAt.set(readOldest(observedAt) ?: observedAt)
+        } catch (interrupted: InterruptedException) {
+            Thread.currentThread().interrupt()
+        } catch (exception: Exception) {
+            log.warn("backlog age refresh failed: pipeline={}, cause={}", PIPELINE, exception.toString())
+        }
+    }
+
+    private fun ageSeconds(): Double {
+        return Duration.between(oldestAt.get(), clock.instant()).toMillis().coerceAtLeast(0) / MILLIS_PER_SECOND
+    }
+
+    private fun readOldest(observedAt: Instant): Instant? {
+        val task = FutureTask(
+            Callable {
+                dataSource.connection.use { connection ->
+                    QUERIES.mapNotNull { query -> oldestOf(connection, query, observedAt) }.minOrNull()
+                }
+            },
+        )
+        Thread.startVirtualThread(task)
+        try {
+            return task.get(READ_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)
+        } catch (timeout: TimeoutException) {
+            task.cancel(true)
+            throw timeout
+        } catch (failure: ExecutionException) {
+            throw failure.cause ?: failure
+        }
+    }
+
+    private fun oldestOf(connection: Connection, query: String, observedAt: Instant): Instant? {
+        return connection.prepareStatement(query).use { statement ->
+            statement.queryTimeout = QUERY_TIMEOUT_SECONDS
+            statement.executeQuery().use { resultSet ->
+                if (resultSet.next()) {
+                    resultSet.getTimestamp(1)?.toInstant() ?: observedAt
+                } else {
+                    null
+                }
+            }
+        }
+    }
+
+    companion object {
+        const val METRIC_NAME = "commerce.backlog.age"
+        const val PIPELINE = "first-come"
+        const val THREAD_NAME = "coupon-backlog-age"
+        private val QUERIES = listOf(
+            """
+            SELECT accepted_at FROM first_come_entries FORCE INDEX (ix_status_accepted)
+            WHERE status = 'ACCEPTED' AND accepted_at IS NOT NULL
+            ORDER BY accepted_at LIMIT 1
+            """.trimIndent(),
+        )
+        private val REFRESH_INTERVAL: Duration = Duration.ofSeconds(15)
+        private val READ_TIMEOUT: Duration = Duration.ofSeconds(10)
+        private const val QUERY_TIMEOUT_SECONDS = 5
+        private const val MILLIS_PER_SECOND = 1000.0
+    }
+}

@@ -1,6 +1,7 @@
 package com.daon.commerce.notification.config
 
 import com.daon.commerce.notification.presentation.api.exception.UnauthorizedEntryPoint
+import org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
@@ -28,6 +29,7 @@ class SecurityConfig {
             authorizeHttpRequests {
                 authorize("/actuator/health/**", permitAll)
                 authorize("/error", permitAll)
+                authorize(EndpointRequest.to("prometheus"), permitAll)
                 authorize(anyRequest, authenticated)
             }
         }

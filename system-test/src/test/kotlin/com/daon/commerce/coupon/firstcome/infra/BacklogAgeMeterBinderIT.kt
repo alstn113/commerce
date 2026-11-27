@@ -1,0 +1,131 @@
+package com.daon.commerce.coupon.firstcome.infra
+
+import com.daon.commerce.coupon.firstcome.infra.metrics.BacklogAgeMeterBinder
+import com.daon.commerce.system.support.AbstractIntegrationTest
+import com.daon.commerce.system.support.Env
+import com.daon.commerce.system.support.FlakyDataSource
+import com.daon.commerce.system.support.LogCapture
+import com.daon.commerce.system.support.TestClock
+import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.shouldBe
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.springframework.jdbc.datasource.DriverManagerDataSource
+import java.time.Duration
+import java.time.LocalDateTime
+import java.time.ZoneOffset
+
+class BacklogAgeMeterBinderIT : AbstractIntegrationTest() {
+    private lateinit var flakyDataSource: FlakyDataSource
+    private lateinit var binder: BacklogAgeMeterBinder
+    private lateinit var registry: SimpleMeterRegistry
+
+    @BeforeEach
+    fun bind() {
+        flakyDataSource = FlakyDataSource(DriverManagerDataSource(Env.url("coupon_db"), "root", "root"))
+        binder = BacklogAgeMeterBinder(flakyDataSource, TestClock)
+        registry = SimpleMeterRegistry()
+        binder.bindTo(registry)
+    }
+
+    @Test
+    fun `첫 조회 전에는 기동 시각부터 나이가 늘어난다`() {
+        TestClock.advance(Duration.ofSeconds(100))
+
+        age() shouldBe 100.0
+    }
+
+    @Test
+    fun `빈 큐를 성공적으로 관측하면 나이는 0이다`() {
+        TestClock.advance(Duration.ofSeconds(100))
+
+        binder.refresh()
+
+        age() shouldBe 0.0
+    }
+
+    @Test
+    fun `접수만 되고 발급 결과가 없는 가장 오래된 응모의 나이를 낸다`() {
+        insertEntry(userId = 1, status = "ACCEPTED", acceptedAt = ago(90))
+        insertEntry(userId = 2, status = "ACCEPTED", acceptedAt = ago(30))
+        insertEntry(userId = 3, status = "ISSUED", acceptedAt = ago(9_000))
+
+        binder.refresh()
+
+        age() shouldBe 90.0
+    }
+
+    @Test
+    fun `접수 시각이 비어 있는 행은 가장 오래된 행의 나이를 가리지 않는다`() {
+        insertEntry(userId = 1, status = "ACCEPTED", acceptedAt = null)
+        insertEntry(userId = 2, status = "ACCEPTED", acceptedAt = ago(45))
+
+        binder.refresh()
+
+        age() shouldBe 45.0
+    }
+
+    @Test
+    fun `쿼리가 실패하면 경고를 남기고 나이는 늘어나다가 다음 주기에 회복한다`() {
+        binder.refresh()
+        flakyDataSource.failing = true
+        TestClock.advance(Duration.ofSeconds(60))
+
+        LogCapture(BacklogAgeMeterBinder::class.java).use { logCapture ->
+            binder.refresh()
+
+            logCapture.warnings shouldContainExactly listOf(
+                "backlog age refresh failed: pipeline=first-come, cause=java.sql.SQLException: database is down",
+            )
+        }
+        age() shouldBe 60.0
+
+        flakyDataSource.failing = false
+        binder.refresh()
+
+        age() shouldBe 0.0
+    }
+
+    @Test
+    fun `시작하면 갱신 스레드가 하나 생기고 멈추면 사라진다`() {
+        val threadCount = threadCount()
+
+        binder.start()
+        eventually { threadCount() shouldBe threadCount + 1 }
+        binder.stop()
+
+        eventually { threadCount() shouldBe threadCount }
+    }
+
+    private fun age(): Double {
+        return registry
+            .get(BacklogAgeMeterBinder.METRIC_NAME)
+            .tag("pipeline", BacklogAgeMeterBinder.PIPELINE)
+            .gauge()
+            .value()
+    }
+
+    private fun threadCount(): Int {
+        return Thread.getAllStackTraces().keys.count { thread ->
+            thread.name == BacklogAgeMeterBinder.THREAD_NAME && thread.isAlive
+        }
+    }
+
+    private fun ago(seconds: Long): LocalDateTime {
+        return LocalDateTime.ofInstant(TestClock.instant().minusSeconds(seconds), ZoneOffset.UTC)
+    }
+
+    private fun insertEntry(userId: Long, status: String, acceptedAt: LocalDateTime?) {
+        Env.couponDatabase
+            .sql(
+                """
+                INSERT INTO first_come_entries (template_id, user_id, status, accepted_at)
+                VALUES (1, :userId, :status, :acceptedAt)
+                """.trimIndent(),
+            ).param("userId", userId)
+            .param("status", status)
+            .param("acceptedAt", acceptedAt)
+            .update()
+    }
+}

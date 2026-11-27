@@ -17,12 +17,13 @@ paths:
 | `kotlin` | Kotlin·JDK 25, Boot BOM, Spotless, kotlin-reflect, Kotest·MockK |
 | `core` | spring-context·tx, SLF4J |
 | `infra` | 자기 `core`, jackson-module-kotlin |
-| `app` | Boot 플러그인, 자기 `core`·`infra`, webmvc, jackson-module-kotlin, `<서비스>-service.jar` |
+| `app` | Boot 플러그인, 자기 `core`·`infra`, webmvc, Actuator(+Prometheus 레지스트리는 런타임만), jackson-module-kotlin, `<서비스>-service.jar` |
 | `jpa` | data-jpa(JDBC 포함), Flyway(+MySQL 드라이버), Querydsl(KSP), JPA·allopen 플러그인. DB가 없는 모듈에는 붙이지 않습니다. |
-| `gateway` | Boot 플러그인, Spring Cloud BOM(`2025.1.5`, Boot 4.0·4.1 지원 열차), Gateway Server WebFlux·LoadBalancer 스타터, reactive Redis, `gateway-service.jar`. `app`과 달리 core·infra를 붙이지 않습니다. |
+| `gateway` | Boot 플러그인, Spring Cloud BOM(`2025.1.5`, Boot 4.0·4.1 지원 열차), Gateway Server WebFlux·LoadBalancer 스타터, reactive Redis, Actuator(+Prometheus 레지스트리), `gateway-service.jar`. `app`과 달리 core·infra를 붙이지 않습니다. |
 | `jdbc` `kafka` `redis` `resilience` `security` `validation` `restclient` | 각 스타터(Resilience4j, OAuth2 리소스 서버) |
 | `opensearch` | opensearch-java(Apache HttpClient 5 전송, Jackson 3 매퍼) |
 | `caffeine` | Caffeine(Boot BOM이 버전을 정함) |
-| `systemtest` | 네 서비스 전체와 Testcontainers·ArchUnit, `e2eTest` 작업(gateway bootJar에 의존) |
+| `metrics` | micrometer-core(`MeterBinder`를 두는 infra용) |
+| `systemtest` | 서비스 전체와 Testcontainers·ArchUnit·Prometheus 레지스트리(`scrape()`용), `e2eTest` 작업(gateway bootJar에 의존) |
 
 조각은 그 모듈이 컴파일에 쓰는 것만 붙입니다. app이 런타임에만 필요한 Flyway·Redis·Resilience4j는 infra에서 따라옵니다. 모듈별 type은 각 `gradle.properties`가 원본이고, `./gradlew allProjectReport`로 모듈마다 붙은 조각을 봅니다.

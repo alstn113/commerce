@@ -3,6 +3,7 @@ package com.daon.commerce.coupon.config
 import com.daon.commerce.coupon.common.presentation.api.exception.ForbiddenAccessDeniedHandler
 import com.daon.commerce.coupon.common.presentation.api.exception.UnauthorizedEntryPoint
 import org.springframework.boot.context.properties.EnableConfigurationProperties
+import org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.http.HttpMethod
@@ -49,6 +50,7 @@ class SecurityConfig {
                 authorize(HttpMethod.POST, "/coupon-templates", hasRole(ADMIN_ROLE))
                 authorize("/actuator/health/**", permitAll)
                 authorize("/error", permitAll)
+                authorize(EndpointRequest.to("prometheus"), permitAll)
                 authorize(anyRequest, authenticated)
             }
         }
