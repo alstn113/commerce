@@ -6,7 +6,7 @@
 
 | 서비스 | 맡는 일 | 현재 영속성 |
 |---|---|---|
-| order | 상품·장바구니·주문, 결제·취소·대사, 쿠폰 명령과 주문 사건 릴레이 | MySQL `order_db`. JPA + Querydsl 전환 중이며 현재 저장 어댑터는 JDBC를 사용합니다. |
+| order | 상품·장바구니·주문, 결제·취소·대사, 쿠폰 명령과 주문 사건 릴레이 | MySQL `order_db`는 JPA + Querydsl을 사용합니다. 조건부 상태 전이는 Querydsl 벌크 갱신, 선점(`FOR UPDATE SKIP LOCKED`)·`INSERT IGNORE`는 네이티브 쿼리입니다. |
 | coupon | 쿠폰 발급·사용, 명령 기록, 선착순 응모·대기열 | MySQL `coupon_db`는 JPA + Querydsl을 사용합니다. 선착순 판정은 Redis Lua로 처리합니다. |
 | notification | 주문 사건 수신, 알림 발송·재시도 | MySQL `notification_db`는 JPA + Querydsl을 사용합니다. |
 
@@ -16,7 +16,7 @@
 | `core`는 domain·application을 담습니다. domain은 Kotlin·Java와 자기 서비스의 domain에만 의존합니다. application은 domain·application과 Spring의 stereotype·transaction·dao, SLF4J를 사용합니다. | Gradle 컴파일, `LayerRuleTest` |
 | `infra`는 자기 서비스의 `core`에 의존합니다. `app`은 자기 서비스의 `core`·`infra`를 조립합니다. presentation과 infra 사이의 직접 참조는 금지합니다. | Gradle 컴파일, `LayerRuleTest` |
 | 폴더와 타입의 배치는 [DTO·폴더 배치표](dto.md)를 따릅니다. | `LayerRuleTest`의 모듈·계층 검사, 세부 배치는 리뷰 |
-| 입력 포트를 두지 않습니다. HTTP·스케줄러·Kafka 진입점은 구체 Service를 호출합니다. application 포트 인터페이스는 저장소·PG·메시지 발행 등 나가는 경계에만 둡니다. 예외로, 서비스 안 도메인 순환을 끊을 때는 아래 도메인의 `application/port/`에 포트를 두고 위 도메인의 Handler가 구현합니다(의존 역전, 예: order의 `UnpaidAttemptReleasePort`를 payment의 `AttemptReleaseHandler`가 구현). 도메인 방향은 reconciliation → cancel → payment → order → outbox이고, 공유 타입은 common에 두며 common은 다른 도메인을 의존하지 않습니다. 외부 클라이언트 등 어댑터 내부 인터페이스의 필요성은 리뷰에서 판단합니다. | 리뷰. 포트 위치는 `LayerRuleTest`가 계층으로 확인합니다. |
+| 입력 포트를 두지 않습니다. HTTP·스케줄러·Kafka 진입점은 구체 Service를 호출합니다. application 포트 인터페이스는 저장소·PG·메시지 발행 등 나가는 경계에만 둡니다. 예외로, 서비스 안 도메인 순환을 끊을 때는 아래 도메인의 `application/port/`에 포트를 두고 위 도메인의 Handler가 구현합니다(의존 역전, 예: order의 `UnpaidAttemptReleasePort`를 payment의 `AttemptReleaseHandler`가 구현). 도메인 방향은 reconciliation → cancel → payment → order → outbox이고, 공유 타입은 common에 두며 common은 다른 도메인을 의존하지 않습니다(`ArchitectureTest`의 「서비스 안 도메인 방향」이 common과 order 방향을 검사합니다). 외부 클라이언트 등 어댑터 내부 인터페이스의 필요성은 리뷰에서 판단합니다. | 리뷰. 포트 위치는 `LayerRuleTest`가 계층으로 확인합니다. |
 | Service 하나는 유스케이스 하나를 맡고 공개 진입점은 `operator fun invoke` 하나입니다. Service·Handler에 다른 Service를 주입하는 대신 공유 조율을 Handler에 둡니다. | 현재 `LayerRuleTest`는 정규식으로 일부 선언과 import·정규명 참조를 검사합니다. `operator`와 선언 형태는 `CodeRuleTest`에 검사를 더해 보강합니다. |
 
 `LayerRuleTest`는 읽은 계층이 비어 있거나 해소된 예외가 허용 목록에 남아 있으면 실패합니다. 기존 위반 허용 목록은 줄여 갑니다. 구문 검사로 확인하기 어려운 실제 타입 의존까지 자동 검사할 필요가 생기면 컴파일 결과를 검사하는 도구 도입을 리뷰에서 판단합니다.
@@ -26,7 +26,7 @@
 | 흐름 | 전달과 복구 | 검사 방법 |
 |---|---|---|
 | 쿠폰 사용 | `reserve`는 동기 HTTP입니다. `confirm`·`release`·`restore`는 주문 상태 변경과 같은 트랜잭션에서 outbox에 기록하고 릴레이가 HTTP로 보냅니다. 쿠폰 명령 릴레이는 앞 명령 완료를 기다리는 조건 없이 행을 집습니다. `restore`가 확정 결과보다 먼저 도착하면 쿠폰은 그 응답을 명령 기록에 저장하지 않고 425를 반환합니다. 릴레이는 같은 명령을 재시도합니다. 확정이 422로 거절되면 주문을 보류하고 승인 취소 흐름으로 넘깁니다. | `RelayCouponCommandsServiceIT`, `CancelHeldOrdersServiceIT` |
-| 주문 사건 | 주문 상태와 직렬화한 사건을 함께 커밋합니다. 릴레이는 주문별 앞 사건이 발행되기를 기다리고, `orderId`를 키로 `order-events`에 발행합니다. 알림은 `eventId`로 중복을 제거하고 inbox와 알림을 함께 커밋한 뒤 ack합니다. 발행 성공 후 완료 기록에 실패하면 원래 사건을 재전송합니다. | `RelayOrderEventsServiceIT`, `OrderEventListenerIT` |
+| 주문 사건 | 주문 상태와 직렬화한 사건을 함께 커밋합니다. 릴레이는 주문별 앞 사건이 발행되기를 기다리고, `orderId`를 키로 `order-events`에 발행합니다. 알림은 `eventId`로 중복을 제거하고(36자를 넘는 ID와 40자를 넘는 사건 종류는 잘려 저장되지 않게 소비 경계에서 거절해 DLT로 보냅니다) inbox와 알림을 함께 커밋한 뒤 ack합니다. 발행 성공 후 완료 기록에 실패하면 원래 사건을 재전송합니다. | `RelayOrderEventsServiceIT`, `OrderEventListenerIT` |
 | 선착순 발급 | 202는 DB 접수 완료를 뜻합니다. 접수 뒤 `templateId`를 키로 `coupon-issue-requests`에 발행을 시도합니다. 발행에 실패하거나 발급 결과가 없으면 배치가 접수 행을 다시 발행합니다. Redis 당첨 뒤 DB 기록에 실패하면 같은 사용자의 재요청이 접수를 이어받습니다. 소비자는 템플릿·사용자 조합으로 중복 발급을 막고 처리 커밋 뒤 ack합니다. | `EnterFirstComeServiceTest`, `FirstComeCouponIT` |
 | Kafka 소비 실패 | 두 토픽 모두 일시 장애는 재시도하고, 읽을 수 없는 메시지는 각 토픽의 DLT로 보냅니다. 소비 서비스가 원인을 확인하고 재처리합니다. 재처리 식별자와 호환성은 [메시지 계약](dto.md#메시지-계약)을 따릅니다. | 소비자 통합 테스트, 리뷰 |
 
@@ -69,10 +69,10 @@
 
 | 호출 | 지금 처리 | 서킷 브레이커 | 열렸을 때 |
 |---|---|---|---|
-| order → coupon `reserve`(사용자 대기) | HTTP 타임아웃 3초 | `coupon` | 호출하지 않고 503. 결제 준비를 다시 시도하게 함 |
-| order → coupon 릴레이(confirm·release·restore) | outbox + 백오프 재시도, 425 재시도 | `coupon`(같은 인스턴스) | 이번 회차에 집은 행을 보내지 않고 다음 회차로(5xx와 같은 `RetryLater` 경로라 시도 횟수·백오프는 5xx처럼 늘어남) |
-| order → 토스 confirm | `PAYING`을 커밋한 뒤 호출, 타임아웃은 결과 불명으로 대사가 마무리 | `toss` | 보내지 않았음이 확실하므로 주문을 `PENDING`, 시도를 `READY`로 되돌리고 503(`PG_UNAVAILABLE`). 사용자가 같은 시도로 다시 승인할 수 있음. 자동 재시도는 하지 않고, 대사의 재승인은 결과 불명으로 남겨 다음 회차로 |
-| order → 토스 취소 | 저장한 키·금액·사유로 재시도 | `toss` | `PgUnavailableException`으로 트랜잭션을 되돌려 다음 회차로(사용자 취소 요청은 503) |
+| order → coupon `reserve`(사용자 대기) | HTTP 타임아웃 3초. 타임아웃·5xx는 결과 불명이라 해제 명령을 남김. 429 등 4xx는 처리되지 않은 거절(`Refused`)로 해제 명령 없이 시도를 닫음 | `coupon` | 보내지 않았으므로(`ReserveResult.NotSent`) 해제 명령 없이 시도를 닫고 503. 회복 직후 같은 주문을 다시 준비할 수 있음 |
+| order → coupon 릴레이(confirm·release·restore) | outbox + 백오프 재시도, 425·429·5xx 재시도 | `coupon`(같은 인스턴스) | 보내지 않고 시도 횟수도 올리지 않고 임대를 풀어 미룸(`CouponReply.NotSent` → `postpone`) |
+| order → 토스 confirm | `PAYING`을 커밋한 뒤 호출, 타임아웃은 결과 불명으로 대사가 마무리 | `toss` | 이번 호출은 보내지 않았으므로 503(`PG_UNAVAILABLE`). 대사가 PG를 부르기 전에 시도를 조건부 `touch`로 집으므로, `PAYING` 이후 대사가 건드리지 않은 시도만 `READY`·주문 `PENDING`으로 되돌림. 대사가 집은 시도는 대사가 결과를 반영. 자동 재시도는 하지 않고, 대사의 재승인은 결과 불명으로 남겨 다음 회차로 |
+| order → 토스 취소 | 저장한 키·금액·사유로 재시도 | `toss` | `PgUnavailableException`으로 트랜잭션을 되돌려 다음 회차로(사용자 취소 요청은 503). 14일 재전송 창은 의도 기록 시각부터 세므로, 막힌 채 14일이 지나면 사람 확인으로 넘어감(전송 시각을 PG 호출 전에 따로 커밋하려면 취소 트랜잭션 구조를 바꿔야 해 후속) |
 | notification → 문자·푸시 업체 | 실패마다 시도 횟수 증가, 5번이면 DEAD | `message-vendor` | 보내지 않고 시도 횟수도 올리지 않고 `PENDING`으로 미룸(업체 장애가 알림을 DEAD로 만들지 않게) |
 | Redis · Kafka 발행 | 짧은 타임아웃과 503, outbox·재발행 배치 | 두지 않음 | — |
 
@@ -82,6 +82,6 @@
   - `toss`: `TossFailurePredicate`(`PgTimeoutException`, `TossApiException` 중 5xx·429)
   - `message-vendor`: `MessageSendFailedException`
 - `register-health-indicator: false`. 회로가 열렸다고 서버를 죽이지 않습니다.
-- 브레이커는 infra 어댑터(`HttpCouponAdapter`·`TossPaymentAdapter`·`MessageVendorAdapter`) 안에서 `CircuitBreakerRegistry`로 꺼내 감싸고, `CallNotPermittedException`은 port의 예외(`CouponUnavailableException`·`PgUnavailableException`·`MessageVendorUnavailableException`)로 번역합니다. application은 Resilience4j를 모릅니다.
+- 브레이커는 infra 어댑터(`HttpCouponAdapter`·`TossPaymentAdapter`·`MessageVendorAdapter`) 안에서 `CircuitBreakerRegistry`로 꺼내 감싸고, `CallNotPermittedException`은 port의 결과나 예외(`ReserveResult.NotSent`·`CouponReply.NotSent`·`PgUnavailableException`·`MessageVendorUnavailableException`)로 번역합니다. 차단은 「보내지 않음」이라 결과 불명·발송 실패와 구분합니다. application은 Resilience4j를 모릅니다.
 - 재시도(`Retry`)는 넣지 않습니다. 재시도는 outbox 릴레이·대사·재발행 배치가 이미 맡고 있고, 결제 승인은 자동 재시도하지 않습니다. 격벽·TimeLimiter도 HTTP 클라이언트 타임아웃과 브레이커로 충분해 두지 않습니다.
 - 브레이커마다 열림 → 빠른 실패 → 반열림 복구를 통합 테스트로 확인합니다. 반열림은 레지스트리로 전환하고, 테스트마다 레지스트리를 초기화합니다.

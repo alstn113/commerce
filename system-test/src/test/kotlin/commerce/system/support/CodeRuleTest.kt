@@ -3,20 +3,26 @@ package commerce.system.support
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.ints.shouldBeGreaterThan
+import io.kotest.matchers.shouldBe
 import java.io.File
 
 class CodeRuleTest :
     DescribeSpec({
         val rootDirectory = findRootDirectory()
         val sourceFiles = findSourceFiles(rootDirectory)
+        val buildScripts = findBuildScripts(rootDirectory)
 
         describe("코드 규칙") {
             it("읽을 소스가 있다") {
                 sourceFiles.size shouldBeGreaterThan 100
             }
 
+            it("빌드 스크립트를 읽었다") {
+                buildScripts.size shouldBeGreaterThan 0
+            }
+
             it("주석이 없다") {
-                val violations = sourceFiles.flatMap { sourceFile ->
+                val violations = (sourceFiles + buildScripts).flatMap { sourceFile ->
                     sourceFile.lines
                         .withIndex()
                         .filter { indexedLine -> containsComment(indexedLine.value) }
@@ -27,10 +33,7 @@ class CodeRuleTest :
 
             it("함수는 표현식 본문 대신 블록 본문과 return으로 쓴다") {
                 val violations = sourceFiles.flatMap { sourceFile ->
-                    sourceFile.lines
-                        .withIndex()
-                        .filter { indexedLine -> isExpressionBodyFunction(indexedLine.value) }
-                        .map { indexedLine -> "${sourceFile.path}:${indexedLine.index + 1}" }
+                    findExpressionBodyLines(sourceFile.lines).map { lineIndex -> "${sourceFile.path}:${lineIndex + 1}" }
                 }
                 violations.shouldBeEmpty()
             }
@@ -85,6 +88,46 @@ class CodeRuleTest :
                 violations.shouldBeEmpty()
             }
         }
+
+        describe("검사 자체") {
+            it("선언과 = 가 다른 줄에 있는 표현식 본문도 찾는다") {
+                val lines = listOf(
+                    "fun total(",
+                    "    price: Long,",
+                    "    quantity: Long = 1,",
+                    "): Long = price * quantity",
+                )
+                findExpressionBodyLines(lines) shouldBe listOf(0)
+            }
+
+            it("기본값이 있는 파라미터와 블록 본문, 본문 없는 선언은 통과시킨다") {
+                val lines = listOf(
+                    "fun total(quantity: Long = 1): Long {",
+                    "    return quantity",
+                    "}",
+                    "fun touch(",
+                    "    id: String,",
+                    "): Boolean",
+                )
+                findExpressionBodyLines(lines).shouldBeEmpty()
+            }
+
+            it("여러 줄 문자열 안의 // 는 주석으로 보지 않는다") {
+                val lines = blankRawStrings(
+                    listOf(
+                        "val query = \"\"\"",
+                        "    // SELECT 1",
+                        "    \"\"\"",
+                    ),
+                )
+                lines.filter { line -> containsComment(line) }.shouldBeEmpty()
+            }
+
+            it("여러 줄 문자열이 끝난 뒤의 주석은 찾는다") {
+                val lines = blankRawStrings(listOf("val query = \"\"\"SELECT 1\"\"\" // 이유"))
+                lines.filter { line -> containsComment(line) }.size shouldBe 1
+            }
+        }
     })
 
 private val SOURCE_SETS = listOf("src/main/kotlin", "src/test/kotlin")
@@ -103,11 +146,13 @@ private val TOP_LEVEL_TYPE_PATTERN =
             "(?:class|interface|object|typealias)\\s+([A-Za-z_][A-Za-z0-9_]*)",
     )
 
-private val EXPRESSION_BODY_PATTERN =
+private val FUNCTION_START_PATTERN =
     Regex(
         "^\\s*(?:(?:override|private|internal|protected|public|operator|suspend|inline|infix|open|abstract)\\s+)*" +
-            "fun\\s+[^{=]*\\)\\s*(?::\\s*[^{=]+)?=",
+            "fun\\s+(?!interface\\b)",
     )
+
+private const val RAW_STRING_QUOTE = "\"\"\""
 
 private val SHORT_NAME_PATTERNS =
     listOf(
@@ -138,14 +183,52 @@ private fun findSourceFiles(rootDirectory: File): List<SourceFile> {
             File(rootDirectory, "$modulePath/$sourceSet")
                 .walkTopDown()
                 .filter { file -> file.extension == "kt" }
-                .map { file ->
-                    SourceFile(
-                        path = file.relativeTo(rootDirectory).path,
-                        lines = file.readLines(),
-                    )
-                }
+                .map { file -> readSourceFile(rootDirectory, file) }
                 .toList()
         }
+    }
+}
+
+private fun findBuildScripts(rootDirectory: File): List<SourceFile> {
+    return rootDirectory
+        .walkTopDown()
+        .onEnter { directory -> directory.name !in setOf("build", ".gradle", ".git", "node_modules") }
+        .filter { file -> file.name.endsWith(".gradle.kts") }
+        .map { file -> readSourceFile(rootDirectory, file) }
+        .toList()
+}
+
+private fun readSourceFile(
+    rootDirectory: File,
+    file: File,
+): SourceFile {
+    return SourceFile(
+        path = file.relativeTo(rootDirectory).path,
+        lines = blankRawStrings(file.readLines()),
+    )
+}
+
+private fun blankRawStrings(lines: List<String>): List<String> {
+    var insideRawString = false
+    return lines.map { line ->
+        val code = StringBuilder()
+        var rest = line
+        while (true) {
+            val quoteIndex = rest.indexOf(RAW_STRING_QUOTE)
+            if (quoteIndex < 0) {
+                if (!insideRawString) {
+                    code.append(rest)
+                }
+                break
+            }
+            if (!insideRawString) {
+                code.append(rest, 0, quoteIndex)
+            }
+            code.append("\"\"")
+            insideRawString = !insideRawString
+            rest = rest.substring(quoteIndex + RAW_STRING_QUOTE.length)
+        }
+        code.toString()
     }
 }
 
@@ -162,8 +245,43 @@ private fun containsComment(line: String): Boolean {
     return code.contains(Regex("(?<!:)//")) || code.contains("/*")
 }
 
-private fun isExpressionBodyFunction(line: String): Boolean {
-    return EXPRESSION_BODY_PATTERN.containsMatchIn(removeStringLiterals(line))
+private fun findExpressionBodyLines(lines: List<String>): List<Int> {
+    val codeLines = lines.map { line -> removeStringLiterals(line) }
+    return codeLines.indices.filter { lineIndex ->
+        FUNCTION_START_PATTERN.containsMatchIn(codeLines[lineIndex]) &&
+            hasExpressionBody(
+                codeLines = codeLines,
+                startLineIndex = lineIndex,
+            )
+    }
+}
+
+private fun hasExpressionBody(
+    codeLines: List<String>,
+    startLineIndex: Int,
+): Boolean {
+    var depth = 0
+    var opened = false
+    for (lineIndex in startLineIndex until codeLines.size) {
+        val line = codeLines[lineIndex]
+        for (charIndex in line.indices) {
+            val character = line[charIndex]
+            if (!opened && (character == '{' || character == '=')) {
+                return false
+            }
+            if (character == '(') {
+                depth += 1
+                opened = true
+            } else if (character == ')') {
+                depth -= 1
+                if (opened && depth == 0) {
+                    val afterParameters = line.substring(charIndex + 1).substringBefore('{')
+                    return afterParameters.contains('=')
+                }
+            }
+        }
+    }
+    return false
 }
 
 private fun findShortNames(line: String): List<String> {

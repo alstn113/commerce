@@ -35,4 +35,10 @@ class TossWebhookControllerApiTest : AbstractApiTest() {
         val hook = mapOf("eventType" to "DEPOSIT_CALLBACK", "data" to mapOf("orderId" to "x"))
         orderApi.post("/webhooks/toss", hook).status shouldBe 200
     }
+
+    @Test
+    fun `모르는 사건의 data가 객체가 아니어도 200만 준다`() {
+        val hook = mapOf("eventType" to "UNRECOGNIZED", "data" to emptyList<Any>())
+        orderApi.post("/webhooks/toss", hook).status shouldBe 200
+    }
 }

@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.RestController
 class TossWebhookController(private val handlePaymentWebhookService: HandlePaymentWebhookService) {
     @PostMapping("/webhooks/toss")
     fun tossWebhook(@RequestBody request: TossWebhookRequest): ResponseEntity<Unit> {
-        val attemptId = request.data?.orderId
+        val attemptId = request.attemptId
         if (request.eventType == PAYMENT_STATUS_CHANGED && attemptId != null) {
             handlePaymentWebhookService(HandlePaymentWebhookCommand(attemptId))
         }

@@ -1,22 +1,22 @@
 package commerce.order.common.presentation.api.exception
 
+import commerce.order.common.application.exception.BaseException
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldNotBeEmpty
+import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider
+import org.springframework.core.type.filter.AssignableTypeFilter
 import java.io.File
 
 class ErrorTypeMappingTest :
     DescribeSpec({
         val rootDirectory = generateSequence(File("").absoluteFile) { directory -> directory.parentFile }
             .first { directory -> File(directory, "settings.gradle.kts").exists() }
-        val exceptionSources = File(rootDirectory, "order/core/src/main/kotlin/commerce/order")
-            .walkTopDown()
-            .filter { file -> file.extension == "kt" && file.parentFile.path.endsWith("application/exception") }
-            .map { file -> file.readText() }
-            .toList()
-        val subclassPattern = Regex("class (\\w+)\\s*(?:\\([^)]*\\))?\\s*:\\s*BaseException\\(")
-        val subclasses = exceptionSources
-            .mapNotNull { source -> subclassPattern.find(source)?.groupValues?.get(1) }
+        val scanner = ClassPathScanningCandidateComponentProvider(false)
+        scanner.addIncludeFilter(AssignableTypeFilter(BaseException::class.java))
+        val subclasses = scanner
+            .findCandidateComponents("commerce.order")
+            .map { beanDefinition -> checkNotNull(beanDefinition.beanClassName).substringAfterLast('.') }
             .toSet()
         val mappingSource = File(
             rootDirectory,
@@ -32,7 +32,7 @@ class ErrorTypeMappingTest :
                 subclasses.shouldNotBeEmpty()
                 mapped.shouldNotBeEmpty()
             }
-            it("BaseException의 하위 예외를 전부 명시한다") {
+            it("중간 추상 타입을 거친 것까지 구체 BaseException 하위 예외를 전부 명시한다") {
                 (subclasses - mapped).shouldBeEmpty()
             }
             it("없어진 예외의 분기가 남아 있지 않다") {

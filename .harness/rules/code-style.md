@@ -5,8 +5,8 @@ Kotlin 코드는 파일당 최상위 타입 하나와 블록 본문을 기준으
 | 규칙 | 검사 방법 |
 |---|---|
 | 파일당 최상위 타입은 최대 하나입니다. 타입이 있으면 파일 이름을 타입과 맞춥니다. 역할이 분명한 함수 전용 파일, sealed 부모에 중첩한 하위 타입, 파일 내부용 `private` 함수는 허용합니다. | ktlint `standard:filename`, 타입 수는 `CodeRuleTest` |
-| 직접 작성하는 main·test·빌드 코드에 주석이나 KDoc을 쓰지 않습니다. 라이선스 고지와 도구가 요구하는 지시만 허용합니다. 기존 주석의 잠금·재시도·외부 계약에 관한 근거는 규칙·테스트·문서로 먼저 옮긴 뒤 지웁니다. 기존 위반은 변경하는 파일부터 줄입니다. | `CodeRuleTest`에서 Kotlin 주석 토큰으로 신규 위반을 확인합니다. 의미가 보존됐는지는 리뷰에서 확인합니다. |
-| 본문이 있는 함수와 계산 getter는 블록으로 쓰고, 반환값은 `return`으로 명시합니다. `Unit` 함수, 본문 없는 선언, 람다의 마지막 값과 프로퍼티 초기화는 각 문법을 따릅니다. | 컴파일, `CodeRuleTest` |
+| 직접 작성하는 main·test·빌드 코드에 주석이나 KDoc을 쓰지 않습니다. 라이선스 고지와 도구가 요구하는 지시만 허용합니다. 기존 주석의 잠금·재시도·외부 계약에 관한 근거는 규칙·테스트·문서로 먼저 옮긴 뒤 지웁니다. 기존 위반은 변경하는 파일부터 줄입니다. | `CodeRuleTest`가 `.kt`와 `*.gradle.kts`를 줄 단위로 읽어 주석 토큰을 찾습니다. 한 줄·여러 줄 문자열 안은 건너뜁니다. 의미가 보존됐는지는 리뷰에서 확인합니다. |
+| 본문이 있는 함수와 계산 getter는 블록으로 쓰고, 반환값은 `return`으로 명시합니다. `Unit` 함수, 본문 없는 선언, 람다의 마지막 값과 프로퍼티 초기화는 각 문법을 따릅니다. | 컴파일, `CodeRuleTest`(`fun` 선언의 파라미터 괄호가 닫힌 줄에서 `{`보다 먼저 `=`가 오면 위반. 여러 줄 선언도 찾음) |
 | 한 줄에 문장 하나를 둡니다. 제어문과 여러 문장을 실행하는 람다는 블록을 펼칩니다. 인자가 셋 이상이거나 같은 타입의 인자가 둘 이상인 Kotlin 호출은 명명 인자를 한 줄에 하나씩 씁니다. Java API 호출은 위치 인자를 씁니다. 긴 SQL·JPQL은 여러 줄 문자열에서 절마다 나눕니다. | ktlint `standard:no-semi`, 나머지는 리뷰 |
 | 한 줄은 120자까지 씁니다. | ktlint `standard:max-line-length` |
 | 생성자·함수의 파라미터가 둘 이상이면 한 줄에 하나씩 쓰고 끝에 쉼표를 둡니다. `data class OrderUnit(val id: Long, val price: Long)`처럼 한 줄에 몰아 쓰지 않습니다. | ktlint `standard:class-signature`·`standard:function-signature`(`.editorconfig`의 `force_multiline_when_parameter_count_greater_or_equal_than = 2`) |

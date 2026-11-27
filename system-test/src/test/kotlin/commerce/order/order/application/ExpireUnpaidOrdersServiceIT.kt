@@ -1,16 +1,82 @@
 package commerce.order.order.application
 
+import commerce.order.order.application.port.OrderRepository
+import commerce.order.order.application.port.UnpaidAttemptReleasePort
+import commerce.order.payment.application.AttemptReleaseHandler
 import commerce.order.payment.application.dto.ConfirmPaymentCommand
 import commerce.order.payment.application.dto.PreparePaymentCommand
 import commerce.system.support.AbstractIntegrationTest
 import commerce.system.support.TestClock
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.transaction.support.TransactionTemplate
 import java.time.Duration
 
 class ExpireUnpaidOrdersServiceIT : AbstractIntegrationTest() {
+    @Autowired lateinit var orderRepository: OrderRepository
+
+    @Autowired lateinit var attemptReleaseHandler: AttemptReleaseHandler
+
+    @Autowired lateinit var orderEventRecorder: OrderEventRecorder
+
+    @Autowired lateinit var transactionTemplate: TransactionTemplate
+
+    @Test
+    fun `쿠폰 해제 기록이 실패하면 주문 만료·재고 복구·사건·시도 전이를 함께 되돌린다`() {
+        val productId = product(20_000, stock = 1)
+        val userCouponId = issued(
+            templateId = template(),
+            userId = 1,
+        )
+        val orderId = orderOf(1, productId to 1)
+        preparePaymentService(
+            PreparePaymentCommand(
+                orderId = orderId,
+                userId = 1,
+                userCouponId = userCouponId,
+            ),
+        ).code shouldBe "READY"
+        TestClock.advance(Duration.ofMinutes(16))
+        val eventsBefore = orderEvents(orderId)
+        val failingAfterRelease = OrderExpiryHandler(
+            orderRepository = orderRepository,
+            unpaidAttemptReleasePort = object : UnpaidAttemptReleasePort {
+                override fun releaseUnpaid(orderId: Long) {
+                    attemptReleaseHandler.releaseUnpaid(orderId)
+                    error("해제 outbox 기록 실패")
+                }
+            },
+            orderEventRecorder = orderEventRecorder,
+        )
+
+        shouldThrow<IllegalStateException> {
+            transactionTemplate.execute {
+                failingAfterRelease.expire(
+                    orderId = orderId,
+                    now = TestClock.instant(),
+                )
+            }
+        }
+
+        orderStatus(orderId) shouldBe "PENDING"
+        stock(productId) shouldBe 0
+        orderEvents(orderId) shouldBe eventsBefore
+        attempts(orderId).single().status shouldBe "READY"
+        outboxRows() shouldBe emptyList()
+    }
+
+    private fun orderEvents(orderId: Long): Int {
+        return orderDatabase
+            .sql("SELECT COUNT(*) FROM order_events WHERE order_id = ?")
+            .param(orderId)
+            .query(Int::class.java)
+            .single()
+    }
+
     @Test
     fun `결제창을 떠난 주문은 만료하며 쿠폰을 풀고 재고를 되돌린다`() {
         val productId = product(20_000, stock = 1)

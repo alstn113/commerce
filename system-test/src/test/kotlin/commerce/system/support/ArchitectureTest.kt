@@ -1,5 +1,6 @@
 package commerce.system.support
 
+import com.tngtech.archunit.base.DescribedPredicate
 import com.tngtech.archunit.core.domain.JavaClass
 import com.tngtech.archunit.core.domain.JavaClasses
 import com.tngtech.archunit.core.importer.ClassFileImporter
@@ -107,6 +108,55 @@ class ArchitectureTest :
             }
         }
 
+        describe("서비스 안 도메인 방향") {
+            SERVICES_WITH_COMMON.forEach { service ->
+                it("${service}의 common domain·application은 다른 도메인을 쓰지 않는다") {
+                    checkRule(
+                        rule = noClasses()
+                            .that()
+                            .resideInAnyPackage(
+                                "commerce.$service.common.domain..",
+                                "commerce.$service.common.application..",
+                            )
+                            .should()
+                            .dependOnClassesThat(
+                                JavaClass.Predicates
+                                    .resideInAPackage("commerce.$service..")
+                                    .and(
+                                        DescribedPredicate.not(
+                                            JavaClass.Predicates.resideInAPackage("commerce.$service.common.."),
+                                        ),
+                                    ),
+                            ),
+                        importedClasses = importedClasses,
+                    )
+                }
+            }
+
+            ORDER_DOMAIN_DIRECTION.forEachIndexed { index, lowerDomain ->
+                val upperDomains = ORDER_DOMAIN_DIRECTION.take(index)
+                if (upperDomains.isEmpty()) {
+                    return@forEachIndexed
+                }
+                it("order의 $lowerDomain domain·application은 위 도메인 ${upperDomains.joinToString()}을 쓰지 않는다") {
+                    checkRule(
+                        rule = noClasses()
+                            .that()
+                            .resideInAnyPackage(
+                                "commerce.order.$lowerDomain.domain..",
+                                "commerce.order.$lowerDomain.application..",
+                            )
+                            .should()
+                            .dependOnClassesThat()
+                            .resideInAnyPackage(
+                                *upperDomains.map { upperDomain -> "commerce.order.$upperDomain.." }.toTypedArray(),
+                            ),
+                        importedClasses = importedClasses,
+                    )
+                }
+            }
+        }
+
         describe("배치") {
             it("application/port에는 인터페이스만 둔다") {
                 checkRule(
@@ -211,6 +261,10 @@ class ArchitectureTest :
     })
 
 private val SERVICES = listOf("order", "coupon", "notification")
+
+private val SERVICES_WITH_COMMON = listOf("order", "coupon")
+
+private val ORDER_DOMAIN_DIRECTION = listOf("reconciliation", "cancel", "payment", "order", "outbox")
 
 private const val DOMAIN_LAYER = "domain"
 private const val APPLICATION_LAYER = "application"

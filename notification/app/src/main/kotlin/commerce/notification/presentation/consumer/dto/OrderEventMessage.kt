@@ -13,6 +13,9 @@ data class OrderEventMessage(
     val data: Map<String, Any?>? = null,
 ) {
     fun toCommand(): ReceiveOrderEventCommand {
+        if (eventId.length > EVENT_ID_MAX_LENGTH) {
+            throw InvalidOrderEventMessageException("event id longer than $EVENT_ID_MAX_LENGTH")
+        }
         if (type.length > TYPE_MAX_LENGTH) {
             throw InvalidOrderEventMessageException("event $eventId type longer than $TYPE_MAX_LENGTH")
         }
@@ -27,6 +30,7 @@ data class OrderEventMessage(
     }
 
     companion object {
+        const val EVENT_ID_MAX_LENGTH = 36
         const val TYPE_MAX_LENGTH = 40
     }
 }
