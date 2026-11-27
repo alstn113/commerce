@@ -26,6 +26,17 @@ interface OrderJpaRepository : JpaRepository<OrderEntity, Long> {
         limit: Limit,
     ): List<Long>
 
+    @Query(
+        value = """
+        SELECT id FROM orders FORCE INDEX (ix_user_status)
+        WHERE user_id = :userId AND status = 'PENDING'
+        ORDER BY id
+        FOR UPDATE
+        """,
+        nativeQuery = true,
+    )
+    fun lockPendingIds(userId: Long): List<Long>
+
     @Query("select placedOrder.id from OrderEntity placedOrder where placedOrder.status = 'HOLD'")
     fun findHeldIds(): List<Long>
 

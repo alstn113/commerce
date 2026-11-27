@@ -9,6 +9,7 @@ import commerce.order.order.application.dto.OrderQuery
 import commerce.order.order.application.dto.PlaceOrderCommand
 import commerce.order.order.application.exception.CartEmptyException
 import commerce.order.order.application.exception.OutOfStockException
+import commerce.order.order.application.port.OrderRepository
 import commerce.order.payment.infra.tosspayments.FakeTossPayments.Fault
 import commerce.order.product.application.dto.ChangeProductPriceCommand
 import commerce.system.support.AbstractIntegrationTest
@@ -17,11 +18,18 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.transaction.support.TransactionTemplate
 import java.time.Duration
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 class PlaceOrderServiceIT : AbstractIntegrationTest() {
+    @Autowired lateinit var orderRepository: OrderRepository
+
+    @Autowired lateinit var transactionTemplate: TransactionTemplate
+
     @Test
     fun `주문 시점의 상품 가격으로 스냅샷한다`() {
         val productId = product(10_000)
@@ -284,6 +292,48 @@ class PlaceOrderServiceIT : AbstractIntegrationTest() {
             jobs.mapNotNull { job -> job.get() } shouldBe emptyList()
         }
         pool.shutdown()
+    }
+
+    @Test
+    fun `다른 사용자의 주문이 결제를 시작하는 동안 새 주문을 해도 교착 없이 끝난다`() {
+        val productId = product(10_000)
+        val payingOrderId = orderOf(1, productId to 1)
+        addCartItemService(
+            AddCartItemCommand(
+                userId = 2,
+                productId = productId,
+                quantity = 1,
+            ),
+        )
+        val locked = CountDownLatch(1)
+        val proceed = CountDownLatch(1)
+        val pool = Executors.newFixedThreadPool(2)
+        val paying = pool.submit<Boolean> {
+            transactionTemplate.execute {
+                orderRepository.lock(
+                    orderId = payingOrderId,
+                    userId = 1,
+                )
+                locked.countDown()
+                proceed.await()
+                orderRepository.startPaying(
+                    orderId = payingOrderId,
+                    attemptId = "paying-attempt",
+                    discount = 0,
+                    now = TestClock.instant(),
+                )
+            }
+        }
+        locked.await()
+        val placing = pool.submit<Long> { placeOrderService(PlaceOrderCommand(userId = 2)) }
+        eventually(10_000) { (placing.isDone || lockWaiters("orders") > 0) shouldBe true }
+        proceed.countDown()
+
+        val placingFailure = runCatching { placing.get(30, TimeUnit.SECONDS) }.exceptionOrNull()?.toString()
+        val payingFailure = runCatching { paying.get(30, TimeUnit.SECONDS) }.exceptionOrNull()?.toString()
+        pool.shutdown()
+        listOfNotNull(placingFailure, payingFailure) shouldBe emptyList()
+        orderStatus(payingOrderId) shouldBe "PAYING"
     }
 
     private fun cartQuantities(): List<Pair<Long, Int>> {

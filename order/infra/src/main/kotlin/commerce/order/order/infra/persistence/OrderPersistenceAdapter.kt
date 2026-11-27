@@ -189,9 +189,7 @@ class OrderPersistenceAdapter(
 
     override fun pendingIds(userId: Long): List<Long> {
         entityManager.forgetCached()
-        return orderQueryRepository
-            .lockWhere(order.userId.eq(userId), order.status.eq(OrderStatus.PENDING.name))
-            .map { pending -> checkNotNull(pending.id) }
+        return orderJpaRepository.lockPendingIds(userId)
     }
 
     override fun supersede(orderId: Long): Boolean {

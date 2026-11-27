@@ -69,7 +69,7 @@
 
 | 흐름 | 현재 잠금·쓰기 순서 | 검사 방법 |
 |---|---|---|
-| `PlaceOrderService` | 사용자 장바구니 행 → 기존 PENDING 주문 행 → 새 주문과 품목 삽입 → 복구·차감 대상 상품 행을 ID 순으로 잠금 → 이전 주문 만료 처리 → 재고 조건부 차감. `READ COMMITTED`에서 기존 주문이 없을 때도 장바구니 행이 같은 사용자의 요청을 직렬화합니다. | `PlaceOrderServiceIT`, SQL과 격리 설정 리뷰 |
+| `PlaceOrderService` | 사용자 장바구니 행 → 기존 PENDING 주문 행 → 새 주문과 품목 삽입 → 복구·차감 대상 상품 행을 ID 순으로 잠금 → 이전 주문 만료 처리 → 재고 조건부 차감. `READ COMMITTED`에서 기존 주문이 없을 때도 장바구니 행이 같은 사용자의 요청을 직렬화합니다. 기존 PENDING 주문은 `FORCE INDEX (ix_user_status)`로 그 사용자의 행만 잠급니다. 옵티마이저가 `ix_status_deadline`을 고르면 모든 사용자의 PENDING 행을 보조 인덱스 → PK 순으로 잠그고, 주문 PK를 먼저 잠근 뒤 같은 행의 상태 인덱스를 고치는 승인 시작과 교착합니다. | `PlaceOrderServiceIT`(다른 사용자의 승인 시작과 동시 실행), SQL과 격리 설정 리뷰 |
 | `OrderExpiryHandler` | 주문 조건부 전이 → 상품 재고 복구(ID 순) → 주문 사건 기록 → 결제 시도 조건부 갱신 → 해당 시도의 쿠폰 해제 outbox 기록. 주문 대체 흐름에서는 주문과 상품 잠금을 앞 단계에서 확보합니다. | 만료와 승인 시작의 실DB 경합 테스트, 롤백 리뷰 |
 | `ConfirmPaymentService`·`PaymentResultHandler` | 승인 시작은 주문 → 결제 시도 → 주문 수량별 할인 갱신입니다. 승인 결과는 주문 → 결제 시도 → 상태·쿠폰 outbox·주문 사건 기록 → 장바구니 갱신 순입니다. 거절 결과는 주문을 PENDING으로 되돌리고 시도 해제와 사건을 기록합니다. | `ConfirmPaymentServiceIT`, 주문 생성과 결제 반영의 동시 실행 검증 |
 | `CancelOrderService` | 첫 트랜잭션은 주문 → PG 취소 의도 기록입니다. 둘째는 주문을 다시 잠금 → 취소 기록 조회·PG 호출·완료 기록 → 주문 수량 갱신 → 상품 재고 복구(ID 순) → 마지막 수량이면 결제 시도·쿠폰 복원 outbox 갱신 → 주문 사건 기록 순입니다. | `CancelOrderServiceIT`, 실패 후 재시도와 동시 실행 검증 |
