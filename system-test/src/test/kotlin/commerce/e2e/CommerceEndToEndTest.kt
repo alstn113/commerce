@@ -18,7 +18,7 @@ class CommerceEndToEndTest {
     private val couponClient = Http { environment.couponUrl }
     private val notificationClient = Http { environment.notificationUrl }
     private val accessTokens = ConcurrentHashMap<Long, String>()
-    private val operatorId by lazy { newUser() }
+    private val operatorId by lazy { newAdmin() }
 
     private data class ReadyPayment(
         val attemptId: String,
@@ -184,8 +184,27 @@ class CommerceEndToEndTest {
         }
     }
 
+    private fun newAdmin(): Long {
+        val email = "operator-${users.incrementAndGet()}@example.com"
+        val userId = register(email)
+        DriverManager.getConnection(environment.url("user_db"), "root", "root").use { connection ->
+            connection.prepareStatement("UPDATE users SET role = 'ADMIN' WHERE id = ?").use { statement ->
+                statement.setLong(1, userId)
+                statement.executeUpdate()
+            }
+        }
+        accessTokens[userId] = login(email)
+        return userId
+    }
+
     private fun newUser(): Long {
         val email = "buyer-${users.incrementAndGet()}@example.com"
+        val userId = register(email)
+        accessTokens[userId] = login(email)
+        return userId
+    }
+
+    private fun register(email: String): Long {
         val registered = userClient.post(
             path = "/users",
             body = mapOf(
@@ -195,6 +214,10 @@ class CommerceEndToEndTest {
             ),
         )
         registered.status shouldBe 201
+        return (registered.map["userId"] as Number).toLong()
+    }
+
+    private fun login(email: String): String {
         val login = userClient.post(
             path = "/auth/tokens",
             body = mapOf(
@@ -203,9 +226,7 @@ class CommerceEndToEndTest {
             ),
         )
         login.status shouldBe 200
-        val userId = (registered.map["userId"] as Number).toLong()
-        accessTokens[userId] = login.map["accessToken"] as String
-        return userId
+        return login.map["accessToken"] as String
     }
 
     private fun orderIdOf(response: HttpResult): Long {

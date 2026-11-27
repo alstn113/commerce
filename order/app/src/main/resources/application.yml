@@ -24,6 +24,8 @@ spring:
         jwt:
           jwk-set-uri: http://localhost:8083/.well-known/jwks.json
           issuer-uri: http://user-service
+          authorities-claim-name: roles
+          authority-prefix: ROLE_
   task:
     scheduling:
       pool:

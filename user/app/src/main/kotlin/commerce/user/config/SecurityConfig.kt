@@ -9,6 +9,7 @@ import org.springframework.http.HttpMethod
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
 import org.springframework.security.config.annotation.web.invoke
 import org.springframework.security.config.http.SessionCreationPolicy
+import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator
 import org.springframework.security.oauth2.jwt.JwtDecoder
 import org.springframework.security.oauth2.jwt.JwtValidators
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder
@@ -51,7 +52,12 @@ class SecurityConfig {
     ): JwtDecoder {
         val signingKey = jwkSet.keys.single() as RSAKey
         val jwtDecoder = NimbusJwtDecoder.withPublicKey(signingKey.toRSAPublicKey()).build()
-        jwtDecoder.setJwtValidator(JwtValidators.createDefaultWithIssuer(userProperties.tokenIssuer))
+        jwtDecoder.setJwtValidator(
+            DelegatingOAuth2TokenValidator(
+                JwtValidators.createDefaultWithIssuer(userProperties.tokenIssuer),
+                AccessTokenClaimsValidator(),
+            ),
+        )
         return jwtDecoder
     }
 }

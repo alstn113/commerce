@@ -195,6 +195,7 @@ configure(projectsWithFlags("system-test")) {
         "testImplementation"("org.springframework.boot:spring-boot-starter-restclient")
         "testImplementation"("tools.jackson.module:jackson-module-kotlin")
         "testImplementation"(catalog.archunit)
+        "testImplementation"(catalog.spring.security.oauth2.jose)
         "testImplementation"(catalog.resilience4j.spring.boot4)
         "testImplementation"("org.testcontainers:testcontainers-mysql")
         "testImplementation"("org.testcontainers:testcontainers-kafka")

@@ -3,11 +3,13 @@ package commerce.user.application
 import commerce.user.application.dto.AccessTokenResult
 import commerce.user.application.dto.IssueAccessTokenCommand
 import commerce.user.application.exception.InvalidCredentialsException
+import commerce.user.application.exception.PasswordTooLongException
 import commerce.user.application.port.AccessTokenPort
 import commerce.user.application.port.PasswordHashPort
 import commerce.user.application.port.UserRepository
 import commerce.user.domain.Email
 import commerce.user.domain.User
+import commerce.user.domain.UserRole
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
@@ -28,6 +30,7 @@ class IssueAccessTokenServiceTest :
             passwordHash = "hashed",
             name = "구매자",
             createdAt = now,
+            role = UserRole.USER,
         )
 
         describe("로그인") {
@@ -41,7 +44,13 @@ class IssueAccessTokenServiceTest :
                     accessToken = "token",
                     expiresInSeconds = 900,
                 )
-                every { accessTokenPort.issue(userId = 7, issuedAt = now) } returns token
+                every {
+                    accessTokenPort.issue(
+                        userId = 7,
+                        role = UserRole.USER,
+                        issuedAt = now,
+                    )
+                } returns token
                 val issueAccessTokenService = IssueAccessTokenService(
                     userRepository = userRepository,
                     passwordHashPort = passwordHashPort,
@@ -76,7 +85,13 @@ class IssueAccessTokenServiceTest :
                 )
 
                 shouldThrow<InvalidCredentialsException> { issueAccessTokenService(command) }
-                verify(exactly = 0) { accessTokenPort.issue(userId = any(), issuedAt = any()) }
+                verify(exactly = 0) {
+                    accessTokenPort.issue(
+                        userId = any(),
+                        role = any(),
+                        issuedAt = any(),
+                    )
+                }
             }
 
             it("없는 이메일도 같은 예외로 거절하고 비밀번호 비교를 똑같이 거친다") {
@@ -99,6 +114,24 @@ class IssueAccessTokenServiceTest :
 
                 shouldThrow<InvalidCredentialsException> { issueAccessTokenService(command) }
                 verify(exactly = 1) { passwordHashPort.matches(rawPassword = "password-1234", passwordHash = null) }
+            }
+
+            it("UTF-8로 72바이트를 넘는 비밀번호는 가입과 같은 예외로 거절하고 사용자를 찾지 않는다") {
+                val userRepository = mockk<UserRepository>()
+                val issueAccessTokenService = IssueAccessTokenService(
+                    userRepository = userRepository,
+                    passwordHashPort = mockk(),
+                    accessTokenPort = mockk(),
+                    clock = clock,
+                )
+
+                val command = IssueAccessTokenCommand(
+                    email = "buyer@example.com",
+                    password = "가".repeat(25),
+                )
+
+                shouldThrow<PasswordTooLongException> { issueAccessTokenService(command) }
+                verify(exactly = 0) { userRepository.findByEmail(any()) }
             }
         }
     })

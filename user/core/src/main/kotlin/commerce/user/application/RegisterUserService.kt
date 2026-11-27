@@ -5,6 +5,7 @@ import commerce.user.application.exception.PasswordTooLongException
 import commerce.user.application.port.PasswordHashPort
 import commerce.user.application.port.UserRepository
 import commerce.user.domain.Email
+import commerce.user.domain.PasswordPolicy
 import org.springframework.stereotype.Service
 import java.time.Clock
 
@@ -15,8 +16,8 @@ class RegisterUserService(
     private val clock: Clock,
 ) {
     operator fun invoke(command: RegisterUserCommand): Long {
-        if (command.password.toByteArray(Charsets.UTF_8).size > PASSWORD_MAX_BYTES) {
-            throw PasswordTooLongException(PASSWORD_MAX_BYTES)
+        if (PasswordPolicy.exceedsMaxBytes(command.password)) {
+            throw PasswordTooLongException(PasswordPolicy.MAX_BYTES)
         }
         return userRepository.insert(
             email = Email.of(command.email),
@@ -24,9 +25,5 @@ class RegisterUserService(
             name = command.name.trim(),
             createdAt = clock.instant(),
         )
-    }
-
-    companion object {
-        const val PASSWORD_MAX_BYTES = 72
     }
 }

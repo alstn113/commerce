@@ -118,7 +118,7 @@ object E2eEnv {
         }
     }
 
-    private fun url(databaseName: String): String {
+    fun url(databaseName: String): String {
         val separator = if (mysql.jdbcUrl.contains('?')) "&" else "?"
         return mysql.jdbcUrl.replace("/order_db", "/$databaseName") +
             separator +

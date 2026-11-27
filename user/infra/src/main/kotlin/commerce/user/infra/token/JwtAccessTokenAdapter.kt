@@ -2,6 +2,7 @@ package commerce.user.infra.token
 
 import commerce.user.application.dto.AccessTokenResult
 import commerce.user.application.port.AccessTokenPort
+import commerce.user.domain.UserRole
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm
 import org.springframework.security.oauth2.jwt.JwsHeader
 import org.springframework.security.oauth2.jwt.JwtClaimsSet
@@ -17,6 +18,7 @@ class JwtAccessTokenAdapter(
 ) : AccessTokenPort {
     override fun issue(
         userId: Long,
+        role: UserRole,
         issuedAt: Instant,
     ): AccessTokenResult {
         val claims = JwtClaimsSet
@@ -25,6 +27,7 @@ class JwtAccessTokenAdapter(
             .subject(userId.toString())
             .issuedAt(issuedAt)
             .expiresAt(issuedAt.plus(timeToLive))
+            .claim(ROLES_CLAIM, listOf(role.name))
             .build()
         val header = JwsHeader.with(SignatureAlgorithm.RS256).build()
         val jwt = jwtEncoder.encode(JwtEncoderParameters.from(header, claims))
@@ -32,5 +35,9 @@ class JwtAccessTokenAdapter(
             accessToken = jwt.tokenValue,
             expiresInSeconds = timeToLive.toSeconds(),
         )
+    }
+
+    companion object {
+        const val ROLES_CLAIM = "roles"
     }
 }

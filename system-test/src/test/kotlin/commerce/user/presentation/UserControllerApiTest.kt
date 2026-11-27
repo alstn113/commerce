@@ -5,7 +5,9 @@ import commerce.system.support.Env
 import commerce.system.support.HttpResult
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import org.junit.jupiter.api.Test
+import java.util.Base64
 
 class UserControllerApiTest : AbstractApiTest() {
     private fun register(
@@ -92,6 +94,22 @@ class UserControllerApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `가입과 로그인은 같은 비밀번호 정책을 쓴다`() {
+        val longest = "가".repeat(24)
+        register(email = "buyer@example.com", password = longest).status shouldBe 201
+        login(email = "buyer@example.com", password = longest).status shouldBe 200
+
+        val tooLong = login(email = "buyer@example.com", password = longest + "a")
+        tooLong.status shouldBe 400
+        tooLong.map["code"] shouldBe "PASSWORD_TOO_LONG"
+
+        val blank = " ".repeat(8)
+        register(email = "blank@example.com", password = blank).map["field"] shouldBe "password"
+        login(email = "blank@example.com", password = blank).map["field"] shouldBe "password"
+        login(email = "buyer@example.com", password = "short").status shouldBe 400
+    }
+
+    @Test
     fun `비밀번호가 틀려도 없는 이메일이어도 똑같이 401과 INVALID_CREDENTIALS를 준다`() {
         register("buyer@example.com").status shouldBe 201
 
@@ -121,6 +139,8 @@ class UserControllerApiTest : AbstractApiTest() {
 
         register("buyer@example.com").status shouldBe 201
         val accessToken = login(email = "buyer@example.com", password = PASSWORD).map["accessToken"] as String
+        val header = String(Base64.getUrlDecoder().decode(accessToken.substringBefore('.')))
+        header shouldContain "\"kid\":\"${key["kid"]}\""
         orderApi.withToken(accessToken).get("/cart").status shouldBe 200
     }
 

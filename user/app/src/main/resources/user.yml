@@ -21,3 +21,4 @@ user:
   token-issuer: http://user-service
   access-token-ttl: 15m
   signing-key: ${USER_SIGNING_KEY:}
+  generate-signing-key: false

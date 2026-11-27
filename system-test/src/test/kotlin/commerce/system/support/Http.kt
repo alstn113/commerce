@@ -17,6 +17,10 @@ class Http(
         return withToken(TestTokens.issue(userId))
     }
 
+    fun asAdmin(): Http {
+        return withToken(TestTokens.admin())
+    }
+
     fun withToken(accessToken: String): Http {
         return Http(
             accessToken = accessToken,

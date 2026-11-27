@@ -7,5 +7,6 @@ data class User(
     val email: Email,
     val passwordHash: String,
     val name: String,
+    val role: UserRole,
     val createdAt: Instant,
 )

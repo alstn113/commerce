@@ -128,7 +128,6 @@ abstract class AbstractIntegrationTest {
         private const val RELAY_ROUNDS = 50
         private const val CONCURRENT_TIMEOUT_SECONDS = 30L
         private const val POLL_INTERVAL_MILLIS = 100L
-        private const val OPERATOR_USER_ID = 0L
 
         val orderIdBase = AtomicLong()
 
@@ -202,7 +201,7 @@ abstract class AbstractIntegrationTest {
         firstCome: Boolean = false,
         waitingRoom: Boolean = false,
     ): Long {
-        val response = couponApi.asUser(OPERATOR_USER_ID).post(
+        val response = couponApi.asAdmin().post(
             path = "/coupon-templates",
             body = mapOf(
                 "name" to "t",

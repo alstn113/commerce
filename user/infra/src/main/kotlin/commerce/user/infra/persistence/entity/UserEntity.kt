@@ -2,8 +2,11 @@ package commerce.user.infra.persistence.entity
 
 import commerce.user.domain.Email
 import commerce.user.domain.User
+import commerce.user.domain.UserRole
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
+import jakarta.persistence.EnumType
+import jakarta.persistence.Enumerated
 import jakarta.persistence.GeneratedValue
 import jakarta.persistence.GenerationType
 import jakarta.persistence.Id
@@ -24,6 +27,9 @@ class UserEntity(
     var name: String,
     @Column(name = "created_at", nullable = false)
     var createdAt: Instant,
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    var role: UserRole = UserRole.USER,
 ) {
     fun toDomain(): User {
         return User(
@@ -32,6 +38,7 @@ class UserEntity(
             passwordHash = passwordHash,
             name = name,
             createdAt = createdAt,
+            role = role,
         )
     }
 }

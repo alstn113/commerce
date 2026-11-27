@@ -47,6 +47,24 @@ class CouponControllerApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `쿠폰 템플릿은 관리자만 만들고 일반 사용자는 403과 FORBIDDEN을 받는다`() {
+        val body = mapOf(
+            "name" to "t",
+            "discountType" to "FIXED",
+            "discountValue" to 1000,
+            "minOrderAmount" to 0,
+            "maxIssueCount" to 10,
+            "validDays" to 30,
+        )
+        val byUser = couponApi.asUser(1).post(path = "/coupon-templates", body = body)
+        byUser.status shouldBe 403
+        byUser.map["code"] shouldBe "FORBIDDEN"
+        val byAdmin = couponApi.asAdmin().post(path = "/coupon-templates", body = body)
+        byAdmin.status shouldBe 200
+        byAdmin.map.containsKey("templateId") shouldBe true
+    }
+
+    @Test
     fun `서비스 토큰이 없거나 틀린 내부 호출은 401을 주고 맞는 토큰만 컨트롤러까지 간다`() {
         val path = "/internal/usages?usageId=a_1"
         val missing = couponApi.get(path)
