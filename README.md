@@ -12,7 +12,7 @@
                 └─▶ notification-service ◀──Kafka order-events(사건, 키 = orderId)── order-service
 ```
 
-- 쿠폰 `reserve`는 동기 HTTP입니다. `confirm`·`release`·`restore`는 outbox 릴레이가 Kafka 명령(`coupon-usage-commands`)으로 보내고 쿠폰이 결과 사건(`coupon-usage-results`)으로 답합니다. 결과가 없으면 같은 명령을 다시 보내고 확정 전에 온 `restore`는 `RETRY` 결과로 미룹니다. 주문 사건도 Kafka로 보냅니다. [전송 계약](.harness/rules/architecture.md#현재-전송-계약)
+- 쿠폰 `reserve`는 동기 HTTP입니다. `confirm`·`release`·`restore`는 outbox 릴레이가 Kafka 명령(`coupon-usage-commands`)으로 보내고 쿠폰이 결과 사건(`coupon-usage-results`)으로 답합니다. 결과가 없으면 같은 명령을 다시 보내고 확정 전에 온 `restore`는 `RETRY` 결과로 미룹니다. 주문 사건도 Kafka로 보냅니다. [전송 계약](.harness/rules/architecture-messaging.md#현재-전송-계약)
 
 목적은 "흐름에서 무엇이 실패하고 어떻게 맞추나"를 코드와 테스트로 보는 것입니다. 설명은 `../굿폰-재설계/66-커머스-흐름에서-배운것.md`.
 
@@ -47,7 +47,7 @@ java -jar gateway-service.jar   # 업스트림은 spring.cloud.discovery.client.
 
 같은 호스트에서 api와 worker를 함께 띄우면 포트가 겹치므로 worker에 `--server.port`를 따로 줍니다. gateway의 업스트림 주소와 order의 `commerce.coupon-base-url`은 api 인스턴스만 가리킵니다. 외부에는 gateway(8000)만 열고 서비스 포트는 사설 네트워크에 둡니다.
 
-- 모듈 구성은 각 모듈 `gradle.properties`의 `type=`(LINE build-recipe-plugin), 의존성 좌표는 `gradle/libs.versions.toml`에 있습니다([빌드 type](.harness/rules/architecture.md#빌드-type)).
+- 모듈 구성은 각 모듈 `gradle.properties`의 `type=`(LINE build-recipe-plugin), 의존성 좌표는 `gradle/libs.versions.toml`에 있습니다([빌드 type](.harness/rules/architecture-build.md#빌드-type)).
 - core에는 Spring context·tx와 SLF4J가 있습니다. 모듈과 계층 경계는 [아키텍처 규칙](.harness/rules/architecture.md#서비스와-모듈)을 따릅니다.
 - 서비스끼리는 서로의 모듈을 의존하지 않습니다(HTTP·Kafka로만). 서버를 나눌 때 `order/*`만 떼어 가면 됩니다.
 
@@ -78,4 +78,4 @@ E2E는 `./gradlew e2eTest`(gateway bootJar를 별도 프로세스로 띄우고 �
 
 포트 인터페이스는 타입마다 파일을 둡니다. [코드 작성 규칙](.harness/rules/code-style.md)
 
-사용자 API는 user 서비스가 발급한 `Authorization: Bearer <JWT>`의 `sub`를 사용자 ID로 씁니다. `X-User-Id` 헤더는 읽지 않습니다. 서비스 사이 경로(`/internal/**`)는 서비스 토큰으로 막고 gateway가 라우팅하지 않습니다. PG 웹훅은 토큰 없이 받습니다. [인증](.harness/rules/architecture.md#인증)
+사용자 API는 user 서비스가 발급한 `Authorization: Bearer <JWT>`의 `sub`를 사용자 ID로 씁니다. `X-User-Id` 헤더는 읽지 않습니다. 서비스 사이 경로(`/internal/**`)는 서비스 토큰으로 막고 gateway가 라우팅하지 않습니다. PG 웹훅은 토큰 없이 받습니다. [인증](.harness/rules/architecture-edge.md#인증)

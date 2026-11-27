@@ -8,7 +8,7 @@
 | 통합 | `system-test/src/test/kotlin/com/daon/commerce/<서비스>/application/`·`infra/`, `AbstractIntegrationTest`, Testcontainers | DB 전이, 트랜잭션, 외부 연동과 장애 후 복구를 확인합니다. |
 | API | `system-test/src/test/kotlin/com/daon/commerce/<서비스>/presentation/`, `AbstractApiTest` | HTTP 상태, 공개 오류 코드, 응답 JSON을 대조합니다. |
 | 인수 | `system-test/src/test/kotlin/com/daon/commerce/<서비스>/acceptance/`, `system/support/acceptance/`의 공용 단계 | 사용자 흐름을 여러 단계에 걸쳐 확인합니다. |
-| 경계 규칙 | `system-test/src/test/kotlin/com/daon/commerce/system/support/`, `src/test/resources/boundary/` | `LayerRuleTest`로 계층과 기존 위반 허용 목록을 확인합니다. 보강 계획은 각 규칙의 검사 방법을 따릅니다. |
+| 경계 규칙 | `system-test/src/test/kotlin/com/daon/commerce/system/support/`, `src/test/resources/boundary/` | `LayerRuleTest`(import 허용 목록 `layer-allowlist.txt`)와 `ArchitectureTest`(ArchUnit, 동결 저장소 `archunit-store`)가 계층·서비스 경계·배치를, `CodeRuleTest`가 소스 모양을 확인합니다. 동결 저장소는 `allowStoreCreation=true`라 규칙 설명을 바꾸면 위반이 조용히 다시 동결되니, 설명을 바꾼 뒤에는 `git status`로 저장소 변경을 확인합니다. |
 | E2E | `system-test/src/test/kotlin/com/daon/commerce/e2e/`, `./gradlew e2eTest` | gateway(bootJar를 별도 프로세스로 세 대: 일반, 제한이 엄격한 앞문, Redis에 닿지 않는 앞문)와 주문 서버 두 대·쿠폰·알림·사용자 서버를 띄우고 가입 → 로그인 → 주문 → 결제 → 쿠폰 → 알림을 gateway 앞문으로 HTTP만 써서 확인합니다(가짜 PG 인증·정합성 조회 `/dev`와 SQL fixture는 직접 호출). 429, `/internal` 404, 경로 우회 400은 `GatewayEndToEndTest`가 봅니다. 서비스 간 내부 호출과 JWKS는 직접 주소입니다. |
 
 ## 시간·경합·공유 상태
@@ -22,5 +22,3 @@
 | 테스트마다 공유 DB·Redis·시계·더블을 초기화합니다. 현재 `AbstractIntegrationTest`는 주문 ID 범위도 나눠 이전 사건의 늦은 소비가 섞이지 않게 합니다. 같은 상태를 공유하는 테스트는 순차 실행합니다. 병렬화하려면 DB·큐·시계·더블의 상태를 테스트마다 격리합니다. | 초기화 코드와 병렬 실행 설정 리뷰 |
 | 통합·API 테스트의 토큰은 `Http.asUser(userId)`·`Http.asAdmin()`이 `TestTokens`로 user 앱의 서명 키를 써서 발급합니다(가입 없이 임의 사용자 ID, 관리자는 `TestTokens.ADMIN_USER_ID`). 클레임을 직접 정할 때는 `TestTokens.signed(claims)`를 씁니다. 테스트 앱은 `test` 프로필로 뜨고 그 값은 `system-test/src/test/resources/*-test.yml`에 둡니다. user 앱은 시스템 시계로 서명합니다. 서버들이 실제 시각으로 만료를 검사하므로 `TestClock`을 쓰지 않습니다. | 리뷰 |
 | 컨텍스트 애노테이션과 `@DynamicPropertySource`는 공용 기반 클래스에 둡니다. 테스트 이름은 동작과 결과가 드러나는 한국어 문장으로 씁니다. | 리뷰 |
-
-현재 `RedisFirstComeGate.open`은 `Instant.now()`를 직접 읽습니다. 해당 경로를 변경할 때 위 시간 규칙을 적용합니다. 공용 폴링은 단조 시계로 제한 시간을 계산합니다.
