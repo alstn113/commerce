@@ -48,8 +48,9 @@ class OrderEventListenerIT : AbstractIntegrationTest() {
             val orderId = orderOf(1, product(20_000) to 1)
             pay(orderId, 1)
             relayOrderEventsService()
-            Thread.sleep(1_000)
-            inbox(orderId) shouldBe emptyList()
+            consistently(1_000) {
+                inbox(orderId) shouldBe emptyList()
+            }
             registry.start()
             eventually {
                 inbox(orderId) shouldContainExactly listOf("ORDER_PAID")
@@ -102,8 +103,9 @@ class OrderEventListenerIT : AbstractIntegrationTest() {
         Env.notificationDatabase.sql("RENAME TABLE inbox TO inbox_down").update()
         try {
             relayOrderEventsService()
-            Thread.sleep(3_000)
-            consumerLag() shouldBeGreaterThan 0L
+            consistently(3_000) {
+                consumerLag() shouldBeGreaterThan 0L
+            }
         } finally {
             Env.notificationDatabase.sql("RENAME TABLE inbox_down TO inbox").update()
         }

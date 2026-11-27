@@ -545,6 +545,17 @@ abstract class AbstractIntegrationTest {
         }
     }
 
+    fun consistently(
+        durationMs: Long,
+        block: () -> Unit,
+    ) {
+        val deadline = System.nanoTime() + Duration.ofMillis(durationMs).toNanos()
+        while (System.nanoTime() < deadline) {
+            block()
+            Thread.sleep(POLL_INTERVAL_MILLIS)
+        }
+    }
+
     fun inbox(orderId: Long): List<String?> {
         return Env.notificationDatabase
             .sql("SELECT type FROM inbox WHERE order_id = ? ORDER BY seq")

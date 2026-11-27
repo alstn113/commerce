@@ -65,8 +65,9 @@ class IssueCouponServiceIT : AbstractIntegrationTest() {
             eventually(10_000) {
                 lockWaiters("coupon_template_stats") shouldBeGreaterThan 0
             }
-            Thread.sleep(300)
-            issuing.isDone shouldBe false
+            consistently(300) {
+                issuing.isDone shouldBe false
+            }
 
             holder
                 .createStatement()
