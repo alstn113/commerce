@@ -22,7 +22,7 @@ class FirstComeEntryPersistenceAdapter(private val firstComeEntryJpaRepository: 
         userId: Long,
         acceptedAt: Instant,
     ) {
-        firstComeEntryJpaRepository.insertAcceptedIfAbsent(
+        firstComeEntryJpaRepository.insertAccepted(
             templateId = templateId,
             userId = userId,
             acceptedAt = acceptedAt,

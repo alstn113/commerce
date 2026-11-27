@@ -50,7 +50,7 @@ class EnterFirstComeService(
             }
 
             FirstComeGate.Entry.ALREADY -> {
-                resumeAcceptIfNotRecorded(templateId = templateId, userId = userId, now = now)
+                resumeAccept(templateId = templateId, userId = userId, now = now)
             }
 
             FirstComeGate.Entry.WON -> {
@@ -59,7 +59,7 @@ class EnterFirstComeService(
         }
     }
 
-    private fun resumeAcceptIfNotRecorded(
+    private fun resumeAccept(
         templateId: Long,
         userId: Long,
         now: Instant,

@@ -18,7 +18,7 @@ interface FirstComeEntryJpaRepository : JpaRepository<FirstComeEntryEntity, Firs
         VALUES (:templateId, :userId, 'ACCEPTED', :acceptedAt, :nextAttemptAt)
         """,
     )
-    fun insertAcceptedIfAbsent(
+    fun insertAccepted(
         templateId: Long,
         userId: Long,
         acceptedAt: Instant,

@@ -29,7 +29,7 @@ class RepublishFirstComeService(
         val events = templateRepository.openFirstComeEvents(now)
         brokenSinceByTemplateId.keys.retainAll(events.map { event -> event.templateId }.toSet())
         for (event in events) {
-            reopenIfBrokenTwice(event = event, now = now)
+            rebuildBrokenGate(event = event, now = now)
         }
         var sentCount = 0
         for (command in firstComeEntryRepository.dueForRepublish(now = now, limit = BATCH_SIZE)) {
@@ -43,7 +43,7 @@ class RepublishFirstComeService(
         return sentCount
     }
 
-    private fun reopenIfBrokenTwice(
+    private fun rebuildBrokenGate(
         event: FirstComeEvent,
         now: Instant,
     ) {

@@ -42,6 +42,31 @@ class CodeRuleTest :
                 violations.shouldBeEmpty()
             }
 
+            it("함수 이름에 조건을 읊지 않는다") {
+                val violations = sourceFiles.flatMap { sourceFile ->
+                    sourceFile.lines
+                        .withIndex()
+                        .filter { indexedLine -> CONDITION_FUNCTION_NAME_PATTERN.containsMatchIn(indexedLine.value) }
+                        .map { indexedLine -> "${sourceFile.path}:${indexedLine.index + 1}" }
+                }
+                violations.shouldBeEmpty()
+            }
+
+            it("main 코드에 runCatching·타입 없는 맵·영속성 컨텍스트 플래그를 쓰지 않는다") {
+                val violations = sourceFiles
+                    .filter { sourceFile -> sourceFile.path.contains("/src/main/") }
+                    .flatMap { sourceFile ->
+                        sourceFile.lines
+                            .withIndex()
+                            .filter { indexedLine ->
+                                val code = removeStringLiterals(indexedLine.value)
+                                FORBIDDEN_MAIN_CODE.any { forbidden -> code.contains(forbidden) }
+                            }
+                            .map { indexedLine -> "${sourceFile.path}:${indexedLine.index + 1}" }
+                    }
+                violations.shouldBeEmpty()
+            }
+
             it("함수는 표현식 본문 대신 블록 본문과 return으로 쓴다") {
                 val violations = sourceFiles.flatMap { sourceFile ->
                     findExpressionBodyLines(sourceFile.lines).map { lineIndex -> "${sourceFile.path}:${lineIndex + 1}" }
@@ -148,8 +173,32 @@ private val ALLOWED_SHORT_NAMES = setOf("id", "it", "to", "at", "of", "on", "by"
 private val DEPENDENCY_TYPE_SUFFIXES =
     listOf("Service", "Repository", "Handler", "Port", "Gateway", "Publisher", "Adapter", "Policy", "Sender", "Lock")
 
+private val CONDITION_FUNCTION_NAME_PATTERN =
+    Regex(
+        "\\bfun\\s+(?:[A-Za-z]+\\.)?" +
+            "(?:try(?!Acquire\\b)[A-Z]\\w*|\\w+If[A-Z]\\w*|\\w+Without[A-Z]\\w*|forget\\w*|executeFresh\\w*)" +
+            "\\s*\\(",
+    )
+
+private val FORBIDDEN_MAIN_CODE =
+    listOf("runCatching", "Map<String, Any", "flushAutomatically", "clearAutomatically")
+
 private val FORBIDDEN_TYPE_SUFFIXES =
-    listOf("Dto", "Info", "Vo", "View", "Summary", "Row", "Props", "Configuration", "Req", "Res", "Util", "Utils")
+    listOf(
+        "Dto",
+        "Info",
+        "Vo",
+        "View",
+        "Summary",
+        "Row",
+        "Props",
+        "Configuration",
+        "Req",
+        "Res",
+        "Util",
+        "Utils",
+        "ReplyBody",
+    )
 
 private val TOP_LEVEL_TYPE_PATTERN =
     Regex(

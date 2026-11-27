@@ -4,3 +4,4 @@ build/
 *.iml
 .kotlin/
 load-test/out/
+bin/
