@@ -28,6 +28,24 @@ import java.util.concurrent.TimeUnit
 
 class ConfirmPaymentServiceIT : AbstractIntegrationTest() {
     @Test
+    fun `결제 완료 사건에는 승인 시각과 주문한 상품별 수량이 실린다`() {
+        val cheapProductId = product(1_000)
+        val expensiveProductId = product(20_000)
+        val orderId = orderOf(1, expensiveProductId to 2, cheapProductId to 1)
+        TestClock.advance(Duration.ofMinutes(5))
+
+        pay(
+            orderId = orderId,
+            userId = 1,
+        ).code shouldBe "PAID"
+
+        val data = orderEventData(orderId = orderId, type = "ORDER_PAID").single()
+        data.get("paidAt").asString() shouldBe TestClock.instant().toString()
+        approvedAt(orderId) shouldBe TestClock.instant()
+        eventItems(data) shouldBe listOf(cheapProductId to 1, expensiveProductId to 2)
+    }
+
+    @Test
     fun `승인되면 주문을 결제 완료로 바꾸고 쿠폰 확정을 보낸다`() {
         val productId = product(20_000)
         val userCouponId = issued(

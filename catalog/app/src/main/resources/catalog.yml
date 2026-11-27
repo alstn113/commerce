@@ -1,0 +1,40 @@
+server:
+  port: 8084
+spring:
+  application:
+    name: catalog-service
+  kafka:
+    bootstrap-servers: localhost:9092
+    producer:
+      acks: all
+      properties:
+        enable.idempotence: true
+        max.block.ms: 3000
+    consumer:
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    listener:
+      ack-mode: manual
+  data:
+    redis:
+      host: localhost
+      port: 6380
+      timeout: 200ms
+      connect-timeout: 200ms
+commerce:
+  # role: all(기본, 전부) | api(HTTP만) | worker(스케줄러·Kafka 소비자만). 예: --commerce.role=worker
+  jobs-enabled: true
+  internal-service-token: ${INTERNAL_SERVICE_TOKEN:}
+catalog:
+  opensearch:
+    uri: http://localhost:9200
+    connect-timeout: 1s
+    response-timeout: 10s
+
+  search: {}
+
+  indexing: {}
+
+  ranking: {}

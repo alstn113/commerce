@@ -2,6 +2,7 @@ package com.daon.commerce.system.support
 
 import org.springframework.http.HttpMethod
 import org.springframework.http.MediaType
+import org.springframework.http.client.JdkClientHttpRequestFactory
 import org.springframework.web.client.RestClient
 import tools.jackson.module.kotlin.jacksonObjectMapper
 
@@ -10,7 +11,7 @@ class Http(
     private val headers: Map<String, String> = emptyMap(),
     private val baseUrl: () -> String,
 ) {
-    private val restClient = RestClient.create()
+    private val restClient = RestClient.builder().requestFactory(JdkClientHttpRequestFactory()).build()
     private val objectMapper = jacksonObjectMapper()
 
     fun asUser(userId: Long): Http {

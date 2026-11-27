@@ -13,6 +13,7 @@ import com.daon.commerce.order.ordering.domain.OrderUnit
 import com.daon.commerce.order.outbox.application.port.CouponOutboxRepository
 import com.daon.commerce.order.outbox.domain.CouponCommand
 import com.daon.commerce.order.outbox.domain.event.OrderEvent
+import com.daon.commerce.order.outbox.domain.event.OrderEventItem
 import com.daon.commerce.order.payment.application.port.PaymentAttemptRepository
 import com.daon.commerce.order.payment.domain.AttemptStatus
 import com.daon.commerce.order.product.application.port.ProductRepository
@@ -108,22 +109,27 @@ class CancelOrderService(
             unitIds = chosenUnits.map { unit -> unit.id },
             now = now,
         )
-        chosenUnits
+        val canceledQuantities = chosenUnits
             .groupingBy { unit -> unit.productId }
             .eachCount()
             .toSortedMap()
-            .forEach { (productId, quantity) ->
-                productRepository.increaseStock(
-                    productId = productId,
-                    quantity = quantity,
-                )
-            }
+        canceledQuantities.forEach { (productId, quantity) ->
+            productRepository.increaseStock(
+                productId = productId,
+                quantity = quantity,
+            )
+        }
+        val items = orderEventRecorder.itemsOf(
+            orderId = command.orderId,
+            quantities = canceledQuantities,
+        )
         if (chosenUnits.size == activeUnits.size) {
             completeCancel(
                 command = command,
                 paidOrder = paidOrder,
                 refund = refund,
                 now = now,
+                items = items,
             )
         } else {
             orderEventRecorder.record(
@@ -132,6 +138,8 @@ class CancelOrderService(
                 event = OrderEvent.PartiallyCanceled(
                     refundAmount = refund,
                     canceledUnits = chosenUnits.size,
+                    paidAt = paidOrder.approvedAt,
+                    items = items,
                 ),
             )
         }
@@ -143,6 +151,7 @@ class CancelOrderService(
         paidOrder: PaidOrder,
         refund: Long,
         now: Instant,
+        items: List<OrderEventItem>?,
     ) {
         orderRepository.markCanceled(
             orderId = command.orderId,
@@ -170,6 +179,8 @@ class CancelOrderService(
             event = OrderEvent.Canceled(
                 refundAmount = refund,
                 reason = command.fault.name,
+                paidAt = paidOrder.approvedAt,
+                items = items,
             ),
         )
     }

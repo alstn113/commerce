@@ -49,8 +49,10 @@ import org.springframework.kafka.config.KafkaListenerEndpointRegistry
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
+import tools.jackson.databind.JsonNode
 import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.time.Duration
+import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -639,6 +641,30 @@ abstract class AbstractIntegrationTest {
         check(payResult.code == "PAID") { payResult }
         relayAll()
         return orderId to "${payResult.attemptId}_$userCouponId"
+    }
+
+    fun approvedAt(orderId: Long): Instant {
+        return orderDatabase
+            .sql("SELECT approved_at FROM payment_attempts WHERE order_id = ? AND approved_at IS NOT NULL")
+            .param(orderId)
+            .query { resultSet, _ -> resultSet.getTimestamp(1).toInstant() }
+            .single()
+    }
+
+    fun orderEventData(
+        orderId: Long,
+        type: String,
+    ): List<JsonNode> {
+        return orderDatabase
+            .sql("SELECT payload FROM order_events WHERE order_id = ? AND type = ? ORDER BY id")
+            .params(orderId, type)
+            .query(String::class.java)
+            .list()
+            .map { payload -> jacksonObjectMapper().readTree(payload).get("data") }
+    }
+
+    fun eventItems(data: JsonNode): List<Pair<Long, Int>> {
+        return data.get("items").values().map { item -> item.get("productId").asLong() to item.get("quantity").asInt() }
     }
 
     fun outboxRows(): List<Triple<String, String, Int>> {

@@ -34,11 +34,12 @@
 |---|---|
 | `kotlin` | Kotlin·JDK 25, Boot BOM, Spotless, kotlin-reflect, Kotest·MockK |
 | `core` | spring-context·tx, SLF4J |
-| `infra` | 자기 `core`, Flyway(+MySQL), jackson-module-kotlin, MySQL 드라이버 |
+| `infra` | 자기 `core`, jackson-module-kotlin |
 | `app` | Boot 플러그인, 자기 `core`·`infra`, webmvc, jackson-module-kotlin, `<서비스>-service.jar` |
-| `jpa` | data-jpa(JDBC 포함), Querydsl(KSP), JPA·allopen 플러그인 |
+| `jpa` | data-jpa(JDBC 포함), Flyway(+MySQL 드라이버), Querydsl(KSP), JPA·allopen 플러그인. DB가 없는 모듈에는 붙이지 않습니다. |
 | `gateway` | Boot 플러그인, Spring Cloud BOM(`2025.1.5`, Boot 4.0·4.1 지원 열차), Gateway Server WebFlux·LoadBalancer 스타터, reactive Redis, `gateway-service.jar`. `app`과 달리 core·infra를 붙이지 않습니다. |
 | `jdbc` `kafka` `redis` `resilience` `security` `validation` `restclient` | 각 스타터(Resilience4j, OAuth2 리소스 서버) |
+| `opensearch` | opensearch-java(Apache HttpClient 5 전송, Jackson 3 매퍼) |
 | `systemtest` | 네 서비스 전체와 Testcontainers·ArchUnit, `e2eTest` 작업(gateway bootJar에 의존) |
 
 | 모듈 | type |
@@ -51,6 +52,8 @@
 | `order:app` | `kotlin-app-jdbc-kafka-security` |
 | `coupon:app`, `notification:app` | `kotlin-app-kafka-security` |
 | `user:app` | `kotlin-app-security-validation` |
+| `catalog:infra` | `kotlin-infra-kafka-redis-resilience-restclient-opensearch` |
+| `catalog:app` | `kotlin-app-kafka-security-validation` |
 | `gateway:app` | `kotlin-gateway` |
 | `system-test` | `kotlin-systemtest` |
 
@@ -65,7 +68,7 @@
 | order·coupon·notification은 Spring Security OAuth2 Resource Server로 토큰을 검증합니다. 키는 user의 `/.well-known/jwks.json`(`jwk-set-uri`)에서 받고 `issuer-uri`로 `iss`를 대조합니다. 네 서비스 모두 `AccessTokenClaimsValidator`로 `exp`가 있는지, `sub`가 정규 표기의 양의 정수인지 확인하고 아니면 401입니다. 컨트롤러는 `@CurrentUserId`(토큰 `sub`)로 사용자를 받고 `X-User-Id` 같은 헤더나 경로·본문의 사용자 ID를 믿지 않습니다(`/users/me/...`). | `AccessTokenClaimsApiTest`(만료·exp 없음·sub 없음·음수·0·문자·다른 발급자), `OrderControllerApiTest`(위조 헤더·서명 변조) |
 | 분산 배포에서는 각 서비스의 `jwk-set-uri`를 user의 내부 서비스 주소로 바꿉니다(기본값 `localhost:8083`은 단일 호스트 실습용). 공개 키를 받는 연결은 TLS(또는 서비스 메시 mTLS)를 전제로 하고, 평문 HTTP로 다른 호스트의 JWKS를 받지 않습니다. | 배포 설정 리뷰 |
 | 토큰 없이 받는 경로는 토스페이먼츠 웹훅 `POST /webhooks/toss`, 개발용 `/dev/**`, `/actuator/health/**`, `/error`와 user의 가입·로그인·JWKS뿐입니다. `/dev/**`의 `DevController`는 `@Profile("local", "test")`라 운영 프로필에는 빈이 없어 404입니다. 웹훅에는 토스페이먼츠 서명이 없으므로 본문을 믿지 않습니다. 우리 결제 시도가 없으면 PG를 부르지 않고 200을 주고, 있으면 PG에 다시 조회해 반영합니다. | `DevControllerProfileTest`, `TossPaymentsWebhookControllerApiTest` |
-| 쿠폰 `/internal/**`(order → coupon)은 `X-Internal-Service-Token` 헤더를 `commerce.internal-service-token`과 `MessageDigest.isEqual`로 비교합니다. 없거나 틀리면 401입니다. order·coupon 모두 값이 비면 기동에 실패하고, 테스트·로컬 값은 프로필 yml에 둡니다. order·notification에는 `/internal/**` 허용이 없습니다. Kafka의 쿠폰 명령·결과는 같은 토큰으로 HMAC 서명해 이 보호를 이어 갑니다. gateway는 `/internal/**`·`/dev/**`·`/actuator/**`를 라우팅하지 않아 404이고, 경로 우회(`..`·`%`·`;`·`//`가 든 경로)는 400으로 막습니다. | `CouponControllerApiTest`, `InternalServicePropertiesTest`, `GatewayEndToEndTest` |
+| 쿠폰 `/internal/**`(order → coupon)은 `X-Internal-Service-Token` 헤더를 `commerce.internal-service-token`과 `MessageDigest.isEqual`로 비교합니다. 없거나 틀리면 401입니다. order·coupon 모두 값이 비면 기동에 실패하고, 테스트·로컬 값은 프로필 yml에 둡니다. order도 `/internal/**`을 같은 방식으로 보호하고(`InternalServiceAuthorizationManager`는 서비스마다 둡니다), 서비스 토큰 없이 부른 일반·관리자 JWT는 403입니다. notification에는 `/internal/**` 허용이 없습니다. Kafka의 쿠폰 명령·결과는 같은 토큰으로 HMAC 서명해 이 보호를 이어 갑니다. gateway는 `/internal/**`·`/dev/**`·`/actuator/**`를 라우팅하지 않아 404이고, 경로 우회(`..`·`%`·`;`·`//`가 든 경로)는 400으로 막습니다. | `CouponControllerApiTest`, `InternalAuthorizationApiTest`, `InternalServicePropertiesTest`, `GatewayEndToEndTest` |
 | 인증 실패는 401 `UNAUTHORIZED`, 권한 부족은 403 `FORBIDDEN`입니다. 상품 등록(`POST /products`)과 쿠폰 템플릿 생성(`POST /coupon-templates`)은 `ADMIN`만 부릅니다(`authorities-claim-name: roles`, `authority-prefix: ROLE_`). 관리자는 API로 만들지 않고 user DB의 `users.role`을 바꿔 만듭니다. | `ProductControllerApiTest`, `CouponControllerApiTest`, E2E |
 | 사용자 ID는 user DB가 새로 발급합니다. **기존 주문·쿠폰·알림 데이터가 없는 전제입니다.** 운영 이관 때는 기존 소유자 ID를 검증된 계정에 먼저 매핑하고, 신규 ID는 그보다 큰 값에서 시작하게 `AUTO_INCREMENT`를 올린 뒤 가입을 엽니다. | 이관 절차 리뷰 |
 | 서비스끼리 모듈을 공유하지 않으므로 보안 설정·`CurrentUserId`·`UnauthorizedEntryPoint`는 서비스마다 둡니다. | `ArchitectureTest`의 서비스 경계 |

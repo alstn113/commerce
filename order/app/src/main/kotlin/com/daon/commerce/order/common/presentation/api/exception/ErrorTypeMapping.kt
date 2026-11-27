@@ -6,8 +6,11 @@ import com.daon.commerce.order.cancel.application.exception.NothingToCancelExcep
 import com.daon.commerce.order.cancel.application.exception.OrderNotCancelableException
 import com.daon.commerce.order.common.application.exception.BaseException
 import com.daon.commerce.order.ordering.application.exception.CartEmptyException
+import com.daon.commerce.order.ordering.application.exception.InvalidProductSalesQueryException
 import com.daon.commerce.order.ordering.application.exception.OrderNotFoundException
 import com.daon.commerce.order.ordering.application.exception.OutOfStockException
+import com.daon.commerce.order.ordering.application.exception.ProductSalesBusyException
+import com.daon.commerce.order.ordering.application.exception.ProductSalesTimeoutException
 import com.daon.commerce.order.payment.application.exception.AttemptInProgressException
 import com.daon.commerce.order.payment.application.exception.AttemptNotFoundException
 import com.daon.commerce.order.payment.application.exception.OrderExpiredException
@@ -28,6 +31,9 @@ fun errorTypeOf(exception: BaseException): ErrorType {
         is NothingToCancelException -> return ErrorType.NOTHING_TO_CANCEL
         is CancelNeedsReviewException -> return ErrorType.CANCEL_NEEDS_REVIEW
         is PgUnavailableException -> return ErrorType.PG_UNAVAILABLE
+        is InvalidProductSalesQueryException -> return ErrorType.INVALID_PRODUCT_SALES_QUERY
+        is ProductSalesBusyException -> return ErrorType.PRODUCT_SALES_BUSY
+        is ProductSalesTimeoutException -> return ErrorType.PRODUCT_SALES_TIMEOUT
     }
     return ErrorType.INTERNAL_SERVER_ERROR
 }

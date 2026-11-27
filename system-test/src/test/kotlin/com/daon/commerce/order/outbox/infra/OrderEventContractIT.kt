@@ -2,6 +2,7 @@ package com.daon.commerce.order.outbox.infra
 
 import com.daon.commerce.order.outbox.application.port.OrderEventRepository
 import com.daon.commerce.order.outbox.domain.event.OrderEvent
+import com.daon.commerce.order.outbox.domain.event.OrderEventItem
 import com.daon.commerce.system.support.AbstractIntegrationTest
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.params.ParameterizedTest
@@ -42,17 +43,60 @@ class OrderEventContractIT : AbstractIntegrationTest() {
 
     companion object {
         const val EVENT_ID_LENGTH = 36
+        private val PAID_AT = Instant.parse("2026-11-27T01:02:03.456Z")
 
         @JvmStatic
         fun events(): List<Arguments> {
             return listOf(
-                Arguments.of("ORDER_PAID", OrderEvent.Paid(paidAmount = 17_000, discountAmount = 3_000)),
+                Arguments.of(
+                    "ORDER_PAID",
+                    OrderEvent.Paid(
+                        paidAmount = 17_000,
+                        discountAmount = 3_000,
+                        paidAt = PAID_AT,
+                        items = listOf(
+                            OrderEventItem(productId = 101, quantity = 2),
+                            OrderEventItem(productId = 205, quantity = 1),
+                        ),
+                    ),
+                ),
+                Arguments.of(
+                    "ORDER_PAID-items-omitted",
+                    OrderEvent.Paid(
+                        paidAmount = 17_000,
+                        discountAmount = 3_000,
+                        paidAt = PAID_AT,
+                        items = null,
+                    ),
+                ),
                 Arguments.of("PAYMENT_FAILED", OrderEvent.PaymentFailed),
                 Arguments.of(
                     "ORDER_PARTIALLY_CANCELED",
-                    OrderEvent.PartiallyCanceled(refundAmount = 5_000, canceledUnits = 2),
+                    OrderEvent.PartiallyCanceled(
+                        refundAmount = 5_000,
+                        canceledUnits = 2,
+                        paidAt = PAID_AT,
+                        items = listOf(OrderEventItem(productId = 101, quantity = 2)),
+                    ),
                 ),
-                Arguments.of("ORDER_CANCELED", OrderEvent.Canceled(refundAmount = 17_000, reason = "CUSTOMER")),
+                Arguments.of(
+                    "ORDER_CANCELED",
+                    OrderEvent.Canceled(
+                        refundAmount = 17_000,
+                        reason = "CUSTOMER",
+                        paidAt = PAID_AT,
+                        items = listOf(OrderEventItem(productId = 205, quantity = 1)),
+                    ),
+                ),
+                Arguments.of(
+                    "ORDER_CANCELED-paid-at-unknown",
+                    OrderEvent.Canceled(
+                        refundAmount = 17_000,
+                        reason = "CUSTOMER",
+                        paidAt = null,
+                        items = listOf(OrderEventItem(productId = 205, quantity = 1)),
+                    ),
+                ),
                 Arguments.of("ORDER_EXPIRED", OrderEvent.Expired),
                 Arguments.of("ORDER_EXPIRED-superseded", OrderEvent.Superseded),
                 Arguments.of(

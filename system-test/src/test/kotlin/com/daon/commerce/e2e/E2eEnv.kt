@@ -1,8 +1,10 @@
 package com.daon.commerce.e2e
 
+import com.daon.commerce.catalog.CatalogApplication
 import com.daon.commerce.coupon.CouponApplication
 import com.daon.commerce.notification.NotificationApplication
 import com.daon.commerce.order.OrderApplication
+import com.daon.commerce.system.support.CatalogContainers
 import com.daon.commerce.system.support.FaultyTossPayments
 import com.daon.commerce.system.support.Http
 import com.daon.commerce.user.UserApplication
@@ -111,6 +113,33 @@ object E2eEnv {
         )
     }
 
+    private val catalogPort: Int = ServerSocket(0).use { socket -> socket.localPort }
+
+    private val catalogOpenSearch: GenericContainer<*> by lazy {
+        CatalogContainers.openSearch().also { container -> container.start() }
+    }
+
+    private val catalogRankingRedis: GenericContainer<*> by lazy {
+        CatalogContainers.rankingRedis().also { container -> container.start() }
+    }
+
+    val catalogUrl: String by lazy {
+        val openSearchUrl = CatalogContainers.urlOf(catalogOpenSearch)
+        val rankingRedisPort = catalogRankingRedis.getMappedPort(CatalogContainers.RANKING_REDIS_PORT)
+        baseUrlOf(
+            SpringApplicationBuilder(CatalogApplication::class.java)
+                .properties("spring.config.name=catalog")
+                .profiles(TEST_PROFILE)
+                .run(
+                    "--server.port=$catalogPort",
+                    "--catalog.opensearch.uri=$openSearchUrl",
+                    "--spring.kafka.bootstrap-servers=${kafka.bootstrapServers}",
+                    "--spring.data.redis.host=${catalogRankingRedis.host}",
+                    "--spring.data.redis.port=$rankingRedisPort",
+                ) as ServletWebServerApplicationContext,
+        )
+    }
+
     val gatewayUrl: String = startGateway(
         name = "gateway",
         redisPort = redis.getMappedPort(REDIS_PORT),
@@ -182,9 +211,12 @@ object E2eEnv {
             "--commerce.rate-limit.account.burst-capacity=$burstCapacity",
             "--commerce.rate-limit.first-come.replenish-rate=$replenishRate",
             "--commerce.rate-limit.first-come.burst-capacity=$burstCapacity",
+            "--commerce.rate-limit.catalog.replenish-rate=$replenishRate",
+            "--commerce.rate-limit.catalog.burst-capacity=$burstCapacity",
             "--spring.cloud.discovery.client.simple.instances.user[0].uri=$userUrl",
             "--spring.cloud.discovery.client.simple.instances.coupon[0].uri=$couponUrl",
             "--spring.cloud.discovery.client.simple.instances.notification[0].uri=$notificationUrl",
+            "--spring.cloud.discovery.client.simple.instances.catalog[0].uri=http://localhost:$catalogPort",
         ) + orderInstances
         val process = ProcessBuilder(command)
             .redirectErrorStream(true)

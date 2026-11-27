@@ -16,6 +16,10 @@ include(":user:core")
 include(":user:infra")
 include(":user:app")
 
+include(":catalog:core")
+include(":catalog:infra")
+include(":catalog:app")
+
 include(":gateway:app")
 
 include(":system-test")

@@ -7,11 +7,20 @@ import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import tools.jackson.core.JacksonException
 import tools.jackson.databind.json.JsonMapper
+import java.io.File
 import java.time.Instant
 
 class OrderEventMessageTest :
     DescribeSpec({
         val jsonMapper = JsonMapper.builder().findAndAddModules().build()
+        val rootDirectory = generateSequence(File("").absoluteFile) { directory -> directory.parentFile }
+            .first { directory -> File(directory, "settings.gradle.kts").exists() }
+
+        fun fixture(name: String): OrderEventMessage {
+            val json = File(rootDirectory, "system-test/src/test/resources/contracts/order-events/v1/$name.json")
+                .readText()
+            return jsonMapper.readValue(json, OrderEventMessage::class.java)
+        }
 
         fun read(
             type: String,
@@ -53,6 +62,29 @@ class OrderEventMessageTest :
                 val command = read(type = "SOMETHING_NEW", data = """{"anything":1}""").toCommand()
                 command.type shouldBe "SOMETHING_NEW"
                 command.detail shouldBe null
+            }
+        }
+
+        describe("주문이 발행하는 사건 fixture") {
+            it("결제 사건은 paidAt과 items가 들어 있어도 결제 금액으로 읽는다") {
+                fixture("ORDER_PAID").toCommand().detail shouldBe OrderEventDetail.Paid(17_000)
+            }
+            it("품목을 싣지 못한 결제 사건도 결제 금액으로 읽는다") {
+                fixture("ORDER_PAID-items-omitted").toCommand().detail shouldBe OrderEventDetail.Paid(17_000)
+            }
+            it("승인 시각을 모르는 취소 사건도 환불 금액으로 읽는다") {
+                fixture("ORDER_CANCELED-paid-at-unknown").toCommand().detail shouldBe OrderEventDetail.Canceled(17_000)
+            }
+            it("부분 취소와 전체 취소 사건은 paidAt과 items가 들어 있어도 환불 금액으로 읽는다") {
+                fixture("ORDER_PARTIALLY_CANCELED").toCommand().detail shouldBe
+                    OrderEventDetail.PartiallyCanceled(5_000)
+                fixture("ORDER_CANCELED").toCommand().detail shouldBe OrderEventDetail.Canceled(17_000)
+            }
+            it("옛 모양의 결제·부분 취소·전체 취소 사건도 같은 값으로 읽는다") {
+                fixture("legacy/ORDER_PAID").toCommand().detail shouldBe OrderEventDetail.Paid(17_000)
+                fixture("legacy/ORDER_PARTIALLY_CANCELED").toCommand().detail shouldBe
+                    OrderEventDetail.PartiallyCanceled(5_000)
+                fixture("legacy/ORDER_CANCELED").toCommand().detail shouldBe OrderEventDetail.Canceled(17_000)
             }
         }
 

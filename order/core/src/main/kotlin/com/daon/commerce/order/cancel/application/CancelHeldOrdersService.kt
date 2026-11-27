@@ -49,9 +49,10 @@ class CancelHeldOrdersService(
                 pgCancelHandler.send(recordVoid(heldOrder))
             }
             val now = clock.instant()
+            val activeUnits = orderRepository.activeUnits(orderId)
             orderRepository.restockActiveUnits(orderId)
             orderRepository.cancelUnits(
-                unitIds = orderRepository.activeUnits(orderId).map { unit -> unit.id },
+                unitIds = activeUnits.map { unit -> unit.id },
                 now = now,
             )
             orderRepository.markCanceled(
@@ -66,12 +67,18 @@ class CancelHeldOrdersService(
                 from = setOf(AttemptStatus.APPROVED),
                 reason = ReleaseReason.APPROVAL_CANCELED,
             )
+            val items = orderEventRecorder.itemsOf(
+                orderId = orderId,
+                quantities = activeUnits.groupingBy { unit -> unit.productId }.eachCount(),
+            )
             orderEventRecorder.record(
                 orderId = orderId,
                 userId = heldOrder.userId,
                 event = OrderEvent.Canceled(
                     refundAmount = heldOrder.remainingPaid,
                     reason = COUPON_CONFIRM_REJECTED,
+                    paidAt = heldOrder.approvedAt,
+                    items = items,
                 ),
             )
         }

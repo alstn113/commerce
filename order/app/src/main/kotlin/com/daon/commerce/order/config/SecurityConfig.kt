@@ -23,7 +23,10 @@ class SecurityConfig {
         http: HttpSecurity,
         unauthorizedEntryPoint: UnauthorizedEntryPoint,
         forbiddenAccessDeniedHandler: ForbiddenAccessDeniedHandler,
+        commerceProperties: CommerceProperties,
     ): SecurityFilterChain {
+        val internalServiceAuthorizationManager =
+            InternalServiceAuthorizationManager(commerceProperties.internalServiceToken)
         http {
             csrf { disable() }
             httpBasic { disable() }
@@ -40,6 +43,7 @@ class SecurityConfig {
                 jwt { }
             }
             authorizeHttpRequests {
+                authorize("/internal/**", internalServiceAuthorizationManager)
                 authorize(HttpMethod.POST, "/webhooks/toss", permitAll)
                 authorize(HttpMethod.POST, "/products", hasRole(ADMIN_ROLE))
                 authorize("/dev/**", permitAll)

@@ -267,7 +267,8 @@ class ArchitectureTest :
                             .and()
                             .resideOutsideOfPackage("..dto..")
                             .should()
-                            .beAnnotatedWith("com.daon.commerce.$service.config.WorkerOnly"),
+                            .beAnnotatedWith("com.daon.commerce.$service.config.WorkerOnly")
+                            .allowEmptyShould(true),
                         importedClasses = importedClasses,
                     )
                 }
@@ -280,7 +281,8 @@ class ArchitectureTest :
                             .and()
                             .areAnnotatedWith(org.springframework.web.bind.annotation.RestController::class.java)
                             .should()
-                            .beAnnotatedWith("com.daon.commerce.$service.config.ApiOnly"),
+                            .beAnnotatedWith("com.daon.commerce.$service.config.ApiOnly")
+                            .allowEmptyShould(true),
                         importedClasses = importedClasses,
                     )
                 }
@@ -314,11 +316,11 @@ class ArchitectureTest :
         }
     })
 
-private val SERVICES = listOf("order", "coupon", "notification", "user")
+private val SERVICES = listOf("order", "coupon", "notification", "user", "catalog")
 
-private val SERVICES_WITH_COMMON = listOf("order", "coupon")
+private val SERVICES_WITH_COMMON = listOf("order", "coupon", "catalog")
 
-private val ROLE_SERVICES = listOf("order", "coupon")
+private val ROLE_SERVICES = listOf("order", "coupon", "catalog")
 
 private val ORDER_DOMAIN_DIRECTION = listOf("reconciliation", "cancel", "payment", "ordering", "outbox")
 

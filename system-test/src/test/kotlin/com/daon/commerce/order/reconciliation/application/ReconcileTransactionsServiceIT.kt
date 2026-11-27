@@ -141,6 +141,7 @@ class ReconcileTransactionsServiceIT : AbstractIntegrationTest() {
         )
         reconcile().issues shouldBe emptyMap()
         fakeTossPayments.canceledAmount(paid.attemptId!!) shouldBe 10_000L
+        orderEventData(orderId = orderId, type = "ORDER_PARTIALLY_CANCELED").single().get("paidAt").isNull shouldBe true
     }
 
     @Test

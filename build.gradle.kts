@@ -19,7 +19,7 @@ plugins {
 
 val catalog = libs
 
-val services = listOf("order", "coupon", "notification", "user")
+val services = listOf("order", "coupon", "notification", "user", "catalog")
 
 configureByTypePrefix("kotlin") {
     group = if (parent == rootProject) "com.daon.commerce" else "com.daon.commerce.${parent!!.name}"
@@ -93,10 +93,7 @@ configureByTypeHaving("infra") {
 
     dependencies {
         "implementation"(project(":$service:core"))
-        "implementation"(catalog.spring.boot.starter.flyway)
         "implementation"(catalog.jackson.module.kotlin)
-        "implementation"(catalog.flyway.mysql)
-        "runtimeOnly"(catalog.mysql.connector.j)
     }
 }
 
@@ -150,6 +147,9 @@ configureByTypeHaving("jpa") {
 
     dependencies {
         "implementation"(catalog.spring.boot.starter.data.jpa)
+        "implementation"(catalog.spring.boot.starter.flyway)
+        "implementation"(catalog.flyway.mysql)
+        "runtimeOnly"(catalog.mysql.connector.j)
         "implementation"(catalog.querydsl.jpa)
         "ksp"(catalog.querydsl.ksp.codegen)
     }
@@ -197,6 +197,12 @@ configureByTypeHaving("restclient") {
     }
 }
 
+configureByTypeHaving("opensearch") {
+    dependencies {
+        "implementation"(catalog.opensearch.java)
+    }
+}
+
 configureByTypeHaving("systemtest") {
     dependencies {
         services.forEach { service ->
@@ -214,6 +220,7 @@ configureByTypeHaving("systemtest") {
         "testImplementation"(catalog.resilience4j.spring.boot4)
         "testImplementation"(catalog.testcontainers.mysql)
         "testImplementation"(catalog.testcontainers.kafka)
+        "testImplementation"(catalog.opensearch.java)
     }
 
     val testSourceSet = the<SourceSetContainer>()["test"]

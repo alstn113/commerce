@@ -1,6 +1,7 @@
 package com.daon.commerce.order.config
 
 import com.daon.commerce.order.common.application.PaymentPolicy
+import com.daon.commerce.order.ordering.application.ProductSalesPolicy
 import com.daon.commerce.order.outbox.infra.coupon.CouponClient
 import com.daon.commerce.order.outbox.infra.coupon.RestCouponClient
 import com.daon.commerce.order.outbox.infra.kafka.ORDER_EVENTS_TOPIC
@@ -15,7 +16,7 @@ import org.springframework.kafka.config.TopicBuilder
 import java.time.Clock
 
 @Configuration
-@EnableConfigurationProperties(CommerceProperties::class)
+@EnableConfigurationProperties(CommerceProperties::class, ProductSalesProperties::class)
 class OrderConfig {
     @Bean
     @ConditionalOnMissingBean
@@ -29,6 +30,19 @@ class OrderConfig {
             payLimit = commerceProperties.payLimit,
             reconcileAfter = commerceProperties.reconcileAfter,
             manualReviewAfter = commerceProperties.manualReviewAfter,
+        )
+    }
+
+    @Bean
+    fun productSalesPolicy(productSalesProperties: ProductSalesProperties): ProductSalesPolicy {
+        return ProductSalesPolicy(
+            maxWindow = productSalesProperties.maxWindow,
+            defaultPageOrders = productSalesProperties.defaultPageOrders,
+            maxPageOrders = productSalesProperties.maxPageOrders,
+            maxTopLimit = productSalesProperties.maxTopLimit,
+            pageConcurrency = productSalesProperties.pageConcurrency,
+            topConcurrency = productSalesProperties.topConcurrency,
+            queryTimeout = productSalesProperties.queryTimeout,
         )
     }
 

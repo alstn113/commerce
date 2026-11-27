@@ -72,6 +72,43 @@ class CancelHeldOrdersServiceIT : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `보류 주문의 승인 취소 사건에는 승인 시각과 남은 수량만 실린다`() {
+        val productId = product(10_000)
+        val userCouponId = issued(
+            templateId = template(value = 3_000),
+            userId = 1,
+        )
+        val orderId = orderOf(1, productId to 3)
+        faultyCouponCommandPublisher.fail(CouponCommandType.CONFIRM)
+        pay(
+            orderId = orderId,
+            userId = 1,
+            userCouponId = userCouponId,
+        )
+        val paidAt = approvedAt(orderId)
+        relayAll()
+        cancelOrderService(
+            CancelOrderCommand(
+                orderId = orderId,
+                userId = 1,
+                quantities = mapOf(units(orderId).first().itemId to 1),
+                fault = CancelFault.CUSTOMER,
+            ),
+        )
+        replaceConfirmDiscount(1)
+        TestClock.advance(Duration.ofMinutes(1))
+        relayAll()
+        orderStatus(orderId) shouldBe "HOLD"
+
+        cancelHeldOrdersService()
+
+        val data = orderEventData(orderId = orderId, type = "ORDER_CANCELED").single()
+        data.get("reason").asString() shouldBe "COUPON_CONFIRM_REJECTED"
+        data.get("paidAt").asString() shouldBe paidAt.toString()
+        eventItems(data) shouldBe listOf(productId to 2)
+    }
+
+    @Test
     fun `다른 경로가 이미 전액 취소한 결제는 보류 취소가 성공으로 보고 주문을 닫는다`() {
         val userCouponId = issued(
             templateId = template(),

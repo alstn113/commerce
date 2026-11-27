@@ -25,6 +25,8 @@ spring:
               - uri: http://localhost:8081
             notification:
               - uri: http://localhost:8082
+            catalog:
+              - uri: http://localhost:8084
     gateway:
       server:
         webflux:
@@ -79,3 +81,13 @@ spring:
               predicates:
                 - Method=GET
                 - Path=/users/me/notifications
+            - id: catalog
+              uri: lb://catalog
+              predicates:
+                - Method=GET
+                - Path=/catalog/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    redis-rate-limiter.replenishRate: ${commerce.rate-limit.catalog.replenish-rate:20}
+                    redis-rate-limiter.burstCapacity: ${commerce.rate-limit.catalog.burst-capacity:40}

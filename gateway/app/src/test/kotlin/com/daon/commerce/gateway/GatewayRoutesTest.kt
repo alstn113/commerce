@@ -35,6 +35,7 @@ class GatewayRoutesTest :
                     "coupon",
                     "coupon-mine",
                     "notification",
+                    "catalog",
                 )
             }
 
@@ -43,6 +44,14 @@ class GatewayRoutesTest :
                 paths.none { path ->
                     path == "/**" || listOf("/internal", "/dev", "/actuator").any { prefix -> path.startsWith(prefix) }
                 } shouldBe true
+            }
+
+            it("catalog 라우트는 읽기 요청만 catalog 서비스로 보낸다") {
+                val catalogRoute = routes.single { route -> route.id == "catalog" }
+
+                catalogRoute.uri.toString() shouldBe "lb://catalog"
+                catalogRoute.predicates.map { predicate -> predicate.name to predicate.args.values.toList() } shouldBe
+                    listOf("Method" to listOf("GET"), "Path" to listOf("/catalog/**"))
             }
 
             it("선착순 입장이 쿠폰 전체 라우트보다 앞에 있다") {

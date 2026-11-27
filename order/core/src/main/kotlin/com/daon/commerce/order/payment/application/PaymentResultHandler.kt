@@ -103,17 +103,23 @@ class PaymentResultHandler(
                 now = now,
             )
         }
+        val orderedQuantities = orderRepository.orderedQuantities(order.id)
         orderEventRecorder.record(
             orderId = order.id,
             userId = order.userId,
             event = OrderEvent.Paid(
                 paidAmount = order.paid,
                 discountAmount = attempt.discount,
+                paidAt = now,
+                items = orderEventRecorder.itemsOf(
+                    orderId = order.id,
+                    quantities = orderedQuantities,
+                ),
             ),
         )
         cartRepository.removePurchased(
             userId = order.userId,
-            quantities = orderRepository.orderedQuantities(order.id),
+            quantities = orderedQuantities,
         )
     }
 

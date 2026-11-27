@@ -138,6 +138,38 @@ class CancelOrderServiceIT : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `취소 사건에는 승인 시각과 이번 호출로 취소한 상품별 수량만 실린다`() {
+        val smallProductId = product(1_000)
+        val bigProductId = product(5_000)
+        val orderId = orderOf(1, smallProductId to 1, bigProductId to 3)
+        pay(
+            orderId = orderId,
+            userId = 1,
+        )
+        val paidAt = approvedAt(orderId)
+        val bigItemId = units(orderId).last().itemId
+        TestClock.advance(Duration.ofHours(2))
+
+        cancelOrderService(
+            CancelOrderCommand(
+                orderId = orderId,
+                userId = 1,
+                quantities = mapOf(bigItemId to 1),
+                fault = CancelFault.CUSTOMER,
+            ),
+        )
+        val partial = orderEventData(orderId = orderId, type = "ORDER_PARTIALLY_CANCELED").single()
+        partial.get("paidAt").asString() shouldBe paidAt.toString()
+        partial.get("canceledUnits").asInt() shouldBe 1
+        eventItems(partial) shouldBe listOf(bigProductId to 1)
+
+        cancelAll(orderId = orderId, fault = CancelFault.CUSTOMER)
+        val canceled = orderEventData(orderId = orderId, type = "ORDER_CANCELED").single()
+        canceled.get("paidAt").asString() shouldBe paidAt.toString()
+        eventItems(canceled) shouldBe listOf(smallProductId to 1, bigProductId to 2)
+    }
+
+    @Test
     fun `부분 취소는 남은 금액만 PG에서 취소하고 마지막에 전액 취소 상태가 된다`() {
         val orderId = orderOf(1, product(1_000) to 2)
         val attemptId = pay(
