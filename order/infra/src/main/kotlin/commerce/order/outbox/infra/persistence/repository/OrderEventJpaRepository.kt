@@ -44,11 +44,13 @@ interface OrderEventJpaRepository : JpaRepository<OrderEventEntity, Long> {
         limit: Int,
     ): List<OrderEventEntity>
 
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Modifying
     @Query(
         """
         update OrderEventEntity orderEvent
-        set orderEvent.status = 'SENDING', orderEvent.leaseToken = :token, orderEvent.leaseUntil = :until
+        set orderEvent.status = commerce.order.outbox.infra.persistence.entity.OrderEventStatus.SENDING,
+            orderEvent.leaseToken = :token,
+            orderEvent.leaseUntil = :until
         where orderEvent.id in :ids
         """,
     )
@@ -58,7 +60,7 @@ interface OrderEventJpaRepository : JpaRepository<OrderEventEntity, Long> {
         until: Instant,
     ): Int
 
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Modifying
     @NativeQuery(
         """
         DELETE FROM order_events

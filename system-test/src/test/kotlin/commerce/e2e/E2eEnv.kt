@@ -3,7 +3,7 @@ package commerce.e2e
 import commerce.coupon.CouponApplication
 import commerce.notification.NotificationApplication
 import commerce.order.OrderApplication
-import commerce.order.payment.infra.tosspayments.FakeTossPayments
+import commerce.system.support.FaultyTossPayments
 import commerce.user.UserApplication
 import org.apache.kafka.clients.admin.AdminClient
 import org.apache.kafka.clients.admin.NewTopic
@@ -16,7 +16,6 @@ import org.testcontainers.containers.MySQLContainer
 import org.testcontainers.kafka.KafkaContainer
 import java.sql.DriverManager
 import java.time.Clock
-import java.time.Duration
 
 object E2eEnv {
     private const val TEST_PROFILE = "test"
@@ -40,7 +39,7 @@ object E2eEnv {
         .withExposedPorts(REDIS_PORT)
         .also { container -> container.start() }
 
-    val fakeTossPayments = FakeTossPayments(Clock.systemUTC(), Duration.ZERO)
+    val fakeTossPayments = FaultyTossPayments(Clock.systemUTC())
 
     val userUrl: String = baseUrlOf(
         SpringApplicationBuilder(UserApplication::class.java)

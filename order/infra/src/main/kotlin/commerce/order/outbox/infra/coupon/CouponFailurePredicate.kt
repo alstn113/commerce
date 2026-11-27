@@ -1,18 +1,14 @@
 package commerce.order.outbox.infra.coupon
 
-import commerce.order.outbox.infra.coupon.dto.CouponResponse
+import org.springframework.http.HttpStatus
+import org.springframework.http.ResponseEntity
 import java.util.function.Predicate
 
 class CouponFailurePredicate : Predicate<Any> {
     override fun test(result: Any): Boolean {
-        if (result !is CouponResponse) {
+        if (result !is ResponseEntity<*>) {
             return false
         }
-        return result.status == TOO_MANY_REQUESTS || result.status >= SERVER_ERROR
-    }
-
-    companion object {
-        const val TOO_MANY_REQUESTS = 429
-        const val SERVER_ERROR = 500
+        return result.statusCode.isSameCodeAs(HttpStatus.TOO_MANY_REQUESTS) || result.statusCode.is5xxServerError
     }
 }

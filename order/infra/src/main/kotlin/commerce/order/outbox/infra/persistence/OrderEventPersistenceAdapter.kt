@@ -1,16 +1,21 @@
 package commerce.order.outbox.infra.persistence
 
 import commerce.order.outbox.application.dto.ClaimedOrderEvent
-import commerce.order.outbox.application.dto.OrderEvent
 import commerce.order.outbox.application.port.OrderEventRepository
+import commerce.order.outbox.domain.event.OrderEvent
+import commerce.order.outbox.infra.kafka.dto.OrderEventMessage
 import commerce.order.outbox.infra.persistence.entity.OrderEventEntity
+import commerce.order.outbox.infra.persistence.entity.OrderEventStatus
+import commerce.order.outbox.infra.persistence.entity.OrderEventType
 import commerce.order.outbox.infra.persistence.repository.OrderEventJpaRepository
 import commerce.order.outbox.infra.persistence.repository.OrderEventQueryRepository
 import jakarta.persistence.EntityManager
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Transactional
 import tools.jackson.databind.ObjectMapper
+import tools.jackson.databind.SerializationFeature
 import java.time.Instant
+import java.util.UUID
 
 @Repository
 @Transactional
@@ -20,25 +25,33 @@ class OrderEventPersistenceAdapter(
     private val entityManager: EntityManager,
     private val objectMapper: ObjectMapper,
 ) : OrderEventRepository {
-    override fun record(event: OrderEvent) {
-        val payload = mapOf(
-            "eventId" to event.eventId,
-            "type" to event.type,
-            "orderId" to event.orderId,
-            "userId" to event.userId,
-            "occurredAt" to event.occurredAt.toString(),
-            "data" to event.data,
+    override fun record(
+        orderId: Long,
+        userId: Long,
+        event: OrderEvent,
+        occurredAt: Instant,
+    ) {
+        val message = OrderEventMessage(
+            eventId = UUID.randomUUID().toString(),
+            type = OrderEventType.of(event),
+            orderId = orderId,
+            userId = userId,
+            occurredAt = occurredAt,
+            data = event,
         )
         entityManager.persist(
             OrderEventEntity(
-                eventId = event.eventId,
-                orderId = event.orderId,
-                userId = event.userId,
-                type = event.type,
-                payload = objectMapper.writeValueAsString(payload),
-                status = PENDING,
-                nextAttemptAt = event.occurredAt,
-                createdAt = event.occurredAt,
+                eventId = message.eventId,
+                orderId = orderId,
+                userId = userId,
+                type = message.type,
+                payload = objectMapper
+                    .writer()
+                    .without(SerializationFeature.FAIL_ON_EMPTY_BEANS)
+                    .writeValueAsString(message),
+                status = OrderEventStatus.PENDING,
+                nextAttemptAt = occurredAt,
+                createdAt = occurredAt,
             ),
         )
         entityManager.flush()
@@ -95,9 +108,5 @@ class OrderEventPersistenceAdapter(
 
     override fun purgePublished(before: Instant): Int {
         return orderEventJpaRepository.purgePublished(before)
-    }
-
-    companion object {
-        const val PENDING = "PENDING"
     }
 }

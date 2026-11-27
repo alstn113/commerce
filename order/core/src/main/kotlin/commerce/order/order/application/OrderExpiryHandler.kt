@@ -2,7 +2,7 @@ package commerce.order.order.application
 
 import commerce.order.order.application.port.OrderRepository
 import commerce.order.order.application.port.UnpaidAttemptReleasePort
-import commerce.order.outbox.domain.OrderEventType
+import commerce.order.outbox.domain.event.OrderEvent
 import org.springframework.stereotype.Component
 import java.time.Instant
 
@@ -29,21 +29,17 @@ class OrderExpiryHandler(
             return false
         }
         orderRepository.restockActiveUnits(orderId)
-        val data = if (superseded) {
-            mapOf("reason" to SUPERSEDED)
+        val event = if (superseded) {
+            OrderEvent.Superseded
         } else {
-            emptyMap()
+            OrderEvent.Expired
         }
         orderEventRecorder.record(
             orderId = orderId,
-            type = OrderEventType.EXPIRED,
-            data = data,
+            userId = orderRepository.findUserId(orderId),
+            event = event,
         )
         unpaidAttemptReleasePort.releaseUnpaid(orderId)
         return true
-    }
-
-    companion object {
-        const val SUPERSEDED = "SUPERSEDED"
     }
 }

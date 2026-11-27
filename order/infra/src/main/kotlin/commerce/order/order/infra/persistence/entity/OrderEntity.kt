@@ -1,8 +1,11 @@
 package commerce.order.order.infra.persistence.entity
 
+import commerce.order.common.domain.CancelFault
 import commerce.order.order.domain.Order
 import commerce.order.order.domain.OrderStatus
 import jakarta.persistence.Entity
+import jakarta.persistence.EnumType
+import jakarta.persistence.Enumerated
 import jakarta.persistence.GeneratedValue
 import jakarta.persistence.GenerationType
 import jakarta.persistence.Id
@@ -16,7 +19,8 @@ class OrderEntity(
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     var id: Long? = null,
     var userId: Long,
-    var status: String,
+    @Enumerated(EnumType.STRING)
+    var status: OrderStatus,
     var totalAmount: Long,
     var discountAmount: Long = 0,
     var paidAmount: Long,
@@ -24,15 +28,17 @@ class OrderEntity(
     var payDeadline: Instant,
     var createdAt: Instant,
     var cancelCompletedAt: Instant? = null,
-    var cancelFault: String? = null,
+    @Enumerated(EnumType.STRING)
+    var cancelFault: CancelFault? = null,
     var couponResult: String? = null,
 ) {
     fun toDomain(): Order {
         return Order(
             id = checkNotNull(id) { "order not persisted" },
             userId = userId,
-            status = OrderStatus.valueOf(status),
+            status = status,
             total = totalAmount,
+            paid = paidAmount,
             payDeadline = payDeadline,
         )
     }

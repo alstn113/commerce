@@ -1,10 +1,10 @@
 package commerce.order.payment.application
 
 import commerce.order.payment.application.dto.PreparePaymentCommand
-import commerce.order.payment.infra.tosspayments.FakeTossPayments.Fault
 import commerce.system.support.AbstractIntegrationTest
 import commerce.system.support.Env
 import commerce.system.support.FaultyCouponHttp.Mode
+import commerce.system.support.FaultyTossPayments.Fault
 import commerce.system.support.TestClock
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContainExactly
@@ -106,10 +106,10 @@ class PreparePaymentServiceIT : AbstractIntegrationTest() {
                     "finalOrderAmount" to 20_000,
                 ),
             )
-            if (response.isOk) {
+            if (response.status == 200) {
                 "OK"
             } else {
-                response.body["code"]
+                response.map["code"]
             }
         }
         codes shouldContainExactlyInAnyOrder listOf("OK", "COUPON_HELD")
@@ -219,7 +219,7 @@ class PreparePaymentServiceIT : AbstractIntegrationTest() {
             ),
         )
         late.status shouldBe 409
-        late.body["code"] shouldBe "USAGE_CLOSED"
+        late.map["code"] shouldBe "USAGE_CLOSED"
         couponStatus(userCouponId) shouldBe "ISSUED"
     }
 

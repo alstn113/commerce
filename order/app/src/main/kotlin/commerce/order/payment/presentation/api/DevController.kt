@@ -1,7 +1,6 @@
 package commerce.order.payment.presentation.api
 
 import commerce.order.payment.infra.tosspayments.FakeTossPayments
-import commerce.order.payment.infra.tosspayments.TossPaymentsClient
 import commerce.order.payment.presentation.api.dto.DevAuthenticateRequest
 import commerce.order.payment.presentation.api.dto.DevConsistencyResponse
 import commerce.order.payment.presentation.api.dto.DevPaymentKeyResponse
@@ -15,12 +14,12 @@ import org.springframework.web.bind.annotation.RestController
 @RestController
 @Profile("local", "test")
 class DevController(
-    private val tossPaymentsClient: TossPaymentsClient,
+    private val fakeTossPayments: FakeTossPayments,
     private val jdbcClient: JdbcClient,
 ) {
     @PostMapping("/dev/toss/authenticate")
     fun authenticate(@RequestBody request: DevAuthenticateRequest): DevPaymentKeyResponse {
-        val paymentKey = fakeTossPayments().authenticate(
+        val paymentKey = fakeTossPayments.authenticate(
             orderId = request.orderId,
             amount = request.amount,
         )
@@ -36,12 +35,8 @@ class DevController(
             outboxFailed = count("SELECT COUNT(*) FROM outbox WHERE status = 'FAILED'"),
             stockMismatch = count(STOCK_MISMATCH_SQL),
             paidWithoutApproval = count(PAID_WITHOUT_APPROVAL_SQL),
-            fakePgConfirmCalls = fakeTossPayments().confirmCalls.get(),
+            fakePgConfirmCalls = fakeTossPayments.confirmCalls.get(),
         )
-    }
-
-    private fun fakeTossPayments(): FakeTossPayments {
-        return tossPaymentsClient as FakeTossPayments
     }
 
     private fun count(sql: String): Long {

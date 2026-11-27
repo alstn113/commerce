@@ -1,12 +1,11 @@
 package commerce.order.outbox.infra.coupon
 
-import commerce.order.outbox.infra.coupon.dto.CouponResponse
+import commerce.order.outbox.infra.coupon.dto.CouponUsageResponse
+import org.springframework.http.ResponseEntity
 
 interface CouponHttp {
     fun post(
         path: String,
-        body: Map<String, Any?>,
-    ): CouponResponse
-
-    fun get(path: String): CouponResponse
+        body: Any,
+    ): ResponseEntity<CouponUsageResponse>
 }

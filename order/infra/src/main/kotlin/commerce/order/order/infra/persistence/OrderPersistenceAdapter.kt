@@ -2,7 +2,6 @@ package commerce.order.order.infra.persistence
 
 import commerce.order.cart.application.dto.CartLine
 import commerce.order.common.domain.CancelFault
-import commerce.order.common.infra.persistence.forgetCached
 import commerce.order.order.application.dto.HeldOrder
 import commerce.order.order.application.dto.OrderResult
 import commerce.order.order.application.dto.PaidOrder
@@ -48,7 +47,7 @@ class OrderPersistenceAdapter(
         val created =
             OrderEntity(
                 userId = userId,
-                status = OrderStatus.PENDING.name,
+                status = OrderStatus.PENDING,
                 totalAmount = total,
                 paidAmount = total,
                 payDeadline = payDeadline,
@@ -90,7 +89,6 @@ class OrderPersistenceAdapter(
         orderId: Long,
         userId: Long?,
     ): Order? {
-        entityManager.forgetCached()
         val ownerCondition = userId?.let { owner -> order.userId.eq(owner) }
         return orderQueryRepository
             .lockWhere(order.id.eq(orderId), ownerCondition)
@@ -98,12 +96,8 @@ class OrderPersistenceAdapter(
             ?.toDomain()
     }
 
-    override fun userIdOf(orderId: Long): Long {
+    override fun findUserId(orderId: Long): Long {
         return checkNotNull(orderJpaRepository.findUserId(orderId)) { "order $orderId" }
-    }
-
-    override fun paidAmount(orderId: Long): Long {
-        return checkNotNull(orderJpaRepository.findPaidAmount(orderId)) { "order $orderId" }
     }
 
     override fun startPaying(
@@ -166,11 +160,11 @@ class OrderPersistenceAdapter(
         orderJpaRepository.markCanceled(
             id = orderId,
             completedAt = completedAt,
-            fault = fault?.name,
+            fault = fault,
         )
     }
 
-    override fun setCouponResult(
+    override fun updateCouponResult(
         orderId: Long,
         result: String?,
     ) {
@@ -180,15 +174,17 @@ class OrderPersistenceAdapter(
         )
     }
 
-    override fun expiredPendingIds(now: Instant): List<Long> {
+    override fun findExpiredPendingIds(
+        now: Instant,
+        limit: Int,
+    ): List<Long> {
         return orderJpaRepository.findExpiredPendingIds(
             now = now,
-            limit = Limit.of(EXPIRE_BATCH_SIZE),
+            limit = Limit.of(limit),
         )
     }
 
-    override fun pendingIds(userId: Long): List<Long> {
-        entityManager.forgetCached()
+    override fun lockPendingIds(userId: Long): List<Long> {
         return orderJpaRepository.lockPendingIds(userId)
     }
 
@@ -200,7 +196,7 @@ class OrderPersistenceAdapter(
         return orderQueryRepository.orderedQuantities(orderId)
     }
 
-    override fun heldIds(): List<Long> {
+    override fun findHeldIds(): List<Long> {
         return orderJpaRepository.findHeldIds()
     }
 
@@ -208,11 +204,12 @@ class OrderPersistenceAdapter(
         orderId: Long,
         userId: Long,
     ): PaidOrder? {
-        val attempt = lockWithAttempt(
+        val locked = lockWhere(
             orderId = orderId,
             status = OrderStatus.PAID,
             userId = userId,
         ) ?: return null
+        val attempt = attemptOf(locked) ?: return null
         return PaidOrder(
             attemptId = attempt.id,
             paymentKey = checkNotNull(attempt.paymentKey) { "attempt ${attempt.id} has no payment key" },
@@ -221,11 +218,13 @@ class OrderPersistenceAdapter(
     }
 
     override fun lockHeld(orderId: Long): HeldOrder? {
-        val attempt = lockWithAttempt(
+        val locked = lockWhere(
             orderId = orderId,
             status = OrderStatus.HOLD,
         ) ?: return null
+        val attempt = attemptOf(locked) ?: return null
         return HeldOrder(
+            userId = locked.userId,
             attemptId = attempt.id,
             paymentKey = checkNotNull(attempt.paymentKey) { "attempt ${attempt.id} has no payment key" },
             usageId = attempt.usageId,
@@ -233,18 +232,18 @@ class OrderPersistenceAdapter(
         )
     }
 
-    private fun lockWithAttempt(
+    private fun lockWhere(
         orderId: Long,
         status: OrderStatus,
         userId: Long? = null,
-    ): PaymentAttemptEntity? {
-        entityManager.forgetCached()
+    ): OrderEntity? {
         val ownerCondition = userId?.let { owner -> order.userId.eq(owner) }
-        val locked =
-            orderQueryRepository
-                .lockWhere(order.id.eq(orderId), order.status.eq(status.name), ownerCondition)
-                .firstOrNull()
-                ?: return null
+        return orderQueryRepository
+            .lockWhere(order.id.eq(orderId), order.status.eq(status), ownerCondition)
+            .firstOrNull()
+    }
+
+    private fun attemptOf(locked: OrderEntity): PaymentAttemptEntity? {
         return locked.activeAttemptId?.let { attemptId -> paymentAttemptJpaRepository.findByIdOrNull(attemptId) }
     }
 
@@ -289,7 +288,7 @@ class OrderPersistenceAdapter(
         return OrderResult(
             orderId = orderId,
             userId = found.userId,
-            status = found.status,
+            status = found.status.name,
             totalAmount = found.totalAmount,
             discountAmount = found.discountAmount,
             paidAmount = found.paidAmount,
@@ -300,15 +299,11 @@ class OrderPersistenceAdapter(
             paymentAttemptJpaRepository.findAllByOrderIdOrderByCreatedAt(orderId).map { attempt ->
                 PaymentAttemptResult(
                     attemptId = attempt.id,
-                    status = attempt.status,
+                    status = attempt.status.name,
                     usageId = attempt.usageId,
                     amount = attempt.amount,
                 )
             },
         )
-    }
-
-    companion object {
-        const val EXPIRE_BATCH_SIZE = 500
     }
 }

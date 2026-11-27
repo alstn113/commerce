@@ -24,8 +24,8 @@ class ReconcileSettlementsServiceTest :
                 every { settlements(day) } returns emptyList()
             }
             val paymentAttemptRepository = mockk<PaymentAttemptRepository>(relaxed = true) {
-                every { approvedBetween(from = any(), to = any()) } returns listOf("a")
-                every { canceledBetween(from = any(), to = any()) } returns listOf("a")
+                every { findApprovedBetween(from = any(), to = any()) } returns listOf("a")
+                every { findCanceledBetween(from = any(), to = any()) } returns listOf("a")
                 every { netBetween(id = "a", from = any(), to = any()) } returns net
             }
             val reconciliationRepository = mockk<ReconciliationRepository>(relaxed = true)

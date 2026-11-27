@@ -13,9 +13,9 @@ import commerce.order.payment.application.exception.PgUnavailableException
 import commerce.order.payment.application.port.PaymentAttemptRepository
 import commerce.order.payment.application.port.PaymentGatewayPort
 import commerce.order.payment.domain.PaymentOutcome
-import commerce.order.payment.infra.tosspayments.FakeTossPayments.Fault
 import commerce.order.reconciliation.application.ReconcilePaymentsService
 import commerce.system.support.AbstractIntegrationTest
+import commerce.system.support.FaultyTossPayments.Fault
 import commerce.system.support.TestClock
 import io.github.resilience4j.circuitbreaker.CircuitBreaker
 import io.kotest.assertions.throwables.shouldThrow

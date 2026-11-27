@@ -1,6 +1,5 @@
 package commerce.order.payment.infra.persistence
 
-import commerce.order.common.infra.persistence.forgetCached
 import commerce.order.payment.application.dto.StuckAttempt
 import commerce.order.payment.application.port.PaymentAttemptRepository
 import commerce.order.payment.domain.AttemptStatus
@@ -34,7 +33,7 @@ class PaymentAttemptPersistenceAdapter(
             PaymentAttemptEntity(
                 id = id,
                 orderId = orderId,
-                status = AttemptStatus.RESERVING.name,
+                status = AttemptStatus.RESERVING,
                 userCouponId = userCouponId,
                 usageId = usageId,
                 createdAt = now,
@@ -48,7 +47,7 @@ class PaymentAttemptPersistenceAdapter(
         return paymentAttemptJpaRepository
             .findAllByOrderIdAndStatusNot(
                 orderId = orderId,
-                status = AttemptStatus.CLOSED.name,
+                status = AttemptStatus.CLOSED,
             ).map { attempt -> attempt.toDomain() }
     }
 
@@ -59,12 +58,11 @@ class PaymentAttemptPersistenceAdapter(
         return paymentAttemptJpaRepository
             .findAllByOrderIdAndStatusIn(
                 orderId = orderId,
-                statuses = statuses.map { status -> status.name },
+                statuses = statuses,
             ).map { attempt -> attempt.toDomain() }
     }
 
     override fun lock(id: String): PaymentAttempt? {
-        entityManager.forgetCached()
         return paymentAttemptJpaRepository.findForUpdate(id)?.toDomain()
     }
 
@@ -112,16 +110,13 @@ class PaymentAttemptPersistenceAdapter(
         )
     }
 
-    override fun paymentKeyOf(id: String): String? {
-        return paymentAttemptJpaRepository.findPaymentKey(id)
-    }
-
     override fun touch(
         id: String,
         now: Instant,
     ): Boolean {
         return paymentAttemptJpaRepository.touch(
             id = id,
+            statuses = setOf(AttemptStatus.PAYING, AttemptStatus.UNKNOWN),
             now = now,
         ) == 1
     }
@@ -138,15 +133,19 @@ class PaymentAttemptPersistenceAdapter(
         )
     }
 
-    override fun stuck(updatedBefore: Instant): List<StuckAttempt> {
+    override fun findStuck(
+        updatedBefore: Instant,
+        limit: Int,
+    ): List<StuckAttempt> {
         return paymentAttemptJpaRepository
             .findAllByStatusInAndUpdatedAtLessThanEqualOrderByUpdatedAt(
-                statuses = listOf(AttemptStatus.PAYING.name, AttemptStatus.UNKNOWN.name),
+                statuses = listOf(AttemptStatus.PAYING, AttemptStatus.UNKNOWN),
                 updatedBefore = updatedBefore,
-                limit = Limit.of(STUCK_BATCH_SIZE),
+                limit = Limit.of(limit),
             ).map { attempt ->
                 StuckAttempt(
                     id = attempt.id,
+                    orderId = attempt.orderId,
                     paymentKey = checkNotNull(attempt.paymentKey),
                     amount = checkNotNull(attempt.amount),
                     createdAt = attempt.createdAt,
@@ -177,7 +176,7 @@ class PaymentAttemptPersistenceAdapter(
             .associateBy { ledger -> ledger.attemptId }
     }
 
-    override fun approvedBetween(
+    override fun findApprovedBetween(
         from: Instant,
         to: Instant,
     ): List<String> {
@@ -187,7 +186,7 @@ class PaymentAttemptPersistenceAdapter(
         )
     }
 
-    override fun canceledBetween(
+    override fun findCanceledBetween(
         from: Instant,
         to: Instant,
     ): List<String> {
@@ -224,7 +223,6 @@ class PaymentAttemptPersistenceAdapter(
     }
 
     companion object {
-        const val STUCK_BATCH_SIZE = 200
         const val LEDGER_CHUNK_SIZE = 1000
     }
 }

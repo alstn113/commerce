@@ -1,0 +1,153 @@
+package commerce.system.support
+
+import commerce.order.payment.infra.tosspayments.FakeTossPayments
+import commerce.order.payment.infra.tosspayments.PgTimeoutException
+import commerce.order.payment.infra.tosspayments.TossPaymentsApiException
+import commerce.order.payment.infra.tosspayments.dto.PaymentLookupResponse
+import commerce.order.payment.infra.tosspayments.dto.TransactionResponse
+import java.time.Clock
+import java.time.Instant
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicInteger
+
+class FaultyTossPayments(clock: Clock) : FakeTossPayments(clock) {
+    enum class Fault {
+        DECLINE,
+        TIMEOUT_BEFORE,
+        TIMEOUT_AFTER_APPROVE,
+        PROCESSING,
+        PROVIDER_ERROR,
+        CARD_COMPANY_TIMEOUT,
+        CARD_COMPANY_REJECT,
+    }
+
+    private val faults = ConcurrentLinkedQueue<Fault>()
+    val lookups = AtomicInteger()
+
+    @Volatile var down = false
+
+    @Volatile var lookupDown = false
+
+    fun inject(vararg injected: Fault): Boolean {
+        return faults.addAll(injected)
+    }
+
+    fun pendingFaults(): Int {
+        return faults.size
+    }
+
+    fun canceledAmount(orderId: String): Long {
+        return paymentsByOrderId[orderId]?.canceled ?: 0
+    }
+
+    fun reset() {
+        clear()
+        faults.clear()
+        lookups.set(0)
+        down = false
+        lookupDown = false
+    }
+
+    @Synchronized
+    fun resolveCardCompany(
+        orderId: String,
+        approved: Boolean,
+    ) {
+        val payment = checkNotNull(paymentsByOrderId[orderId])
+        check(payment.cardPending)
+        payment.cardPending = false
+        if (approved) {
+            payment.status = DONE
+            recordTransaction(
+                payment = payment,
+                status = DONE,
+                amount = payment.amount,
+            )
+        } else {
+            payment.status = ABORTED
+        }
+    }
+
+    @Synchronized
+    fun forceApprove(orderId: String) {
+        val payment = checkNotNull(paymentsByOrderId[orderId])
+        payment.status = DONE
+        recordTransaction(
+            payment = payment,
+            status = DONE,
+            amount = payment.amount,
+        )
+    }
+
+    override fun checkAvailable() {
+        if (down) {
+            throw PgTimeoutException()
+        }
+    }
+
+    override fun confirmFirst(
+        paymentKey: String,
+        orderId: String,
+        amount: Long,
+        responseKey: String,
+    ): PaymentLookupResponse {
+        when (faults.poll()) {
+            Fault.TIMEOUT_BEFORE -> throw PgTimeoutException()
+
+            Fault.PROCESSING -> throw TossPaymentsApiException(409, "IDEMPOTENT_REQUEST_PROCESSING")
+
+            Fault.PROVIDER_ERROR -> throw TossPaymentsApiException(400, "PROVIDER_ERROR")
+
+            Fault.DECLINE -> return remember(responseKey) {
+                paymentsByOrderId[orderId]?.status = ABORTED
+                throw TossPaymentsApiException(403, "REJECT_CARD_PAYMENT")
+            }
+
+            Fault.TIMEOUT_AFTER_APPROVE -> {
+                remember(responseKey) {
+                    approve(
+                        paymentKey = paymentKey,
+                        orderId = orderId,
+                        amount = amount,
+                    )
+                }
+                throw PgTimeoutException()
+            }
+
+            Fault.CARD_COMPANY_TIMEOUT -> return remember(responseKey) {
+                paymentsByOrderId[orderId]?.cardPending = true
+                throw TossPaymentsApiException(500, "FAILED_CARD_COMPANY_RESPONSE")
+            }
+
+            Fault.CARD_COMPANY_REJECT -> return remember(responseKey) {
+                paymentsByOrderId[orderId]?.status = ABORTED
+                throw TossPaymentsApiException(403, "REJECT_CARD_COMPANY")
+            }
+
+            null -> return super.confirmFirst(
+                paymentKey = paymentKey,
+                orderId = orderId,
+                amount = amount,
+                responseKey = responseKey,
+            )
+        }
+    }
+
+    override fun getByOrderId(orderId: String): PaymentLookupResponse? {
+        lookups.incrementAndGet()
+        if (down || lookupDown) {
+            throw PgTimeoutException()
+        }
+        return super.getByOrderId(orderId)
+    }
+
+    override fun transactions(
+        from: Instant,
+        to: Instant,
+    ): List<TransactionResponse> {
+        if (down) {
+            throw PgTimeoutException()
+        }
+        return super.transactions(from, to)
+    }
+}

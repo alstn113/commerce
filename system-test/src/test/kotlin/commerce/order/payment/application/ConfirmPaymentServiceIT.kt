@@ -3,9 +3,9 @@ package commerce.order.payment.application
 import commerce.order.payment.application.dto.ConfirmPaymentCommand
 import commerce.order.payment.application.dto.PreparePaymentCommand
 import commerce.order.payment.application.exception.AttemptInProgressException
-import commerce.order.payment.infra.tosspayments.FakeTossPayments.Fault
 import commerce.system.support.AbstractIntegrationTest
 import commerce.system.support.FaultyCouponHttp.Mode
+import commerce.system.support.FaultyTossPayments.Fault
 import commerce.system.support.TestClock
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContainExactly

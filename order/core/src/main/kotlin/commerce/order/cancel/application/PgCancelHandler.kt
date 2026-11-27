@@ -24,7 +24,7 @@ class PgCancelHandler(
         amount: Long,
         reason: String,
     ): PgCancelRequest {
-        return pgCancelRequestRepository.recordIfAbsent(
+        return pgCancelRequestRepository.record(
             PgCancelRequest(
                 key = key,
                 attemptId = attemptId,

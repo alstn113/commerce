@@ -12,7 +12,7 @@ interface ProductRepository {
         price: Long,
     )
 
-    fun tryDecreaseStock(
+    fun decreaseStock(
         productId: Long,
         quantity: Int,
     ): Boolean

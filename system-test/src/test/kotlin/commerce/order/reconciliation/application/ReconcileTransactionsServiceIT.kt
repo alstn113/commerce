@@ -3,11 +3,11 @@ package commerce.order.reconciliation.application
 import commerce.order.cancel.application.dto.CancelOrderCommand
 import commerce.order.common.domain.CancelFault
 import commerce.order.payment.application.dto.PreparePaymentCommand
-import commerce.order.payment.infra.tosspayments.FakeTossPayments.Fault
 import commerce.order.reconciliation.application.dto.ReconcileTransactionsCommand
 import commerce.order.reconciliation.application.dto.TransactionReconciliationResult
 import commerce.order.reconciliation.domain.ReconciliationIssue
 import commerce.system.support.AbstractIntegrationTest
+import commerce.system.support.FaultyTossPayments.Fault
 import commerce.system.support.TestClock
 import commerce.system.support.toTimestamp
 import io.kotest.matchers.shouldBe

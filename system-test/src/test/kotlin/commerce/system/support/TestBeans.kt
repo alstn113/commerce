@@ -3,7 +3,6 @@ package commerce.system.support
 import commerce.order.config.CommerceProperties
 import commerce.order.outbox.infra.coupon.RestCouponHttp
 import commerce.order.outbox.infra.kafka.KafkaEventPublisher
-import commerce.order.payment.infra.tosspayments.FakeTossPayments
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Primary
@@ -36,7 +35,7 @@ class TestBeans {
 
     @Bean
     @Primary
-    fun testTossPayments(): FakeTossPayments {
-        return FakeTossPayments(TestClock)
+    fun testTossPayments(): FaultyTossPayments {
+        return FaultyTossPayments(TestClock)
     }
 }

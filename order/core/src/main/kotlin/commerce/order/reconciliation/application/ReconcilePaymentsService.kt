@@ -24,16 +24,20 @@ class ReconcilePaymentsService(
 
     operator fun invoke(): Int {
         val now = clock.instant()
-        val stuckAttempts = paymentAttemptRepository.stuck(now.minus(paymentPolicy.reconcileAfter))
+        val stuckAttempts = paymentAttemptRepository.findStuck(
+            updatedBefore = now.minus(paymentPolicy.reconcileAfter),
+            limit = BATCH_SIZE,
+        )
         stuckAttempts.forEach { stuckAttempt ->
-            runCatching { reconcileOne(stuckAttempt, now) }
-                .onFailure { exception ->
-                    handleFailure(
-                        stuckAttempt = stuckAttempt,
-                        now = now,
-                        exception = exception,
-                    )
-                }
+            try {
+                reconcileOne(stuckAttempt, now)
+            } catch (exception: Exception) {
+                handleFailure(
+                    stuckAttempt = stuckAttempt,
+                    now = now,
+                    exception = exception,
+                )
+            }
         }
         return stuckAttempts.size
     }
@@ -41,22 +45,29 @@ class ReconcilePaymentsService(
     private fun handleFailure(
         stuckAttempt: StuckAttempt,
         now: Instant,
-        exception: Throwable,
+        exception: Exception,
     ) {
         log.warn("reconcile {} failed, next round", stuckAttempt.id, exception)
-        val handedOver = isOverdue(stuckAttempt, now) &&
-            runCatching { moveToManualReview(stuckAttempt.id, clock.instant()) }.getOrDefault(false)
-        if (handedOver) {
+        if (isOverdue(stuckAttempt, now) && handOverAfterFailure(stuckAttempt.id)) {
             log.error("ALERT attempt {} could not be applied for 30m, handed to manual review", stuckAttempt.id)
             return
         }
-        runCatching {
+        try {
             paymentAttemptRepository.touch(
                 id = stuckAttempt.id,
                 now = clock.instant(),
             )
-        }.onFailure { touchException ->
-            log.warn("reconcile {} could not be pushed back", stuckAttempt.id, touchException)
+        } catch (pushBackException: Exception) {
+            log.warn("reconcile {} could not be pushed back", stuckAttempt.id, pushBackException)
+        }
+    }
+
+    private fun handOverAfterFailure(attemptId: String): Boolean {
+        try {
+            return moveToManualReview(attemptId, clock.instant())
+        } catch (exception: Exception) {
+            log.warn("reconcile {} could not be handed to manual review", attemptId, exception)
+            return false
         }
     }
 
@@ -71,7 +82,7 @@ class ReconcilePaymentsService(
         if (!claimed) {
             return
         }
-        val outcome = runCatching { lookUpOrConfirm(stuckAttempt) }.getOrDefault(PaymentOutcome.UNKNOWN)
+        val outcome = outcomeAtPg(stuckAttempt)
         if (outcome == PaymentOutcome.UNKNOWN) {
             if (isOverdue(stuckAttempt, now) && moveToManualReview(stuckAttempt.id, now)) {
                 log.error(
@@ -82,17 +93,23 @@ class ReconcilePaymentsService(
             return
         }
         paymentResultHandler.apply(
+            orderId = stuckAttempt.orderId,
             attemptId = stuckAttempt.id,
             outcome = outcome,
         )
     }
 
-    private fun lookUpOrConfirm(stuckAttempt: StuckAttempt): PaymentOutcome {
-        return paymentGatewayPort.outcomeOf(stuckAttempt.id) ?: paymentGatewayPort.confirm(
-            paymentKey = stuckAttempt.paymentKey,
-            attemptId = stuckAttempt.id,
-            amount = stuckAttempt.amount,
-        )
+    private fun outcomeAtPg(stuckAttempt: StuckAttempt): PaymentOutcome {
+        try {
+            return paymentGatewayPort.outcomeOf(stuckAttempt.id) ?: paymentGatewayPort.confirm(
+                paymentKey = stuckAttempt.paymentKey,
+                attemptId = stuckAttempt.id,
+                amount = stuckAttempt.amount,
+            )
+        } catch (exception: Exception) {
+            log.warn("reconcile {} PG lookup failed, treat as unknown", stuckAttempt.id, exception)
+            return PaymentOutcome.UNKNOWN
+        }
     }
 
     private fun isOverdue(
@@ -112,5 +129,9 @@ class ReconcilePaymentsService(
             to = AttemptStatus.MANUAL_REVIEW,
             now = now,
         )
+    }
+
+    companion object {
+        const val BATCH_SIZE = 200
     }
 }

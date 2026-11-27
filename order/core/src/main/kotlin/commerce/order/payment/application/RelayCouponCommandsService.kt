@@ -8,9 +8,9 @@ import commerce.order.outbox.application.port.CouponOutboxRepository
 import commerce.order.outbox.application.port.CouponPort
 import commerce.order.outbox.domain.CouponCommand
 import commerce.order.outbox.domain.CouponReply
-import commerce.order.outbox.domain.OrderEventType
 import commerce.order.outbox.domain.RejectKind
 import commerce.order.outbox.domain.backoffSeconds
+import commerce.order.outbox.domain.event.OrderEvent
 import commerce.order.payment.application.port.PaymentAttemptRepository
 import commerce.order.payment.domain.AttemptStatus
 import org.slf4j.LoggerFactory
@@ -58,8 +58,8 @@ class RelayCouponCommandsService(
             closeUnreadable(claimed, token)
             return
         }
-        val reply = sendOrRetryLater(claimed, command)
-        runCatching {
+        val reply = send(claimed, command)
+        try {
             transactionTemplate.execute {
                 record(
                     claimed = claimed,
@@ -68,12 +68,12 @@ class RelayCouponCommandsService(
                     reply = reply,
                 )
             }
-        }.onFailure { exception ->
+        } catch (exception: Exception) {
             log.warn("outbox {} record failed, lease will expire and it will be resent", claimed.id, exception)
         }
     }
 
-    private fun sendOrRetryLater(
+    private fun send(
         claimed: ClaimedCouponCommand,
         command: CouponCommand,
     ): CouponReply {
@@ -99,7 +99,7 @@ class RelayCouponCommandsService(
             claimed.usageId,
             claimed.unreadable,
         )
-        runCatching {
+        try {
             transactionTemplate.execute {
                 couponOutboxRepository.finish(
                     id = claimed.id,
@@ -108,6 +108,8 @@ class RelayCouponCommandsService(
                     result = "UNREADABLE ${claimed.unreadable}",
                 )
             }
+        } catch (exception: Exception) {
+            log.warn("outbox {} unreadable close failed, lease will expire", claimed.id, exception)
         }
     }
 
@@ -185,17 +187,31 @@ class RelayCouponCommandsService(
         claimed: ClaimedCouponCommand,
         reply: CouponReply.Done,
     ) {
-        orderRepository.setCouponResult(
+        orderRepository.updateCouponResult(
             orderId = claimed.orderId,
             result = reply.result,
         )
-        if (reply.result == COMPENSATED) {
-            orderEventRecorder.record(
-                orderId = claimed.orderId,
-                type = OrderEventType.COUPON_COMPENSATED,
-                data = mapOf("couponId" to reply.compensationCouponId, "expiresAt" to reply.expiresAt),
-            )
+        if (reply.result != COMPENSATED) {
+            return
         }
+        val couponId = reply.compensationCouponId
+        val expiresAt = reply.expiresAt
+        if (couponId == null || expiresAt == null) {
+            log.error(
+                "ALERT outbox {} order={} compensated without coupon id or expiry, no notification",
+                claimed.id,
+                claimed.orderId,
+            )
+            return
+        }
+        orderEventRecorder.record(
+            orderId = claimed.orderId,
+            userId = orderRepository.findUserId(claimed.orderId),
+            event = OrderEvent.CouponCompensated(
+                couponId = couponId,
+                expiresAt = expiresAt,
+            ),
+        )
     }
 
     private fun recordRejected(

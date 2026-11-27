@@ -1,11 +1,11 @@
 package commerce.order.outbox.infra.persistence
 
-import commerce.order.common.domain.CancelFault
 import commerce.order.outbox.application.dto.ClaimedCouponCommand
 import commerce.order.outbox.application.port.CouponOutboxRepository
 import commerce.order.outbox.domain.CouponCommand
-import commerce.order.outbox.domain.ReleaseReason
+import commerce.order.outbox.infra.coupon.dto.CouponUsageRequest
 import commerce.order.outbox.infra.persistence.entity.OutboxEntity
+import commerce.order.outbox.infra.persistence.entity.OutboxStatus
 import commerce.order.outbox.infra.persistence.repository.OutboxJpaRepository
 import commerce.order.outbox.infra.persistence.repository.OutboxQueryRepository
 import jakarta.persistence.EntityManager
@@ -33,8 +33,8 @@ class CouponOutboxPersistenceAdapter(
                 orderId = orderId,
                 command = command.name,
                 usageId = usageId,
-                payload = objectMapper.writeValueAsString(bodyOf(command)),
-                status = PENDING,
+                payload = objectMapper.writeValueAsString(CouponUsageRequest.from(command)),
+                status = OutboxStatus.PENDING,
                 nextAttemptAt = now,
                 createdAt = now,
             ),
@@ -70,20 +70,19 @@ class CouponOutboxPersistenceAdapter(
     }
 
     private fun toClaimed(entity: OutboxEntity): ClaimedCouponCommand {
-        val parsed = runCatching {
-            commandOf(
-                name = entity.command,
-                payload = entity.payload,
-            )
-        }
-        return ClaimedCouponCommand(
+        val claimed = ClaimedCouponCommand(
             id = checkNotNull(entity.id),
             orderId = entity.orderId,
             usageId = entity.usageId,
-            command = parsed.getOrNull(),
+            command = null,
             attempts = entity.attempts,
-            unreadable = parsed.exceptionOrNull()?.toString(),
         )
+        try {
+            val request = objectMapper.readValue(entity.payload, CouponUsageRequest.typeOf(entity.command))
+            return claimed.copy(command = request.toCommand())
+        } catch (exception: Exception) {
+            return claimed.copy(unreadable = exception.toString())
+        }
     }
 
     override fun finish(
@@ -93,9 +92,9 @@ class CouponOutboxPersistenceAdapter(
         result: String,
     ): Boolean {
         val status = if (done) {
-            DONE
+            OutboxStatus.DONE
         } else {
-            FAILED
+            OutboxStatus.FAILED
         }
         return outboxQueryRepository.finish(
             id = id,
@@ -111,11 +110,12 @@ class CouponOutboxPersistenceAdapter(
         nextAttemptAt: Instant,
         why: String,
     ): Boolean {
-        return outboxQueryRepository.postpone(
+        return outboxQueryRepository.retry(
             id = id,
             token = token,
             nextAttemptAt = nextAttemptAt,
             why = why,
+            countAttempt = false,
         )
     }
 
@@ -130,52 +130,11 @@ class CouponOutboxPersistenceAdapter(
             token = token,
             nextAttemptAt = nextAttemptAt,
             why = why,
+            countAttempt = true,
         )
     }
 
-    private fun bodyOf(command: CouponCommand): Map<String, Any?> {
-        return when (command) {
-            is CouponCommand.Confirm -> mapOf(
-                "discountAmount" to command.discountAmount,
-                "seq" to command.sequence,
-            )
-
-            is CouponCommand.Release -> mapOf(
-                "reason" to command.reason.name,
-                "seq" to command.sequence,
-            )
-
-            is CouponCommand.Restore -> mapOf(
-                "cancelCompletedAt" to command.cancelCompletedAt.toString(),
-                "fault" to command.fault.name,
-                "seq" to command.sequence,
-            )
-        }
-    }
-
-    private fun commandOf(
-        name: String,
-        payload: String,
-    ): CouponCommand {
-        val node = objectMapper.readTree(payload)
-        return when (name) {
-            "confirm" -> CouponCommand.Confirm(node.required("discountAmount").asLong())
-
-            "release" -> CouponCommand.Release(ReleaseReason.valueOf(node.required("reason").asText()))
-
-            "restore" -> CouponCommand.Restore(
-                cancelCompletedAt = Instant.parse(node.required("cancelCompletedAt").asText()),
-                fault = CancelFault.valueOf(node.required("fault").asText()),
-            )
-
-            else -> error("unknown command $name")
-        }
-    }
-
     companion object {
-        const val PENDING = "PENDING"
-        const val DONE = "DONE"
-        const val FAILED = "FAILED"
         const val RESULT_MAX_LENGTH = 200
     }
 }

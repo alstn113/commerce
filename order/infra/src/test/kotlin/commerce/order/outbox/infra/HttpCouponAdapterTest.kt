@@ -8,7 +8,8 @@ import commerce.order.outbox.domain.ReserveResult
 import commerce.order.outbox.infra.coupon.CouponHttp
 import commerce.order.outbox.infra.coupon.CouponUnavailableException
 import commerce.order.outbox.infra.coupon.HttpCouponAdapter
-import commerce.order.outbox.infra.coupon.dto.CouponResponse
+import commerce.order.outbox.infra.coupon.dto.CouponUsageRequest
+import commerce.order.outbox.infra.coupon.dto.CouponUsageResponse
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
@@ -16,6 +17,9 @@ import io.kotest.matchers.types.shouldBeInstanceOf
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import org.springframework.http.ResponseEntity
+import tools.jackson.databind.json.JsonMapper
+import tools.jackson.module.kotlin.KotlinModule
 
 class HttpCouponAdapterTest :
     DescribeSpec({
@@ -27,12 +31,9 @@ class HttpCouponAdapterTest :
 
         fun respond(
             status: Int,
-            body: Map<String, Any?>,
+            body: CouponUsageResponse,
         ) {
-            every { couponHttp.post(any(), any()) } returns CouponResponse(
-                status = status,
-                body = body,
-            )
+            every { couponHttp.post(any(), any()) } returns ResponseEntity.status(status).body(body)
         }
 
         fun reserve(): ReserveResult {
@@ -47,7 +48,7 @@ class HttpCouponAdapterTest :
 
         describe("send") {
             it("명령 이름과 순번을 쿠폰 서비스 본문 모양으로 보낸다") {
-                respond(status = 200, body = mapOf("result" to "RELEASED"))
+                respond(status = 200, body = CouponUsageResponse(result = "RELEASED"))
                 val reply = httpCouponAdapter.send(
                     usageId = "a_1",
                     command = CouponCommand.Release(ReleaseReason.PAYMENT_FAILED),
@@ -60,13 +61,25 @@ class HttpCouponAdapterTest :
                 verify {
                     couponHttp.post(
                         path = "/internal/usages/a_1/release",
-                        body = mapOf("reason" to "PAYMENT_FAILED", "seq" to 3),
+                        body = CouponUsageRequest.Release(
+                            reason = ReleaseReason.PAYMENT_FAILED,
+                            sequence = 3,
+                        ),
                     )
                 }
             }
+            it("명령 본문은 쿠폰 서비스가 읽는 JSON 모양이다") {
+                val jsonMapper = JsonMapper.builder().addModule(KotlinModule.Builder().build()).build()
+                val release = CouponUsageRequest.from(CouponCommand.Release(ReleaseReason.PAYMENT_FAILED))
+                jsonMapper.writeValueAsString(release) shouldBe """{"reason":"PAYMENT_FAILED","seq":3}"""
+                val written = jsonMapper.writeValueAsString(CouponUsageRequest.from(CouponCommand.Confirm(1)))
+                written shouldBe """{"discountAmount":1,"seq":2}"""
+                jsonMapper.readValue(written, CouponUsageRequest.typeOf("confirm")).toCommand() shouldBe
+                    CouponCommand.Confirm(1)
+            }
             it("425·429·5xx·응답 없음은 나중에 다시로 본다") {
                 listOf(425, 429, 500, 503).forEach { status ->
-                    respond(status = status, body = mapOf("code" to "X"))
+                    respond(status = status, body = CouponUsageResponse(code = "X"))
                     httpCouponAdapter.send(usageId = "a_1", command = CouponCommand.Confirm(1))
                         .shouldBeInstanceOf<CouponReply.RetryLater>()
                 }
@@ -82,7 +95,7 @@ class HttpCouponAdapterTest :
                     404 to ("USAGE_NOT_FOUND" to RejectKind.NOT_FOUND),
                     400 to ("BAD_SEQ" to RejectKind.BAD_REQUEST),
                 ).forEach { (status, expected) ->
-                    respond(status = status, body = mapOf("code" to expected.first))
+                    respond(status = status, body = CouponUsageResponse(code = expected.first))
                     val rejected = httpCouponAdapter.send(
                         usageId = "a_1",
                         command = CouponCommand.Confirm(1),
@@ -95,11 +108,11 @@ class HttpCouponAdapterTest :
 
         describe("reserve") {
             it("200은 예약, 4xx는 거절, 5xx·응답 없음은 모름으로 본다") {
-                respond(status = 200, body = mapOf("usageId" to "a_1", "discountAmount" to 3000))
+                respond(status = 200, body = CouponUsageResponse(usageId = "a_1", discountAmount = 3000))
                 reserve() shouldBe ReserveResult.Reserved(usageId = "a_1", discountAmount = 3000)
-                respond(status = 409, body = mapOf("code" to "COUPON_HELD"))
+                respond(status = 409, body = CouponUsageResponse(code = "COUPON_HELD"))
                 reserve() shouldBe ReserveResult.Refused(status = 409, reason = "COUPON_HELD")
-                respond(status = 503, body = emptyMap())
+                respond(status = 503, body = CouponUsageResponse())
                 reserve() shouldBe ReserveResult.Unknown
                 every { couponHttp.post(any(), any()) } throws CouponUnavailableException()
                 reserve() shouldBe ReserveResult.Unknown

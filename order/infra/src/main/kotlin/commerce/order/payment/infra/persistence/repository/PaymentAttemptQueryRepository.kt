@@ -5,21 +5,16 @@ import com.querydsl.core.types.Expression
 import com.querydsl.core.types.dsl.BooleanExpression
 import com.querydsl.jpa.JPAExpressions
 import com.querydsl.jpa.impl.JPAQueryFactory
-import commerce.order.common.infra.persistence.executeFresh
 import commerce.order.order.infra.persistence.entity.QOrderEntity
 import commerce.order.order.infra.persistence.entity.QOrderUnitEntity
 import commerce.order.payment.domain.AttemptStatus
 import commerce.order.payment.domain.OurPayment
 import commerce.order.payment.infra.persistence.entity.QPaymentAttemptEntity
-import jakarta.persistence.EntityManager
 import org.springframework.stereotype.Repository
 import java.time.Instant
 
 @Repository
-class PaymentAttemptQueryRepository(
-    private val queryFactory: JPAQueryFactory,
-    private val entityManager: EntityManager,
-) {
+class PaymentAttemptQueryRepository(private val queryFactory: JPAQueryFactory) {
     private val attempt = QPaymentAttemptEntity.paymentAttemptEntity
     private val order = QOrderEntity.orderEntity
     private val unit = QOrderUnitEntity.orderUnitEntity
@@ -33,10 +28,10 @@ class PaymentAttemptQueryRepository(
         val update =
             queryFactory
                 .update(attempt)
-                .set(attempt.status, to.name)
+                .set(attempt.status, to)
                 .set(attempt.updatedAt, now)
-                .where(attempt.id.eq(id), attempt.status.`in`(from.map { status -> status.name }))
-        return entityManager.executeFresh(update) == 1L
+                .where(attempt.id.eq(id), attempt.status.`in`(from))
+        return update.execute() == 1L
     }
 
     fun ready(
@@ -48,12 +43,12 @@ class PaymentAttemptQueryRepository(
         val update =
             queryFactory
                 .update(attempt)
-                .set(attempt.status, AttemptStatus.READY.name)
+                .set(attempt.status, AttemptStatus.READY)
                 .set(attempt.discount, discount)
                 .set(attempt.amount, amount)
                 .set(attempt.updatedAt, now)
-                .where(attempt.id.eq(id), attempt.status.eq(AttemptStatus.RESERVING.name))
-        return entityManager.executeFresh(update) == 1L
+                .where(attempt.id.eq(id), attempt.status.eq(AttemptStatus.RESERVING))
+        return update.execute() == 1L
     }
 
     fun revertUnsent(
@@ -64,14 +59,14 @@ class PaymentAttemptQueryRepository(
         val update =
             queryFactory
                 .update(attempt)
-                .set(attempt.status, AttemptStatus.READY.name)
+                .set(attempt.status, AttemptStatus.READY)
                 .set(attempt.updatedAt, now)
                 .where(
                     attempt.id.eq(id),
-                    attempt.status.eq(AttemptStatus.PAYING.name),
+                    attempt.status.eq(AttemptStatus.PAYING),
                     attempt.updatedAt.lt(untouchedBefore),
                 )
-        return entityManager.executeFresh(update) == 1L
+        return update.execute() == 1L
     }
 
     fun approve(
@@ -82,11 +77,11 @@ class PaymentAttemptQueryRepository(
         val update =
             queryFactory
                 .update(attempt)
-                .set(attempt.status, AttemptStatus.APPROVED.name)
+                .set(attempt.status, AttemptStatus.APPROVED)
                 .set(attempt.approvedAt, now)
                 .set(attempt.updatedAt, now)
-                .where(attempt.id.eq(id), attempt.status.eq(from.name))
-        return entityManager.executeFresh(update) == 1L
+                .where(attempt.id.eq(id), attempt.status.eq(from))
+        return update.execute() == 1L
     }
 
     fun moveByUsage(
@@ -98,10 +93,10 @@ class PaymentAttemptQueryRepository(
         val update =
             queryFactory
                 .update(attempt)
-                .set(attempt.status, to.name)
+                .set(attempt.status, to)
                 .set(attempt.updatedAt, now)
-                .where(attempt.usageId.eq(usageId), attempt.status.eq(from.name))
-        entityManager.executeFresh(update)
+                .where(attempt.usageId.eq(usageId), attempt.status.eq(from))
+        update.execute()
     }
 
     fun ledgers(ids: Collection<String>): List<OurPayment> {
@@ -161,7 +156,7 @@ class PaymentAttemptQueryRepository(
     private fun Tuple.toOurPayment(canceledSum: Expression<Long>): OurPayment {
         return OurPayment(
             attemptId = checkNotNull(get(attempt.id)),
-            status = AttemptStatus.valueOf(checkNotNull(get(attempt.status))),
+            status = checkNotNull(get(attempt.status)),
             approvedAt = get(attempt.approvedAt),
             amount = get(attempt.amount),
             canceledAmount = get(canceledSum) ?: 0L,

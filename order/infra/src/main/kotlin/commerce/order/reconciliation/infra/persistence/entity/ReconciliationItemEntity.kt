@@ -1,8 +1,11 @@
 package commerce.order.reconciliation.infra.persistence.entity
 
 import commerce.order.reconciliation.application.dto.ReconciliationItem
+import commerce.order.reconciliation.domain.ReconciliationIssue
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
+import jakarta.persistence.EnumType
+import jakarta.persistence.Enumerated
 import jakarta.persistence.GeneratedValue
 import jakarta.persistence.GenerationType
 import jakarta.persistence.Id
@@ -17,7 +20,8 @@ class ReconciliationItemEntity(
     var id: Long? = null,
     var runId: Long,
     var attemptId: String,
-    var issue: String,
+    @Enumerated(EnumType.STRING)
+    var issue: ReconciliationIssue,
     var ours: String,
     @Column(name = "pg")
     var pgSnapshot: String,
@@ -36,7 +40,7 @@ class ReconciliationItemEntity(
             return ReconciliationItemEntity(
                 runId = runId,
                 attemptId = item.attemptId,
-                issue = item.issue.name,
+                issue = item.issue,
                 ours = item.ours.take(VALUE_MAX_LENGTH),
                 pgSnapshot = item.pgSnapshot.take(VALUE_MAX_LENGTH),
                 action = item.action.take(ACTION_MAX_LENGTH),

@@ -44,6 +44,7 @@ class ConfirmPaymentService(
             )
         } catch (exception: PgUnavailableException) {
             paymentResultHandler.notSent(
+                orderId = command.orderId,
                 attemptId = command.attemptId,
                 startedAt = startedAt,
             )
@@ -65,6 +66,7 @@ class ConfirmPaymentService(
             )
         }
         paymentResultHandler.apply(
+            orderId = command.orderId,
             attemptId = command.attemptId,
             outcome = outcome,
         )

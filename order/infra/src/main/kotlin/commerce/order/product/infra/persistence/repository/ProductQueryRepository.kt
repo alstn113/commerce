@@ -1,19 +1,14 @@
 package commerce.order.product.infra.persistence.repository
 
 import com.querydsl.jpa.impl.JPAQueryFactory
-import commerce.order.common.infra.persistence.executeFresh
 import commerce.order.product.infra.persistence.entity.QProductEntity
-import jakarta.persistence.EntityManager
 import org.springframework.stereotype.Repository
 
 @Repository
-class ProductQueryRepository(
-    private val queryFactory: JPAQueryFactory,
-    private val entityManager: EntityManager,
-) {
+class ProductQueryRepository(private val queryFactory: JPAQueryFactory) {
     private val product = QProductEntity.productEntity
 
-    fun decreaseStockIfEnough(
+    fun decreaseStock(
         productId: Long,
         quantity: Int,
     ): Boolean {
@@ -22,7 +17,7 @@ class ProductQueryRepository(
                 .update(product)
                 .set(product.stock, product.stock.subtract(quantity))
                 .where(product.id.eq(productId), product.stock.goe(quantity))
-        return entityManager.executeFresh(update) == 1L
+        return update.execute() == 1L
     }
 
     fun stockOf(productIds: Collection<Long>): Map<Long, Int> {

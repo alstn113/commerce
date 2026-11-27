@@ -1,15 +1,19 @@
 package commerce.order.outbox.infra.coupon
 
-import commerce.order.outbox.infra.coupon.dto.CouponResponse
+import commerce.order.outbox.infra.coupon.dto.CouponUsageResponse
+import org.slf4j.LoggerFactory
+import org.springframework.http.ResponseEntity
 import org.springframework.http.client.SimpleClientHttpRequestFactory
 import org.springframework.web.client.ResourceAccessException
 import org.springframework.web.client.RestClient
+import org.springframework.web.client.RestClientException
 import java.time.Duration
 
 class RestCouponHttp(
     baseUrl: String,
     internalServiceToken: String,
 ) : CouponHttp {
+    private val log = LoggerFactory.getLogger(javaClass)
     private val restClient = RestClient
         .builder()
         .baseUrl(baseUrl)
@@ -23,28 +27,38 @@ class RestCouponHttp(
 
     override fun post(
         path: String,
-        body: Map<String, Any?>,
-    ): CouponResponse {
-        return call { restClient.post().uri(path).body(body) }
-    }
-
-    override fun get(path: String): CouponResponse {
-        return call { restClient.get().uri(path) }
-    }
-
-    @Suppress("UNCHECKED_CAST")
-    private fun call(request: () -> RestClient.RequestHeadersSpec<*>): CouponResponse {
-        return try {
-            val response = request().exchange { _, clientResponse ->
-                val body = runCatching { clientResponse.bodyTo(Map::class.java) as Map<String, Any?>? }.getOrNull()
-                CouponResponse(
-                    status = clientResponse.statusCode.value(),
-                    body = body ?: emptyMap(),
-                )
-            }
-            checkNotNull(response)
+        body: Any,
+    ): ResponseEntity<CouponUsageResponse> {
+        try {
+            val response = restClient
+                .post()
+                .uri(path)
+                .body(body)
+                .exchange { _, clientResponse ->
+                    ResponseEntity
+                        .status(clientResponse.statusCode)
+                        .body(readBody(path, clientResponse))
+                }
+            return checkNotNull(response)
         } catch (exception: ResourceAccessException) {
             throw CouponUnavailableException(exception)
+        }
+    }
+
+    private fun readBody(
+        path: String,
+        clientResponse: RestClient.RequestHeadersSpec.ConvertibleClientHttpResponse,
+    ): CouponUsageResponse {
+        try {
+            return clientResponse.bodyTo(CouponUsageResponse::class.java) ?: CouponUsageResponse()
+        } catch (exception: RestClientException) {
+            log.warn(
+                "coupon {} {} body unreadable: {}",
+                path,
+                clientResponse.statusCode,
+                exception.javaClass.simpleName,
+            )
+            return CouponUsageResponse()
         }
     }
 

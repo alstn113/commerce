@@ -1,11 +1,12 @@
 package commerce.order.reconciliation.application.port
 
 import commerce.order.reconciliation.application.dto.ReconciliationItem
+import commerce.order.reconciliation.domain.ReconciliationKind
 import java.time.Instant
 
 interface ReconciliationRepository {
     fun startRun(
-        kind: String,
+        kind: ReconciliationKind,
         from: Instant,
         to: Instant,
         now: Instant,
@@ -25,10 +26,10 @@ interface ReconciliationRepository {
         now: Instant,
     )
 
-    fun lastFinishedTo(kind: String): Instant?
+    fun lastFinishedTo(kind: ReconciliationKind): Instant?
 
     fun finishedWindowsFrom(
-        kind: String,
+        kind: ReconciliationKind,
         from: Instant,
     ): List<Instant>
 }

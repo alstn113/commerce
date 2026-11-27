@@ -7,6 +7,7 @@ spring:
       ddl-auto: validate
     properties:
       hibernate.type.preferred_instant_jdbc_type: TIMESTAMP
+      hibernate.type.prefer_native_enum_types: false
   application:
     name: order-service
   datasource:

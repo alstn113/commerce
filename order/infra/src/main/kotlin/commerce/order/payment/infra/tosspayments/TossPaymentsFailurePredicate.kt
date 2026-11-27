@@ -1,5 +1,7 @@
 package commerce.order.payment.infra.tosspayments
 
+import org.springframework.http.HttpStatus
+import org.springframework.http.HttpStatusCode
 import java.util.function.Predicate
 
 class TossPaymentsFailurePredicate : Predicate<Throwable> {
@@ -10,11 +12,7 @@ class TossPaymentsFailurePredicate : Predicate<Throwable> {
         if (throwable !is TossPaymentsApiException) {
             return false
         }
-        return throwable.httpStatus == TOO_MANY_REQUESTS || throwable.httpStatus >= SERVER_ERROR
-    }
-
-    companion object {
-        const val TOO_MANY_REQUESTS = 429
-        const val SERVER_ERROR = 500
+        val status = HttpStatusCode.valueOf(throwable.httpStatus)
+        return status.isSameCodeAs(HttpStatus.TOO_MANY_REQUESTS) || status.is5xxServerError
     }
 }

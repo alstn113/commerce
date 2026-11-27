@@ -4,8 +4,8 @@ import commerce.order.cancel.application.dto.PgCancelRequest
 import commerce.order.order.application.OrderEventRecorder
 import commerce.order.order.application.dto.HeldOrder
 import commerce.order.order.application.port.OrderRepository
-import commerce.order.outbox.domain.OrderEventType
 import commerce.order.outbox.domain.ReleaseReason
+import commerce.order.outbox.domain.event.OrderEvent
 import commerce.order.payment.application.AttemptReleaseHandler
 import commerce.order.payment.domain.AttemptStatus
 import org.slf4j.LoggerFactory
@@ -25,10 +25,13 @@ class CancelHeldOrdersService(
     private val log = LoggerFactory.getLogger(javaClass)
 
     operator fun invoke(): Int {
-        val heldOrderIds = orderRepository.heldIds()
+        val heldOrderIds = orderRepository.findHeldIds()
         heldOrderIds.forEach { orderId ->
-            runCatching { cancelOne(orderId) }
-                .onFailure { exception -> log.error("ALERT hold cancel failed order={}", orderId, exception) }
+            try {
+                cancelOne(orderId)
+            } catch (exception: Exception) {
+                log.error("ALERT hold cancel failed order={}", orderId, exception)
+            }
         }
         return heldOrderIds.size
     }
@@ -65,8 +68,11 @@ class CancelHeldOrdersService(
             )
             orderEventRecorder.record(
                 orderId = orderId,
-                type = OrderEventType.CANCELED,
-                data = mapOf("refundAmount" to heldOrder.remainingPaid, "reason" to COUPON_CONFIRM_REJECTED),
+                userId = heldOrder.userId,
+                event = OrderEvent.Canceled(
+                    refundAmount = heldOrder.remainingPaid,
+                    reason = COUPON_CONFIRM_REJECTED,
+                ),
             )
         }
     }

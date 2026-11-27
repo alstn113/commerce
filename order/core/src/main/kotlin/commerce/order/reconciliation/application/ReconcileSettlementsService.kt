@@ -8,6 +8,7 @@ import commerce.order.reconciliation.application.dto.ReconciliationItem
 import commerce.order.reconciliation.application.dto.SettlementReconciliationResult
 import commerce.order.reconciliation.application.port.ReconciliationRepository
 import commerce.order.reconciliation.domain.ReconciliationIssue
+import commerce.order.reconciliation.domain.ReconciliationKind
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import java.time.Clock
@@ -35,22 +36,24 @@ class ReconcileSettlementsService(
         val oldest = yesterday.minusDays(MAX_CATCH_UP_DAYS - 1)
         val finishedDays = reconciliationRepository
             .finishedWindowsFrom(
-                kind = KIND,
+                kind = ReconciliationKind.SETTLEMENT,
                 from = oldest.atStartOfDay(ZONE).toInstant(),
             ).map { windowFrom -> LocalDate.ofInstant(windowFrom, ZONE) }
             .toSet()
         return generateSequence(oldest) { day -> day.plusDays(1) }
             .takeWhile { day -> !day.isAfter(yesterday) }
             .filter { day -> day !in finishedDays }
-            .mapNotNull { day -> runOrAlert(day) }
+            .mapNotNull { day -> runDay(day) }
             .toList()
     }
 
-    private fun runOrAlert(day: LocalDate): SettlementReconciliationResult? {
-        return runCatching { run(day) }
-            .onFailure { exception ->
-                log.error("ALERT settlement reconcile {} failed, will retry next run", day, exception)
-            }.getOrNull()
+    private fun runDay(day: LocalDate): SettlementReconciliationResult? {
+        try {
+            return run(day)
+        } catch (exception: Exception) {
+            log.error("ALERT settlement reconcile {} failed, will retry next run", day, exception)
+            return null
+        }
     }
 
     private fun run(soldDate: LocalDate): SettlementReconciliationResult {
@@ -60,11 +63,11 @@ class ReconcileSettlementsService(
             return SettlementReconciliationResult.unfinished()
         }
         val settlements = paymentGatewayPort.settlements(soldDate)
-        val ourAttemptIds = paymentAttemptRepository.approvedBetween(
+        val ourAttemptIds = paymentAttemptRepository.findApprovedBetween(
             from = from,
             to = to,
         ) +
-            paymentAttemptRepository.canceledBetween(
+            paymentAttemptRepository.findCanceledBetween(
                 from = from,
                 to = to,
             )
@@ -73,7 +76,7 @@ class ReconcileSettlementsService(
             return SettlementReconciliationResult.unfinished()
         }
         val runId = reconciliationRepository.startRun(
-            kind = KIND,
+            kind = ReconciliationKind.SETTLEMENT,
             from = from,
             to = to,
             now = clock.instant(),
@@ -178,7 +181,6 @@ class ReconcileSettlementsService(
     }
 
     companion object {
-        const val KIND = "SETTLEMENT"
         const val MAX_CATCH_UP_DAYS = 31L
         const val MANUAL_REVIEW_ACTION = "사람 확인"
         val ZONE: ZoneId = ZoneId.of("Asia/Seoul")

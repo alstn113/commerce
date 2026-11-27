@@ -12,8 +12,8 @@ import java.time.Instant
 @Transactional
 class PgCancelRequestPersistenceAdapter(private val pgCancelRequestJpaRepository: PgCancelRequestJpaRepository) :
     PgCancelRequestRepository {
-    override fun recordIfAbsent(request: PgCancelRequest): PgCancelRequest {
-        pgCancelRequestJpaRepository.insertIfAbsent(
+    override fun record(request: PgCancelRequest): PgCancelRequest {
+        pgCancelRequestJpaRepository.insert(
             key = request.key,
             attemptId = request.attemptId,
             paymentKey = request.paymentKey,

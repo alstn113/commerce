@@ -15,6 +15,7 @@ import commerce.order.reconciliation.application.dto.ReconciliationItem
 import commerce.order.reconciliation.application.dto.TransactionReconciliationResult
 import commerce.order.reconciliation.application.port.ReconciliationRepository
 import commerce.order.reconciliation.domain.ReconciliationIssue
+import commerce.order.reconciliation.domain.ReconciliationKind
 import commerce.order.reconciliation.domain.service.Reconciliation
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -41,7 +42,7 @@ class ReconcileTransactionsService(
     ): TransactionReconciliationResult {
         val to = command.to ?: clock.instant()
         val normalFrom = to.minus(OVERLAP)
-        val lastFinishedTo = reconciliationRepository.lastFinishedTo(KIND)
+        val lastFinishedTo = reconciliationRepository.lastFinishedTo(ReconciliationKind.TRANSACTION)
         val from = command.from ?: catchUpFrom(
             lastFinishedTo = lastFinishedTo,
             normalFrom = normalFrom,
@@ -67,7 +68,7 @@ class ReconcileTransactionsService(
         to: Instant,
     ): TransactionReconciliationResult {
         val runId = reconciliationRepository.startRun(
-            kind = KIND,
+            kind = ReconciliationKind.TRANSACTION,
             from = from,
             to = to,
             now = clock.instant(),
@@ -77,11 +78,11 @@ class ReconcileTransactionsService(
             to = to,
         )
         val canceledByUs = paymentAttemptRepository
-            .canceledBetween(
+            .findCanceledBetween(
                 from = from,
                 to = to,
             ).toSet()
-        val approvedByUs = paymentAttemptRepository.approvedBetween(
+        val approvedByUs = paymentAttemptRepository.findApprovedBetween(
             from = from,
             to = to,
         )
@@ -105,15 +106,15 @@ class ReconcileTransactionsService(
                     hadCancel = attemptId in pgCanceled || attemptId in canceledByUs,
                 )
             }.forEach { attemptId ->
-                runCatching { checkOne(runId, attemptId) }
-                    .onSuccess { issue ->
-                        if (issue != null) {
-                            issues.merge(issue, 1, Int::plus)
-                        }
-                    }.onFailure { exception ->
-                        failed++
-                        log.warn("reconcile {} failed, next round", attemptId, exception)
+                try {
+                    val issue = checkOne(runId, attemptId)
+                    if (issue != null) {
+                        issues.merge(issue, 1, Int::plus)
                     }
+                } catch (exception: Exception) {
+                    failed++
+                    log.warn("reconcile {} failed, next round", attemptId, exception)
+                }
             }
         if (failed > 0) {
             log.error("ALERT reconcile run {} left {} attempts unchecked; window stays open", runId, failed)
@@ -171,6 +172,7 @@ class ReconcileTransactionsService(
     ): String {
         if (issue == ReconciliationIssue.APPLY_APPROVAL) {
             paymentResultHandler.apply(
+                orderId = checkNotNull(paymentAttemptRepository.find(attemptId)).orderId,
                 attemptId = attemptId,
                 outcome = PaymentOutcome.APPROVED,
             )
@@ -228,7 +230,6 @@ class ReconcileTransactionsService(
     }
 
     companion object {
-        const val KIND = "TRANSACTION"
         const val MANUAL_REVIEW_ACTION = "사람 확인"
         const val NET_CANCEL_REASON = "주문 종료 뒤 확인된 승인 취소(망취소)"
         val OVERLAP: Duration = Duration.ofHours(2)

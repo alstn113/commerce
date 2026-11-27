@@ -10,25 +10,14 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 
-class FakeTossPayments(
+open class FakeTossPayments(
     private val clock: Clock,
     private val latency: Duration = Duration.ZERO,
 ) : TossPaymentsClient {
-    enum class Fault {
-        DECLINE,
-        TIMEOUT_BEFORE,
-        TIMEOUT_AFTER_APPROVE,
-        PROCESSING,
-        PROVIDER_ERROR,
-        CARD_COMPANY_TIMEOUT,
-        CARD_COMPANY_REJECT,
-    }
-
-    private class Payment(
+    protected class Payment(
         val paymentKey: String,
         val orderId: String,
         val amount: Long,
@@ -38,7 +27,7 @@ class FakeTossPayments(
         var canceled = 0L
         var cardPending = false
 
-        fun toTossPayment(): PaymentLookupResponse {
+        fun toResponse(): PaymentLookupResponse {
             return PaymentLookupResponse(
                 paymentKey = paymentKey,
                 orderId = orderId,
@@ -50,71 +39,9 @@ class FakeTossPayments(
     }
 
     private val recordedTransactions = CopyOnWriteArrayList<TransactionResponse>()
-    private val paymentsByOrderId = ConcurrentHashMap<String, Payment>()
+    protected val paymentsByOrderId = ConcurrentHashMap<String, Payment>()
     private val firstResponses = ConcurrentHashMap<String, Result<PaymentLookupResponse>>()
-    private val faults = ConcurrentLinkedQueue<Fault>()
     val confirmCalls = AtomicInteger()
-    val lookups = AtomicInteger()
-
-    @Volatile var down = false
-
-    @Volatile var lookupDown = false
-
-    fun inject(vararg injected: Fault): Boolean {
-        return faults.addAll(injected)
-    }
-
-    fun pendingFaults(): Int {
-        return faults.size
-    }
-
-    fun canceledAmount(orderId: String): Long {
-        return paymentsByOrderId[orderId]?.canceled ?: 0
-    }
-
-    fun reset() {
-        paymentsByOrderId.clear()
-        firstResponses.clear()
-        faults.clear()
-        recordedTransactions.clear()
-        confirmCalls.set(0)
-        lookups.set(0)
-        down = false
-        lookupDown = false
-    }
-
-    @Synchronized
-    fun resolveCardCompany(
-        orderId: String,
-        approved: Boolean,
-    ) {
-        val payment = checkNotNull(paymentsByOrderId[orderId])
-        check(payment.cardPending)
-        payment.cardPending = false
-        payment.status = if (approved) {
-            DONE
-        } else {
-            ABORTED
-        }
-        if (approved) {
-            recordTransaction(
-                payment = payment,
-                status = DONE,
-                amount = payment.amount,
-            )
-        }
-    }
-
-    @Synchronized
-    fun forceApprove(orderId: String) {
-        val payment = checkNotNull(paymentsByOrderId[orderId])
-        payment.status = DONE
-        recordTransaction(
-            payment = payment,
-            status = DONE,
-            amount = payment.amount,
-        )
-    }
 
     fun authenticate(
         orderId: String,
@@ -139,63 +66,32 @@ class FakeTossPayments(
         if (!latency.isZero) {
             Thread.sleep(latency.toMillis())
         }
-        return synchronized(this) {
-            confirmLocked(
+        synchronized(this) {
+            confirmCalls.incrementAndGet()
+            checkAvailable()
+            val responseKey = "confirm|$idempotencyKey"
+            val firstResponse = firstResponses[responseKey]
+            if (firstResponse != null) {
+                return firstResponse.getOrThrow()
+            }
+            return confirmFirst(
                 paymentKey = paymentKey,
                 orderId = orderId,
                 amount = amount,
-                idempotencyKey = idempotencyKey,
+                responseKey = responseKey,
             )
         }
     }
 
-    private fun confirmLocked(
+    protected open fun checkAvailable() {
+    }
+
+    protected open fun confirmFirst(
         paymentKey: String,
         orderId: String,
         amount: Long,
-        idempotencyKey: String,
+        responseKey: String,
     ): PaymentLookupResponse {
-        confirmCalls.incrementAndGet()
-        if (down) {
-            throw PgTimeoutException()
-        }
-        val responseKey = "confirm|$idempotencyKey"
-        firstResponses[responseKey]?.let { firstResponse -> return firstResponse.getOrThrow() }
-        when (faults.poll()) {
-            Fault.TIMEOUT_BEFORE -> throw PgTimeoutException()
-
-            Fault.PROCESSING -> throw TossPaymentsApiException(409, "IDEMPOTENT_REQUEST_PROCESSING")
-
-            Fault.PROVIDER_ERROR -> throw TossPaymentsApiException(400, "PROVIDER_ERROR")
-
-            Fault.DECLINE -> return remember(responseKey) {
-                paymentsByOrderId[orderId]?.status = ABORTED
-                throw TossPaymentsApiException(403, "REJECT_CARD_PAYMENT")
-            }
-
-            Fault.TIMEOUT_AFTER_APPROVE -> {
-                remember(responseKey) {
-                    approve(
-                        paymentKey = paymentKey,
-                        orderId = orderId,
-                        amount = amount,
-                    )
-                }
-                throw PgTimeoutException()
-            }
-
-            Fault.CARD_COMPANY_TIMEOUT -> return remember(responseKey) {
-                paymentsByOrderId[orderId]?.cardPending = true
-                throw TossPaymentsApiException(500, "FAILED_CARD_COMPANY_RESPONSE")
-            }
-
-            Fault.CARD_COMPANY_REJECT -> return remember(responseKey) {
-                paymentsByOrderId[orderId]?.status = ABORTED
-                throw TossPaymentsApiException(403, "REJECT_CARD_COMPANY")
-            }
-
-            null -> Unit
-        }
         return remember(responseKey) {
             approve(
                 paymentKey = paymentKey,
@@ -205,14 +101,14 @@ class FakeTossPayments(
         }
     }
 
-    private fun approve(
+    protected fun approve(
         paymentKey: String,
         orderId: String,
         amount: Long,
     ): PaymentLookupResponse {
         val payment = paymentsByOrderId[orderId]?.takeIf { found -> found.paymentKey == paymentKey }
             ?: throw TossPaymentsApiException(404, "NOT_FOUND_PAYMENT_SESSION")
-        expireIfLate(payment)
+        expire(payment)
         if (payment.status == EXPIRED) {
             throw TossPaymentsApiException(404, "NOT_FOUND_PAYMENT_SESSION")
         }
@@ -228,17 +124,13 @@ class FakeTossPayments(
             status = DONE,
             amount = amount,
         )
-        return payment.toTossPayment()
+        return payment.toResponse()
     }
 
     override fun getByOrderId(orderId: String): PaymentLookupResponse? {
-        lookups.incrementAndGet()
-        if (down || lookupDown) {
-            throw PgTimeoutException()
-        }
         val payment = paymentsByOrderId[orderId] ?: return null
-        expireIfLate(payment)
-        return payment.toTossPayment()
+        expire(payment)
+        return payment.toResponse()
     }
 
     @Synchronized
@@ -249,7 +141,10 @@ class FakeTossPayments(
         idempotencyKey: String,
     ): PaymentLookupResponse {
         val responseKey = "cancel|$idempotencyKey"
-        firstResponses[responseKey]?.let { firstResponse -> return firstResponse.getOrThrow() }
+        val firstResponse = firstResponses[responseKey]
+        if (firstResponse != null) {
+            return firstResponse.getOrThrow()
+        }
         return remember(responseKey) {
             cancelPayment(
                 paymentKey = paymentKey,
@@ -287,16 +182,13 @@ class FakeTossPayments(
             status = payment.status,
             amount = cancelAmount,
         )
-        return payment.toTossPayment()
+        return payment.toResponse()
     }
 
     override fun transactions(
         from: Instant,
         to: Instant,
     ): List<TransactionResponse> {
-        if (down) {
-            throw PgTimeoutException()
-        }
         return recordedTransactions
             .filter { transaction ->
                 !transaction.transactionAt.isBefore(from) && transaction.transactionAt.isBefore(to)
@@ -311,6 +203,13 @@ class FakeTossPayments(
         return recordedTransactions
             .filter { transaction -> LocalDate.ofInstant(transaction.transactionAt, SEOUL) == soldDate }
             .map { transaction -> settlementOf(transaction, soldDate) }
+    }
+
+    protected fun clear() {
+        paymentsByOrderId.clear()
+        firstResponses.clear()
+        recordedTransactions.clear()
+        confirmCalls.set(0)
     }
 
     private fun settlementOf(
@@ -335,7 +234,7 @@ class FakeTossPayments(
         )
     }
 
-    private fun recordTransaction(
+    protected fun recordTransaction(
         payment: Payment,
         status: String,
         amount: Long,
@@ -352,20 +251,25 @@ class FakeTossPayments(
         )
     }
 
-    private fun expireIfLate(payment: Payment) {
+    private fun expire(payment: Payment) {
         val late = clock.instant().isAfter(payment.authenticatedAt.plus(AUTHENTICATION_VALIDITY))
         if (payment.status == IN_PROGRESS && !payment.cardPending && late) {
             payment.status = EXPIRED
         }
     }
 
-    private fun remember(
-        key: String,
+    protected fun remember(
+        responseKey: String,
         block: () -> PaymentLookupResponse,
     ): PaymentLookupResponse {
-        val response = runCatching(block)
-        firstResponses[key] = response
-        return response.getOrThrow()
+        try {
+            val response = block()
+            firstResponses[responseKey] = Result.success(response)
+            return response
+        } catch (exception: TossPaymentsApiException) {
+            firstResponses[responseKey] = Result.failure(exception)
+            throw exception
+        }
     }
 
     companion object {

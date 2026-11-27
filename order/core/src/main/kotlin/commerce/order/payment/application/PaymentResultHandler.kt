@@ -4,10 +4,11 @@ import commerce.order.cart.application.port.CartRepository
 import commerce.order.common.application.PaymentPolicy
 import commerce.order.order.application.OrderEventRecorder
 import commerce.order.order.application.port.OrderRepository
+import commerce.order.order.domain.Order
 import commerce.order.outbox.application.port.CouponOutboxRepository
 import commerce.order.outbox.domain.CouponCommand
-import commerce.order.outbox.domain.OrderEventType
 import commerce.order.outbox.domain.ReleaseReason
+import commerce.order.outbox.domain.event.OrderEvent
 import commerce.order.payment.application.port.PaymentAttemptRepository
 import commerce.order.payment.domain.PaymentAttempt
 import commerce.order.payment.domain.PaymentOutcome
@@ -29,6 +30,7 @@ class PaymentResultHandler(
     private val transactionTemplate: TransactionTemplate,
 ) {
     fun apply(
+        orderId: Long,
         attemptId: String,
         outcome: PaymentOutcome,
     ) {
@@ -36,20 +38,32 @@ class PaymentResultHandler(
             return
         }
         transactionTemplate.execute {
-            applyLocked(
-                attemptId = attemptId,
-                outcome = outcome,
-            )
+            val order = checkNotNull(orderRepository.lock(orderId))
+            val attempt = checkNotNull(paymentAttemptRepository.lock(attemptId))
+            if (!attempt.status.awaitingPgResult) {
+                return@execute
+            }
+            if (outcome == PaymentOutcome.APPROVED) {
+                approve(
+                    order = order,
+                    attempt = attempt,
+                )
+            } else {
+                decline(
+                    order = order,
+                    attempt = attempt,
+                )
+            }
         }
     }
 
     fun notSent(
+        orderId: Long,
         attemptId: String,
         startedAt: Instant,
     ) {
         transactionTemplate.execute {
-            val owner = paymentAttemptRepository.find(attemptId) ?: return@execute
-            orderRepository.lock(owner.orderId)
+            orderRepository.lock(orderId)
             val reverted = paymentAttemptRepository.revertUnsent(
                 id = attemptId,
                 untouchedBefore = startedAt.plus(paymentPolicy.reconcileAfter),
@@ -57,35 +71,18 @@ class PaymentResultHandler(
             )
             if (reverted) {
                 orderRepository.revertToPending(
-                    orderId = owner.orderId,
+                    orderId = orderId,
                     attemptId = attemptId,
                 )
             }
         }
     }
 
-    private fun applyLocked(
-        attemptId: String,
-        outcome: PaymentOutcome,
-    ) {
-        val owner = paymentAttemptRepository.find(attemptId) ?: return
-        orderRepository.lock(owner.orderId)
-        val attempt = checkNotNull(paymentAttemptRepository.lock(attemptId))
-        if (!attempt.status.awaitingPgResult) {
-            return
-        }
-        val now = clock.instant()
-        if (outcome == PaymentOutcome.APPROVED) {
-            approve(attempt, now)
-        } else {
-            decline(attempt)
-        }
-    }
-
     private fun approve(
+        order: Order,
         attempt: PaymentAttempt,
-        now: Instant,
     ) {
+        val now = clock.instant()
         paymentAttemptRepository.approve(
             id = attempt.id,
             from = attempt.status,
@@ -93,40 +90,43 @@ class PaymentResultHandler(
         )
         check(
             orderRepository.markPaid(
-                orderId = attempt.orderId,
+                orderId = order.id,
                 attemptId = attempt.id,
             ),
         )
         val usageId = attempt.usageId
         if (usageId != null) {
             couponOutboxRepository.enqueue(
-                orderId = attempt.orderId,
+                orderId = order.id,
                 usageId = usageId,
                 command = CouponCommand.Confirm(attempt.discount),
                 now = now,
             )
         }
         orderEventRecorder.record(
-            orderId = attempt.orderId,
-            type = OrderEventType.PAID,
-            data = mapOf(
-                "paidAmount" to orderRepository.paidAmount(attempt.orderId),
-                "discountAmount" to attempt.discount,
+            orderId = order.id,
+            userId = order.userId,
+            event = OrderEvent.Paid(
+                paidAmount = order.paid,
+                discountAmount = attempt.discount,
             ),
         )
         cartRepository.removePurchased(
-            userId = orderRepository.userIdOf(attempt.orderId),
-            quantities = orderRepository.orderedQuantities(attempt.orderId),
+            userId = order.userId,
+            quantities = orderRepository.orderedQuantities(order.id),
         )
     }
 
-    private fun decline(attempt: PaymentAttempt) {
+    private fun decline(
+        order: Order,
+        attempt: PaymentAttempt,
+    ) {
         val reverted = orderRepository.revertToPending(
-            orderId = attempt.orderId,
+            orderId = order.id,
             attemptId = attempt.id,
         )
         attemptReleaseHandler.release(
-            orderId = attempt.orderId,
+            orderId = order.id,
             attemptId = attempt.id,
             usageId = attempt.usageId,
             from = setOf(attempt.status),
@@ -134,8 +134,9 @@ class PaymentResultHandler(
         )
         if (reverted) {
             orderEventRecorder.record(
-                orderId = attempt.orderId,
-                type = OrderEventType.PAYMENT_FAILED,
+                orderId = order.id,
+                userId = order.userId,
+                event = OrderEvent.PaymentFailed,
             )
         }
     }

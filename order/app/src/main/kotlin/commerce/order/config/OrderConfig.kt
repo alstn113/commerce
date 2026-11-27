@@ -5,12 +5,12 @@ import commerce.order.outbox.infra.coupon.CouponHttp
 import commerce.order.outbox.infra.coupon.RestCouponHttp
 import commerce.order.outbox.infra.kafka.ORDER_EVENTS_TOPIC
 import commerce.order.payment.infra.tosspayments.FakeTossPayments
-import commerce.order.payment.infra.tosspayments.TossPaymentsClient
 import org.apache.kafka.clients.admin.NewTopic
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import org.springframework.context.annotation.Profile
 import org.springframework.kafka.config.TopicBuilder
 import java.time.Clock
 
@@ -42,11 +42,12 @@ class OrderConfig {
     }
 
     @Bean
+    @Profile("local", "test")
     @ConditionalOnMissingBean
     fun tossPayments(
         clock: Clock,
         commerceProperties: CommerceProperties,
-    ): TossPaymentsClient {
+    ): FakeTossPayments {
         return FakeTossPayments(
             clock = clock,
             latency = commerceProperties.fakePgLatency,

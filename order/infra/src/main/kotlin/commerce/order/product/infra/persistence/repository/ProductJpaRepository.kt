@@ -18,7 +18,7 @@ interface ProductJpaRepository : JpaRepository<ProductEntity, Long> {
     )
     fun findAllForUpdate(ids: Collection<Long>): List<ProductEntity>
 
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Modifying
     @Query(
         """
         update ProductEntity product
@@ -31,7 +31,7 @@ interface ProductJpaRepository : JpaRepository<ProductEntity, Long> {
         price: Long,
     ): Int
 
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Modifying
     @Query(
         """
         update ProductEntity product

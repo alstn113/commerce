@@ -1,8 +1,11 @@
 package commerce.order.outbox.infra.persistence.entity
 
 import commerce.order.outbox.application.dto.ClaimedOrderEvent
+import commerce.order.outbox.infra.persistence.entity.OrderEventType
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
+import jakarta.persistence.EnumType
+import jakarta.persistence.Enumerated
 import jakarta.persistence.GeneratedValue
 import jakarta.persistence.GenerationType
 import jakarta.persistence.Id
@@ -19,10 +22,12 @@ class OrderEventEntity(
     var eventId: String,
     var orderId: Long,
     var userId: Long,
-    var type: String,
+    @Enumerated(EnumType.STRING)
+    var type: OrderEventType,
     @Column(columnDefinition = "TEXT")
     var payload: String,
-    var status: String,
+    @Enumerated(EnumType.STRING)
+    var status: OrderEventStatus,
     var attempts: Int = 0,
     var nextAttemptAt: Instant,
     var leaseToken: String? = null,

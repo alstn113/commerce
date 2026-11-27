@@ -3,6 +3,8 @@ package commerce.order.payment.infra.persistence.entity
 import commerce.order.payment.domain.AttemptStatus
 import commerce.order.payment.domain.PaymentAttempt
 import jakarta.persistence.Entity
+import jakarta.persistence.EnumType
+import jakarta.persistence.Enumerated
 import jakarta.persistence.Id
 import jakarta.persistence.Table
 import java.time.Instant
@@ -13,7 +15,8 @@ class PaymentAttemptEntity(
     @Id
     var id: String,
     var orderId: Long,
-    var status: String,
+    @Enumerated(EnumType.STRING)
+    var status: AttemptStatus,
     var paymentKey: String? = null,
     var userCouponId: Long?,
     var usageId: String?,
@@ -27,7 +30,7 @@ class PaymentAttemptEntity(
         return PaymentAttempt(
             id = id,
             orderId = orderId,
-            status = AttemptStatus.valueOf(status),
+            status = status,
             userCouponId = userCouponId,
             usageId = usageId,
             discount = discount,

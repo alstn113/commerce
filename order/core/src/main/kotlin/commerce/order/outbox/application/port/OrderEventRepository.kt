@@ -1,11 +1,16 @@
 package commerce.order.outbox.application.port
 
 import commerce.order.outbox.application.dto.ClaimedOrderEvent
-import commerce.order.outbox.application.dto.OrderEvent
+import commerce.order.outbox.domain.event.OrderEvent
 import java.time.Instant
 
 interface OrderEventRepository {
-    fun record(event: OrderEvent)
+    fun record(
+        orderId: Long,
+        userId: Long,
+        event: OrderEvent,
+        occurredAt: Instant,
+    )
 
     fun claim(
         limit: Int,

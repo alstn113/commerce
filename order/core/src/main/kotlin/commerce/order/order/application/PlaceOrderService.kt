@@ -29,7 +29,7 @@ class PlaceOrderService(
             throw CartEmptyException()
         }
         val now = clock.instant()
-        val pendingOrderIds = orderRepository.pendingIds(userId)
+        val pendingOrderIds = orderRepository.lockPendingIds(userId)
         val returningQuantities = pendingOrderIds
             .flatMap { pendingOrderId -> orderRepository.activeUnits(pendingOrderId) }
             .groupingBy { unit -> unit.productId }
@@ -60,7 +60,7 @@ class PlaceOrderService(
             )
         }
         cartLines.forEach { line ->
-            val decreased = productRepository.tryDecreaseStock(
+            val decreased = productRepository.decreaseStock(
                 productId = line.productId,
                 quantity = line.quantity,
             )

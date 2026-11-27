@@ -12,7 +12,7 @@ import commerce.order.order.application.port.OrderRepository
 import commerce.order.order.domain.OrderUnit
 import commerce.order.outbox.application.port.CouponOutboxRepository
 import commerce.order.outbox.domain.CouponCommand
-import commerce.order.outbox.domain.OrderEventType
+import commerce.order.outbox.domain.event.OrderEvent
 import commerce.order.payment.application.port.PaymentAttemptRepository
 import commerce.order.payment.domain.AttemptStatus
 import commerce.order.product.application.port.ProductRepository
@@ -128,8 +128,11 @@ class CancelOrderService(
         } else {
             orderEventRecorder.record(
                 orderId = command.orderId,
-                type = OrderEventType.PARTIALLY_CANCELED,
-                data = mapOf("refundAmount" to refund, "canceledUnits" to chosenUnits.size),
+                userId = command.userId,
+                event = OrderEvent.PartiallyCanceled(
+                    refundAmount = refund,
+                    canceledUnits = chosenUnits.size,
+                ),
             )
         }
         return refund
@@ -163,8 +166,11 @@ class CancelOrderService(
         }
         orderEventRecorder.record(
             orderId = command.orderId,
-            type = OrderEventType.CANCELED,
-            data = mapOf("refundAmount" to refund, "reason" to command.fault.name),
+            userId = command.userId,
+            event = OrderEvent.Canceled(
+                refundAmount = refund,
+                reason = command.fault.name,
+            ),
         )
     }
 

@@ -23,9 +23,7 @@ interface OrderRepository {
         userId: Long? = null,
     ): Order?
 
-    fun userIdOf(orderId: Long): Long
-
-    fun paidAmount(orderId: Long): Long
+    fun findUserId(orderId: Long): Long
 
     fun findResult(orderId: Long): OrderResult?
 
@@ -59,20 +57,23 @@ interface OrderRepository {
         fault: CancelFault?,
     )
 
-    fun setCouponResult(
+    fun updateCouponResult(
         orderId: Long,
         result: String?,
     )
 
-    fun expiredPendingIds(now: Instant): List<Long>
+    fun findExpiredPendingIds(
+        now: Instant,
+        limit: Int,
+    ): List<Long>
 
-    fun pendingIds(userId: Long): List<Long>
+    fun lockPendingIds(userId: Long): List<Long>
 
     fun supersede(orderId: Long): Boolean
 
     fun orderedQuantities(orderId: Long): Map<Long, Int>
 
-    fun heldIds(): List<Long>
+    fun findHeldIds(): List<Long>
 
     fun lockPaid(
         orderId: Long,

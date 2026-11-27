@@ -10,9 +10,9 @@ import commerce.order.order.application.dto.PlaceOrderCommand
 import commerce.order.order.application.exception.CartEmptyException
 import commerce.order.order.application.exception.OutOfStockException
 import commerce.order.order.application.port.OrderRepository
-import commerce.order.payment.infra.tosspayments.FakeTossPayments.Fault
 import commerce.order.product.application.dto.ChangeProductPriceCommand
 import commerce.system.support.AbstractIntegrationTest
+import commerce.system.support.FaultyTossPayments.Fault
 import commerce.system.support.TestClock
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder

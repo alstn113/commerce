@@ -1,5 +1,6 @@
 package commerce.order.reconciliation.infra.persistence.repository
 
+import commerce.order.reconciliation.domain.ReconciliationKind
 import commerce.order.reconciliation.infra.persistence.entity.ReconciliationRunEntity
 import org.springframework.data.domain.Limit
 import org.springframework.data.jpa.repository.JpaRepository
@@ -15,7 +16,7 @@ interface ReconciliationRunJpaRepository : JpaRepository<ReconciliationRunEntity
         """,
     )
     fun findFinishedWindowsFrom(
-        kind: String,
+        kind: ReconciliationKind,
         from: Instant,
     ): List<Instant>
 
@@ -27,11 +28,11 @@ interface ReconciliationRunJpaRepository : JpaRepository<ReconciliationRunEntity
         """,
     )
     fun findFinishedTo(
-        kind: String,
+        kind: ReconciliationKind,
         limit: Limit,
     ): List<Instant>
 
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Modifying
     @Query(
         """
         update ReconciliationRunEntity run

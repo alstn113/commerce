@@ -1,6 +1,9 @@
 package commerce.order.reconciliation.infra.persistence.entity
 
+import commerce.order.reconciliation.domain.ReconciliationKind
 import jakarta.persistence.Entity
+import jakarta.persistence.EnumType
+import jakarta.persistence.Enumerated
 import jakarta.persistence.GeneratedValue
 import jakarta.persistence.GenerationType
 import jakarta.persistence.Id
@@ -13,7 +16,8 @@ class ReconciliationRunEntity(
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     var id: Long? = null,
-    var kind: String,
+    @Enumerated(EnumType.STRING)
+    var kind: ReconciliationKind,
     var windowFrom: Instant,
     var windowTo: Instant,
     var startedAt: Instant,

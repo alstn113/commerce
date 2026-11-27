@@ -14,6 +14,7 @@ class OrderTest :
                 userId = 7,
                 status = status,
                 total = 10_000,
+                paid = 10_000,
                 payDeadline = deadline,
             )
         }

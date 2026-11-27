@@ -1,7 +1,7 @@
 package commerce.order.acceptance
 
-import commerce.order.payment.infra.tosspayments.FakeTossPayments.Fault
 import commerce.system.support.AbstractAcceptanceTest
+import commerce.system.support.FaultyTossPayments.Fault
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test

@@ -36,11 +36,13 @@ interface OutboxJpaRepository : JpaRepository<OutboxEntity, Long> {
         limit: Int,
     ): List<Long>
 
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Modifying
     @Query(
         """
         update OutboxEntity entry
-        set entry.status = 'SENDING', entry.leaseToken = :token, entry.leaseUntil = :until
+        set entry.status = commerce.order.outbox.infra.persistence.entity.OutboxStatus.SENDING,
+            entry.leaseToken = :token,
+            entry.leaseUntil = :until
         where entry.id in :ids
         """,
     )

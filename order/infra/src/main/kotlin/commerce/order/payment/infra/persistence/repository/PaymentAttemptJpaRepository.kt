@@ -1,5 +1,6 @@
 package commerce.order.payment.infra.persistence.repository
 
+import commerce.order.payment.domain.AttemptStatus
 import commerce.order.payment.infra.persistence.entity.PaymentAttemptEntity
 import jakarta.persistence.LockModeType
 import org.springframework.data.domain.Limit
@@ -16,21 +17,18 @@ interface PaymentAttemptJpaRepository : JpaRepository<PaymentAttemptEntity, Stri
 
     fun findAllByOrderIdAndStatusNot(
         orderId: Long,
-        status: String,
+        status: AttemptStatus,
     ): List<PaymentAttemptEntity>
 
     fun findAllByOrderIdOrderByCreatedAt(orderId: Long): List<PaymentAttemptEntity>
 
     fun findAllByOrderIdAndStatusIn(
         orderId: Long,
-        statuses: Collection<String>,
+        statuses: Collection<AttemptStatus>,
     ): List<PaymentAttemptEntity>
 
-    @Query("select attempt.paymentKey from PaymentAttemptEntity attempt where attempt.id = :id")
-    fun findPaymentKey(id: String): String?
-
     fun findAllByStatusInAndUpdatedAtLessThanEqualOrderByUpdatedAt(
-        statuses: Collection<String>,
+        statuses: Collection<AttemptStatus>,
         updatedBefore: Instant,
         limit: Limit,
     ): List<PaymentAttemptEntity>
@@ -46,11 +44,13 @@ interface PaymentAttemptJpaRepository : JpaRepository<PaymentAttemptEntity, Stri
         to: Instant,
     ): List<String>
 
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Modifying
     @Query(
         """
         update PaymentAttemptEntity attempt
-        set attempt.status = 'PAYING', attempt.paymentKey = :paymentKey, attempt.updatedAt = :now
+        set attempt.status = commerce.order.payment.domain.AttemptStatus.PAYING,
+            attempt.paymentKey = :paymentKey,
+            attempt.updatedAt = :now
         where attempt.id = :id
         """,
     )
@@ -60,16 +60,18 @@ interface PaymentAttemptJpaRepository : JpaRepository<PaymentAttemptEntity, Stri
         now: Instant,
     ): Int
 
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Modifying
     @Query(
         """
         update PaymentAttemptEntity attempt
         set attempt.updatedAt = :now
-        where attempt.id = :id and attempt.status in ('PAYING', 'UNKNOWN')
+        where attempt.id = :id
+          and attempt.status in :statuses
         """,
     )
     fun touch(
         id: String,
+        statuses: Collection<AttemptStatus>,
         now: Instant,
     ): Int
 }

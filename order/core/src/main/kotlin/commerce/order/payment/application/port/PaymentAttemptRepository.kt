@@ -46,9 +46,10 @@ interface PaymentAttemptRepository {
         now: Instant,
     )
 
-    fun paymentKeyOf(id: String): String?
-
-    fun stuck(updatedBefore: Instant): List<StuckAttempt>
+    fun findStuck(
+        updatedBefore: Instant,
+        limit: Int,
+    ): List<StuckAttempt>
 
     fun touch(
         id: String,
@@ -78,12 +79,12 @@ interface PaymentAttemptRepository {
 
     fun ledgers(ids: Collection<String>): Map<String, OurPayment>
 
-    fun approvedBetween(
+    fun findApprovedBetween(
         from: Instant,
         to: Instant,
     ): List<String>
 
-    fun canceledBetween(
+    fun findCanceledBetween(
         from: Instant,
         to: Instant,
     ): List<String>

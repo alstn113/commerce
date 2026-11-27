@@ -40,11 +40,11 @@ class ProductPersistenceAdapter(
         )
     }
 
-    override fun tryDecreaseStock(
+    override fun decreaseStock(
         productId: Long,
         quantity: Int,
     ): Boolean {
-        return productQueryRepository.decreaseStockIfEnough(
+        return productQueryRepository.decreaseStock(
             productId = productId,
             quantity = quantity,
         )

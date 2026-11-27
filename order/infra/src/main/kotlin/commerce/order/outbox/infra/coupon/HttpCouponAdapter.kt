@@ -5,9 +5,14 @@ import commerce.order.outbox.domain.CouponCommand
 import commerce.order.outbox.domain.CouponReply
 import commerce.order.outbox.domain.RejectKind
 import commerce.order.outbox.domain.ReserveResult
-import commerce.order.outbox.infra.coupon.dto.CouponResponse
+import commerce.order.outbox.infra.coupon.dto.CouponUsageRequest
+import commerce.order.outbox.infra.coupon.dto.CouponUsageResponse
+import commerce.order.outbox.infra.coupon.dto.ReserveCouponRequest
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
+import org.springframework.http.HttpStatus
+import org.springframework.http.HttpStatusCode
+import org.springframework.http.ResponseEntity
 import org.springframework.stereotype.Component
 
 @Component
@@ -27,11 +32,11 @@ class HttpCouponAdapter(
         val response = try {
             post(
                 path = "/internal/coupons/$userCouponId/reserve",
-                body = mapOf(
-                    "orderId" to orderId,
-                    "paymentAttemptId" to attemptId,
-                    "userId" to userId,
-                    "finalOrderAmount" to finalOrderAmount,
+                body = ReserveCouponRequest(
+                    orderId = orderId,
+                    paymentAttemptId = attemptId,
+                    userId = userId,
+                    finalOrderAmount = finalOrderAmount,
                 ),
             )
         } catch (exception: CallNotPermittedException) {
@@ -39,18 +44,19 @@ class HttpCouponAdapter(
         } catch (exception: CouponUnavailableException) {
             return ReserveResult.Unknown
         }
-        if (response.isOk) {
+        val body = bodyOf(response)
+        if (response.statusCode.isSameCodeAs(HttpStatus.OK)) {
             return ReserveResult.Reserved(
-                usageId = response.body["usageId"] as String,
-                discountAmount = (response.body["discountAmount"] as Number).toLong(),
+                usageId = checkNotNull(body.usageId),
+                discountAmount = checkNotNull(body.discountAmount),
             )
         }
-        if (response.status >= SERVER_ERROR) {
+        if (response.statusCode.is5xxServerError) {
             return ReserveResult.Unknown
         }
         return ReserveResult.Refused(
-            status = response.status,
-            reason = response.body["code"].toString(),
+            status = response.statusCode.value(),
+            reason = body.code.toString(),
         )
     }
 
@@ -61,78 +67,54 @@ class HttpCouponAdapter(
         val response = try {
             post(
                 path = "/internal/usages/$usageId/${command.name}",
-                body = bodyOf(command),
+                body = CouponUsageRequest.from(command),
             )
         } catch (exception: CallNotPermittedException) {
             return CouponReply.NotSent("circuit open")
         } catch (exception: CouponUnavailableException) {
             return CouponReply.RetryLater("unavailable")
         }
-        return replyOf(response)
+        val status = response.statusCode
+        val body = bodyOf(response)
+        if (status.isSameCodeAs(HttpStatus.OK)) {
+            return CouponReply.Done(
+                result = body.result,
+                compensationCouponId = body.compensationCouponId,
+                expiresAt = body.expiresAt,
+            )
+        }
+        if (status.value() in RETRYABLE || status.is5xxServerError) {
+            return CouponReply.RetryLater("${status.value()} ${body.code}")
+        }
+        return CouponReply.Rejected(
+            kind = kindOf(status),
+            reason = body.code.toString(),
+            detail = "${status.value()} ${body.code}",
+        )
     }
 
     private fun post(
         path: String,
-        body: Map<String, Any?>,
-    ): CouponResponse {
+        body: Any,
+    ): ResponseEntity<CouponUsageResponse> {
         return circuitBreaker.executeSupplier { couponHttp.post(path, body) }
     }
 
-    private fun replyOf(response: CouponResponse): CouponReply {
-        if (response.isOk) {
-            return CouponReply.Done(
-                result = response.body["result"] as String?,
-                compensationCouponId = (response.body["compensationCouponId"] as Number?)?.toLong(),
-                expiresAt = response.body["expiresAt"] as String?,
-            )
-        }
-        if (response.status in RETRYABLE || response.status >= SERVER_ERROR) {
-            return CouponReply.RetryLater("${response.status} ${response.body["code"]}")
-        }
-        return CouponReply.Rejected(
-            kind = kindOf(response.status),
-            reason = response.body["code"].toString(),
-            detail = "${response.status} ${response.body}",
-        )
+    private fun bodyOf(response: ResponseEntity<CouponUsageResponse>): CouponUsageResponse {
+        return response.body ?: CouponUsageResponse()
     }
 
-    private fun kindOf(status: Int): RejectKind {
-        return when (status) {
-            NOT_FOUND -> RejectKind.NOT_FOUND
-            CONFLICT -> RejectKind.CONFLICT
-            UNPROCESSABLE -> RejectKind.UNPROCESSABLE
+    private fun kindOf(status: HttpStatusCode): RejectKind {
+        return when (HttpStatus.resolve(status.value())) {
+            HttpStatus.NOT_FOUND -> RejectKind.NOT_FOUND
+            HttpStatus.CONFLICT -> RejectKind.CONFLICT
+            HttpStatus.UNPROCESSABLE_CONTENT -> RejectKind.UNPROCESSABLE
             else -> RejectKind.BAD_REQUEST
-        }
-    }
-
-    private fun bodyOf(command: CouponCommand): Map<String, Any?> {
-        return when (command) {
-            is CouponCommand.Confirm -> mapOf(
-                "discountAmount" to command.discountAmount,
-                "seq" to command.sequence,
-            )
-
-            is CouponCommand.Release -> mapOf(
-                "reason" to command.reason.name,
-                "seq" to command.sequence,
-            )
-
-            is CouponCommand.Restore -> mapOf(
-                "cancelCompletedAt" to command.cancelCompletedAt.toString(),
-                "fault" to command.fault.name,
-                "seq" to command.sequence,
-            )
         }
     }
 
     companion object {
         const val CIRCUIT_BREAKER = "coupon"
-        const val NOT_FOUND = 404
-        const val CONFLICT = 409
-        const val UNPROCESSABLE = 422
-        const val TOO_EARLY = 425
-        const val TOO_MANY_REQUESTS = 429
-        const val SERVER_ERROR = 500
-        val RETRYABLE = setOf(TOO_EARLY, TOO_MANY_REQUESTS)
+        val RETRYABLE = setOf(HttpStatus.TOO_EARLY.value(), HttpStatus.TOO_MANY_REQUESTS.value())
     }
 }

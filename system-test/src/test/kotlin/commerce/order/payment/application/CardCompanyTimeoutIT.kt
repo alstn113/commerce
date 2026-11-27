@@ -1,10 +1,10 @@
 package commerce.order.payment.application
 
-import commerce.order.payment.infra.tosspayments.FakeTossPayments.Fault
 import commerce.order.reconciliation.application.ReconcileTransactionsService
 import commerce.order.reconciliation.application.dto.ReconcileTransactionsCommand
 import commerce.order.reconciliation.domain.ReconciliationIssue
 import commerce.system.support.AbstractIntegrationTest
+import commerce.system.support.FaultyTossPayments.Fault
 import commerce.system.support.TestClock
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test

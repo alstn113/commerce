@@ -1,7 +1,7 @@
 package commerce.order.acceptance
 
-import commerce.order.payment.infra.tosspayments.FakeTossPayments.Fault
 import commerce.system.support.AbstractAcceptanceTest
+import commerce.system.support.FaultyTossPayments.Fault
 import commerce.system.support.HttpResult
 import commerce.system.support.acceptance.결제준비
 import io.kotest.matchers.shouldBe

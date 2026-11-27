@@ -17,7 +17,6 @@ import commerce.order.order.application.dto.OrderUnitResult
 import commerce.order.order.application.dto.PaymentAttemptResult
 import commerce.order.order.application.dto.PlaceOrderCommand
 import commerce.order.outbox.application.RelayOrderEventsService
-import commerce.order.outbox.infra.coupon.CouponHttp
 import commerce.order.outbox.infra.coupon.RestCouponHttp
 import commerce.order.payment.application.ConfirmPaymentService
 import commerce.order.payment.application.PreparePaymentService
@@ -26,7 +25,6 @@ import commerce.order.payment.application.dto.ConfirmPaymentCommand
 import commerce.order.payment.application.dto.PayOutcome
 import commerce.order.payment.application.dto.PayResult
 import commerce.order.payment.application.dto.PreparePaymentCommand
-import commerce.order.payment.infra.tosspayments.FakeTossPayments
 import commerce.order.product.application.ChangeProductPriceService
 import commerce.order.product.application.CreateProductService
 import commerce.order.product.application.dto.CreateProductCommand
@@ -93,7 +91,7 @@ abstract class AbstractIntegrationTest {
 
     @Autowired lateinit var faultyCouponHttp: FaultyCouponHttp
 
-    @Autowired lateinit var fakeTossPayments: FakeTossPayments
+    @Autowired lateinit var fakeTossPayments: FaultyTossPayments
 
     @Autowired lateinit var faultyEventPublisher: FaultyEventPublisher
 
@@ -114,11 +112,10 @@ abstract class AbstractIntegrationTest {
             return Env.notificationApp.getBean(DispatchNotificationsService::class.java)
         }
 
-    val coupon: CouponHttp by lazy {
-        RestCouponHttp(
-            baseUrl = Env.couponUrl,
-            internalServiceToken = Env.internalServiceToken,
-        )
+    val coupon: Http by lazy {
+        Http(headers = mapOf(RestCouponHttp.INTERNAL_SERVICE_TOKEN_HEADER to Env.internalServiceToken)) {
+            Env.couponUrl
+        }
     }
 
     val couponApi by lazy { Http { Env.couponUrl } }

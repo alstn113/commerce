@@ -18,20 +18,24 @@ class ExpireUnpaidOrdersService(
 
     operator fun invoke(): Int {
         val now = clock.instant()
-        return orderRepository.expiredPendingIds(now).count { orderId ->
-            expireOne(
-                orderId = orderId,
+        return orderRepository
+            .findExpiredPendingIds(
                 now = now,
-            )
-        }
+                limit = BATCH_SIZE,
+            ).count { orderId ->
+                expireOne(
+                    orderId = orderId,
+                    now = now,
+                )
+            }
     }
 
     private fun expireOne(
         orderId: Long,
         now: Instant,
     ): Boolean {
-        return runCatching {
-            checkNotNull(
+        try {
+            return checkNotNull(
                 transactionTemplate.execute {
                     orderExpiryHandler.expire(
                         orderId = orderId,
@@ -39,9 +43,13 @@ class ExpireUnpaidOrdersService(
                     )
                 },
             )
-        }.getOrElse { exception ->
+        } catch (exception: Exception) {
             log.warn("expire {} failed, next round", orderId, exception)
-            false
+            return false
         }
+    }
+
+    companion object {
+        const val BATCH_SIZE = 500
     }
 }

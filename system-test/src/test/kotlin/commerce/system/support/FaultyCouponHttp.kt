@@ -2,7 +2,9 @@ package commerce.system.support
 
 import commerce.order.outbox.infra.coupon.CouponHttp
 import commerce.order.outbox.infra.coupon.CouponUnavailableException
-import commerce.order.outbox.infra.coupon.dto.CouponResponse
+import commerce.order.outbox.infra.coupon.dto.CouponUsageResponse
+import org.springframework.http.HttpStatus
+import org.springframework.http.ResponseEntity
 import java.util.concurrent.ConcurrentLinkedQueue
 
 class FaultyCouponHttp(private val delegate: CouponHttp) : CouponHttp {
@@ -29,8 +31,8 @@ class FaultyCouponHttp(private val delegate: CouponHttp) : CouponHttp {
 
     override fun post(
         path: String,
-        body: Map<String, Any?>,
-    ): CouponResponse {
+        body: Any,
+    ): ResponseEntity<CouponUsageResponse> {
         val pendingBefore = beforeOnce
         if (pendingBefore != null && path.contains(pendingBefore.first)) {
             beforeOnce = null
@@ -44,10 +46,9 @@ class FaultyCouponHttp(private val delegate: CouponHttp) : CouponHttp {
             throw CouponUnavailableException()
         }
         if (rule?.second == Mode.TOO_MANY_REQUESTS) {
-            return CouponResponse(
-                status = TOO_MANY_REQUESTS,
-                body = mapOf("code" to "TOO_MANY_REQUESTS"),
-            )
+            return ResponseEntity
+                .status(HttpStatus.TOO_MANY_REQUESTS)
+                .body(CouponUsageResponse(code = "TOO_MANY_REQUESTS"))
         }
         if (rule?.second == Mode.CRASH) {
             throw IllegalStateException("예상 밖 오류(직렬화·버그 등)")
@@ -60,13 +61,5 @@ class FaultyCouponHttp(private val delegate: CouponHttp) : CouponHttp {
             throw CouponUnavailableException()
         }
         return response
-    }
-
-    override fun get(path: String): CouponResponse {
-        return delegate.get(path)
-    }
-
-    companion object {
-        const val TOO_MANY_REQUESTS = 429
     }
 }

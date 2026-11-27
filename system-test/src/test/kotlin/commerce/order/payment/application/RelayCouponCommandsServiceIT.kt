@@ -4,9 +4,9 @@ import commerce.order.cancel.application.dto.CancelOrderCommand
 import commerce.order.common.domain.CancelFault
 import commerce.order.order.application.dto.OrderQuery
 import commerce.order.payment.application.dto.PreparePaymentCommand
-import commerce.order.payment.infra.tosspayments.FakeTossPayments.Fault
 import commerce.system.support.AbstractIntegrationTest
 import commerce.system.support.FaultyCouponHttp.Mode
+import commerce.system.support.FaultyTossPayments.Fault
 import commerce.system.support.TestClock
 import commerce.system.support.toTimestamp
 import io.kotest.assertions.throwables.shouldThrow

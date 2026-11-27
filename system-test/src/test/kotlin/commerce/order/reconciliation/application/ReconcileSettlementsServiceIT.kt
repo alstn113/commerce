@@ -2,9 +2,9 @@ package commerce.order.reconciliation.application
 
 import commerce.order.cancel.application.dto.CancelOrderCommand
 import commerce.order.common.domain.CancelFault
-import commerce.order.payment.infra.tosspayments.FakeTossPayments.Fault
 import commerce.order.reconciliation.application.dto.ReconcileSettlementsCommand
 import commerce.system.support.AbstractIntegrationTest
+import commerce.system.support.FaultyTossPayments.Fault
 import commerce.system.support.TestClock
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test

@@ -8,7 +8,7 @@ import org.springframework.data.jpa.repository.Query
 import java.time.Instant
 
 interface PgCancelRequestJpaRepository : JpaRepository<PgCancelRequestEntity, String> {
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Modifying
     @NativeQuery(
         """
         INSERT INTO pg_cancel_requests(idempotency_key, attempt_id, payment_key, amount, reason, first_sent_at)
@@ -16,7 +16,7 @@ interface PgCancelRequestJpaRepository : JpaRepository<PgCancelRequestEntity, St
         ON DUPLICATE KEY UPDATE idempotency_key = idempotency_key
         """,
     )
-    fun insertIfAbsent(
+    fun insert(
         key: String,
         attemptId: String,
         paymentKey: String,
@@ -25,7 +25,7 @@ interface PgCancelRequestJpaRepository : JpaRepository<PgCancelRequestEntity, St
         firstSentAt: Instant,
     ): Int
 
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Modifying
     @Query(
         """
         update PgCancelRequestEntity request

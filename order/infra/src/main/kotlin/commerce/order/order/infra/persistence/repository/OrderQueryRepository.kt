@@ -2,24 +2,18 @@ package commerce.order.order.infra.persistence.repository
 
 import com.querydsl.core.types.Predicate
 import com.querydsl.jpa.impl.JPAQueryFactory
-import com.querydsl.jpa.impl.JPAUpdateClause
-import commerce.order.common.infra.persistence.executeFresh
 import commerce.order.order.domain.OrderStatus
 import commerce.order.order.infra.persistence.entity.OrderEntity
 import commerce.order.order.infra.persistence.entity.QOrderEntity
 import commerce.order.order.infra.persistence.entity.QOrderItemEntity
 import commerce.order.order.infra.persistence.entity.QOrderUnitEntity
 import commerce.order.product.infra.persistence.entity.QProductEntity
-import jakarta.persistence.EntityManager
 import jakarta.persistence.LockModeType
 import org.springframework.stereotype.Repository
 import java.time.Instant
 
 @Repository
-class OrderQueryRepository(
-    private val queryFactory: JPAQueryFactory,
-    private val entityManager: EntityManager,
-) {
+class OrderQueryRepository(private val queryFactory: JPAQueryFactory) {
     private val order = QOrderEntity.orderEntity
     private val item = QOrderItemEntity.orderItemEntity
     private val unit = QOrderUnitEntity.orderUnitEntity
@@ -40,15 +34,15 @@ class OrderQueryRepository(
         discount: Long,
         now: Instant,
     ): Boolean {
-        return execute(
-            queryFactory
-                .update(order)
-                .set(order.status, OrderStatus.PAYING.name)
-                .set(order.activeAttemptId, attemptId)
-                .set(order.discountAmount, discount)
-                .set(order.paidAmount, order.totalAmount.subtract(discount))
-                .where(order.id.eq(orderId), order.status.eq(OrderStatus.PENDING.name), order.payDeadline.gt(now)),
-        )
+        val updated = queryFactory
+            .update(order)
+            .set(order.status, OrderStatus.PAYING)
+            .set(order.activeAttemptId, attemptId)
+            .set(order.discountAmount, discount)
+            .set(order.paidAmount, order.totalAmount.subtract(discount))
+            .where(order.id.eq(orderId), order.status.eq(OrderStatus.PENDING), order.payDeadline.gt(now))
+            .execute()
+        return updated == 1L
     }
 
     fun expire(
@@ -95,19 +89,18 @@ class OrderQueryRepository(
         orderId: Long,
         attemptId: String,
     ): Boolean {
-        return execute(
-            queryFactory
-                .update(order)
-                .set(order.status, OrderStatus.PENDING.name)
-                .setNull(order.activeAttemptId)
-                .set(order.discountAmount, 0L)
-                .set(order.paidAmount, order.totalAmount)
-                .where(
-                    order.id.eq(orderId),
-                    order.status.eq(OrderStatus.PAYING.name),
-                    order.activeAttemptId.eq(attemptId),
-                ),
-        )
+        val updated = queryFactory
+            .update(order)
+            .set(order.status, OrderStatus.PENDING)
+            .setNull(order.activeAttemptId)
+            .set(order.discountAmount, 0L)
+            .set(order.paidAmount, order.totalAmount)
+            .where(
+                order.id.eq(orderId),
+                order.status.eq(OrderStatus.PAYING),
+                order.activeAttemptId.eq(attemptId),
+            ).execute()
+        return updated == 1L
     }
 
     fun orderedQuantities(orderId: Long): Map<Long, Int> {
@@ -132,12 +125,11 @@ class OrderQueryRepository(
             .fetch()
             .forEach { tuple ->
                 val quantity = checkNotNull(tuple.get(count)).toInt()
-                execute(
-                    queryFactory
-                        .update(product)
-                        .set(product.stock, product.stock.add(quantity))
-                        .where(product.id.eq(tuple.get(unit.productId))),
-                )
+                queryFactory
+                    .update(product)
+                    .set(product.stock, product.stock.add(quantity))
+                    .where(product.id.eq(tuple.get(unit.productId)))
+                    .execute()
             }
     }
 
@@ -147,15 +139,11 @@ class OrderQueryRepository(
         to: OrderStatus,
         condition: Predicate? = null,
     ): Boolean {
-        return execute(
-            queryFactory
-                .update(order)
-                .set(order.status, to.name)
-                .where(order.id.eq(orderId), order.status.eq(from.name), condition),
-        )
-    }
-
-    private fun execute(update: JPAUpdateClause): Boolean {
-        return entityManager.executeFresh(update) == 1L
+        val updated = queryFactory
+            .update(order)
+            .set(order.status, to)
+            .where(order.id.eq(orderId), order.status.eq(from), condition)
+            .execute()
+        return updated == 1L
     }
 }

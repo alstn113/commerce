@@ -7,6 +7,7 @@ data class Order(
     val userId: Long,
     val status: OrderStatus,
     val total: Long,
+    val paid: Long,
     val payDeadline: Instant,
 ) {
     val isPayable: Boolean

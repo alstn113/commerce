@@ -2,6 +2,7 @@ package commerce.order.reconciliation.infra.persistence
 
 import commerce.order.reconciliation.application.dto.ReconciliationItem
 import commerce.order.reconciliation.application.port.ReconciliationRepository
+import commerce.order.reconciliation.domain.ReconciliationKind
 import commerce.order.reconciliation.infra.persistence.entity.ReconciliationItemEntity
 import commerce.order.reconciliation.infra.persistence.entity.ReconciliationRunEntity
 import commerce.order.reconciliation.infra.persistence.repository.ReconciliationRunJpaRepository
@@ -18,7 +19,7 @@ class ReconciliationPersistenceAdapter(
     private val entityManager: EntityManager,
 ) : ReconciliationRepository {
     override fun startRun(
-        kind: String,
+        kind: ReconciliationKind,
         from: Instant,
         to: Instant,
         now: Instant,
@@ -50,7 +51,7 @@ class ReconciliationPersistenceAdapter(
     }
 
     override fun finishedWindowsFrom(
-        kind: String,
+        kind: ReconciliationKind,
         from: Instant,
     ): List<Instant> {
         return reconciliationRunJpaRepository.findFinishedWindowsFrom(
@@ -59,7 +60,7 @@ class ReconciliationPersistenceAdapter(
         )
     }
 
-    override fun lastFinishedTo(kind: String): Instant? {
+    override fun lastFinishedTo(kind: ReconciliationKind): Instant? {
         return reconciliationRunJpaRepository
             .findFinishedTo(
                 kind = kind,

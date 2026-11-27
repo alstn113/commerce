@@ -70,7 +70,7 @@ class CartPersistenceAdapter(
                 productId = productId,
                 quantity = quantity,
             )
-            cartItemJpaRepository.deleteIfEmpty(
+            cartItemJpaRepository.deleteEmpty(
                 userId = userId,
                 productId = productId,
             )

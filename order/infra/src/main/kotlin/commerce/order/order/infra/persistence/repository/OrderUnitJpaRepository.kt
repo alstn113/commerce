@@ -19,7 +19,7 @@ interface OrderUnitJpaRepository : JpaRepository<OrderUnitEntity, Long> {
     )
     fun sumActivePaid(orderId: Long): Long
 
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Modifying
     @Query(
         """
         update OrderUnitEntity orderUnit
@@ -29,7 +29,7 @@ interface OrderUnitJpaRepository : JpaRepository<OrderUnitEntity, Long> {
     )
     fun resetDiscounts(orderId: Long): Int
 
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Modifying
     @Query(
         """
         update OrderUnitEntity orderUnit
@@ -42,7 +42,7 @@ interface OrderUnitJpaRepository : JpaRepository<OrderUnitEntity, Long> {
         discount: Long,
     ): Int
 
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Modifying
     @Query(
         """
         update OrderUnitEntity orderUnit

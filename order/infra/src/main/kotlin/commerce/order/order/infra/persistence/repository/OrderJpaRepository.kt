@@ -1,5 +1,6 @@
 package commerce.order.order.infra.persistence.repository
 
+import commerce.order.common.domain.CancelFault
 import commerce.order.order.infra.persistence.entity.OrderEntity
 import org.springframework.data.domain.Limit
 import org.springframework.data.jpa.repository.JpaRepository
@@ -11,13 +12,10 @@ interface OrderJpaRepository : JpaRepository<OrderEntity, Long> {
     @Query("select placedOrder.userId from OrderEntity placedOrder where placedOrder.id = :id")
     fun findUserId(id: Long): Long?
 
-    @Query("select placedOrder.paidAmount from OrderEntity placedOrder where placedOrder.id = :id")
-    fun findPaidAmount(id: Long): Long?
-
     @Query(
         """
         select placedOrder.id from OrderEntity placedOrder
-        where placedOrder.status = 'PENDING' and placedOrder.payDeadline <= :now
+        where placedOrder.status = commerce.order.order.domain.OrderStatus.PENDING and placedOrder.payDeadline <= :now
         order by placedOrder.id
         """,
     )
@@ -37,14 +35,19 @@ interface OrderJpaRepository : JpaRepository<OrderEntity, Long> {
     )
     fun lockPendingIds(userId: Long): List<Long>
 
-    @Query("select placedOrder.id from OrderEntity placedOrder where placedOrder.status = 'HOLD'")
+    @Query(
+        """
+        select placedOrder.id from OrderEntity placedOrder
+        where placedOrder.status = commerce.order.order.domain.OrderStatus.HOLD
+        """,
+    )
     fun findHeldIds(): List<Long>
 
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Modifying
     @Query(
         """
         update OrderEntity placedOrder
-        set placedOrder.status = 'CANCELED',
+        set placedOrder.status = commerce.order.order.domain.OrderStatus.CANCELED,
             placedOrder.cancelCompletedAt = :completedAt,
             placedOrder.cancelFault = :fault
         where placedOrder.id = :id
@@ -53,10 +56,10 @@ interface OrderJpaRepository : JpaRepository<OrderEntity, Long> {
     fun markCanceled(
         id: Long,
         completedAt: Instant,
-        fault: String?,
+        fault: CancelFault?,
     ): Int
 
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Modifying
     @Query(
         """
         update OrderEntity placedOrder

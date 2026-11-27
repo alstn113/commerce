@@ -10,7 +10,7 @@ import org.springframework.data.jpa.repository.NativeQuery
 import org.springframework.data.jpa.repository.Query
 
 interface CartItemJpaRepository : JpaRepository<CartItemEntity, CartItemId> {
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Modifying
     @NativeQuery(
         """
         INSERT INTO cart_items(user_id, product_id, quantity)
@@ -24,7 +24,7 @@ interface CartItemJpaRepository : JpaRepository<CartItemEntity, CartItemId> {
         quantity: Int,
     ): Int
 
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Modifying
     @Query(
         """
         update CartItemEntity item
@@ -38,7 +38,7 @@ interface CartItemJpaRepository : JpaRepository<CartItemEntity, CartItemId> {
         quantity: Int,
     ): Int
 
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Modifying
     @Query(
         """
         update CartItemEntity item
@@ -52,7 +52,7 @@ interface CartItemJpaRepository : JpaRepository<CartItemEntity, CartItemId> {
         quantity: Int,
     ): Int
 
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Modifying
     @Query(
         """
         delete from CartItemEntity item
@@ -64,19 +64,19 @@ interface CartItemJpaRepository : JpaRepository<CartItemEntity, CartItemId> {
         productId: Long,
     ): Int
 
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Modifying
     @Query(
         """
         delete from CartItemEntity item
         where item.userId = :userId and item.productId = :productId and item.quantity <= 0
         """,
     )
-    fun deleteIfEmpty(
+    fun deleteEmpty(
         userId: Long,
         productId: Long,
     ): Int
 
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Modifying
     @Query(
         """
         delete from CartItemEntity item
