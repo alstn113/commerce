@@ -11,7 +11,7 @@ class PurgeOrderEventsService(
     private val clock: Clock,
 ) {
     operator fun invoke(): Int {
-        return orderEventRepository.purgePublished(clock.instant().minus(RETENTION))
+        return orderEventRepository.purgePublished(before = clock.instant().minus(RETENTION), limit = BATCH_SIZE)
     }
 
     companion object {

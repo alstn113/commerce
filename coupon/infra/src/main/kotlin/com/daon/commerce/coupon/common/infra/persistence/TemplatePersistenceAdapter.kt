@@ -4,6 +4,7 @@ import com.daon.commerce.coupon.common.application.dto.FirstComeEvent
 import com.daon.commerce.coupon.common.application.port.TemplateRepository
 import com.daon.commerce.coupon.common.domain.CouponTemplate
 import com.daon.commerce.coupon.common.domain.DiscountPolicy
+import com.daon.commerce.coupon.common.domain.firstComeEndOf
 import com.daon.commerce.coupon.common.infra.persistence.entity.CouponTemplateEntity
 import com.daon.commerce.coupon.common.infra.persistence.entity.CouponTemplateStatsEntity
 import com.daon.commerce.coupon.common.infra.persistence.repository.CouponTemplateJpaRepository
@@ -13,7 +14,6 @@ import jakarta.persistence.EntityManager
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Transactional
-import java.time.Duration
 import java.time.Instant
 
 @Repository
@@ -68,7 +68,7 @@ class TemplatePersistenceAdapter(
             FirstComeEvent(
                 templateId = checkNotNull(template.id),
                 maxIssueCount = template.maxIssueCount,
-                until = createdAt.plus(Duration.ofDays(template.validDays + 1L)),
+                until = firstComeEndOf(createdAt = createdAt, validDays = template.validDays),
                 waitingRoom = template.waitingRoom,
             )
         }

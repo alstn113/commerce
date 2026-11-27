@@ -3,13 +3,13 @@ package com.daon.commerce.coupon.issue.application
 import com.daon.commerce.coupon.common.application.port.FirstComeGatePort
 import com.daon.commerce.coupon.common.application.port.TemplateRepository
 import com.daon.commerce.coupon.common.domain.DiscountPolicy
+import com.daon.commerce.coupon.common.domain.firstComeEndOf
 import com.daon.commerce.coupon.issue.application.dto.CreateTemplateCommand
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionSynchronization
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.time.Clock
-import java.time.Duration
 import java.time.Instant
 
 @Service
@@ -29,6 +29,7 @@ class CreateTemplateService(
                 maxDiscount = command.maxDiscount,
                 minOrderAmount = command.minOrderAmount,
             )
+        val createdAt = clock.instant()
         val templateId =
             templateRepository.create(
                 name = command.name,
@@ -36,12 +37,15 @@ class CreateTemplateService(
                 maxIssueCount = command.maxIssueCount,
                 validDays = command.validDays,
                 firstCome = command.firstCome,
-                createdAt = clock.instant(),
+                createdAt = createdAt,
                 waitingRoom = command.firstCome && command.waitingRoom,
             )
         if (command.firstCome) {
-            val until = clock.instant().plus(Duration.ofDays(command.validDays + 1L))
-            openFirstComeAfterCommit(templateId = templateId, command = command, until = until)
+            openFirstComeAfterCommit(
+                templateId = templateId,
+                command = command,
+                until = firstComeEndOf(createdAt = createdAt, validDays = command.validDays),
+            )
         }
         return templateId
     }

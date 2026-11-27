@@ -12,6 +12,7 @@ import org.springframework.kafka.listener.DefaultErrorHandler
 import org.springframework.util.backoff.ExponentialBackOff
 import tools.jackson.core.JacksonException
 import java.time.format.DateTimeParseException
+import com.daon.commerce.coupon.firstcome.infra.kafka.ISSUE_REQUESTS_TOPIC as PUBLISHED_ISSUE_REQUESTS_TOPIC
 
 @Configuration
 class IssueRequestKafkaConfig {
@@ -57,7 +58,7 @@ class IssueRequestKafkaConfig {
     }
 
     companion object {
-        private const val ISSUE_REQUESTS_TOPIC = "coupon-issue-requests"
+        const val ISSUE_REQUESTS_TOPIC = PUBLISHED_ISSUE_REQUESTS_TOPIC
         const val DEAD_LETTER_SUFFIX = ".DLT"
         private const val PARTITIONS = 3
         private const val INITIAL_BACKOFF_MILLIS = 500L

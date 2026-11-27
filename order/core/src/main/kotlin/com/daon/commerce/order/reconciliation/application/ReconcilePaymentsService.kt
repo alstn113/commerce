@@ -125,7 +125,7 @@ class ReconcilePaymentsService(
     ): Boolean {
         return paymentAttemptRepository.move(
             id = attemptId,
-            from = setOf(AttemptStatus.PAYING, AttemptStatus.UNKNOWN),
+            from = AttemptStatus.RECONCILABLE,
             to = AttemptStatus.MANUAL_REVIEW,
             now = now,
         )

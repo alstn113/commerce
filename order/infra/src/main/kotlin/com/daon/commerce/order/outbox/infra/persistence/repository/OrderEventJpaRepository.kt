@@ -65,8 +65,11 @@ interface OrderEventJpaRepository : JpaRepository<OrderEventEntity, Long> {
         """
         DELETE FROM order_events
         WHERE status = 'PUBLISHED' AND created_at < :before
-        LIMIT 1000
+        LIMIT :limit
         """,
     )
-    fun purgePublished(before: Instant): Int
+    fun purgePublished(
+        before: Instant,
+        limit: Int,
+    ): Int
 }

@@ -30,5 +30,8 @@ interface OrderEventRepository {
         nextAttemptAt: Instant,
     )
 
-    fun purgePublished(before: Instant): Int
+    fun purgePublished(
+        before: Instant,
+        limit: Int,
+    ): Int
 }

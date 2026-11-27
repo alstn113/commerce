@@ -77,18 +77,24 @@ class RedisFirstComeGate(private val stringRedisTemplate: StringRedisTemplate) :
             } else {
                 maxIssueCount.toString()
             }
-        val keys = listOf(limitKey(templateId), entriesKey(templateId), takenCountKey(templateId))
+        val keys =
+            listOf(
+                FirstComeRedisKeys.limit(templateId),
+                FirstComeRedisKeys.entries(templateId),
+                FirstComeRedisKeys.takenCount(templateId),
+            )
         val scriptArguments =
             listOf(limitValue, until.toEpochMilli().toString()) + takenUserIds.map { userId -> userId.toString() }
         stringRedisTemplate.execute(openScript, keys, *scriptArguments.toTypedArray())
     }
 
     override fun isOpen(templateId: Long): Boolean {
-        if (stringRedisTemplate.hasKey(limitKey(templateId)) != true) {
+        if (stringRedisTemplate.hasKey(FirstComeRedisKeys.limit(templateId)) != true) {
             return false
         }
-        val takenCount = stringRedisTemplate.opsForValue().get(takenCountKey(templateId))?.toLong() ?: return false
-        return takenCount == 0L || stringRedisTemplate.hasKey(entriesKey(templateId)) == true
+        val takenCount =
+            stringRedisTemplate.opsForValue().get(FirstComeRedisKeys.takenCount(templateId))?.toLong() ?: return false
+        return takenCount == 0L || stringRedisTemplate.hasKey(FirstComeRedisKeys.entries(templateId)) == true
     }
 
     override fun enter(
@@ -100,10 +106,10 @@ class RedisFirstComeGate(private val stringRedisTemplate: StringRedisTemplate) :
             stringRedisTemplate.execute(
                 enterScript,
                 listOf(
-                    limitKey(templateId),
-                    entriesKey(templateId),
-                    takenCountKey(templateId),
-                    passesKey(templateId),
+                    FirstComeRedisKeys.limit(templateId),
+                    FirstComeRedisKeys.entries(templateId),
+                    FirstComeRedisKeys.takenCount(templateId),
+                    FirstComeRedisKeys.passes(templateId),
                 ),
                 userId.toString(),
                 now.toEpochMilli().toString(),
@@ -115,22 +121,6 @@ class RedisFirstComeGate(private val stringRedisTemplate: StringRedisTemplate) :
             "SOLD_OUT" -> Entry.SOLD_OUT
             else -> Entry.NOT_FIRST_COME
         }
-    }
-
-    private fun limitKey(templateId: Long): String {
-        return "fc:{$templateId}:max"
-    }
-
-    private fun entriesKey(templateId: Long): String {
-        return "fc:{$templateId}:entries"
-    }
-
-    private fun takenCountKey(templateId: Long): String {
-        return "fc:{$templateId}:count"
-    }
-
-    private fun passesKey(templateId: Long): String {
-        return "fc:{$templateId}:passes"
     }
 
     companion object {

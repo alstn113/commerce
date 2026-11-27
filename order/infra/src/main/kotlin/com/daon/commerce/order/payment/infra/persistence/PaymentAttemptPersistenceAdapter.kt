@@ -116,7 +116,7 @@ class PaymentAttemptPersistenceAdapter(
     ): Boolean {
         return paymentAttemptJpaRepository.touch(
             id = id,
-            statuses = setOf(AttemptStatus.PAYING, AttemptStatus.UNKNOWN),
+            statuses = AttemptStatus.RECONCILABLE,
             now = now,
         ) == 1
     }
@@ -139,7 +139,7 @@ class PaymentAttemptPersistenceAdapter(
     ): List<StuckAttempt> {
         return paymentAttemptJpaRepository
             .findAllByStatusInAndUpdatedAtLessThanEqualOrderByUpdatedAt(
-                statuses = listOf(AttemptStatus.PAYING, AttemptStatus.UNKNOWN),
+                statuses = AttemptStatus.RECONCILABLE,
                 updatedBefore = updatedBefore,
                 limit = Limit.of(limit),
             ).map { attempt ->

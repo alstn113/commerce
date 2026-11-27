@@ -14,10 +14,12 @@ enum class AttemptStatus {
 
     val awaitingPgResult: Boolean
         get() {
-            return this in setOf(PAYING, UNKNOWN, MANUAL_REVIEW)
+            return this in RECONCILABLE || this == MANUAL_REVIEW
         }
 
     companion object {
+        val RECONCILABLE: Set<AttemptStatus> = setOf(PAYING, UNKNOWN)
+
         fun afterRelease(usageId: String?): AttemptStatus {
             if (usageId == null) {
                 return CLOSED

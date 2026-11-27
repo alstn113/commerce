@@ -106,7 +106,13 @@ class OrderEventPersistenceAdapter(
         )
     }
 
-    override fun purgePublished(before: Instant): Int {
-        return orderEventJpaRepository.purgePublished(before)
+    override fun purgePublished(
+        before: Instant,
+        limit: Int,
+    ): Int {
+        return orderEventJpaRepository.purgePublished(
+            before = before,
+            limit = limit,
+        )
     }
 }

@@ -1,5 +1,6 @@
 package com.daon.commerce.coupon.firstcome.presentation.consumer
 
+import com.daon.commerce.coupon.config.IssueRequestKafkaConfig
 import com.daon.commerce.coupon.config.WorkerOnly
 import com.daon.commerce.coupon.firstcome.application.IssueFirstComeService
 import com.daon.commerce.coupon.firstcome.application.dto.IssueFirstComeCommand
@@ -16,7 +17,7 @@ class FirstComeIssueListener(
     private val issueFirstComeService: IssueFirstComeService,
     private val objectMapper: ObjectMapper,
 ) {
-    @KafkaListener(topics = ["coupon-issue-requests"], concurrency = "3")
+    @KafkaListener(topics = [IssueRequestKafkaConfig.ISSUE_REQUESTS_TOPIC], concurrency = "3")
     fun on(
         record: ConsumerRecord<String, String>,
         acknowledgment: Acknowledgment,

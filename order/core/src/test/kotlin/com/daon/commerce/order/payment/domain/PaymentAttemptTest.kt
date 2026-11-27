@@ -68,6 +68,9 @@ class PaymentAttemptTest :
                 AttemptStatus.entries.filter { status -> status.awaitingPgResult } shouldBe
                     listOf(AttemptStatus.PAYING, AttemptStatus.UNKNOWN, AttemptStatus.MANUAL_REVIEW)
             }
+            it("대사로 확인하는 상태는 PAYING·UNKNOWN뿐이다") {
+                AttemptStatus.RECONCILABLE shouldBe setOf(AttemptStatus.PAYING, AttemptStatus.UNKNOWN)
+            }
         }
         describe("정산 줄") {
             it("지급액이 금액에서 수수료를 뺀 값이면 맞다") {
