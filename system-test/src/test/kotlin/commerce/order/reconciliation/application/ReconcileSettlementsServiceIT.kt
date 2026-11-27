@@ -1,7 +1,7 @@
 package commerce.order.reconciliation.application
 
 import commerce.order.cancel.application.dto.CancelOrderCommand
-import commerce.order.cancel.domain.CancelFault
+import commerce.order.common.domain.CancelFault
 import commerce.order.payment.infra.toss.FakeTossPayments.Fault
 import commerce.order.reconciliation.application.dto.ReconcileSettlementsCommand
 import commerce.system.support.AbstractIntegrationTest

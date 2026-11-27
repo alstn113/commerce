@@ -1,7 +1,7 @@
 package commerce.order.order.application.port
 
-import commerce.order.cancel.domain.CancelFault
 import commerce.order.cart.application.dto.CartLine
+import commerce.order.common.domain.CancelFault
 import commerce.order.order.application.dto.HeldOrder
 import commerce.order.order.application.dto.OrderResult
 import commerce.order.order.application.dto.PaidOrder

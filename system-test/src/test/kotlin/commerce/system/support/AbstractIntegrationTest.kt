@@ -16,13 +16,13 @@ import commerce.order.order.application.dto.OrderQuery
 import commerce.order.order.application.dto.OrderUnitResult
 import commerce.order.order.application.dto.PaymentAttemptResult
 import commerce.order.order.application.dto.PlaceOrderCommand
-import commerce.order.outbox.application.RelayCouponCommandsService
 import commerce.order.outbox.application.RelayOrderEventsService
 import commerce.order.outbox.infra.coupon.CouponHttp
 import commerce.order.outbox.infra.coupon.RestCouponHttp
 import commerce.order.outbox.infra.coupon.dto.CouponResponse
 import commerce.order.payment.application.ConfirmPaymentService
 import commerce.order.payment.application.PreparePaymentService
+import commerce.order.payment.application.RelayCouponCommandsService
 import commerce.order.payment.application.dto.ConfirmPaymentCommand
 import commerce.order.payment.application.dto.PayOutcome
 import commerce.order.payment.application.dto.PayResult

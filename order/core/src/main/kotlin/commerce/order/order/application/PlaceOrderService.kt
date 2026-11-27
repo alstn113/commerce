@@ -1,12 +1,12 @@
 package commerce.order.order.application
 
 import commerce.order.cart.application.port.CartRepository
+import commerce.order.common.application.PaymentPolicy
 import commerce.order.order.application.dto.PlaceOrderCommand
 import commerce.order.order.application.exception.CartEmptyException
 import commerce.order.order.application.exception.OutOfStockException
 import commerce.order.order.application.port.OrderRepository
 import commerce.order.order.domain.service.StockAvailabilityPolicy
-import commerce.order.payment.application.PaymentPolicy
 import commerce.order.product.application.port.ProductRepository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional

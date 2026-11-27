@@ -1,4 +1,4 @@
-package commerce.order.outbox.application
+package commerce.order.order.application
 
 import commerce.order.order.application.port.OrderRepository
 import commerce.order.outbox.application.dto.OrderEvent

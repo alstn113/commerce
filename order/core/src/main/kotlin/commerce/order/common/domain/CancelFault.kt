@@ -1,4 +1,4 @@
-package commerce.order.cancel.domain
+package commerce.order.common.domain
 
 enum class CancelFault(val pgReason: String) {
     CUSTOMER("고객 요청"),

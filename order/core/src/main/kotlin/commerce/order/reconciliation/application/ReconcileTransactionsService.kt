@@ -6,6 +6,7 @@ import commerce.order.order.application.port.OrderRepository
 import commerce.order.payment.application.PaymentResultHandler
 import commerce.order.payment.application.port.PaymentAttemptRepository
 import commerce.order.payment.application.port.PaymentGatewayPort
+import commerce.order.payment.domain.OurPayment
 import commerce.order.payment.domain.PaymentOutcome
 import commerce.order.payment.domain.PgPayment
 import commerce.order.payment.domain.PgTransaction
@@ -13,7 +14,6 @@ import commerce.order.reconciliation.application.dto.ReconcileTransactionsComman
 import commerce.order.reconciliation.application.dto.ReconciliationItem
 import commerce.order.reconciliation.application.dto.TransactionReconciliationResult
 import commerce.order.reconciliation.application.port.ReconciliationRepository
-import commerce.order.reconciliation.domain.OurPayment
 import commerce.order.reconciliation.domain.ReconciliationIssue
 import commerce.order.reconciliation.domain.service.Reconciliation
 import org.slf4j.LoggerFactory

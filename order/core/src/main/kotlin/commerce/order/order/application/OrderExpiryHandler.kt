@@ -1,20 +1,15 @@
 package commerce.order.order.application
 
 import commerce.order.order.application.port.OrderRepository
-import commerce.order.outbox.application.OrderEventRecorder
+import commerce.order.order.application.port.UnpaidAttemptReleasePort
 import commerce.order.outbox.domain.OrderEventType
-import commerce.order.outbox.domain.ReleaseReason
-import commerce.order.payment.application.AttemptReleaseHandler
-import commerce.order.payment.application.port.PaymentAttemptRepository
-import commerce.order.payment.domain.AttemptStatus
 import org.springframework.stereotype.Component
 import java.time.Instant
 
 @Component
 class OrderExpiryHandler(
     private val orderRepository: OrderRepository,
-    private val paymentAttemptRepository: PaymentAttemptRepository,
-    private val attemptReleaseHandler: AttemptReleaseHandler,
+    private val unpaidAttemptReleasePort: UnpaidAttemptReleasePort,
     private val orderEventRecorder: OrderEventRecorder,
 ) {
     fun expire(
@@ -44,20 +39,7 @@ class OrderExpiryHandler(
             type = OrderEventType.EXPIRED,
             data = data,
         )
-        val unpaidStatuses = setOf(AttemptStatus.RESERVING, AttemptStatus.READY)
-        paymentAttemptRepository
-            .attemptsOf(
-                orderId = orderId,
-                statuses = unpaidStatuses,
-            ).forEach { attempt ->
-                attemptReleaseHandler.release(
-                    orderId = orderId,
-                    attemptId = attempt.id,
-                    usageId = attempt.usageId,
-                    from = unpaidStatuses,
-                    reason = ReleaseReason.EXPIRED_UNPAID,
-                )
-            }
+        unpaidAttemptReleasePort.releaseUnpaid(orderId)
         return true
     }
 

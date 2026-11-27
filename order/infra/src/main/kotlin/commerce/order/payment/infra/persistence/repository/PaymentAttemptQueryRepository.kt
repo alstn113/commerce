@@ -9,8 +9,8 @@ import commerce.order.common.infra.persistence.executeFresh
 import commerce.order.order.infra.persistence.entity.QOrderEntity
 import commerce.order.order.infra.persistence.entity.QOrderUnitEntity
 import commerce.order.payment.domain.AttemptStatus
+import commerce.order.payment.domain.OurPayment
 import commerce.order.payment.infra.persistence.entity.QPaymentAttemptEntity
-import commerce.order.reconciliation.domain.OurPayment
 import jakarta.persistence.EntityManager
 import org.springframework.stereotype.Repository
 import java.time.Instant

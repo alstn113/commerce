@@ -1,6 +1,5 @@
-package commerce.order.reconciliation.domain
+package commerce.order.payment.domain
 
-import commerce.order.payment.domain.AttemptStatus
 import java.time.Instant
 
 data class OurPayment(

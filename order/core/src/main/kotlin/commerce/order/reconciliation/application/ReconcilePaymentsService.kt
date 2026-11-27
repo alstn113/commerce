@@ -1,12 +1,12 @@
 package commerce.order.reconciliation.application
 
-import commerce.order.payment.application.PaymentPolicy
+import commerce.order.common.application.PaymentPolicy
 import commerce.order.payment.application.PaymentResultHandler
+import commerce.order.payment.application.dto.StuckAttempt
 import commerce.order.payment.application.port.PaymentAttemptRepository
 import commerce.order.payment.application.port.PaymentGatewayPort
 import commerce.order.payment.domain.AttemptStatus
 import commerce.order.payment.domain.PaymentOutcome
-import commerce.order.reconciliation.application.dto.StuckAttempt
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import java.time.Clock

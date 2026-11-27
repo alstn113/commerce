@@ -1,8 +1,8 @@
 package commerce.order.payment.application
 
 import commerce.order.cart.application.port.CartRepository
+import commerce.order.order.application.OrderEventRecorder
 import commerce.order.order.application.port.OrderRepository
-import commerce.order.outbox.application.OrderEventRecorder
 import commerce.order.outbox.application.port.CouponOutboxRepository
 import commerce.order.outbox.domain.CouponCommand
 import commerce.order.outbox.domain.OrderEventType

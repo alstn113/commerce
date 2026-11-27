@@ -2,7 +2,7 @@ package commerce.order.cancel.application
 
 import commerce.order.cancel.application.dto.CancelOrderCommand
 import commerce.order.cancel.application.exception.CancelNeedsReviewException
-import commerce.order.cancel.domain.CancelFault
+import commerce.order.common.domain.CancelFault
 import commerce.order.order.application.dto.OrderQuery
 import commerce.system.support.AbstractIntegrationTest
 import commerce.system.support.Env

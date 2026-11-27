@@ -1,4 +1,4 @@
-package commerce.order.payment.application
+package commerce.order.common.application
 
 import java.time.Duration
 

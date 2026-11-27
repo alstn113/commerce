@@ -1,9 +1,9 @@
 package commerce.order.config
 
+import commerce.order.common.application.PaymentPolicy
 import commerce.order.outbox.infra.coupon.CouponHttp
 import commerce.order.outbox.infra.coupon.RestCouponHttp
 import commerce.order.outbox.infra.kafka.ORDER_EVENTS_TOPIC
-import commerce.order.payment.application.PaymentPolicy
 import commerce.order.payment.infra.toss.FakeTossPayments
 import commerce.order.payment.infra.toss.TossPaymentsClient
 import org.apache.kafka.clients.admin.NewTopic

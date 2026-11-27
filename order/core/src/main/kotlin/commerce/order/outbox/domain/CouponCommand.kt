@@ -1,6 +1,6 @@
 package commerce.order.outbox.domain
 
-import commerce.order.cancel.domain.CancelFault
+import commerce.order.common.domain.CancelFault
 import java.time.Instant
 
 sealed class CouponCommand(

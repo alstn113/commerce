@@ -1,9 +1,9 @@
 package commerce.order.payment.application.port
 
+import commerce.order.payment.application.dto.StuckAttempt
 import commerce.order.payment.domain.AttemptStatus
+import commerce.order.payment.domain.OurPayment
 import commerce.order.payment.domain.PaymentAttempt
-import commerce.order.reconciliation.application.dto.StuckAttempt
-import commerce.order.reconciliation.domain.OurPayment
 import java.time.Instant
 
 interface PaymentAttemptRepository {

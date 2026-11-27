@@ -1,6 +1,6 @@
 package commerce.order.outbox.infra.persistence
 
-import commerce.order.cancel.domain.CancelFault
+import commerce.order.common.domain.CancelFault
 import commerce.order.outbox.application.dto.ClaimedCouponCommand
 import commerce.order.outbox.application.port.CouponOutboxRepository
 import commerce.order.outbox.domain.CouponCommand

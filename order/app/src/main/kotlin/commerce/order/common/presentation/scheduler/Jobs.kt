@@ -4,8 +4,8 @@ import commerce.order.cancel.application.CancelHeldOrdersService
 import commerce.order.common.application.port.JobLockPort
 import commerce.order.order.application.ExpireUnpaidOrdersService
 import commerce.order.outbox.application.PurgeOrderEventsService
-import commerce.order.outbox.application.RelayCouponCommandsService
 import commerce.order.outbox.application.RelayOrderEventsService
+import commerce.order.payment.application.RelayCouponCommandsService
 import commerce.order.reconciliation.application.ReconcilePaymentsService
 import commerce.order.reconciliation.application.ReconcileSettlementsService
 import commerce.order.reconciliation.application.ReconcileTransactionsService

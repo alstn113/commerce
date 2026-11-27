@@ -1,6 +1,6 @@
 package commerce.order.cancel.application.dto
 
-import commerce.order.cancel.domain.CancelFault
+import commerce.order.common.domain.CancelFault
 
 data class CancelOrderCommand(
     val orderId: Long,

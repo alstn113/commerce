@@ -1,7 +1,7 @@
 package commerce.order.outbox.application
 
 import commerce.order.cancel.application.dto.CancelOrderCommand
-import commerce.order.cancel.domain.CancelFault
+import commerce.order.common.domain.CancelFault
 import commerce.order.payment.infra.toss.FakeTossPayments.Fault
 import commerce.system.support.AbstractIntegrationTest
 import commerce.system.support.FaultyCouponHttp.Mode

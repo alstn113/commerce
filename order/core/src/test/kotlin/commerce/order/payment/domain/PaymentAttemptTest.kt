@@ -1,6 +1,6 @@
 package commerce.order.payment.domain
 
-import commerce.order.cancel.domain.CancelFault
+import commerce.order.common.domain.CancelFault
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 
