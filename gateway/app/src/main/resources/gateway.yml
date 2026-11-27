@@ -100,7 +100,7 @@ spring:
               uri: lb://catalog
               predicates:
                 - Method=GET
-                - Path=/catalog/**
+                - Path=/catalog/search,/catalog/popular
               filters:
                 - name: RequestRateLimiter
                   args:

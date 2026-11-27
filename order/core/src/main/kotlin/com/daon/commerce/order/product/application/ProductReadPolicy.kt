@@ -7,4 +7,5 @@ data class ProductReadPolicy(
     val scanConcurrency: Int,
     val searchConcurrency: Int,
     val queryTimeout: Duration,
+    val lookupQueryTimeout: Duration,
 )

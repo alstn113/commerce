@@ -1,6 +1,7 @@
 package com.daon.commerce.catalog.search.presentation
 
 import com.daon.commerce.system.support.AbstractCatalogIntegrationTest
+import com.daon.commerce.system.support.CatalogEnv
 import com.daon.commerce.system.support.HttpResult
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
@@ -56,9 +57,12 @@ class SearchControllerApiTest : AbstractCatalogIntegrationTest() {
 
     @Test
     fun `상한 안의 값은 통과하고 검색어 앞뒤 공백은 지운다`() {
+        CatalogEnv.deleteAllIndices(openSearchClient)
+
         val response = get("q=  &size=50&minPrice=0&maxPrice=10000000000&sort=PRICE_DESC&category=cat-001")
 
         response.status shouldBe 200
         response.map["source"] shouldBe "DATABASE"
+        response.map["notice"] shouldBe "QUERY_TOO_SHORT_FOR_FALLBACK"
     }
 }

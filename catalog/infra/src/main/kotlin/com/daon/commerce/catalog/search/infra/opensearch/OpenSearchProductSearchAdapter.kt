@@ -46,6 +46,7 @@ class OpenSearchProductSearchAdapter(
                 RequestConfig
                     .custom()
                     .setResponseTimeout(Timeout.of(openSearchProperties.searchTimeout))
+                    .setConnectionRequestTimeout(Timeout.of(openSearchProperties.connectionRequestTimeout))
                     .build(),
             ).build(),
     )
@@ -67,17 +68,19 @@ class OpenSearchProductSearchAdapter(
     }
 
     private fun execute(request: SearchRequest): SearchResponse<ProductSource> {
-        try {
-            val response = searchClient.search(request, ProductSource::class.java)
-            if (response.timedOut()) {
-                throw ProductSearchUnavailableException(FallbackReason.TIMEOUT)
-            }
-            return response
+        val response = try {
+            searchClient.search(request, ProductSource::class.java)
         } catch (exception: OpenSearchException) {
             throw translate(exception)
         } catch (exception: IOException) {
             throw ProductSearchUnavailableException(reasonOf(exception), exception)
+        } catch (exception: RuntimeException) {
+            throw ProductSearchUnavailableException(reasonOf(exception), exception)
         }
+        if (response.timedOut()) {
+            throw ProductSearchUnavailableException(FallbackReason.TIMEOUT)
+        }
+        return response
     }
 
     private fun translate(exception: OpenSearchException): RuntimeException {
@@ -96,7 +99,7 @@ class OpenSearchProductSearchAdapter(
         }
     }
 
-    private fun reasonOf(exception: IOException): FallbackReason {
+    private fun reasonOf(exception: Exception): FallbackReason {
         val isTimeout = generateSequence<Throwable>(exception) { cause -> cause.cause }
             .any { cause -> cause is SocketTimeoutException || cause is TimeoutException }
         return if (isTimeout) FallbackReason.TIMEOUT else FallbackReason.ERROR

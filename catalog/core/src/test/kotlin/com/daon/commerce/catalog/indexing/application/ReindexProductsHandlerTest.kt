@@ -1,5 +1,6 @@
 package com.daon.commerce.catalog.indexing.application
 
+import com.daon.commerce.catalog.indexing.application.exception.ConsumerStopTimeoutException
 import com.daon.commerce.catalog.indexing.application.exception.IndexUnavailableException
 import com.daon.commerce.catalog.indexing.application.exception.ReindexAlreadyRunningException
 import com.daon.commerce.catalog.indexing.application.exception.ReindexFailedException
@@ -16,12 +17,13 @@ import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import io.mockk.verifyOrder
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
 
-class ReindexProductsServiceTest :
+class ReindexProductsHandlerTest :
     DescribeSpec({
         val now = Instant.parse("2026-11-28T03:00:00Z")
         val policy = IndexingPolicy(
@@ -46,7 +48,7 @@ class ReindexProductsServiceTest :
             val productIndexPort = mockk<ProductIndexPort>(relaxed = true)
             val productScanPort = mockk<ProductScanPort>()
             val productEventConsumerPort = mockk<ProductEventConsumerPort>(relaxed = true)
-            val service = ReindexProductsService(
+            val handler = ReindexProductsHandler(
                 productIndexPort = productIndexPort,
                 productScanPort = productScanPort,
                 productEventConsumerPort = productEventConsumerPort,
@@ -72,7 +74,7 @@ class ReindexProductsServiceTest :
                 every { fixture.productIndexPort.buildingIndexes() } returns
                     listOf(BuildingIndex(name = "products-v3", startedAt = now.minus(Duration.ofHours(2))))
 
-                val result = fixture.service()
+                val result = fixture.handler.reindex()
 
                 result.indexName shouldBe "products-v4"
                 result.previousIndexName shouldBe "products-v3"
@@ -88,7 +90,7 @@ class ReindexProductsServiceTest :
                 every { fixture.productIndexPort.buildingIndexes() } returns
                     listOf(BuildingIndex(name = "products-v3", startedAt = now.minus(Duration.ofMinutes(5))))
 
-                shouldThrow<ReindexAlreadyRunningException> { fixture.service() }
+                shouldThrow<ReindexAlreadyRunningException> { fixture.handler.reindex() }
 
                 verify(exactly = 0) { fixture.productEventConsumerPort.pause() }
                 verify(exactly = 0) { fixture.productIndexPort.createBuildingIndex() }
@@ -100,11 +102,73 @@ class ReindexProductsServiceTest :
                 every { fixture.productIndexPort.documentCount("products-v4") } returns 1
                 every { fixture.productIndexPort.liveIndexName() } returns "products-v3"
 
-                shouldThrow<ReindexFailedException> { fixture.service() }
+                shouldThrow<ReindexFailedException> { fixture.handler.reindex() }
 
                 verify(exactly = 0) { fixture.productIndexPort.swapLiveIndex(any()) }
                 verify(exactly = 1) { fixture.productIndexPort.deleteIndex("products-v4") }
                 verify(exactly = 1) { fixture.productEventConsumerPort.resume() }
+            }
+
+            it("소비를 멈추는 데 시간이 초과되면 스캔도 새 인덱스 생성도 하지 않고 소비를 재개한다") {
+                val fixture = Fixture()
+                every { fixture.productEventConsumerPort.pause() } throws ConsumerStopTimeoutException("still running")
+
+                shouldThrow<ConsumerStopTimeoutException> { fixture.handler.reindex() }
+
+                verify(exactly = 0) { fixture.productIndexPort.createBuildingIndex() }
+                verify(exactly = 0) { fixture.productScanPort.scan(any(), any()) }
+                verify(exactly = 0) { fixture.productIndexPort.swapLiveIndex(any()) }
+                verify(exactly = 1) { fixture.productEventConsumerPort.resume() }
+            }
+
+            it("소비를 멈추다 예외가 나도 소비를 재개하고 같은 예외를 던진다") {
+                val fixture = Fixture()
+                every { fixture.productEventConsumerPort.pause() } throws IllegalStateException("broker lost")
+
+                shouldThrow<IllegalStateException> { fixture.handler.reindex() }
+
+                verify(exactly = 0) { fixture.productScanPort.scan(any(), any()) }
+                verify(exactly = 1) { fixture.productEventConsumerPort.resume() }
+            }
+
+            it("멈추기 시작한 뒤에야 스캔하고 별칭 교체 전에 소비 재개는 하지 않는다") {
+                val fixture = Fixture()
+
+                fixture.handler.reindex()
+
+                verifyOrder {
+                    fixture.productEventConsumerPort.pause()
+                    fixture.productScanPort.scan(0, 2)
+                    fixture.productIndexPort.swapLiveIndex("products-v4")
+                    fixture.productEventConsumerPort.resume()
+                }
+            }
+
+            it("색인이 거절한 상품이 하나라도 있으면 별칭을 바꾸지 않고 새 인덱스를 지우고 소비를 재개한다") {
+                val fixture = Fixture()
+                every { fixture.productIndexPort.indexInto("products-v4", any()) } returns
+                    ProductIndexOutcome(indexed = 1, stale = 0, rejectedProductIds = listOf(2))
+                every { fixture.productIndexPort.liveIndexName() } returns "products-v3"
+
+                shouldThrow<ReindexFailedException> { fixture.handler.reindex() }
+
+                verify(exactly = 0) { fixture.productIndexPort.refresh(any()) }
+                verify(exactly = 0) { fixture.productIndexPort.swapLiveIndex(any()) }
+                verify(exactly = 1) { fixture.productIndexPort.deleteIndex("products-v4") }
+                verify(exactly = 1) { fixture.productEventConsumerPort.resume() }
+            }
+
+            it("거절이 나온 쪽 이후의 페이지는 스캔하지 않는다") {
+                val fixture = Fixture()
+                every { fixture.productScanPort.scan(0, 2) } returns
+                    ProductScanPage(documents = listOf(document(1), document(2)), nextAfterId = 2)
+                every { fixture.productIndexPort.indexInto("products-v4", any()) } returns
+                    ProductIndexOutcome(indexed = 1, stale = 0, rejectedProductIds = listOf(2))
+                every { fixture.productIndexPort.liveIndexName() } returns null
+
+                shouldThrow<ReindexFailedException> { fixture.handler.reindex() }
+
+                verify(exactly = 0) { fixture.productScanPort.scan(2, 2) }
             }
 
             it("교체 요청이 실패했어도 별칭이 이미 새 인덱스를 가리키면 새 인덱스를 지우지 않는다") {
@@ -113,7 +177,7 @@ class ReindexProductsServiceTest :
                     IndexUnavailableException("timed out after the swap")
                 every { fixture.productIndexPort.liveIndexName() } returns "products-v4"
 
-                shouldThrow<IndexUnavailableException> { fixture.service() }
+                shouldThrow<IndexUnavailableException> { fixture.handler.reindex() }
 
                 verify(exactly = 0) { fixture.productIndexPort.deleteIndex("products-v4") }
                 verify(exactly = 1) { fixture.productEventConsumerPort.resume() }
@@ -125,7 +189,7 @@ class ReindexProductsServiceTest :
                     IndexUnavailableException("refused")
                 every { fixture.productIndexPort.liveIndexName() } returns "products-v3"
 
-                shouldThrow<IndexUnavailableException> { fixture.service() }
+                shouldThrow<IndexUnavailableException> { fixture.handler.reindex() }
 
                 verify(exactly = 1) { fixture.productIndexPort.deleteIndex("products-v4") }
             }

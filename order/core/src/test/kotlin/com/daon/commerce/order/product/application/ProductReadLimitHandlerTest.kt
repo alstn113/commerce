@@ -24,6 +24,7 @@ class ProductReadLimitHandlerTest :
                     scanConcurrency = scanConcurrency,
                     searchConcurrency = searchConcurrency,
                     queryTimeout = Duration.ofSeconds(3),
+                    lookupQueryTimeout = Duration.ofSeconds(1),
                 ),
             )
         }

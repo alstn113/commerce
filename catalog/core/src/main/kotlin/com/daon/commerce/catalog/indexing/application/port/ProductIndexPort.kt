@@ -5,8 +5,6 @@ import com.daon.commerce.catalog.indexing.domain.ProductDocument
 import com.daon.commerce.catalog.indexing.domain.ProductIndexOutcome
 
 interface ProductIndexPort {
-    fun ensureLiveIndex()
-
     fun index(documents: List<ProductDocument>): ProductIndexOutcome
 
     fun indexInto(

@@ -34,6 +34,7 @@ class SearchProductsServiceTest :
     DescribeSpec({
         val now = Instant.parse("2026-11-28T03:00:00Z")
         val searchPolicy = SearchPolicy(candidateMultiplier = 1.5)
+        val searchCursorCodec = SearchCursorCodec(FakeCursorSigner("service-secret"))
 
         fun candidate(
             productId: Long,
@@ -92,6 +93,7 @@ class SearchProductsServiceTest :
                 productFallbackSearchPort = productFallbackSearchPort,
                 indexFreshnessPort = indexFreshnessPort,
                 searchPolicy = searchPolicy,
+                searchCursorCodec = searchCursorCodec,
                 clock = Clock.fixed(now, ZoneOffset.UTC),
             )
 
@@ -158,9 +160,9 @@ class SearchProductsServiceTest :
                     (1L..3L).map { id -> snapshot(id) }
 
                 val result = fixture.service(query(size = 2))
-                val cursor = SearchCursorCodec.decode(
+                val cursor = searchCursorCodec.decode(
                     checkNotNull(result.nextCursor),
-                    SearchCursorCodec.hashOf(query(size = 2)),
+                    searchCursorCodec.hashOf(query(size = 2)),
                 )
 
                 result.items.map { item -> item.productId } shouldBe listOf(1L, 2L)
@@ -185,9 +187,9 @@ class SearchProductsServiceTest :
                 val result = fixture.service(query(size = 2))
 
                 result.items.shouldBeEmpty()
-                val cursor = SearchCursorCodec.decode(
+                val cursor = searchCursorCodec.decode(
                     checkNotNull(result.nextCursor),
-                    SearchCursorCodec.hashOf(query(size = 2)),
+                    searchCursorCodec.hashOf(query(size = 2)),
                 )
                 cursor.productId shouldBe 3
             }
@@ -218,9 +220,9 @@ class SearchProductsServiceTest :
                 result.appliedSort shouldBe SearchSort.NEWEST
                 result.items.single().verified shouldBe true
                 result.indexLagSeconds shouldBe null
-                val cursor = SearchCursorCodec.decode(
+                val cursor = searchCursorCodec.decode(
                     checkNotNull(result.nextCursor),
-                    SearchCursorCodec.hashOf(query()),
+                    searchCursorCodec.hashOf(query()),
                 )
                 cursor.source shouldBe SearchSource.DATABASE
                 cursor.productId shouldBe 9
@@ -230,7 +232,7 @@ class SearchProductsServiceTest :
                 val fixture = Fixture()
                 val cursor = SearchCursor(
                     source = SearchSource.SEARCH,
-                    queryHash = SearchCursorCodec.hashOf(query()),
+                    queryHash = searchCursorCodec.hashOf(query()),
                     primary = null,
                     productId = 5,
                 )
@@ -238,7 +240,7 @@ class SearchProductsServiceTest :
                     ProductSearchUnavailableException(FallbackReason.CIRCUIT_OPEN)
 
                 shouldThrow<InvalidCursorException> {
-                    fixture.service(query(cursor = SearchCursorCodec.encode(cursor)))
+                    fixture.service(query(cursor = searchCursorCodec.encode(cursor)))
                 }
                 verify(exactly = 0) { fixture.productFallbackSearchPort.search(any(), any(), any()) }
             }
@@ -247,18 +249,35 @@ class SearchProductsServiceTest :
                 val fixture = Fixture()
                 val cursor = SearchCursor(
                     source = SearchSource.DATABASE,
-                    queryHash = SearchCursorCodec.hashOf(query()),
+                    queryHash = searchCursorCodec.hashOf(query()),
                     primary = null,
                     productId = 9,
                 )
                 every { fixture.productFallbackSearchPort.search(any(), 9L, 20) } returns
                     FallbackPage(items = listOf(snapshot(8)), nextBefore = null)
 
-                val result = fixture.service(query(cursor = SearchCursorCodec.encode(cursor)))
+                val result = fixture.service(query(cursor = searchCursorCodec.encode(cursor)))
 
                 result.source shouldBe SearchSource.DATABASE
                 result.fallbackReason shouldBe FallbackReason.CONTINUATION
                 result.nextCursor shouldBe null
+                verify(exactly = 0) { fixture.productSearchPort.search(any(), any(), any()) }
+            }
+
+            it("질의 해시가 맞아도 다른 키로 서명한 DB 커서는 거절하고 폴백도 검색도 부르지 않는다") {
+                val fixture = Fixture()
+                val forged = SearchCursorCodec(FakeCursorSigner("attacker-secret")).encode(
+                    SearchCursor(
+                        source = SearchSource.DATABASE,
+                        queryHash = searchCursorCodec.hashOf(query()),
+                        primary = null,
+                        productId = 9,
+                    ),
+                )
+
+                shouldThrow<InvalidCursorException> { fixture.service(query(cursor = forged)) }
+
+                verify(exactly = 0) { fixture.productFallbackSearchPort.search(any(), any(), any()) }
                 verify(exactly = 0) { fixture.productSearchPort.search(any(), any(), any()) }
             }
 

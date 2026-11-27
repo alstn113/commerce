@@ -11,8 +11,8 @@ data class OrderProductProperties(
     val lookupTimeout: Duration = Duration.ofMillis(300),
     val fallbackTimeout: Duration = Duration.ofMillis(600),
     val scanTimeout: Duration = Duration.ofSeconds(10),
-    val maxConcurrentLookups: Int = 8,
-    val maxConcurrentFallbacks: Int = 8,
+    val maxConcurrentLookups: Int = 6,
+    val maxConcurrentFallbacks: Int = 3,
 ) {
     init {
         require(baseUrl.isNotBlank()) { "catalog.order.base-url을 설정해야 합니다" }

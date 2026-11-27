@@ -1,6 +1,5 @@
 package com.daon.commerce.catalog.indexing.infra
 
-import com.daon.commerce.catalog.indexing.application.port.ProductIndexPort
 import com.daon.commerce.system.support.AbstractCatalogIntegrationTest
 import com.daon.commerce.system.support.ProductEvents
 import io.kotest.assertions.throwables.shouldThrow
@@ -17,12 +16,8 @@ import org.opensearch.client.opensearch._types.OpenSearchException
 import org.springframework.beans.factory.annotation.Autowired
 
 class ProductIndexMappingIT : AbstractCatalogIntegrationTest() {
-    @Autowired lateinit var productIndexPort: ProductIndexPort
-
     @Test
     fun `nori가 상품명을 형태소로 나누고 사용자 사전의 복합어를 함께 유지한다`() {
-        productIndexPort.ensureLiveIndex()
-
         tokens("product_index", "삼성전자 노트북") shouldContainAll listOf("삼성전자", "삼성", "전자", "노트북")
         tokens("product_index", "애플워치") shouldContainAll listOf("애플워치", "애플", "워치")
         tokens("product_search", "애플워치") shouldContainExactly listOf("애플워치")
@@ -30,7 +25,6 @@ class ProductIndexMappingIT : AbstractCatalogIntegrationTest() {
 
     @Test
     fun `동의어는 색인 시점이 아니라 검색 시점에만 적용된다`() {
-        productIndexPort.ensureLiveIndex()
         indexProducts(ProductEvents.record(productId = 1, name = "삼성전자 노트북"))
 
         tokens("product_index", "노트북") shouldNotContain "랩탑"
@@ -41,8 +35,6 @@ class ProductIndexMappingIT : AbstractCatalogIntegrationTest() {
 
     @Test
     fun `dynamic strict라 모르는 필드가 있는 문서는 색인이 거절된다`() {
-        productIndexPort.ensureLiveIndex()
-
         val failure = shouldThrow<OpenSearchException> {
             openSearchClient.index<Map<String, Any>> { request ->
                 request.index("products").id("1").document(mapOf("productId" to 1L, "unknownField" to "값"))
@@ -55,7 +47,6 @@ class ProductIndexMappingIT : AbstractCatalogIntegrationTest() {
 
     @Test
     fun `별칭 products-visible은 판매중 문서만 보여 주고 products는 모두 보여 준다`() {
-        productIndexPort.ensureLiveIndex()
         indexProducts(
             ProductEvents.record(productId = 1, status = "ON_SALE"),
             ProductEvents.record(productId = 2, status = "SUSPENDED"),
@@ -69,8 +60,6 @@ class ProductIndexMappingIT : AbstractCatalogIntegrationTest() {
 
     @Test
     fun `인덱스는 샤드 하나와 설정한 레플리카 수로 만들어지고 별칭이 가리키는 인덱스는 하나다`() {
-        productIndexPort.ensureLiveIndex()
-
         val live = checkNotNull(productIndexPort.liveIndexName())
         val settings = openSearchClient.indices().getSettings { request -> request.index(live) }.result().getValue(live)
 

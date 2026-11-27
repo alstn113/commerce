@@ -9,6 +9,8 @@ data class IndexingProperties(
     val scanPageSize: Int = 1_000,
     val retainedOldIndexes: Int = 1,
     val staleBuildingAfter: Duration = Duration.ofHours(1),
+    val consumerStopTimeout: Duration = Duration.ofSeconds(60),
+    val bootstrapReindex: Boolean = true,
     val scheduledReindexEnabled: Boolean = false,
     val scheduledReindexInterval: Duration = Duration.ofHours(24),
     val scheduledReindexInitialDelay: Duration = Duration.ofMinutes(1),
@@ -20,6 +22,7 @@ data class IndexingProperties(
         }
         require(retainedOldIndexes >= 0) { "catalog.indexing.retained-old-indexes는 음수일 수 없습니다" }
         require(staleBuildingAfter.isPositive) { "catalog.indexing.stale-building-after는 0보다 커야 합니다" }
+        require(consumerStopTimeout.isPositive) { "catalog.indexing.consumer-stop-timeout은 0보다 커야 합니다" }
         require(scheduledReindexInterval.isPositive) {
             "catalog.indexing.scheduled-reindex-interval은 0보다 커야 합니다"
         }

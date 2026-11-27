@@ -1,6 +1,5 @@
 package com.daon.commerce.catalog.indexing.application
 
-import com.daon.commerce.catalog.indexing.application.port.ProductIndexPort
 import com.daon.commerce.catalog.indexing.domain.ProductEventTopics
 import com.daon.commerce.system.support.AbstractCatalogIntegrationTest
 import com.daon.commerce.system.support.CatalogEnv
@@ -24,8 +23,6 @@ import org.springframework.beans.factory.annotation.Autowired
 import java.time.Duration
 
 class ProductIndexingIT : AbstractCatalogIntegrationTest() {
-    @Autowired lateinit var productIndexPort: ProductIndexPort
-
     @Test
     fun `같은 상품 사건을 두 번 색인해도 문서는 한 번 색인한 것과 같다`() {
         val event = ProductEvents.record(productId = 1, version = 4, price = 4_000)
@@ -66,7 +63,6 @@ class ProductIndexingIT : AbstractCatalogIntegrationTest() {
 
     @Test
     fun `하드 삭제한 문서는 gc_deletes가 지나면 낮은 버전 사건이 되살리지만 소프트 삭제한 문서는 되살리지 못한다`() {
-        productIndexPort.ensureLiveIndex()
         openSearchClient.indices().putSettings { request ->
             request.index("products").settings { settings -> settings.gcDeletes { time -> time.time("1s") } }
         }
@@ -133,6 +129,20 @@ class ProductIndexingIT : AbstractCatalogIntegrationTest() {
             val reason = deadLetters.recordsOf("32", 1).single().headers().lastHeader(ProductEventTopics.REASON_HEADER)
             reason.shouldNotBeNull()
         }
+    }
+
+    @Test
+    fun `order가 받는 가장 큰 가격도 DLT로 보내지 않고 색인한다`() {
+        val beyondOldLimit = 1_000_000_000_001L
+        ProductEvents.sendEvent(productId = 61, version = 1, price = beyondOldLimit)
+        ProductEvents.sendEvent(productId = 62, version = 1, price = Long.MAX_VALUE)
+
+        eventually {
+            refreshProducts()
+            idsIn("products") shouldBe listOf("61", "62")
+        }
+        priceOf(61) shouldBe beyondOldLimit
+        priceOf(62) shouldBe Long.MAX_VALUE
     }
 
     @Test

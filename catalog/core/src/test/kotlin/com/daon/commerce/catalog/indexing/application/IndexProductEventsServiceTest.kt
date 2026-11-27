@@ -1,6 +1,7 @@
 package com.daon.commerce.catalog.indexing.application
 
 import com.daon.commerce.catalog.indexing.application.dto.IndexProductEventsCommand
+import com.daon.commerce.catalog.indexing.application.exception.IndexUnavailableException
 import com.daon.commerce.catalog.indexing.application.port.ProductEventDeadLetterPort
 import com.daon.commerce.catalog.indexing.application.port.ProductIndexPort
 import com.daon.commerce.catalog.indexing.domain.ProductDocument
@@ -8,6 +9,7 @@ import com.daon.commerce.catalog.indexing.domain.ProductEventOrigin
 import com.daon.commerce.catalog.indexing.domain.ProductEventRecord
 import com.daon.commerce.catalog.indexing.domain.ProductIndexOutcome
 import com.daon.commerce.catalog.indexing.domain.RejectedProductEvent
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import io.mockk.every
@@ -49,6 +51,7 @@ class IndexProductEventsServiceTest :
                 val productIndexPort = mockk<ProductIndexPort>(relaxed = true)
                 val deadLetterPort = mockk<ProductEventDeadLetterPort>(relaxed = true)
                 val documents = slot<List<ProductDocument>>()
+                every { productIndexPort.liveIndexName() } returns "products-v1"
                 every { productIndexPort.index(capture(documents)) } returns
                     ProductIndexOutcome(indexed = 2, stale = 0, rejectedProductIds = emptyList())
                 val service = IndexProductEventsService(productIndexPort, deadLetterPort)
@@ -70,6 +73,7 @@ class IndexProductEventsServiceTest :
             it("인덱스가 거절한 문서의 사건과 받기 전에 거절된 사건은 DLT로 보낸다") {
                 val productIndexPort = mockk<ProductIndexPort>(relaxed = true)
                 val deadLetterPort = mockk<ProductEventDeadLetterPort>(relaxed = true)
+                every { productIndexPort.liveIndexName() } returns "products-v1"
                 every { productIndexPort.index(any()) } returns
                     ProductIndexOutcome(indexed = 1, stale = 0, rejectedProductIds = listOf(2))
                 val poisoned = eventOf(2, 4)
@@ -104,9 +108,29 @@ class IndexProductEventsServiceTest :
                     ),
                 )
 
-                verify(exactly = 0) { productIndexPort.ensureLiveIndex() }
+                verify(exactly = 0) { productIndexPort.liveIndexName() }
                 verify(exactly = 0) { productIndexPort.index(any()) }
                 verify(exactly = 1) { deadLetterPort.publish(any()) }
+            }
+
+            it("라이브 인덱스가 없으면 인덱스를 만들지 않고 재시도하도록 실패하며 아무것도 보내지 않는다") {
+                val productIndexPort = mockk<ProductIndexPort>(relaxed = true)
+                val deadLetterPort = mockk<ProductEventDeadLetterPort>(relaxed = true)
+                every { productIndexPort.liveIndexName() } returns null
+                val service = IndexProductEventsService(productIndexPort, deadLetterPort)
+
+                shouldThrow<IndexUnavailableException> {
+                    service(
+                        IndexProductEventsCommand(
+                            events = listOf(eventOf(1, 1)),
+                            rejected = listOf(RejectedProductEvent(origin = eventOf(9, 1).origin, reason = "wrong")),
+                        ),
+                    )
+                }
+
+                verify(exactly = 0) { productIndexPort.index(any()) }
+                verify(exactly = 0) { productIndexPort.createBuildingIndex() }
+                verify(exactly = 0) { deadLetterPort.publish(any()) }
             }
         }
     })

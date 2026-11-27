@@ -5,6 +5,7 @@ import com.daon.commerce.catalog.common.infra.opensearch.config.OpenSearchProper
 import com.daon.commerce.catalog.indexing.application.exception.IndexOverloadedException
 import com.daon.commerce.catalog.indexing.application.exception.IndexUnavailableException
 import com.daon.commerce.catalog.indexing.application.exception.ReindexAlreadyRunningException
+import com.daon.commerce.catalog.indexing.application.exception.ReindexFailedException
 import com.daon.commerce.catalog.indexing.application.port.ProductIndexPort
 import com.daon.commerce.catalog.indexing.domain.BuildingIndex
 import com.daon.commerce.catalog.indexing.domain.ProductDocument
@@ -17,7 +18,6 @@ import org.opensearch.client.opensearch.OpenSearchClient
 import org.opensearch.client.opensearch._types.OpenSearchException
 import org.opensearch.client.opensearch._types.VersionType
 import org.opensearch.client.opensearch._types.mapping.TypeMapping
-import org.opensearch.client.opensearch.indices.Alias
 import org.opensearch.client.opensearch.indices.IndexSettings
 import org.opensearch.client.transport.httpclient5.ResponseException
 import org.slf4j.LoggerFactory
@@ -39,19 +39,6 @@ class OpenSearchProductIndexAdapter(
     private val creationLock = Any()
     private val settingsJson = ClassPathResource(SETTINGS_RESOURCE).getContentAsString(Charsets.UTF_8)
     private val mappingsJson = ClassPathResource(MAPPINGS_RESOURCE).getContentAsString(Charsets.UTF_8)
-
-    override fun ensureLiveIndex() {
-        synchronized(creationLock) {
-            val live = liveIndexName()
-            if (live == null) {
-                createIndex(nextIndexName(), state = READY_STATE, withAliases = true)
-                return@synchronized
-            }
-            if (!aliasExists(ProductIndexNames.VISIBLE_ALIAS)) {
-                addVisibleAlias(live)
-            }
-        }
-    }
 
     override fun index(documents: List<ProductDocument>): ProductIndexOutcome {
         return bulk(ProductIndexNames.WRITE_ALIAS, documents)
@@ -105,8 +92,9 @@ class OpenSearchProductIndexAdapter(
 
     override fun createBuildingIndex(): String {
         synchronized(creationLock) {
+            rejectIndexesNamedLikeAliases()
             val name = nextIndexName()
-            if (!createIndex(name, state = BUILDING_STATE, withAliases = false)) {
+            if (!createIndex(name)) {
                 throw ReindexAlreadyRunningException("index $name already exists")
             }
             return name
@@ -184,11 +172,7 @@ class OpenSearchProductIndexAdapter(
         }
     }
 
-    private fun createIndex(
-        name: String,
-        state: String,
-        withAliases: Boolean,
-    ): Boolean {
+    private fun createIndex(name: String): Boolean {
         val mapper = openSearchClient._transport().jsonpMapper()
         val settings = IndexSettings._DESERIALIZER
             .deserialize(parserOf(settingsJson, mapper), mapper)
@@ -198,29 +182,12 @@ class OpenSearchProductIndexAdapter(
         val mappings = TypeMapping._DESERIALIZER
             .deserialize(parserOf(mappingsJson, mapper), mapper)
             .toBuilder()
-            .meta(STATE_KEY, JsonData.of(state))
+            .meta(STATE_KEY, JsonData.of(BUILDING_STATE))
             .meta(STARTED_AT_KEY, JsonData.of(clock.millis()))
             .build()
         try {
             openSearchClient.indices().create { request ->
                 request.index(name).settings(settings).mappings(mappings)
-                if (withAliases) {
-                    request
-                        .aliases(ProductIndexNames.WRITE_ALIAS, Alias.of { alias -> alias })
-                        .aliases(
-                            ProductIndexNames.VISIBLE_ALIAS,
-                            Alias.of { alias ->
-                                alias.filter { filter ->
-                                    filter.term { term ->
-                                        term
-                                            .field("status")
-                                            .value { value -> value.stringValue(ProductIndexNames.VISIBLE_STATUS) }
-                                    }
-                                }
-                            },
-                        )
-                }
-                request
             }
             return true
         } catch (exception: OpenSearchException) {
@@ -233,24 +200,21 @@ class OpenSearchProductIndexAdapter(
         }
     }
 
-    private fun addVisibleAlias(indexName: String) {
-        call {
-            openSearchClient.indices().updateAliases { request ->
-                request.actions { action ->
-                    action.add { add ->
-                        add
-                            .index(indexName)
-                            .alias(ProductIndexNames.VISIBLE_ALIAS)
-                            .filter { filter ->
-                                filter.term { term ->
-                                    term
-                                        .field("status")
-                                        .value { value -> value.stringValue(ProductIndexNames.VISIBLE_STATUS) }
-                                }
-                            }
-                    }
-                }
-            }
+    private fun rejectIndexesNamedLikeAliases() {
+        val taken = call {
+            openSearchClient
+                .indices()
+                .get { request ->
+                    request
+                        .index(listOf(ProductIndexNames.WRITE_ALIAS, ProductIndexNames.VISIBLE_ALIAS))
+                        .ignoreUnavailable(true)
+                        .allowNoIndices(true)
+                }.result()
+                .keys
+                .filter { name -> name == ProductIndexNames.WRITE_ALIAS || name == ProductIndexNames.VISIBLE_ALIAS }
+        }
+        if (taken.isNotEmpty()) {
+            throw ReindexFailedException("indexes named $taken exist where the aliases must be")
         }
     }
 
@@ -266,7 +230,7 @@ class OpenSearchProductIndexAdapter(
                     request.index(ProductIndexNames.INDEX_PATTERN).ignoreUnavailable(true).allowNoIndices(true)
                 }.result()
                 .keys
-                .toList()
+                .filter { name -> ProductIndexNames.generationOf(name) != null }
         }
     }
 
@@ -276,7 +240,7 @@ class OpenSearchProductIndexAdapter(
     }
 
     private fun versionOf(indexName: String): Int {
-        return indexName.removePrefix(ProductIndexNames.INDEX_PREFIX).toIntOrNull() ?: 0
+        return checkNotNull(ProductIndexNames.generationOf(indexName))
     }
 
     private fun bulk(

@@ -87,6 +87,14 @@ class ProductEventMessageTest :
                     9_007_199_254_740_991L
             }
 
+            it("order가 받는 양수 Long 가격은 값이 아무리 커도 받는다") {
+                listOf(1_000_000_000_001L, Long.MAX_VALUE).forEach { price ->
+                    recordOf(edited { node -> (node.get("data") as ObjectNode).put("price", price) })
+                        .document
+                        .price shouldBe price
+                }
+            }
+
             it("키가 상품 ID와 다르거나 없으면 거절한다") {
                 shouldThrow<InvalidProductEventException> { recordOf(fixture("PRODUCT_UPDATED"), key = "43") }
                 shouldThrow<InvalidProductEventException> { recordOf(fixture("PRODUCT_UPDATED"), key = null) }

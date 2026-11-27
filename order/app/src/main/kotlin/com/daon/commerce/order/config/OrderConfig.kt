@@ -7,6 +7,7 @@ import com.daon.commerce.order.outbox.infra.coupon.RestCouponClient
 import com.daon.commerce.order.outbox.infra.kafka.ORDER_EVENTS_TOPIC
 import com.daon.commerce.order.payment.infra.tosspayments.FakeTossPayments
 import com.daon.commerce.order.product.application.ProductReadPolicy
+import com.zaxxer.hikari.HikariDataSource
 import org.apache.kafka.clients.admin.NewTopic
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.context.properties.EnableConfigurationProperties
@@ -52,12 +53,17 @@ class OrderConfig {
     }
 
     @Bean
-    fun productReadPolicy(productReadProperties: ProductReadProperties): ProductReadPolicy {
+    fun productReadPolicy(
+        productReadProperties: ProductReadProperties,
+        dataSource: HikariDataSource,
+    ): ProductReadPolicy {
+        productReadProperties.requireWithin(dataSource.maximumPoolSize)
         return ProductReadPolicy(
             lookupConcurrency = productReadProperties.lookupConcurrency,
             scanConcurrency = productReadProperties.scanConcurrency,
             searchConcurrency = productReadProperties.searchConcurrency,
             queryTimeout = productReadProperties.queryTimeout,
+            lookupQueryTimeout = productReadProperties.lookupQueryTimeout,
         )
     }
 

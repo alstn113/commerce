@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import java.time.Duration
 import java.time.Instant
+import java.util.Base64
 
 class SearchApiIT : AbstractCatalogIntegrationTest() {
     @Autowired lateinit var circuitBreakerRegistry: CircuitBreakerRegistry
@@ -209,6 +210,30 @@ class SearchApiIT : AbstractCatalogIntegrationTest() {
             recovered["source"] shouldBe "SEARCH"
             recovered["degraded"] shouldBe false
         }
+    }
+
+    @Test
+    fun `서버가 발급하지 않은 DB 커서는 OpenSearch가 정상이어도 400이고 order 검색 API를 부르지 않는다`() {
+        val events = (1L..4L).map { id -> ProductEvents.record(productId = id, name = "삼성전자 노트북 $id") }
+        indexProducts(*events.toTypedArray())
+        events.forEach { event ->
+            orderProducts.put(StubProduct(productId = event.document.productId, name = event.document.name))
+        }
+        val issued = search("q=삼성전자&size=2")["nextCursor"] as String
+        val payload = String(Base64.getUrlDecoder().decode(issued.substringBefore('.')), Charsets.UTF_8)
+        val forgedPayload = Base64
+            .getUrlEncoder()
+            .withoutPadding()
+            .encodeToString(payload.replaceFirst("SEARCH", "DATABASE").toByteArray(Charsets.UTF_8))
+
+        listOf(forgedPayload, "$forgedPayload.${issued.substringAfter('.')}").forEach { forged ->
+            val response = catalogApi.get("/catalog/search?q=삼성전자&size=2&cursor=$forged")
+
+            response.status shouldBe 400
+            response.map["code"] shouldBe "INVALID_CURSOR"
+        }
+        orderProducts.searchRequests.shouldBeEmpty()
+        search("q=삼성전자&size=2&cursor=$issued").itemIds() shouldHaveSize 2
     }
 
     @Test

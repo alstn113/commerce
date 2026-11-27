@@ -32,13 +32,14 @@ class SearchProductsService(
     private val productFallbackSearchPort: ProductFallbackSearchPort,
     private val indexFreshnessPort: IndexFreshnessPort,
     private val searchPolicy: SearchPolicy,
+    private val searchCursorCodec: SearchCursorCodec,
     private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
     operator fun invoke(query: SearchProductsQuery): SearchProductsResult {
-        val queryHash = SearchCursorCodec.hashOf(query)
-        val cursor = query.cursor?.let { text -> SearchCursorCodec.decode(text, queryHash) }
+        val queryHash = searchCursorCodec.hashOf(query)
+        val cursor = query.cursor?.let { text -> searchCursorCodec.decode(text, queryHash) }
         if (cursor?.source == SearchSource.DATABASE) {
             return fallback(query, cursor, FallbackReason.CONTINUATION, queryHash)
         }
@@ -81,7 +82,7 @@ class SearchProductsService(
         }
         val reachedEnd = examined == candidates.size && candidates.size < limit
         val nextCursor = lastExamined?.takeUnless { reachedEnd }?.let { candidate ->
-            SearchCursorCodec.encode(
+            searchCursorCodec.encode(
                 SearchCursor(
                     source = SearchSource.SEARCH,
                     queryHash = queryHash,
@@ -173,7 +174,7 @@ class SearchProductsService(
             throw SearchUnavailableException("search and its database fallback are both unavailable", exception)
         }
         val nextCursor = page.nextBefore?.let { productId ->
-            SearchCursorCodec.encode(
+            searchCursorCodec.encode(
                 SearchCursor(
                     source = SearchSource.DATABASE,
                     queryHash = queryHash,

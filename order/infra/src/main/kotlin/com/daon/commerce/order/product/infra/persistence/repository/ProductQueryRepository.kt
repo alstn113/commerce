@@ -10,6 +10,7 @@ import com.querydsl.jpa.impl.JPAQuery
 import com.querydsl.jpa.impl.JPAQueryFactory
 import jakarta.persistence.EntityManager
 import org.springframework.stereotype.Repository
+import java.time.Duration
 import java.time.Instant
 
 @Repository
@@ -77,7 +78,7 @@ class ProductQueryRepository(
         return selectProducts()
             .where(product.id.`in`(productIds))
             .orderBy(product.id.asc())
-            .withTimeout()
+            .withTimeout(productReadPolicy.lookupQueryTimeout)
             .fetch()
             .map { tuple -> tuple.toProduct() }
     }
@@ -94,7 +95,7 @@ class ProductQueryRepository(
                 before?.let { value -> product.id.lt(value) },
             ).orderBy(product.id.desc())
             .limit(limit.toLong())
-            .withTimeout()
+            .withTimeout(productReadPolicy.lookupQueryTimeout)
             .fetch()
             .map { tuple -> tuple.toProduct() }
     }
@@ -107,7 +108,7 @@ class ProductQueryRepository(
             .where(product.id.gt(afterId))
             .orderBy(product.id.asc())
             .limit(limit.toLong())
-            .withTimeout()
+            .withTimeout(productReadPolicy.queryTimeout)
             .fetch()
             .map { tuple -> tuple.toProduct() }
     }
@@ -124,7 +125,7 @@ class ProductQueryRepository(
                 condition.before?.let { value -> product.id.lt(value) },
             ).orderBy(product.id.desc())
             .limit(condition.limit.toLong())
-            .withTimeout()
+            .withTimeout(productReadPolicy.queryTimeout)
             .fetch()
             .map { tuple -> tuple.toProduct() }
     }
@@ -182,8 +183,8 @@ class ProductQueryRepository(
             ).from(product)
     }
 
-    private fun <T> JPAQuery<T>.withTimeout(): JPAQuery<T> {
-        return setHint(QUERY_TIMEOUT_HINT, productReadPolicy.queryTimeout.toMillis().toInt())
+    private fun <T> JPAQuery<T>.withTimeout(timeout: Duration): JPAQuery<T> {
+        return setHint(QUERY_TIMEOUT_HINT, timeout.toMillis().toInt())
     }
 
     private fun Tuple.toProduct(): Product {

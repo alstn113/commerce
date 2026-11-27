@@ -48,12 +48,12 @@ class GatewayRoutesTest :
                 } shouldBe true
             }
 
-            it("catalog 라우트는 읽기 요청만 catalog 서비스로 보낸다") {
+            it("catalog 라우트는 공개 검색·인기 읽기 요청만 catalog 서비스로 보낸다") {
                 val catalogRoute = routes.single { route -> route.id == "catalog" }
 
                 catalogRoute.uri.toString() shouldBe "lb://catalog"
                 catalogRoute.predicates.map { predicate -> predicate.name to predicate.args.values.toList() } shouldBe
-                    listOf("Method" to listOf("GET"), "Path" to listOf("/catalog/**"))
+                    listOf("Method" to listOf("GET"), "Path" to listOf("/catalog/search", "/catalog/popular"))
             }
 
             it("상품 조회 라우트는 읽기만, 변경 라우트는 PATCH와 DELETE만 order로 보낸다") {

@@ -2,7 +2,7 @@ package com.daon.commerce.catalog.indexing.application
 
 import com.daon.commerce.catalog.common.application.exception.ProductSourceUnavailableException
 import com.daon.commerce.catalog.indexing.application.exception.ReindexAlreadyRunningException
-import com.daon.commerce.catalog.indexing.application.port.ProductIndexPort
+import com.daon.commerce.catalog.indexing.application.exception.ReindexFailedException
 import com.daon.commerce.system.support.AbstractCatalogIntegrationTest
 import com.daon.commerce.system.support.CatalogEnv
 import com.daon.commerce.system.support.OrderProductStub.StubProduct
@@ -10,6 +10,7 @@ import com.daon.commerce.system.support.ProductEvents
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
@@ -23,8 +24,6 @@ import java.util.concurrent.atomic.AtomicInteger
 
 class ReindexProductsServiceIT : AbstractCatalogIntegrationTest() {
     @Autowired lateinit var reindexProductsService: ReindexProductsService
-
-    @Autowired lateinit var productIndexPort: ProductIndexPort
 
     private val orderProducts = CatalogEnv.orderProducts
 
@@ -120,20 +119,19 @@ class ReindexProductsServiceIT : AbstractCatalogIntegrationTest() {
         ProductEvents.sendEvent(productId = 5, version = 4, price = 55_555)
         orderProducts.scanGate!!.countDown()
 
-        running.get(60, TimeUnit.SECONDS) shouldBe "products-v1"
+        running.get(60, TimeUnit.SECONDS) shouldBe "products-v2"
         executor.shutdown()
         indexerContainers().all { container -> container.isRunning } shouldBe true
         eventually {
             refreshProducts()
             versionOf(5) shouldBe 4
         }
-        productIndexPort.liveIndexName() shouldBe "products-v1"
+        productIndexPort.liveIndexName() shouldBe "products-v2"
     }
 
     @Test
     fun `이미 만들어지는 중인 인덱스가 있으면 새 재색인을 거절하고 소비를 건드리지 않는다`() {
         stubProducts(count = 10)
-        productIndexPort.ensureLiveIndex()
         val building = productIndexPort.createBuildingIndex()
 
         shouldThrow<ReindexAlreadyRunningException> { reindexProductsService() }
@@ -141,6 +139,51 @@ class ReindexProductsServiceIT : AbstractCatalogIntegrationTest() {
         productIndexPort.buildingIndexes().map { index -> index.name } shouldContainExactly listOf(building)
         indexerContainers().all { container -> container.isRunning } shouldBe true
         productIndexPort.liveIndexName() shouldBe "products-v1"
+    }
+
+    @Test
+    fun `색인이 거절한 상품이 하나라도 있으면 재색인이 실패하고 옛 인덱스와 소비가 그대로다`() {
+        indexProducts(ProductEvents.record(productId = GHOST_PRODUCT_ID, version = 9))
+        stubProducts(count = 250)
+        orderProducts.put(
+            StubProduct(productId = 77, name = "상품 77", category = "c".repeat(IMMENSE_TERM_LENGTH), version = 3),
+        )
+
+        shouldThrow<ReindexFailedException> { reindexProductsService() }
+
+        productIndexPort.liveIndexName() shouldBe "products-v1"
+        indexNames() shouldContainExactly listOf("products-v1")
+        existsIn("products", GHOST_PRODUCT_ID) shouldBe true
+        existsIn("products", 78) shouldBe false
+        indexerContainers().all { container -> container.isRunning } shouldBe true
+        productIndexPort.buildingIndexes().shouldBeEmpty()
+    }
+
+    @Test
+    fun `세대 이름 형식이 아닌 인덱스는 정리에서 지우지도 세대 번호로 세지도 않는다`() {
+        val bystanders = listOf("products-v-backup", "products-v2x", "products-v99999999999")
+        bystanders.forEach { name -> openSearchClient.indices().create { request -> request.index(name) } }
+        stubProducts(count = 10)
+
+        val first = reindexProductsService()
+        val second = reindexProductsService()
+
+        first.indexName shouldBe "products-v2"
+        second.indexName shouldBe "products-v3"
+        indexNames() shouldContainExactlyInAnyOrder bystanders + listOf("products-v2", "products-v3")
+    }
+
+    @Test
+    fun `별칭 이름과 같은 실제 인덱스가 있으면 새 인덱스를 만들기 전에 재색인을 거절한다`() {
+        CatalogEnv.deleteAllIndices(openSearchClient)
+        openSearchClient.indices().create { request -> request.index("products") }
+        stubProducts(count = 10)
+
+        shouldThrow<ReindexFailedException> { reindexProductsService() }
+
+        indexNames().shouldBeEmpty()
+        orderProducts.scanRequests.shouldBeEmpty()
+        indexerContainers().all { container -> container.isRunning } shouldBe true
     }
 
     private fun stubProducts(
@@ -192,5 +235,6 @@ class ReindexProductsServiceIT : AbstractCatalogIntegrationTest() {
         private const val GHOST_PRODUCT_ID = 9_999L
         private const val SOLD_UNTIL = 150L
         private const val SUSPENDED_UNTIL = 200L
+        private const val IMMENSE_TERM_LENGTH = 40_000
     }
 }

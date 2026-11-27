@@ -5,6 +5,7 @@ import com.daon.commerce.catalog.config.InternalServiceAuthorizationManager.Comp
 import com.daon.commerce.catalog.indexing.application.IndexProductEventsService
 import com.daon.commerce.catalog.indexing.application.dto.IndexProductEventsCommand
 import com.daon.commerce.catalog.indexing.application.dto.IndexProductEventsResult
+import com.daon.commerce.catalog.indexing.application.port.ProductIndexPort
 import com.daon.commerce.catalog.indexing.domain.ProductEventRecord
 import org.junit.jupiter.api.BeforeEach
 import org.opensearch.client.opensearch.OpenSearchClient
@@ -32,6 +33,8 @@ abstract class AbstractCatalogIntegrationTest {
     @Autowired lateinit var kafkaListenerEndpointRegistry: KafkaListenerEndpointRegistry
 
     @Autowired lateinit var indexProductEventsService: IndexProductEventsService
+
+    @Autowired lateinit var productIndexPort: ProductIndexPort
 
     val catalogApi by lazy { Http { "http://localhost:${environment.getProperty("local.server.port")}" } }
 
@@ -65,6 +68,11 @@ abstract class AbstractCatalogIntegrationTest {
         CatalogEnv.deleteAllIndices(openSearchClient)
         CatalogEnv.flushRankingRedis()
         CatalogEnv.orderProducts.reset()
+        createLiveIndex()
+    }
+
+    fun createLiveIndex() {
+        productIndexPort.swapLiveIndex(productIndexPort.createBuildingIndex())
     }
 
     fun indexProducts(vararg events: ProductEventRecord): IndexProductEventsResult {

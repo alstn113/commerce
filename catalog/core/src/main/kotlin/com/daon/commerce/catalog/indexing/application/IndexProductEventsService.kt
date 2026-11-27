@@ -2,6 +2,7 @@ package com.daon.commerce.catalog.indexing.application
 
 import com.daon.commerce.catalog.indexing.application.dto.IndexProductEventsCommand
 import com.daon.commerce.catalog.indexing.application.dto.IndexProductEventsResult
+import com.daon.commerce.catalog.indexing.application.exception.IndexUnavailableException
 import com.daon.commerce.catalog.indexing.application.port.ProductEventDeadLetterPort
 import com.daon.commerce.catalog.indexing.application.port.ProductIndexPort
 import com.daon.commerce.catalog.indexing.domain.ProductEventRecord
@@ -18,7 +19,9 @@ class IndexProductEventsService(
         val latestEvents = latestVersionPerProduct(command.events)
         var outcome = ProductIndexOutcome.EMPTY
         if (latestEvents.isNotEmpty()) {
-            productIndexPort.ensureLiveIndex()
+            if (productIndexPort.liveIndexName() == null) {
+                throw IndexUnavailableException("the live index does not exist yet, the bootstrap reindex builds it")
+            }
             outcome = productIndexPort.index(latestEvents.map { event -> event.document })
         }
         val rejectedByIndex = latestEvents

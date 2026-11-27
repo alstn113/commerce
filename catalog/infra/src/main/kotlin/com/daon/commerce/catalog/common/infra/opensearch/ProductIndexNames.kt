@@ -6,4 +6,9 @@ object ProductIndexNames {
     const val INDEX_PREFIX = "products-v"
     const val INDEX_PATTERN = "products-v*"
     const val VISIBLE_STATUS = "ON_SALE"
+    private val GENERATION_INDEX = Regex("products-v([0-9]+)")
+
+    fun generationOf(indexName: String): Int? {
+        return GENERATION_INDEX.matchEntire(indexName)?.groupValues?.get(1)?.toIntOrNull()
+    }
 }

@@ -32,7 +32,7 @@ data class ProductEventMessage(
         if (data.category.isBlank() || data.category.length > CATEGORY_MAX_LENGTH) {
             throw InvalidProductEventException("event category is outside the accepted range")
         }
-        if (data.status.isBlank() || data.status.length > STATUS_MAX_LENGTH || data.price !in 0..PRICE_MAX) {
+        if (data.status.isBlank() || data.status.length > STATUS_MAX_LENGTH || data.price < 0) {
             throw InvalidProductEventException("event status or price is outside the accepted range")
         }
         return ProductEventRecord(
@@ -62,7 +62,6 @@ data class ProductEventMessage(
         const val NAME_MAX_LENGTH = 100
         const val CATEGORY_MAX_LENGTH = 40
         const val STATUS_MAX_LENGTH = 20
-        const val PRICE_MAX = 1_000_000_000_000L
         const val MAX_VERSION = 9_007_199_254_740_991L
     }
 }

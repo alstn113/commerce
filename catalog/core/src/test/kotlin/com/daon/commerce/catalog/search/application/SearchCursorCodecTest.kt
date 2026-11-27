@@ -22,10 +22,16 @@ class SearchCursorCodecTest :
             size = 20,
             cursor = null,
         )
-        val hash = SearchCursorCodec.hashOf(query)
+        val fakeSigner = FakeCursorSigner("service-secret")
+        val codec = SearchCursorCodec(fakeSigner)
+        val hash = codec.hashOf(query)
 
-        fun encoded(text: String): String {
+        fun base64Of(text: String): String {
             return Base64.getUrlEncoder().withoutPadding().encodeToString(text.toByteArray(Charsets.UTF_8))
+        }
+
+        fun signed(payload: String): String {
+            return "${base64Of(payload)}.${fakeSigner.sign(payload)}"
         }
 
         describe("검색 커서") {
@@ -37,39 +43,53 @@ class SearchCursorCodecTest :
                     productId = 42,
                 )
 
-                SearchCursorCodec.decode(SearchCursorCodec.encode(cursor), hash) shouldBe cursor
+                codec.decode(codec.encode(cursor), hash) shouldBe cursor
             }
 
             it("정렬 값이 없는 커서도 왕복한다") {
                 val cursor =
                     SearchCursor(source = SearchSource.DATABASE, queryHash = hash, primary = null, productId = 7)
 
-                SearchCursorCodec.decode(SearchCursorCodec.encode(cursor), hash) shouldBe cursor
+                codec.decode(codec.encode(cursor), hash) shouldBe cursor
             }
 
             it("질의가 하나라도 다르면 해시가 달라 다른 질의의 커서를 받지 않는다") {
-                SearchCursorCodec.hashOf(query.copy(keyword = "랩탑")) shouldNotBe hash
-                SearchCursorCodec.hashOf(query.copy(sort = SearchSort.PRICE_DESC)) shouldNotBe hash
-                SearchCursorCodec.hashOf(query.copy(size = 50)) shouldBe hash
+                codec.hashOf(query.copy(keyword = "랩탑")) shouldNotBe hash
+                codec.hashOf(query.copy(sort = SearchSort.PRICE_DESC)) shouldNotBe hash
+                codec.hashOf(query.copy(size = 50)) shouldBe hash
                 val cursor = SearchCursor(source = SearchSource.SEARCH, queryHash = hash, primary = "1", productId = 1)
 
                 shouldThrow<InvalidCursorException> {
-                    SearchCursorCodec.decode(
-                        SearchCursorCodec.encode(cursor),
-                        SearchCursorCodec.hashOf(query.copy(keyword = "랩탑")),
-                    )
+                    codec.decode(codec.encode(cursor), codec.hashOf(query.copy(keyword = "랩탑")))
                 }
             }
 
-            it("모양이 틀리거나 읽을 수 없는 커서는 거절한다") {
+            it("서명하지 않았거나 다른 키로 서명했거나 내용을 바꾼 커서는 거절한다") {
+                val cursor = SearchCursor(source = SearchSource.SEARCH, queryHash = hash, primary = "1", productId = 5)
+                val issued = codec.encode(cursor)
+                val forgedSource = base64Of("DATABASE|$hash|1|5")
+                val otherKey = SearchCursorCodec(FakeCursorSigner("other-secret")).encode(cursor)
+
                 listOf(
-                    "%%%",
-                    encoded("SEARCH|$hash|1"),
-                    encoded("ELSEWHERE|$hash||1"),
-                    encoded("SEARCH|$hash||0"),
-                    encoded("SEARCH|$hash||abc"),
+                    base64Of("DATABASE|$hash||5"),
+                    "$forgedSource.${issued.substringAfter('.')}",
+                    "${issued.substringBefore('.')}.",
+                    otherKey,
+                    "${issued.substringBefore('.')}.${issued.substringAfter('.')}.extra",
                 ).forEach { text ->
-                    shouldThrow<InvalidCursorException> { SearchCursorCodec.decode(text, hash) }
+                    shouldThrow<InvalidCursorException> { codec.decode(text, hash) }
+                }
+            }
+
+            it("서명이 맞아도 모양이 틀리거나 읽을 수 없는 커서는 거절한다") {
+                listOf(
+                    "%%%.${fakeSigner.sign("%%%")}",
+                    signed("SEARCH|$hash|1"),
+                    signed("ELSEWHERE|$hash||1"),
+                    signed("SEARCH|$hash||0"),
+                    signed("SEARCH|$hash||abc"),
+                ).forEach { text ->
+                    shouldThrow<InvalidCursorException> { codec.decode(text, hash) }
                 }
             }
         }

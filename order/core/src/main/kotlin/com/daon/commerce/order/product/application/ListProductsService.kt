@@ -6,13 +6,18 @@ import com.daon.commerce.order.product.application.port.ProductRepository
 import org.springframework.stereotype.Service
 
 @Service
-class ListProductsService(private val productRepository: ProductRepository) {
+class ListProductsService(
+    private val productRepository: ProductRepository,
+    private val productReadLimitHandler: ProductReadLimitHandler,
+) {
     operator fun invoke(query: ListProductsQuery): ProductPageResult {
-        val found = productRepository.findOnSale(
-            category = query.category,
-            before = query.before,
-            limit = query.size + 1,
-        )
+        val found = productReadLimitHandler.runLookup {
+            productRepository.findOnSale(
+                category = query.category,
+                before = query.before,
+                limit = query.size + 1,
+            )
+        }
         return ProductPageResult.from(
             found = found,
             size = query.size,

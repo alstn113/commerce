@@ -2,6 +2,7 @@ package com.daon.commerce.catalog.common.presentation.api.exception
 
 import com.daon.commerce.catalog.common.application.exception.BaseException
 import com.daon.commerce.catalog.common.application.exception.ProductSourceUnavailableException
+import com.daon.commerce.catalog.indexing.application.exception.ConsumerStopTimeoutException
 import com.daon.commerce.catalog.indexing.application.exception.IndexOverloadedException
 import com.daon.commerce.catalog.indexing.application.exception.IndexUnavailableException
 import com.daon.commerce.catalog.indexing.application.exception.InvalidProductEventException
@@ -32,6 +33,7 @@ fun errorTypeOf(exception: BaseException): ErrorType {
         is IndexOverloadedException -> ErrorType.INTERNAL_SERVER_ERROR
         is ReindexAlreadyRunningException -> ErrorType.INTERNAL_SERVER_ERROR
         is ReindexFailedException -> ErrorType.INTERNAL_SERVER_ERROR
+        is ConsumerStopTimeoutException -> ErrorType.INTERNAL_SERVER_ERROR
         else -> ErrorType.INTERNAL_SERVER_ERROR
     }
 }

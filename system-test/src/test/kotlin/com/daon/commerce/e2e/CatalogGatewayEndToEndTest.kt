@@ -8,13 +8,26 @@ class CatalogGatewayEndToEndTest {
     private val environment = E2eEnv
 
     @Test
-    fun `gateway의 catalog 라우트는 catalog 서비스의 응답을 그대로 돌려준다`() {
+    fun `gateway의 catalog 라우트는 공개 검색과 인기 경로의 응답을 catalog 서비스 그대로 돌려준다`() {
+        listOf("/catalog/search?q=abc&size=0", "/catalog/popular?limit=0").forEach { path ->
+            val direct = Http { environment.catalogUrl }.get(path)
+            val viaGateway = Http { environment.gatewayUrl }.get(path)
+
+            direct.status shouldBe 400
+            direct.map["code"] shouldBe "BAD_REQUEST"
+            viaGateway shouldBe direct
+        }
+    }
+
+    @Test
+    fun `공개 검색과 인기 경로 밖의 catalog 경로는 catalog로 보내지 않고 gateway가 404로 답한다`() {
         val direct = Http { environment.catalogUrl }.get("/catalog/other")
-        val viaGateway = Http { environment.gatewayUrl }.get("/catalog/other")
+        val gateway = Http { environment.gatewayUrl }
 
         direct.status shouldBe 401
-        direct.map["code"] shouldBe "UNAUTHORIZED"
-        viaGateway shouldBe direct
+        listOf("/catalog/other", "/catalog/search/extra", "/catalog/popular/extra", "/catalog").forEach { path ->
+            gateway.get(path).status shouldBe 404
+        }
     }
 
     @Test

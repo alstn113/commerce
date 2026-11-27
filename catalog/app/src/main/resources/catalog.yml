@@ -33,6 +33,7 @@ catalog:
     connect-timeout: 1s
     response-timeout: 10s
     search-timeout: 250ms
+    connection-request-timeout: 100ms
     replicas: 1
     bulk-retry-attempts: 5
     bulk-retry-initial-backoff: 100ms
@@ -45,8 +46,8 @@ catalog:
     lookup-timeout: 300ms
     fallback-timeout: 600ms
     scan-timeout: 10s
-    max-concurrent-lookups: 8
-    max-concurrent-fallbacks: 8
+    max-concurrent-lookups: 6
+    max-concurrent-fallbacks: 3
 
   search:
     candidate-multiplier: 1.5
@@ -57,6 +58,8 @@ catalog:
     scan-page-size: 1000
     retained-old-indexes: 1
     stale-building-after: 1h
+    consumer-stop-timeout: 60s
+    bootstrap-reindex: true
     scheduled-reindex-enabled: false
     scheduled-reindex-interval: 24h
     scheduled-reindex-initial-delay: 1m

@@ -13,6 +13,7 @@ import org.springframework.stereotype.Component
 import java.io.IOException
 import java.time.Duration
 import java.time.Instant
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 @Component
@@ -29,19 +30,25 @@ class OpenSearchIndexFreshnessAdapter(
                 RequestConfig
                     .custom()
                     .setResponseTimeout(Timeout.of(openSearchProperties.searchTimeout))
+                    .setConnectionRequestTimeout(Timeout.of(openSearchProperties.connectionRequestTimeout))
                     .build(),
             ).build(),
     )
     private val cached = AtomicReference(CachedValue(expiresAtNanos = System.nanoTime(), value = null))
+    private val refreshing = AtomicBoolean(false)
 
     override fun lastIndexedOccurredAt(): Instant? {
         val current = cached.get()
-        if (System.nanoTime() - current.expiresAtNanos < 0) {
+        if (System.nanoTime() - current.expiresAtNanos < 0 || !refreshing.compareAndSet(false, true)) {
             return current.value
         }
-        val value = read()
-        cached.set(CachedValue(expiresAtNanos = System.nanoTime() + CACHE_TTL.toNanos(), value = value))
-        return value
+        try {
+            val value = read()
+            cached.set(CachedValue(expiresAtNanos = System.nanoTime() + CACHE_TTL.toNanos(), value = value))
+            return value
+        } finally {
+            refreshing.set(false)
+        }
     }
 
     private fun read(): Instant? {
@@ -66,6 +73,9 @@ class OpenSearchIndexFreshnessAdapter(
             log.warn("index freshness is unknown: {}", exception.status())
             return null
         } catch (exception: IOException) {
+            log.warn("index freshness is unknown: {}", exception.javaClass.simpleName)
+            return null
+        } catch (exception: RuntimeException) {
             log.warn("index freshness is unknown: {}", exception.javaClass.simpleName)
             return null
         }
