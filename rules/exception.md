@@ -22,7 +22,7 @@
 ## presentation이 `ErrorType`으로 옮깁니다
 
 - `presentation/api/exception/ErrorType`(enum)이 HTTP 상태와 응답 `code` 문자열을 갖습니다. 응답 `code`는 계약이라 바꾸지 않습니다.
-- `presentation/api/exception/ErrorTypeMapping.kt`의 최상위 함수 `errorTypeOf(exception: BaseException): ErrorType`이 `when`으로 예외를 분류합니다. 모든 하위 예외를 명시하고 `else`를 두지 않습니다(sealed가 아니어도 빠진 분기는 500으로 나가 알아챌 수 있게).
+- `presentation/api/exception/ErrorTypeMapping.kt`의 최상위 함수 `errorTypeOf(exception: BaseException): ErrorType`이 `when`으로 예외를 분류합니다. 모든 하위 예외를 명시하고, 빠진 예외는 맨 끝에서 `INTERNAL_SERVER_ERROR`(500 + ERROR 로그)로 떨어집니다. `ErrorTypeMappingTest`가 소스를 훑어 하위 예외가 전부 `when`에 있는지 확인하므로, 예외를 새로 만들면 분기를 넣어야 테스트가 통과합니다.
 - `@RestControllerAdvice` 하나(`ApiExceptionHandler`)가 응답을 조립합니다. 4xx는 INFO, 5xx로 매핑된 업무 예외는 WARN, 그 밖의 예외는 ERROR로 남깁니다.
 - 예외 메시지 원문과 스택은 클라이언트에 내보내지 않습니다.
 
