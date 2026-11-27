@@ -128,3 +128,14 @@
 - 브레이커는 infra 어댑터(`HttpCouponAdapter`·`TossPaymentsAdapter`·`MessageVendorAdapter`) 안에서 `CircuitBreakerRegistry`로 꺼내 감싸고, `CallNotPermittedException`은 port의 결과나 예외(`ReserveResult.NotSent`·`CouponReply.NotSent`·`PgUnavailableException`·`MessageVendorUnavailableException`)로 번역합니다. 차단은 「보내지 않음」이라 결과 불명·발송 실패와 구분합니다. application은 Resilience4j를 모릅니다.
 - 재시도(`Retry`)는 넣지 않습니다. 재시도는 outbox 릴레이·대사·재발행 배치가 이미 맡고 있고, 결제 승인은 자동 재시도하지 않습니다. 격벽·TimeLimiter도 HTTP 클라이언트 타임아웃과 브레이커로 충분해 두지 않습니다.
 - 브레이커마다 열림 → 빠른 실패 → 반열림 복구를 통합 테스트로 확인합니다. 반열림은 레지스트리로 전환하고, 테스트마다 레지스트리를 초기화합니다.
+
+## 서버 분리와 내부 호출
+
+| 결정 | 내용 |
+|---|---|
+| 배포 단위 | gateway, user, order, coupon, notification. order와 coupon은 같은 jar를 api와 worker 두 벌로 띄웁니다(프로필로 스케줄러·소비자를 가름). 결제·상품·장바구니·대사는 order에서 떼지 않습니다 |
+| 나누는 기준 | 트래픽 모양이 달라 따로 늘려야 할 때, 한쪽이 죽어도 다른 쪽이 살아야 할 때, 보안 경계가 다를 때. 같은 트랜잭션·잠금으로 묶인 것은 나누지 않습니다 |
+| 동기 내부 호출 | REST(HTTP + JSON)를 씁니다. gRPC는 동기 호출이 여러 갈래로 늘거나 부채꼴 호출이 생기거나 내부 호출 지연이 p99를 좌우할 때 바꿉니다. 바깥 API는 REST로 둡니다 |
+| 비동기 | Kafka. 쿠폰 확정 계열을 Kafka 명령으로 옮기면 동기 내부 호출은 `reserve` 하나가 됩니다 |
+| 인증 | 서비스마다 JWT를 검증합니다. gateway를 붙여도 서비스의 검증은 그대로 둡니다(이중 검증). gateway는 요청 제한과 라우팅을 맡습니다 |
+| 한계 | 토큰 발급을 직접 구현했습니다. 운영이라면 IdP나 Spring Authorization Server를 씁니다. refresh 토큰·로그아웃·키 회전은 없습니다 |
