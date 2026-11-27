@@ -1,0 +1,27 @@
+package commerce.order.payment.infra.persistence.entity
+
+import commerce.order.payment.domain.AttemptStatus
+import commerce.order.payment.domain.PaymentAttempt
+import jakarta.persistence.Entity
+import jakarta.persistence.Id
+import jakarta.persistence.Table
+import java.time.Instant
+
+@Entity
+@Table(name = "payment_attempts")
+class PaymentAttemptEntity(
+    @Id
+    var id: String,
+    var orderId: Long,
+    var status: String,
+    var paymentKey: String? = null,
+    var userCouponId: Long?,
+    var usageId: String?,
+    var discount: Long = 0,
+    var amount: Long? = null,
+    var createdAt: Instant,
+    var updatedAt: Instant,
+    var approvedAt: Instant? = null,
+) {
+    fun toDomain() = PaymentAttempt(id, orderId, AttemptStatus.valueOf(status), userCouponId, usageId, discount, amount)
+}

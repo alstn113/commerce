@@ -1,0 +1,33 @@
+package commerce.order.outbox.infra.persistence.entity
+
+import commerce.order.outbox.application.dto.EventRow
+import jakarta.persistence.Column
+import jakarta.persistence.Entity
+import jakarta.persistence.GeneratedValue
+import jakarta.persistence.GenerationType
+import jakarta.persistence.Id
+import jakarta.persistence.Table
+import java.time.Instant
+
+@Entity
+@Table(name = "order_events")
+class OrderEventEntity(
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    var id: Long? = null,
+    @Column(columnDefinition = "CHAR(36)")
+    var eventId: String,
+    var orderId: Long,
+    var userId: Long,
+    var type: String,
+    @Column(columnDefinition = "TEXT")
+    var payload: String,
+    var status: String,
+    var attempts: Int = 0,
+    var nextAttemptAt: Instant,
+    var leaseToken: String? = null,
+    var leaseUntil: Instant? = null,
+    var createdAt: Instant,
+) {
+    fun toRow() = EventRow(checkNotNull(id) { "order event not persisted" }, orderId, payload, attempts)
+}
