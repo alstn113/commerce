@@ -9,14 +9,13 @@ import commerce.order.cart.application.dto.RemoveCartItemCommand
 import commerce.order.cart.presentation.api.dto.AddCartItemRequest
 import commerce.order.cart.presentation.api.dto.CartLineResponse
 import commerce.order.cart.presentation.api.dto.ChangeCartItemQuantityRequest
-import commerce.order.common.presentation.api.USER_HEADER
+import commerce.order.common.presentation.api.CurrentUserId
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
-import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RestController
 
 @RestController
@@ -27,13 +26,13 @@ class CartController(
     private val removeCartItemService: RemoveCartItemService,
 ) {
     @GetMapping("/cart")
-    fun cart(@RequestHeader(USER_HEADER) userId: Long): List<CartLineResponse> {
+    fun cart(@CurrentUserId userId: Long): List<CartLineResponse> {
         return getCartService(CartQuery(userId)).map { line -> CartLineResponse.from(line) }
     }
 
     @PostMapping("/cart/items/{productId}")
     fun add(
-        @RequestHeader(USER_HEADER) userId: Long,
+        @CurrentUserId userId: Long,
         @PathVariable productId: Long,
         @RequestBody request: AddCartItemRequest,
     ) {
@@ -47,7 +46,7 @@ class CartController(
 
     @PutMapping("/cart/items/{productId}")
     fun set(
-        @RequestHeader(USER_HEADER) userId: Long,
+        @CurrentUserId userId: Long,
         @PathVariable productId: Long,
         @RequestBody request: ChangeCartItemQuantityRequest,
     ) {
@@ -61,7 +60,7 @@ class CartController(
 
     @DeleteMapping("/cart/items/{productId}")
     fun remove(
-        @RequestHeader(USER_HEADER) userId: Long,
+        @CurrentUserId userId: Long,
         @PathVariable productId: Long,
     ) {
         removeCartItemService(

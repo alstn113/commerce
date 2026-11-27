@@ -7,14 +7,18 @@ import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import java.sql.DriverManager
 import java.time.Duration
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
 
 class CommerceEndToEndTest {
     private val environment = E2eEnv
+    private val userClient = Http { environment.userUrl }
     private val couponClient = Http { environment.couponUrl }
     private val notificationClient = Http { environment.notificationUrl }
+    private val accessTokens = ConcurrentHashMap<Long, String>()
+    private val operatorId by lazy { newUser() }
 
     private data class ReadyPayment(
         val attemptId: String,
@@ -25,14 +29,14 @@ class CommerceEndToEndTest {
         server: Int,
         userId: Long,
     ): Http {
-        return Http(userId = userId) { environment.orderUrls[server] }
+        return Http(accessToken = accessTokens.getValue(userId)) { environment.orderUrls[server] }
     }
 
     private fun product(
         price: Long,
         stock: Int,
     ): Long {
-        val response = orderClient(server = 0, userId = 0).post(
+        val response = orderClient(server = 0, userId = operatorId).post(
             path = "/products",
             body = mapOf("name" to "$stock", "price" to price, "stock" to stock),
         )
@@ -43,7 +47,7 @@ class CommerceEndToEndTest {
         userId: Long,
         discount: Long = 3_000,
     ): Long {
-        val templateResponse = couponClient.post(
+        val templateResponse = couponClient.withToken(accessTokens.getValue(operatorId)).post(
             path = "/coupon-templates",
             body = mapOf(
                 "name" to "e2e",
@@ -55,10 +59,9 @@ class CommerceEndToEndTest {
             ),
         )
         val templateId = (templateResponse.map["templateId"] as Number).toLong()
-        val issueResponse = couponClient.post(
-            path = "/coupon-templates/$templateId/issue",
-            body = mapOf("userId" to userId),
-        )
+        val issueResponse = couponClient
+            .withToken(accessTokens.getValue(userId))
+            .post("/coupon-templates/$templateId/issue")
         issueResponse.status shouldBe 200
         return (issueResponse.map["userCouponId"] as Number).toLong()
     }
@@ -68,7 +71,10 @@ class CommerceEndToEndTest {
         userId: Long,
         userCouponId: Long,
     ): Any? {
-        val coupons = couponClient.get("/users/$userId/coupons").body as List<Map<String, Any?>>
+        val coupons = couponClient
+            .withToken(accessTokens.getValue(userId))
+            .get("/users/me/coupons")
+            .body as List<Map<String, Any?>>
         return coupons.single { coupon -> (coupon["userCouponId"] as Number).toLong() == userCouponId }["status"]
     }
 
@@ -134,7 +140,10 @@ class CommerceEndToEndTest {
 
     @Suppress("UNCHECKED_CAST")
     private fun notifications(userId: Long): List<Map<String, Any?>> {
-        return notificationClient.get("/users/$userId/notifications").body as List<Map<String, Any?>>
+        return notificationClient
+            .withToken(accessTokens.getValue(userId))
+            .get("/users/me/notifications")
+            .body as List<Map<String, Any?>>
     }
 
     private fun stock(productId: Long): Int {
@@ -168,7 +177,7 @@ class CommerceEndToEndTest {
 
     private fun consistent() {
         eventually {
-            val consistency = orderClient(server = 1, userId = 0).get("/dev/consistency").map
+            val consistency = Http { environment.orderUrls[1] }.get("/dev/consistency").map
             consistency["stockMismatch"] shouldBe 0
             consistency["paidWithoutApproval"] shouldBe 0
             consistency["outboxFailed"] shouldBe 0
@@ -176,7 +185,27 @@ class CommerceEndToEndTest {
     }
 
     private fun newUser(): Long {
-        return users.incrementAndGet()
+        val email = "buyer-${users.incrementAndGet()}@example.com"
+        val registered = userClient.post(
+            path = "/users",
+            body = mapOf(
+                "email" to email,
+                "password" to PASSWORD,
+                "name" to "구매자",
+            ),
+        )
+        registered.status shouldBe 201
+        val login = userClient.post(
+            path = "/auth/tokens",
+            body = mapOf(
+                "email" to email,
+                "password" to PASSWORD,
+            ),
+        )
+        login.status shouldBe 200
+        val userId = (registered.map["userId"] as Number).toLong()
+        accessTokens[userId] = login.map["accessToken"] as String
+        return userId
     }
 
     private fun orderIdOf(response: HttpResult): Long {
@@ -317,6 +346,7 @@ class CommerceEndToEndTest {
 
     companion object {
         private const val POLL_INTERVAL_MILLIS = 200L
+        private const val PASSWORD = "password-1234"
 
         private val users = AtomicLong(System.currentTimeMillis() % 1_000_000 * 1_000)
     }

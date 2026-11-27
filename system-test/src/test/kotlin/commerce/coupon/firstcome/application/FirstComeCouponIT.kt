@@ -15,7 +15,7 @@ import java.time.Duration
 
 class FirstComeCouponIT : AbstractIntegrationTest() {
     private fun apiAs(userId: Long): Http {
-        return Http(userId) { Env.couponUrl }
+        return couponApi.asUser(userId)
     }
 
     private fun enter(
@@ -98,7 +98,7 @@ class FirstComeCouponIT : AbstractIntegrationTest() {
     @Test
     fun `선착순 쿠폰은 동기 발급으로 받을 수 없다`() {
         val templateId = template(maxIssue = 10, firstCome = true)
-        issue(templateId, 1).body["code"] shouldBe "USE_FIRST_COME_ENTRY"
+        issue(templateId, 1).map["code"] shouldBe "USE_FIRST_COME_ENTRY"
     }
 
     @Test
@@ -175,10 +175,13 @@ class FirstComeCouponIT : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `남의 명의로는 응모할 수 없다(사용자 헤더 없으면 400)`() {
+    fun `남의 명의로는 응모할 수 없다(토큰이 없으면 본문에 사용자를 넣어도 401)`() {
         val templateId = template(maxIssue = 5, firstCome = true)
-        val anonymous = Http { Env.couponUrl }
-        anonymous.post("/coupon-templates/$templateId/entries", mapOf("userId" to 1)).status shouldBe 400
+        val anonymous = Http { Env.couponUrl }.withHeader("X-User-Id", "1")
+        val response = anonymous.post("/coupon-templates/$templateId/entries", mapOf("userId" to 1))
+        response.status shouldBe 401
+        response.map["code"] shouldBe "UNAUTHORIZED"
+        entryStatus(templateId = templateId, userId = 1) shouldBe "NONE"
     }
 
     @Test

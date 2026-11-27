@@ -18,6 +18,12 @@ spring:
       maximum-pool-size: 20 # 기본 10. 한 대만 도는 배치가 잠금용 커넥션을 하나씩 쥐므로(MySqlJobLock) 요청 몫을 남김
   flyway:
     locations: classpath:db/order
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: http://localhost:8083/.well-known/jwks.json
+          issuer-uri: http://user-service
   task:
     scheduling:
       pool:

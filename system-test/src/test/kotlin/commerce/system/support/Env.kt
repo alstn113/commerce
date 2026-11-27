@@ -2,6 +2,7 @@ package commerce.system.support
 
 import commerce.coupon.CouponApplication
 import commerce.notification.NotificationApplication
+import commerce.user.UserApplication
 import org.apache.kafka.clients.admin.AdminClient
 import org.apache.kafka.clients.admin.NewTopic
 import org.springframework.boot.builder.SpringApplicationBuilder
@@ -46,6 +47,17 @@ object Env {
             "connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true"
     }
 
+    val userApp: ServletWebServerApplicationContext = SpringApplicationBuilder(UserApplication::class.java)
+        .properties("spring.config.name=user")
+        .run(
+            "--server.port=0",
+            "--spring.datasource.url=${url("user_db")}",
+        ) as ServletWebServerApplicationContext
+
+    val userUrl = "http://localhost:${userApp.webServer!!.port}"
+
+    val jwkSetUri = "$userUrl/.well-known/jwks.json"
+
     val couponApp: ServletWebServerApplicationContext = (
         SpringApplicationBuilder(CouponApplication::class.java)
             .properties("spring.config.name=coupon")
@@ -54,6 +66,7 @@ object Env {
                 "--server.port=0",
                 "--spring.datasource.url=${url("coupon_db")}",
                 "--coupon.jobs-enabled=false",
+                "--spring.security.oauth2.resourceserver.jwt.jwk-set-uri=$jwkSetUri",
                 "--coupon.first-come.admit-per-second=3",
                 "--spring.kafka.bootstrap-servers=${kafka.bootstrapServers}",
                 "--spring.data.redis.host=${redis.host}",
@@ -72,11 +85,14 @@ object Env {
                 "--spring.datasource.url=${url("notification_db")}",
                 "--spring.kafka.bootstrap-servers=${kafka.bootstrapServers}",
                 "--notification.jobs-enabled=false",
+                "--spring.security.oauth2.resourceserver.jwt.jwk-set-uri=$jwkSetUri",
             ) as ServletWebServerApplicationContext
         ).also { context -> awaitAssignedPartitions(context) }
 
     val notificationDatabase: JdbcClient =
         JdbcClient.create(DriverManagerDataSource(url("notification_db"), "root", "root"))
+
+    val userDatabase: JdbcClient = JdbcClient.create(DriverManagerDataSource(url("user_db"), "root", "root"))
 
     val couponDatabase: JdbcClient = JdbcClient.create(DriverManagerDataSource(url("coupon_db"), "root", "root"))
 
@@ -84,6 +100,7 @@ object Env {
         DriverManager.getConnection(container.jdbcUrl, "root", "root").use { connection ->
             connection.createStatement().execute("CREATE DATABASE coupon_db")
             connection.createStatement().execute("CREATE DATABASE notification_db")
+            connection.createStatement().execute("CREATE DATABASE user_db")
         }
     }
 

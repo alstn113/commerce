@@ -17,6 +17,12 @@ spring:
       transaction-isolation: TRANSACTION_READ_COMMITTED
   flyway:
     locations: classpath:db/notification
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: http://localhost:8083/.well-known/jwks.json
+          issuer-uri: http://user-service
   kafka:
     bootstrap-servers: localhost:9092
     consumer:

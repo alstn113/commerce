@@ -19,7 +19,6 @@ import commerce.order.order.application.dto.PlaceOrderCommand
 import commerce.order.outbox.application.RelayOrderEventsService
 import commerce.order.outbox.infra.coupon.CouponHttp
 import commerce.order.outbox.infra.coupon.RestCouponHttp
-import commerce.order.outbox.infra.coupon.dto.CouponResponse
 import commerce.order.payment.application.ConfirmPaymentService
 import commerce.order.payment.application.PreparePaymentService
 import commerce.order.payment.application.RelayCouponCommandsService
@@ -115,11 +114,14 @@ abstract class AbstractIntegrationTest {
 
     val coupon: CouponHttp by lazy { RestCouponHttp(Env.couponUrl) }
 
+    val couponApi by lazy { Http { Env.couponUrl } }
+
     companion object {
         private const val ORDER_ID_RANGE = 1_000_000L
         private const val RELAY_ROUNDS = 50
         private const val CONCURRENT_TIMEOUT_SECONDS = 30L
         private const val POLL_INTERVAL_MILLIS = 100L
+        private const val OPERATOR_USER_ID = 0L
 
         val orderIdBase = AtomicLong()
 
@@ -131,6 +133,7 @@ abstract class AbstractIntegrationTest {
             registry.add("spring.datasource.password") { "root" }
             registry.add("commerce.coupon-base-url") { Env.couponUrl }
             registry.add("spring.kafka.bootstrap-servers") { Env.kafka.bootstrapServers }
+            registry.add("spring.security.oauth2.resourceserver.jwt.jwk-set-uri") { Env.jwkSetUri }
         }
     }
 
@@ -142,6 +145,7 @@ abstract class AbstractIntegrationTest {
             .update()
         DataCleaner.clean(Env.notificationDatabase)
         DataCleaner.clean(Env.couponDatabase)
+        DataCleaner.clean(Env.userDatabase)
         Env.redis.execInContainer("redis-cli", "FLUSHALL")
         TestClock.reset()
         faultyCouponHttp.reset()
@@ -191,7 +195,7 @@ abstract class AbstractIntegrationTest {
         firstCome: Boolean = false,
         waitingRoom: Boolean = false,
     ): Long {
-        val response = coupon.post(
+        val response = couponApi.asUser(OPERATOR_USER_ID).post(
             path = "/coupon-templates",
             body = mapOf(
                 "name" to "t",
@@ -205,24 +209,21 @@ abstract class AbstractIntegrationTest {
                 "waitingRoom" to waitingRoom,
             ),
         )
-        return (response.body["templateId"] as Number).toLong()
+        return (response.map["templateId"] as Number).toLong()
     }
 
     fun issue(
         templateId: Long,
         userId: Long,
-    ): CouponResponse {
-        return coupon.post(
-            path = "/coupon-templates/$templateId/issue",
-            body = mapOf("userId" to userId),
-        )
+    ): HttpResult {
+        return couponApi.asUser(userId).post("/coupon-templates/$templateId/issue")
     }
 
     fun issued(
         templateId: Long,
         userId: Long,
     ): Long {
-        return (issue(templateId = templateId, userId = userId).body["userCouponId"] as Number).toLong()
+        return (issue(templateId = templateId, userId = userId).map["userCouponId"] as Number).toLong()
     }
 
     fun couponStatus(userCouponId: Long): String {

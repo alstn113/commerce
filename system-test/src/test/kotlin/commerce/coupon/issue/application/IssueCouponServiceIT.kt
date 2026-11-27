@@ -33,10 +33,10 @@ class IssueCouponServiceIT : AbstractIntegrationTest() {
         val codes =
             concurrently(10) { index ->
                 val response = issue(templateId, 100L + index)
-                if (response.isOk) {
+                if (response.status == 200) {
                     "OK"
                 } else {
-                    response.body["code"]
+                    response.map["code"]
                 }
             }
         codes shouldContainExactlyInAnyOrder listOf("OK") + List(9) { "SOLD_OUT" }
@@ -47,11 +47,11 @@ class IssueCouponServiceIT : AbstractIntegrationTest() {
     fun `같은 사람이 동시에 10번 요청해도 한 장만 발급하고 나머지에는 기존 쿠폰 ID를 준다`() {
         val templateId = template()
         val responses = concurrently(10) { issue(templateId, 1) }
-        responses.count { response -> response.isOk } shouldBe 1
-        val userCouponId = responses.first { response -> response.isOk }.body["userCouponId"]
+        responses.count { response -> response.status == 200 } shouldBe 1
+        val userCouponId = responses.first { response -> response.status == 200 }.map["userCouponId"]
         responses.filter { response ->
-            !response.isOk
-        }.map { response -> response.body["userCouponId"] }.toSet() shouldBe
+            response.status != 200
+        }.map { response -> response.map["userCouponId"] }.toSet() shouldBe
             setOf(userCouponId)
     }
 
@@ -74,18 +74,18 @@ class IssueCouponServiceIT : AbstractIntegrationTest() {
             holder.commit()
 
             val response = issuing.get(10, TimeUnit.SECONDS)
-            response.body["code"] shouldBe "SOLD_OUT"
+            response.map["code"] shouldBe "SOLD_OUT"
         }
     }
 
     @Test
     fun `매진된 템플릿은 통계 행 잠금을 기다리지 않고 바로 SOLD_OUT을 준다`() {
         val templateId = template(maxIssue = 1)
-        issue(templateId, 1).isOk shouldBe true
+        issue(templateId, 1).status shouldBe 200
         openCouponDbConnection().use { holder ->
             lockStatsRow(connection = holder, templateId = templateId)
             val response = CompletableFuture.supplyAsync { issue(templateId, 2) }.get(3, TimeUnit.SECONDS)
-            response.body["code"] shouldBe "SOLD_OUT"
+            response.map["code"] shouldBe "SOLD_OUT"
             holder.rollback()
         }
     }

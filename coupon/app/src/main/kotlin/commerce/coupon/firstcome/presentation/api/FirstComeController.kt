@@ -1,5 +1,6 @@
 package commerce.coupon.firstcome.presentation.api
 
+import commerce.coupon.common.presentation.api.CurrentUserId
 import commerce.coupon.common.presentation.api.retryOnDuplicateKey
 import commerce.coupon.firstcome.application.EnterFirstComeService
 import commerce.coupon.firstcome.application.GetFirstComeEntryService
@@ -17,7 +18,6 @@ import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
-import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RestController
 
 @RestController
@@ -29,7 +29,7 @@ class FirstComeController(
 ) {
     @PostMapping("/coupon-templates/{templateId}/entries")
     fun enter(
-        @RequestHeader(USER_ID_HEADER) userId: Long,
+        @CurrentUserId userId: Long,
         @PathVariable templateId: Long,
     ): ResponseEntity<StatusResponse> {
         val command = EnterFirstComeCommand(templateId = templateId, userId = userId)
@@ -39,7 +39,7 @@ class FirstComeController(
 
     @GetMapping("/coupon-templates/{templateId}/entries/me")
     fun entry(
-        @RequestHeader(USER_ID_HEADER) userId: Long,
+        @CurrentUserId userId: Long,
         @PathVariable templateId: Long,
     ): Any {
         val query = FirstComeEntryQuery(templateId = templateId, userId = userId)
@@ -49,7 +49,7 @@ class FirstComeController(
 
     @PostMapping("/coupon-templates/{templateId}/queue")
     fun join(
-        @RequestHeader(USER_ID_HEADER) userId: Long,
+        @CurrentUserId userId: Long,
         @PathVariable templateId: Long,
     ): WaitingRoomResponse {
         val command = JoinWaitingRoomCommand(templateId = templateId, userId = userId)
@@ -59,15 +59,11 @@ class FirstComeController(
 
     @GetMapping("/coupon-templates/{templateId}/queue/me")
     fun position(
-        @RequestHeader(USER_ID_HEADER) userId: Long,
+        @CurrentUserId userId: Long,
         @PathVariable templateId: Long,
     ): WaitingRoomResponse {
         val query = WaitingRoomPositionQuery(templateId = templateId, userId = userId)
         val result = retryOnDuplicateKey { getWaitingRoomPositionService(query) }
         return WaitingRoomResponse.from(result)
-    }
-
-    companion object {
-        private const val USER_ID_HEADER = "X-User-Id"
     }
 }

@@ -26,7 +26,7 @@ fun projectsWithFlags(vararg flags: String): List<Project> =
         project.flags().containsAll(flags.toList())
     }
 
-val services = listOf("order", "coupon", "notification")
+val services = listOf("order", "coupon", "notification", "user")
 
 configure(projectsWithFlags("kotlin")) {
     apply(plugin = "org.jetbrains.kotlin.jvm")
@@ -210,7 +210,7 @@ configure(projectsWithFlags("system-test")) {
 
     val e2e =
         tasks.register<Test>("e2eTest") {
-            description = "주문 2대·쿠폰·알림 서비스를 띄워 HTTP로만 흐름을 확인"
+            description = "주문 2대·쿠폰·알림·사용자 서비스를 띄워 HTTP로만 흐름을 확인"
             group = "verification"
             testClassesDirs = testSourceSet.output.classesDirs
             classpath = testSourceSet.runtimeClasspath

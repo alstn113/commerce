@@ -6,14 +6,34 @@ import org.springframework.web.client.RestClient
 import tools.jackson.module.kotlin.jacksonObjectMapper
 
 class Http(
-    private val userId: Long? = null,
+    private val accessToken: String? = null,
+    private val headers: Map<String, String> = emptyMap(),
     private val baseUrl: () -> String,
 ) {
     private val restClient = RestClient.create()
     private val objectMapper = jacksonObjectMapper()
 
-    fun asUser(id: Long): Http {
-        return Http(userId = id, baseUrl = baseUrl)
+    fun asUser(userId: Long): Http {
+        return withToken(TestTokens.issue(userId))
+    }
+
+    fun withToken(accessToken: String): Http {
+        return Http(
+            accessToken = accessToken,
+            headers = headers,
+            baseUrl = baseUrl,
+        )
+    }
+
+    fun withHeader(
+        name: String,
+        value: String,
+    ): Http {
+        return Http(
+            accessToken = accessToken,
+            headers = headers + (name to value),
+            baseUrl = baseUrl,
+        )
     }
 
     fun get(path: String): HttpResult {
@@ -47,9 +67,10 @@ class Http(
             .method(method)
             .uri(baseUrl() + path)
             .contentType(MediaType.APPLICATION_JSON)
-        if (userId != null) {
-            request.header("X-User-Id", userId.toString())
+        if (accessToken != null) {
+            request.header("Authorization", "Bearer $accessToken")
         }
+        headers.forEach { (name, value) -> request.header(name, value) }
         if (body != null) {
             request.body(body)
         }

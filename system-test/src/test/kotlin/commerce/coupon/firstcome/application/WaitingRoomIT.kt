@@ -16,7 +16,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 class WaitingRoomIT : AbstractIntegrationTest() {
     private fun apiAs(userId: Long): Http {
-        return Http(userId) { Env.couponUrl }
+        return couponApi.asUser(userId)
     }
 
     private fun join(

@@ -6,6 +6,23 @@ import org.junit.jupiter.api.Test
 
 class CouponControllerApiTest : AbstractApiTest() {
     @Test
+    fun `토큰 없이 내 쿠폰을 보거나 발급받으면 401과 UNAUTHORIZED를 준다`() {
+        val templateId = template()
+        val coupons = couponApi.get("/users/me/coupons")
+        coupons.status shouldBe 401
+        coupons.map["code"] shouldBe "UNAUTHORIZED"
+        couponApi.post("/coupon-templates/$templateId/issue").status shouldBe 401
+    }
+
+    @Test
+    fun `쿠폰은 토큰의 사용자에게 발급하고 내 쿠폰 목록에는 그 사용자 것만 보인다`() {
+        val userCouponId = issued(template(), 1)
+        val mine = couponApi.asUser(1).withHeader("X-User-Id", "2").get("/users/me/coupons").body as List<*>
+        mine.map { coupon -> ((coupon as Map<*, *>)["userCouponId"] as Number).toLong() } shouldBe listOf(userCouponId)
+        (couponApi.asUser(2).get("/users/me/coupons").body as List<*>).size shouldBe 0
+    }
+
+    @Test
     fun `같은 명령을 다시 보내면 저장된 응답을 주고 같은 순번에 다른 본문이면 422를 준다`() {
         val userCouponId = issued(template(), 1)
         val body = mapOf("orderId" to 1, "paymentAttemptId" to "a1", "userId" to 1, "finalOrderAmount" to 20_000)

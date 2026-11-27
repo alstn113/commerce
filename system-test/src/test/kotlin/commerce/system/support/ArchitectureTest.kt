@@ -260,7 +260,7 @@ class ArchitectureTest :
         }
     })
 
-private val SERVICES = listOf("order", "coupon", "notification")
+private val SERVICES = listOf("order", "coupon", "notification", "user")
 
 private val SERVICES_WITH_COMMON = listOf("order", "coupon")
 

@@ -20,10 +20,7 @@ class 쿠폰Steps(private val acceptanceTest: AbstractAcceptanceTest) {
         템플릿ID: Long,
         사용자: Long,
     ): Long {
-        val response = acceptanceTest.couponApi.post(
-            path = "/coupon-templates/$템플릿ID/issue",
-            body = mapOf("userId" to 사용자),
-        )
+        val response = acceptanceTest.couponApi.asUser(사용자).post("/coupon-templates/$템플릿ID/issue")
         response.status shouldBe 200
         return (response.map["userCouponId"] as Number).toLong()
     }
@@ -33,7 +30,7 @@ class 쿠폰Steps(private val acceptanceTest: AbstractAcceptanceTest) {
         쿠폰ID: Long,
     ): String {
         @Suppress("UNCHECKED_CAST")
-        val coupons = acceptanceTest.couponApi.get("/users/$사용자/coupons").body as List<Map<String, Any?>>
+        val coupons = acceptanceTest.couponApi.asUser(사용자).get("/users/me/coupons").body as List<Map<String, Any?>>
         return coupons.single { coupon -> (coupon["userCouponId"] as Number).toLong() == 쿠폰ID }["status"] as String
     }
 }

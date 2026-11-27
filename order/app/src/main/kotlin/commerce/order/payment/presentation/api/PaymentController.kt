@@ -1,6 +1,6 @@
 package commerce.order.payment.presentation.api
 
-import commerce.order.common.presentation.api.USER_HEADER
+import commerce.order.common.presentation.api.CurrentUserId
 import commerce.order.payment.application.AbandonPaymentService
 import commerce.order.payment.application.ConfirmPaymentService
 import commerce.order.payment.application.PreparePaymentService
@@ -13,7 +13,6 @@ import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
-import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RestController
 
 @RestController
@@ -24,7 +23,7 @@ class PaymentController(
 ) {
     @PostMapping("/orders/{orderId}/payments/prepare")
     fun prepare(
-        @RequestHeader(USER_HEADER) userId: Long,
+        @CurrentUserId userId: Long,
         @PathVariable orderId: Long,
         @RequestBody request: PreparePaymentRequest,
     ): ResponseEntity<PaymentResponse> {
@@ -37,7 +36,7 @@ class PaymentController(
 
     @PostMapping("/orders/{orderId}/payments/confirm")
     fun confirm(
-        @RequestHeader(USER_HEADER) userId: Long,
+        @CurrentUserId userId: Long,
         @PathVariable orderId: Long,
         @RequestBody request: ConfirmPaymentRequest,
     ): ResponseEntity<PaymentResponse> {
@@ -50,7 +49,7 @@ class PaymentController(
 
     @PostMapping("/orders/{orderId}/payments/{attemptId}/abandon")
     fun abandon(
-        @RequestHeader(USER_HEADER) userId: Long,
+        @CurrentUserId userId: Long,
         @PathVariable orderId: Long,
         @PathVariable attemptId: String,
     ) {
