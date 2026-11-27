@@ -173,6 +173,14 @@ class CodeRuleTest :
                     listOf("orderRepo: OrderRepository")
             }
 
+            it("접근자 없는 생성자 프로퍼티와 nullable·기본값이 붙은 의존성의 이름도 검사한다") {
+                findShortenedDependencyNames("    val orders: OrderRepository,") shouldBe
+                    listOf("orders: OrderRepository")
+                findShortenedDependencyNames("    private val orders: OrderRepository? = null,") shouldBe
+                    listOf("orders: OrderRepository")
+                findShortenedDependencyNames("    val orderRepository: OrderRepository?,").shouldBeEmpty()
+            }
+
             it("타입 이름 그대로 쓴 의존성과 접미어가 없는 타입은 통과시킨다") {
                 val line = "class Placement(private val orderRepository: OrderRepository, private val clock: Clock) {"
                 findShortenedDependencyNames(line).shouldBeEmpty()
@@ -259,8 +267,8 @@ private val SHORT_NAME_PATTERNS =
 
 private val DEPENDENCY_PATTERN =
     Regex(
-        "(?:(?:private|protected)\\s+val|lateinit\\s+var)\\s+([a-z][A-Za-z0-9]*)\\s*:\\s*([A-Z][A-Za-z0-9]*)" +
-            "(?=\\s*(?:[,)]|$))",
+        "(?:\\bval|lateinit\\s+var)\\s+([a-z][A-Za-z0-9]*)\\s*:\\s*([A-Z][A-Za-z0-9]*)\\??" +
+            "(?=\\s*(?:[,)=]|$))",
     )
 
 private fun findRootDirectory(): File {

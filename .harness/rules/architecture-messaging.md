@@ -3,6 +3,8 @@ paths:
   - "**/infra/**/kafka/**"
   - "**/presentation/consumer/**"
   - "**/outbox/**"
+  - "**/*EventRecorder*.kt"
+  - "**/*Relay*.kt"
   - "**/config/*Kafka*.kt"
   - "system-test/src/test/resources/contracts/**"
 ---

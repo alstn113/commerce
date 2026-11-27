@@ -17,7 +17,7 @@
 | 규칙 | 검사 방법 |
 |---|---|
 | 서비스는 각자의 DB를 소유합니다. 다른 서비스와는 HTTP·Kafka로 통신합니다. `system-test`에서 네 서비스를 조립하고, gateway는 bootJar를 별도 프로세스로 띄웁니다(E2E). | Gradle 모듈 설정 검토, 통합 테스트 |
-| gateway는 `app` 모듈 하나입니다. core·infra·도메인이 없고 서비스 모듈을 의존하지 않습니다. 계층·서비스 경계 검사는 네 서비스에만 걸리고 gateway 소스는 코드 작성 규칙을 받습니다. WebFlux라 서비스의 webmvc와 클래스패스를 섞지 않습니다. | `CodeRuleTest`, E2E |
+| gateway는 `app` 모듈 하나입니다. core·infra·도메인이 없고 서비스 모듈을 의존하지 않습니다. 계층·서비스 경계 검사(`LayerRuleTest`·`ArchitectureTest`)는 서비스 모듈에만 걸리고 gateway 소스는 코드 작성 규칙(`CodeRuleTest`)만 받습니다. 새 서비스는 두 테스트의 서비스 목록에 넣어야 검사됩니다. WebFlux라 서비스의 webmvc와 클래스패스를 섞지 않습니다. | `CodeRuleTest`, E2E |
 | 설정 파일은 서비스마다 `<서비스>.yml`·`<서비스>-<프로필>.yml`이고 진입점이 `spring.config.name`을 지정합니다(`system-test`가 네 서비스를 한 클래스패스에 올려 `application.yml`이 섞이지 않게 함). | 기동 실패, `OrderRoleTest`, `GatewayEndToEndTest` |
 | `core`는 domain·application을 담습니다. domain은 Kotlin·Java와 자기 서비스의 domain에만 의존합니다. application은 domain·application과 Spring의 stereotype·transaction·dao, SLF4J를 사용합니다. | Gradle 컴파일, `LayerRuleTest` |
 | `infra`는 자기 서비스의 `core`에 의존합니다. `app`은 자기 서비스의 `core`·`infra`를 조립합니다. presentation과 infra 사이의 직접 참조는 금지합니다. | Gradle 컴파일, `LayerRuleTest` |
@@ -25,7 +25,7 @@
 | 관측: 서비스 여섯 개가 Actuator와 Prometheus 레지스트리로 지표를 냅니다. 관리 포트는 실행 인수 `--management.server.port`로 켤 때만 열립니다(기본 `-1`, `127.0.0.1` 바인딩, 노출은 `prometheus` 하나). 서비스 MVC `SecurityConfig`는 `EndpointRequest.to("prometheus")`만 익명 허용하고 gateway는 루프백 바인딩이 보호입니다. 사용자 정의 지표는 infra의 `MeterBinder`(type 조각 `metrics`)에 두고 application은 Micrometer를 쓰지 않습니다. 테스트 JVM은 `management.server.port=-1`을 시스템 속성으로 고정하고 gateway 프로세스에는 인수로 줍니다. SLO·알림·대시보드는 `monitoring/`입니다. | `ManagementPortTest`, `GatewayManagementEndToEndTest`, `MetricNamesIT`, `BacklogAgeMeterBinderIT`, `promtool test rules` |
 | 폴더와 타입의 배치는 [DTO·폴더 배치표](dto.md)를 따릅니다. | `LayerRuleTest`의 모듈·계층 검사, `ArchitectureTest`의 배치 검사, 세부 배치는 리뷰 |
 | 입력 포트를 두지 않습니다. HTTP·스케줄러·Kafka 진입점은 구체 Service를 호출합니다. 입력 포트(`UseCase` 인터페이스)를 두지 않는 것은 의도입니다. 구현이 하나뿐인 인터페이스를 서비스마다 늘리지 않기 위함입니다. application 포트 인터페이스는 저장소·PG·메시지 발행 등 나가는 경계에만 둡니다. 예외로, 서비스 안 도메인 순환을 끊을 때는 아래 도메인의 `application/port/`에 포트를 두고 위 도메인의 Handler가 구현합니다(의존 역전, 예: order의 `UnpaidAttemptReleasePort`를 payment의 `AttemptReleaseHandler`가 구현). 도메인 방향은 reconciliation → cancel → payment → ordering → outbox이고, 공유 타입은 common에 두며 common은 다른 도메인을 의존하지 않습니다(`ArchitectureTest`의 「서비스 안 도메인 방향」이 common과 order 방향을 검사합니다). 외부 클라이언트 등 어댑터 내부 인터페이스의 필요성은 리뷰에서 판단합니다. | `ArchitectureTest`(서비스 안 도메인 방향, port 폴더는 인터페이스만, Service는 구체 클래스), 나머지는 리뷰 |
-| Service 하나는 유스케이스 하나를 맡고 공개 진입점은 `operator fun invoke` 하나입니다. Service·Handler에 다른 Service를 주입하는 대신 공유 조율을 Handler에 둡니다. | `LayerRuleTest`가 정규식으로 Service 주입과 `fun invoke` 외의 진입점을 찾습니다. `operator` 여부와 `override`·`internal` 진입점은 보지 못하니 리뷰가 봅니다. |
+| Service 하나는 유스케이스 하나를 맡고 공개 진입점은 `operator fun invoke` 하나입니다. Service·Handler에 다른 Service를 주입하는 대신 공유 조율을 Handler에 둡니다. | `LayerRuleTest`가 정규식으로 `@Service class` 선언의 Service 주입과 `fun invoke` 외의 진입점을 찾습니다. `operator` 여부, `override`·`internal` 진입점, 그 모양이 아닌 선언, 유스케이스 하나라는 책임 범위는 보지 못하니 리뷰가 봅니다. |
 
 `LayerRuleTest`는 읽은 계층이 비어 있거나 해소된 예외가 허용 목록에 남아 있으면 실패합니다. 기존 위반 허용 목록은 줄여 갑니다. 컴파일된 클래스로 보는 실제 타입 의존은 `ArchitectureTest`(ArchUnit)가 검사합니다.
 

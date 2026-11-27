@@ -3,7 +3,7 @@ paths:
   - "**/core/src/**"
 ---
 
-새 모델·유스케이스·포트를 만들거나 변경을 리뷰할 때 아래를 봅니다. 도구가 막는 줄은 실패가 알려 주니 다시 보지 않고, 「리뷰」 줄에 주의를 씁니다.
+새 모델·유스케이스·포트를 만들거나 변경을 리뷰할 때 아래를 봅니다. 도구가 막는 줄은 실패가 알려 주지만, 도구가 못 보는 부분은 줄마다 적은 대로 리뷰에서 확인합니다.
 
 # 설계 리뷰 체크리스트
 
@@ -17,5 +17,5 @@ paths:
 | 같은 업무 개념은 계층이 달라도 같은 말로 부릅니다. | 리뷰 |
 | Boolean 인자는 호출할 때 이름을 붙입니다(`done = true`). | 리뷰 |
 | `object`는 sealed 하위의 `data object`와 상태 없는 도메인 규칙에만 쓰고, 숨은 전역 상태를 만들지 않습니다. | 리뷰 |
-| 계층 의존 방향·서비스 경계·domain과 application의 프레임워크 무지는 리뷰에서 다시 보지 않습니다. | `ArchitectureTest`(서비스 경계·계층·프레임워크 금지), `LayerRuleTest` |
-| Service 하나가 유스케이스 하나이고 진입점이 `invoke` 하나인지, Service가 Service를 주입받지 않는지는 다시 보지 않습니다. | `LayerRuleTest`(유스케이스) |
+| 계층 의존 방향·서비스 경계·domain과 application의 프레임워크 무지는 도구가 막지만 서비스 모듈의 클래스만 읽습니다. 새 모듈·gateway를 건드리면 검사 대상에 들어갔는지 봅니다. | `ArchitectureTest`(서비스 경계·계층·프레임워크 금지), `LayerRuleTest`, 검사 대상 범위는 리뷰 |
+| Service 하나가 유스케이스 하나이고 진입점이 `invoke` 하나인지, Service가 Service를 주입받지 않는지는 `LayerRuleTest`가 정규식으로 찾습니다. `operator` 여부, `internal`·`override` 진입점, 유스케이스가 둘 이상 섞였는지는 리뷰에서 봅니다. | `LayerRuleTest`(유스케이스), 나머지는 리뷰 |

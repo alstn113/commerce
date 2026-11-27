@@ -19,7 +19,7 @@
 ## 실행
 
 ```bash
-./gradlew test e2eTest   # JDK 25 툴체인
+./gradlew spotlessCheck detekt test e2eTest   # JDK 25 툴체인
 ```
 
 Docker가 켜져 있어야 합니다(Testcontainers MySQL 8.4, Kafka 4.1, Redis 7.4). 단위 테스트는 각 모듈에, 네 서비스를 같은 JVM에 각자 포트로 띄우는 통합·API·인수·경계 규칙 테스트는 `system-test`에 있습니다.

@@ -14,7 +14,7 @@ paths:
 
 | 조각 | 붙는 것 |
 |---|---|
-| `kotlin` | Kotlin·JDK 25, Boot BOM, Spotless, kotlin-reflect, Kotest·MockK |
+| `kotlin` | Kotlin·JDK 25, Boot BOM, Spotless, detekt, kotlin-reflect, Kotest·MockK |
 | `core` | spring-context·tx, SLF4J |
 | `infra` | 자기 `core`, jackson-module-kotlin |
 | `app` | Boot 플러그인, 자기 `core`·`infra`, webmvc, Actuator(+Prometheus 레지스트리는 런타임만), jackson-module-kotlin, `<서비스>-service.jar` |

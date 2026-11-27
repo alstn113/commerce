@@ -21,6 +21,7 @@ import com.tngtech.archunit.library.dependencies.SliceIdentifier
 import com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices
 import com.tngtech.archunit.library.freeze.FreezingArchRule
 import io.kotest.core.spec.style.DescribeSpec
+import org.springframework.context.annotation.Bean
 import java.time.Clock
 
 class ArchitectureTest :
@@ -328,7 +329,10 @@ class ArchitectureTest :
                     rule = noClasses()
                         .should()
                         .callMethodWhere(CURRENT_TIME_CALL)
-                        .`as`("main 코드는 Instant.now() 같은 직접 호출 대신 주입한 Clock으로 시각을 읽어 주세요"),
+                        .`as`(
+                            "main 코드는 Instant.now() 같은 직접 호출 대신 주입한 Clock으로 시각을 읽고 " +
+                                "Clock.systemUTC()는 @Bean 메서드에서만 불러 주세요",
+                        ),
                     importedClasses = importedClasses,
                 )
             }
@@ -337,7 +341,7 @@ class ArchitectureTest :
                 checkRule(
                     rule = classes()
                         .should(NOT_SLEEP_OUTSIDE_POLLING_HELPERS)
-                        .`as`("테스트는 Thread.sleep 대신 eventually 같은 공용 대기 함수로 조건을 기다려 주세요"),
+                        .`as`("테스트는 Thread.sleep 대신 eventually 같은 공용 대기 함수(POLLING_HELPERS)로 조건을 기다려 주세요"),
                     importedClasses = importedTestClasses,
                 )
             }
@@ -377,7 +381,14 @@ private val ROLE_SERVICES = listOf("order", "coupon", "catalog")
 
 private val ORDER_DOMAIN_DIRECTION = listOf("reconciliation", "cancel", "payment", "ordering", "outbox")
 
-private val POLLING_HELPER_NAMES = Regex("eventually|consistently|awaitAssignedPartitions")
+private val POLLING_HELPERS =
+    mapOf(
+        "com.daon.commerce.system.support.AbstractIntegrationTest" to setOf("eventually", "consistently"),
+        "com.daon.commerce.system.support.AbstractCatalogIntegrationTest" to setOf("eventually"),
+        "com.daon.commerce.system.support.AbstractRankingTest" to setOf("eventually"),
+        "com.daon.commerce.system.support.Env" to setOf("awaitAssignedPartitions"),
+        "com.daon.commerce.e2e.EventuallyKt" to setOf("eventually"),
+    )
 
 private val CURRENT_TIME_CALL =
     DescribedPredicate.describe<JavaMethodCall>("현재 시각 직접 호출") { call ->
@@ -387,7 +398,11 @@ private val CURRENT_TIME_CALL =
                 call.target.rawParameterTypes.none { parameterType -> parameterType.isEquivalentTo(Clock::class.java) }
         val isCurrentTimeMillis =
             call.targetOwner.isEquivalentTo(System::class.java) && call.target.name == "currentTimeMillis"
-        isClocklessNow || isCurrentTimeMillis
+        val isSystemClockOutsideBean =
+            call.targetOwner.isEquivalentTo(Clock::class.java) &&
+                call.target.name.startsWith("system") &&
+                !call.origin.isAnnotatedWith(Bean::class.java)
+        isClocklessNow || isCurrentTimeMillis || isSystemClockOutsideBean
     }
 
 private val FIXED_SLEEP_CALL =
@@ -403,10 +418,14 @@ private val NOT_SLEEP_OUTSIDE_POLLING_HELPERS =
     object : ArchCondition<JavaClass>("공용 대기 함수 밖에서 고정 시간 대기를 부르지 않는다") {
         override fun check(javaClass: JavaClass, events: ConditionEvents) {
             javaClass.methodCallsFromSelf
-                .filter { call -> FIXED_SLEEP_CALL.test(call) && !POLLING_HELPER_NAMES.matches(call.origin.name) }
+                .filter { call -> FIXED_SLEEP_CALL.test(call) && !isPollingHelper(call) }
                 .forEach { call -> events.add(SimpleConditionEvent.violated(call, call.description)) }
         }
     }
+
+private fun isPollingHelper(call: JavaMethodCall): Boolean {
+    return call.origin.name in POLLING_HELPERS[call.originOwner.name].orEmpty()
+}
 
 private const val DOMAIN_LAYER = "domain"
 private const val APPLICATION_LAYER = "application"

@@ -5,7 +5,7 @@ config:
 processors:
   active: false
 
-# 켠 규칙만 적습니다(buildUponDefaultConfig=false). 기존 위반은 config/detekt/baseline/ 에 있고 새 위반만 막습니다.
+# 켠 규칙만 적습니다(buildUponDefaultConfig=false). 기존 위반은 config/detekt/baseline/ 에 있습니다. baseline은 새 위반 ID만 막고 기존 항목의 악화는 막지 못합니다.
 complexity:
   active: true
   LongMethod:
@@ -33,8 +33,9 @@ complexity:
 
 exceptions:
   active: true
+  # 예외 변수 이름만 바꿔도(ignored 등) 통과해서 번역·재시도의 의미를 가리지 못하므로 끕니다. 의미는 테스트와 리뷰가 봅니다.
   SwallowedException:
-    active: true
+    active: false
   # 재시도·배치 경계에서 Exception을 잡는 곳이 많아 끕니다.
   TooGenericExceptionCaught:
     active: false

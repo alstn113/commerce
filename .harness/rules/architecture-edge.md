@@ -3,6 +3,7 @@ paths:
   - "gateway/**"
   - "user/**"
   - "**/app/**/config/**"
+  - "**/src/main/resources/*.yml"
 ---
 
 인증은 서비스마다 JWT를 검증하고, gateway는 요청 제한과 경로 차단만 맡습니다.
