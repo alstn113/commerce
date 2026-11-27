@@ -1,6 +1,6 @@
 package commerce.order.order.presentation.api.dto
 
-import commerce.order.order.application.dto.OrderView
+import commerce.order.order.application.dto.OrderResult
 
 data class OrderResponse(
     val orderId: Long,
@@ -15,17 +15,19 @@ data class OrderResponse(
     val attempts: List<PaymentAttemptResponse>,
 ) {
     companion object {
-        fun from(view: OrderView) = OrderResponse(
-            orderId = view.orderId,
-            userId = view.userId,
-            status = view.status,
-            totalAmount = view.totalAmount,
-            discountAmount = view.discountAmount,
-            paidAmount = view.paidAmount,
-            activeAttemptId = view.activeAttemptId,
-            couponResult = view.couponResult,
-            units = view.units.map { OrderUnitResponse.from(it) },
-            attempts = view.attempts.map { PaymentAttemptResponse.from(it) },
-        )
+        fun from(result: OrderResult): OrderResponse {
+            return OrderResponse(
+                orderId = result.orderId,
+                userId = result.userId,
+                status = result.status,
+                totalAmount = result.totalAmount,
+                discountAmount = result.discountAmount,
+                paidAmount = result.paidAmount,
+                activeAttemptId = result.activeAttemptId,
+                couponResult = result.couponResult,
+                units = result.units.map { unit -> OrderUnitResponse.from(unit) },
+                attempts = result.attempts.map { attempt -> PaymentAttemptResponse.from(attempt) },
+            )
+        }
     }
 }

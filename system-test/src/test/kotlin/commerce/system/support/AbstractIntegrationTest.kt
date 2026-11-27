@@ -33,6 +33,7 @@ import commerce.order.payment.infra.toss.*
 import commerce.order.payment.infra.toss.dto.*
 import commerce.order.payment.presentation.api.*
 import commerce.order.product.application.*
+import commerce.order.product.application.dto.*
 import commerce.order.product.application.port.*
 import commerce.order.reconciliation.application.*
 import commerce.order.reconciliation.application.dto.*
@@ -55,24 +56,24 @@ import org.springframework.test.context.DynamicPropertySource
 @Import(TestBeans::class)
 abstract class AbstractIntegrationTest {
     @Autowired lateinit var db: JdbcClient
-    @Autowired lateinit var createProduct: CreateProductService
-    @Autowired lateinit var changeProductPrice: ChangeProductPriceService
-    @Autowired lateinit var addCartItem: AddCartItemService
-    @Autowired lateinit var changeCartItemQuantity: ChangeCartItemQuantityService
-    @Autowired lateinit var getCart: GetCartService
-    @Autowired lateinit var placeOrder: PlaceOrderService
-    @Autowired lateinit var getOrder: GetOrderService
-    @Autowired lateinit var expireUnpaidOrders: ExpireUnpaidOrdersService
-    @Autowired lateinit var preparePayment: PreparePaymentService
-    @Autowired lateinit var confirmPayment: ConfirmPaymentService
-    @Autowired lateinit var reconcilePayments: ReconcilePaymentsService
-    @Autowired lateinit var cancelHeldOrders: CancelHeldOrdersService
+    @Autowired lateinit var createProductService: CreateProductService
+    @Autowired lateinit var changeProductPriceService: ChangeProductPriceService
+    @Autowired lateinit var addCartItemService: AddCartItemService
+    @Autowired lateinit var changeCartItemQuantityService: ChangeCartItemQuantityService
+    @Autowired lateinit var getCartService: GetCartService
+    @Autowired lateinit var placeOrderService: PlaceOrderService
+    @Autowired lateinit var getOrderService: GetOrderService
+    @Autowired lateinit var expireUnpaidOrdersService: ExpireUnpaidOrdersService
+    @Autowired lateinit var preparePaymentService: PreparePaymentService
+    @Autowired lateinit var confirmPaymentService: ConfirmPaymentService
+    @Autowired lateinit var reconcilePaymentsService: ReconcilePaymentsService
+    @Autowired lateinit var cancelHeldOrdersService: CancelHeldOrdersService
     @Autowired lateinit var cancelOrderService: CancelOrderService
-    @Autowired lateinit var relayCouponCommands: RelayCouponCommandsService
-    @Autowired lateinit var relayOrderEvents: RelayOrderEventsService
+    @Autowired lateinit var relayCouponCommandsService: RelayCouponCommandsService
+    @Autowired lateinit var relayOrderEventsService: RelayOrderEventsService
     @Autowired lateinit var couponFaults: FaultyCouponHttp
     @Autowired lateinit var pg: FakeTossPayments
-    @Autowired lateinit var eventFaults: FaultyEventPublisher
+    @Autowired lateinit var faultyEventPublisher: FaultyEventPublisher
     val fakeMessageSender get() = Env.notificationApp.getBean(commerce.notification.infra.sender.FakeMessageSender::class.java)
     val dispatchNotificationsService get() = Env.notificationApp.getBean(commerce.notification.application.DispatchNotificationsService::class.java)
 
@@ -104,7 +105,7 @@ abstract class AbstractIntegrationTest {
         TestClock.reset()
         couponFaults.reset()
         pg.reset()
-        eventFaults.failNext.set(0)
+        faultyEventPublisher.failNext.set(0)
         fakeMessageSender.reset()
     }
 
@@ -112,9 +113,135 @@ abstract class AbstractIntegrationTest {
 
     fun product(price: Long, stock: Int = 100) = createProduct("p$price", price, stock)
 
+    fun createProduct(
+        name: String,
+        price: Long,
+        stock: Int,
+    ): Long {
+        return createProductService(
+            CreateProductCommand(
+                name = name,
+                price = price,
+                stock = stock,
+            ),
+        )
+    }
+
+    fun changeProductPrice(
+        productId: Long,
+        price: Long,
+    ) {
+        changeProductPriceService(
+            ChangeProductPriceCommand(
+                productId = productId,
+                price = price,
+            ),
+        )
+    }
+
+    fun addCartItem(
+        userId: Long,
+        productId: Long,
+        quantity: Int,
+    ) {
+        addCartItemService(
+            AddCartItemCommand(
+                userId = userId,
+                productId = productId,
+                quantity = quantity,
+            ),
+        )
+    }
+
+    fun changeCartItemQuantity(
+        userId: Long,
+        productId: Long,
+        quantity: Int,
+    ) {
+        changeCartItemQuantityService(
+            ChangeCartItemQuantityCommand(
+                userId = userId,
+                productId = productId,
+                quantity = quantity,
+            ),
+        )
+    }
+
+    fun getCart(userId: Long): List<CartLine> {
+        return getCartService(CartQuery(userId))
+    }
+
+    fun placeOrder(userId: Long): Long {
+        return placeOrderService(PlaceOrderCommand(userId))
+    }
+
+    fun getOrder(orderId: Long): OrderResult {
+        return getOrderService(OrderQuery(orderId))
+    }
+
+    fun expireUnpaidOrders(): Int {
+        return expireUnpaidOrdersService()
+    }
+
+    fun preparePayment(
+        orderId: Long,
+        userId: Long,
+        userCouponId: Long?,
+    ): PayResult {
+        return preparePaymentService(
+            PreparePaymentCommand(
+                orderId = orderId,
+                userId = userId,
+                userCouponId = userCouponId,
+            ),
+        )
+    }
+
+    fun confirmPayment(
+        orderId: Long,
+        userId: Long,
+        attemptId: String,
+        paymentKey: String,
+        amount: Long,
+    ): PayResult {
+        return confirmPaymentService(
+            ConfirmPaymentCommand(
+                orderId = orderId,
+                userId = userId,
+                attemptId = attemptId,
+                paymentKey = paymentKey,
+                amount = amount,
+            ),
+        )
+    }
+
+    fun reconcilePayments(): Int {
+        return reconcilePaymentsService()
+    }
+
+    fun cancelHeldOrders(): Int {
+        return cancelHeldOrdersService()
+    }
+
+    fun relayCouponCommands(): Int {
+        return relayCouponCommandsService()
+    }
+
+    fun relayOrderEvents(): Int {
+        return relayOrderEventsService()
+    }
+
     /** 테스트에서 fault를 문자열로 쓰던 자리 */
-    fun cancelOrder(orderId: Long, userId: Long, quantities: Map<Long, Int>?, fault: String) =
-        cancelOrderService(orderId, userId, quantities, CancelFault.valueOf(fault))
+    fun cancelOrder(orderId: Long, userId: Long, quantities: Map<Long, Int>?, fault: String): Long {
+        return cancelOrderService(
+            CancelOrderCommand(
+                orderId = orderId,
+                userId = userId,
+                quantities = quantities,
+                fault = CancelFault.valueOf(fault),
+            ),
+        )
+    }
 
     fun orderOf(userId: Long, vararg lines: Pair<Long, Int>): Long {
         lines.forEach { addCartItem(userId, it.first, it.second) }
@@ -153,7 +280,7 @@ abstract class AbstractIntegrationTest {
     /** 결제창을 거쳐 confirm까지(사용자가 결제창에서 바로 성공했다고 가정). */
     fun pay(orderId: Long, userId: Long, userCouponId: Long? = null): PayResult {
         val p = preparePayment(orderId, userId, userCouponId)
-        if (p.status != 200) return p
+        if (p.outcome != PayOutcome.READY) return p
         return confirmPayment(orderId, userId, p.attemptId!!, widget(p), p.amount!!)
     }
 

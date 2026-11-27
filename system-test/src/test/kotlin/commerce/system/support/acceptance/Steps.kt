@@ -1,6 +1,6 @@
 package commerce.system.support.acceptance
 
-import commerce.order.order.application.dto.OrderView
+import commerce.order.order.application.dto.OrderResult
 import commerce.system.support.AbstractAcceptanceTest
 import commerce.system.support.Env
 import commerce.system.support.Res
@@ -43,7 +43,7 @@ class 주문Steps(private val t: AbstractAcceptanceTest) {
     }
 
     /** 주문 조회는 주인만 됩니다. 인수 테스트는 내부 조회로 상태를 봅니다(전제·관찰). */
-    fun 조회한다(주문ID: Long): OrderView = t.getOrder(주문ID)
+    fun 조회한다(주문ID: Long): OrderResult = t.getOrder(주문ID)
     fun 상태(주문ID: Long) = 조회한다(주문ID).status
 
     fun 취소한다(주문ID: Long, 사용자: Long, 수량: Map<Long, Int>? = null): Long {

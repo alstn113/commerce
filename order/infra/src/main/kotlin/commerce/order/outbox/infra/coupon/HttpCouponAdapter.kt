@@ -5,50 +5,113 @@ import commerce.order.outbox.domain.CouponCommand
 import commerce.order.outbox.domain.CouponReply
 import commerce.order.outbox.domain.RejectKind
 import commerce.order.outbox.domain.ReserveResult
+import commerce.order.outbox.infra.coupon.dto.CouponResponse
 import org.springframework.stereotype.Component
 
-/** 쿠폰 서비스 HTTP 응답을 사가의 말로 바꿉니다. 상태 코드(425·422·5xx)를 아는 곳은 여기뿐입니다. */
 @Component
-class HttpCouponAdapter(private val http: CouponHttp) : CouponPort {
-
-    override fun reserve(userCouponId: Long, orderId: Long, attemptId: String, userId: Long, finalOrderAmount: Long): ReserveResult {
-        val res = try {
-            http.post("/internal/coupons/$userCouponId/reserve",
-                mapOf("orderId" to orderId, "paymentAttemptId" to attemptId, "userId" to userId, "finalOrderAmount" to finalOrderAmount))
-        } catch (e: CouponUnavailableException) {
+class HttpCouponAdapter(private val couponHttp: CouponHttp) : CouponPort {
+    override fun reserve(
+        userCouponId: Long,
+        orderId: Long,
+        attemptId: String,
+        userId: Long,
+        finalOrderAmount: Long,
+    ): ReserveResult {
+        val response = try {
+            couponHttp.post(
+                path = "/internal/coupons/$userCouponId/reserve",
+                body = mapOf(
+                    "orderId" to orderId,
+                    "paymentAttemptId" to attemptId,
+                    "userId" to userId,
+                    "finalOrderAmount" to finalOrderAmount,
+                ),
+            )
+        } catch (exception: CouponUnavailableException) {
             return ReserveResult.Unknown
         }
-        return when {
-            res.ok -> ReserveResult.Reserved(res.body["usageId"] as String, (res.body["discountAmount"] as Number).toLong())
-            res.status >= 500 -> ReserveResult.Unknown
-            else -> ReserveResult.Refused(res.status, res.body["code"].toString())
+        if (response.isOk) {
+            return ReserveResult.Reserved(
+                usageId = response.body["usageId"] as String,
+                discountAmount = (response.body["discountAmount"] as Number).toLong(),
+            )
         }
+        if (response.status >= SERVER_ERROR) {
+            return ReserveResult.Unknown
+        }
+        return ReserveResult.Refused(
+            status = response.status,
+            reason = response.body["code"].toString(),
+        )
     }
 
-    override fun send(usageId: String, command: CouponCommand): CouponReply {
-        val res = try {
-            http.post("/internal/usages/$usageId/${command.name}", bodyOf(command))
-        } catch (e: CouponUnavailableException) {
+    override fun send(
+        usageId: String,
+        command: CouponCommand,
+    ): CouponReply {
+        val response = try {
+            couponHttp.post(
+                path = "/internal/usages/$usageId/${command.name}",
+                body = bodyOf(command),
+            )
+        } catch (exception: CouponUnavailableException) {
             return CouponReply.RetryLater("unavailable")
         }
-        return when {
-            res.ok -> CouponReply.Done(res.body["result"] as String?, (res.body["compensationCouponId"] as Number?)?.toLong(), res.body["expiresAt"] as String?)
-            // 425: 확정 결과가 아직 없음(51 §3-4). 5xx: 일시 장애.
-            res.status == 425 || res.status >= 500 -> CouponReply.RetryLater("${res.status} ${res.body["code"]}")
-            else -> CouponReply.Rejected(kindOf(res.status), res.body["code"].toString(), "${res.status} ${res.body}")
+        return replyOf(response)
+    }
+
+    private fun replyOf(response: CouponResponse): CouponReply {
+        if (response.isOk) {
+            return CouponReply.Done(
+                result = response.body["result"] as String?,
+                compensationCouponId = (response.body["compensationCouponId"] as Number?)?.toLong(),
+                expiresAt = response.body["expiresAt"] as String?,
+            )
+        }
+        if (response.status == TOO_EARLY || response.status >= SERVER_ERROR) {
+            return CouponReply.RetryLater("${response.status} ${response.body["code"]}")
+        }
+        return CouponReply.Rejected(
+            kind = kindOf(response.status),
+            reason = response.body["code"].toString(),
+            detail = "${response.status} ${response.body}",
+        )
+    }
+
+    private fun kindOf(status: Int): RejectKind {
+        return when (status) {
+            NOT_FOUND -> RejectKind.NOT_FOUND
+            CONFLICT -> RejectKind.CONFLICT
+            UNPROCESSABLE -> RejectKind.UNPROCESSABLE
+            else -> RejectKind.BAD_REQUEST
         }
     }
 
-    private fun kindOf(status: Int) = when (status) {
-        404 -> RejectKind.NOT_FOUND
-        409 -> RejectKind.CONFLICT
-        422 -> RejectKind.UNPROCESSABLE
-        else -> RejectKind.BAD_REQUEST
+    private fun bodyOf(command: CouponCommand): Map<String, Any?> {
+        return when (command) {
+            is CouponCommand.Confirm -> mapOf(
+                "discountAmount" to command.discountAmount,
+                "seq" to command.sequence,
+            )
+
+            is CouponCommand.Release -> mapOf(
+                "reason" to command.reason.name,
+                "seq" to command.sequence,
+            )
+
+            is CouponCommand.Restore -> mapOf(
+                "cancelCompletedAt" to command.cancelCompletedAt.toString(),
+                "fault" to command.fault.name,
+                "seq" to command.sequence,
+            )
+        }
     }
 
-    private fun bodyOf(c: CouponCommand): Map<String, Any?> = when (c) {
-        is CouponCommand.Confirm -> mapOf("discountAmount" to c.discountAmount, "seq" to c.seq)
-        is CouponCommand.Release -> mapOf("reason" to c.reason.name, "seq" to c.seq)
-        is CouponCommand.Restore -> mapOf("cancelCompletedAt" to c.cancelCompletedAt.toString(), "fault" to c.fault.name, "seq" to c.seq)
+    companion object {
+        const val NOT_FOUND = 404
+        const val CONFLICT = 409
+        const val UNPROCESSABLE = 422
+        const val TOO_EARLY = 425
+        const val SERVER_ERROR = 500
     }
 }

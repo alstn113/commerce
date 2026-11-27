@@ -10,13 +10,28 @@ import java.time.Instant
 
 @Repository
 @Transactional
-class PgCancelRequestPersistenceAdapter(private val requests: PgCancelRequestJpaRepository) : PgCancelRequestRepository {
-    override fun recordIfAbsent(r: PgCancelRequest): PgCancelRequest {
-        requests.insertIfAbsent(r.key, r.attemptId, r.paymentKey, r.amount, r.reason, r.firstSentAt)
-        return checkNotNull(requests.findByIdOrNull(r.key)) { "pg cancel request ${r.key}" }.toRequest()
+class PgCancelRequestPersistenceAdapter(private val pgCancelRequestJpaRepository: PgCancelRequestJpaRepository) :
+    PgCancelRequestRepository {
+    override fun recordIfAbsent(request: PgCancelRequest): PgCancelRequest {
+        pgCancelRequestJpaRepository.insertIfAbsent(
+            key = request.key,
+            attemptId = request.attemptId,
+            paymentKey = request.paymentKey,
+            amount = request.amount,
+            reason = request.reason,
+            firstSentAt = request.firstSentAt,
+        )
+        val stored = pgCancelRequestJpaRepository.findByIdOrNull(request.key)
+        return checkNotNull(stored) { "pg cancel request ${request.key}" }.toRequest()
     }
 
-    override fun markDone(key: String, now: Instant) {
-        requests.markDone(key, now)
+    override fun markDone(
+        key: String,
+        now: Instant,
+    ) {
+        pgCancelRequestJpaRepository.markDone(
+            key = key,
+            now = now,
+        )
     }
 }

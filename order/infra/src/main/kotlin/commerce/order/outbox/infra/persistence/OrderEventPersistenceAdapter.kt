@@ -1,6 +1,6 @@
 package commerce.order.outbox.infra.persistence
 
-import commerce.order.outbox.application.dto.EventRow
+import commerce.order.outbox.application.dto.ClaimedOrderEvent
 import commerce.order.outbox.application.dto.OrderEvent
 import commerce.order.outbox.application.port.OrderEventRepository
 import commerce.order.outbox.infra.persistence.entity.OrderEventEntity
@@ -15,39 +15,89 @@ import java.time.Instant
 @Repository
 @Transactional
 class OrderEventPersistenceAdapter(
-    private val events: OrderEventJpaRepository,
-    private val queries: OrderEventQueryRepository,
+    private val orderEventJpaRepository: OrderEventJpaRepository,
+    private val orderEventQueryRepository: OrderEventQueryRepository,
     private val entityManager: EntityManager,
-    private val json: ObjectMapper,
+    private val objectMapper: ObjectMapper,
 ) : OrderEventRepository {
-    override fun record(e: OrderEvent) {
-        val payload = mapOf("eventId" to e.eventId, "type" to e.type, "orderId" to e.orderId, "userId" to e.userId,
-            "occurredAt" to e.occurredAt.toString(), "data" to e.data)
+    override fun record(event: OrderEvent) {
+        val payload = mapOf(
+            "eventId" to event.eventId,
+            "type" to event.type,
+            "orderId" to event.orderId,
+            "userId" to event.userId,
+            "occurredAt" to event.occurredAt.toString(),
+            "data" to event.data,
+        )
         entityManager.persist(
             OrderEventEntity(
-                eventId = e.eventId,
-                orderId = e.orderId,
-                userId = e.userId,
-                type = e.type,
-                payload = json.writeValueAsString(payload),
-                status = "PENDING",
-                nextAttemptAt = e.occurredAt,
-                createdAt = e.occurredAt,
+                eventId = event.eventId,
+                orderId = event.orderId,
+                userId = event.userId,
+                type = event.type,
+                payload = objectMapper.writeValueAsString(payload),
+                status = PENDING,
+                nextAttemptAt = event.occurredAt,
+                createdAt = event.occurredAt,
             ),
         )
         entityManager.flush()
     }
 
-    override fun claim(limit: Int, now: Instant, leaseUntil: Instant, token: String): List<EventRow> {
-        val expired = events.pickExpiredLeases(now, limit).map { it.toRow() } // 죽은 작업자의 행이 먼저(앞 사건일 수 있음)
-        val rows = expired + events.pickDue(now, limit - expired.size).map { it.toRow() }
-        if (rows.isNotEmpty()) events.lease(rows.map { it.id }, token, leaseUntil)
-        return rows
+    override fun claim(
+        limit: Int,
+        now: Instant,
+        leaseUntil: Instant,
+        token: String,
+    ): List<ClaimedOrderEvent> {
+        val expired = orderEventJpaRepository
+            .pickExpiredLeases(
+                now = now,
+                limit = limit,
+            ).map { entity -> entity.toClaimed() }
+        val due = orderEventJpaRepository
+            .pickDue(
+                now = now,
+                limit = limit - expired.size,
+            ).map { entity -> entity.toClaimed() }
+        val claimed = expired + due
+        if (claimed.isNotEmpty()) {
+            orderEventJpaRepository.lease(
+                ids = claimed.map { event -> event.id },
+                token = token,
+                until = leaseUntil,
+            )
+        }
+        return claimed
     }
 
-    override fun markPublished(id: Long, token: String) = queries.markPublished(id, token)
+    override fun markPublished(
+        id: Long,
+        token: String,
+    ) {
+        orderEventQueryRepository.markPublished(
+            id = id,
+            token = token,
+        )
+    }
 
-    override fun retry(id: Long, token: String, nextAttemptAt: Instant) = queries.retry(id, token, nextAttemptAt)
+    override fun retry(
+        id: Long,
+        token: String,
+        nextAttemptAt: Instant,
+    ) {
+        orderEventQueryRepository.retry(
+            id = id,
+            token = token,
+            nextAttemptAt = nextAttemptAt,
+        )
+    }
 
-    override fun purgePublished(before: Instant) = events.purgePublished(before)
+    override fun purgePublished(before: Instant): Int {
+        return orderEventJpaRepository.purgePublished(before)
+    }
+
+    companion object {
+        const val PENDING = "PENDING"
+    }
 }

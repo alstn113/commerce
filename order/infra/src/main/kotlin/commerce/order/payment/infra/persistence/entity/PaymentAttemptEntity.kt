@@ -23,5 +23,15 @@ class PaymentAttemptEntity(
     var updatedAt: Instant,
     var approvedAt: Instant? = null,
 ) {
-    fun toDomain() = PaymentAttempt(id, orderId, AttemptStatus.valueOf(status), userCouponId, usageId, discount, amount)
+    fun toDomain(): PaymentAttempt {
+        return PaymentAttempt(
+            id = id,
+            orderId = orderId,
+            status = AttemptStatus.valueOf(status),
+            userCouponId = userCouponId,
+            usageId = usageId,
+            discount = discount,
+            amount = amount,
+        )
+    }
 }

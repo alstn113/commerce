@@ -11,8 +11,8 @@ class CartItemQueryRepository(private val queryFactory: JPAQueryFactory) {
     private val item = QCartItemEntity.cartItemEntity
     private val product = QProductEntity.productEntity
 
-    fun lines(userId: Long): List<CartLine> =
-        queryFactory
+    fun lines(userId: Long): List<CartLine> {
+        return queryFactory
             .select(product.id, product.name, product.price, item.quantity)
             .from(item)
             .join(product)
@@ -20,12 +20,13 @@ class CartItemQueryRepository(private val queryFactory: JPAQueryFactory) {
             .where(item.userId.eq(userId))
             .orderBy(product.id.asc())
             .fetch()
-            .map {
+            .map { tuple ->
                 CartLine(
-                    productId = checkNotNull(it.get(product.id)),
-                    name = checkNotNull(it.get(product.name)),
-                    price = checkNotNull(it.get(product.price)),
-                    quantity = checkNotNull(it.get(item.quantity)),
+                    productId = checkNotNull(tuple.get(product.id)),
+                    name = checkNotNull(tuple.get(product.name)),
+                    price = checkNotNull(tuple.get(product.price)),
+                    quantity = checkNotNull(tuple.get(item.quantity)),
                 )
             }
+    }
 }

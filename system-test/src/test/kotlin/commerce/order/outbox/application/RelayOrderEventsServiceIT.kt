@@ -56,25 +56,34 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-/** 사건 릴레이: 주문별 순서. */
 class RelayOrderEventsServiceIT : AbstractIntegrationTest() {
-
     @Test
     fun `앞 사건 발행이 실패하면 같은 주문의 뒤 사건은 기다리고 다른 주문은 계속 보낸다`() {
-        val o1 = orderOf(1, product(20_000) to 1)
-        val o2 = orderOf(2, product(20_000) to 1)
-        pay(o1, 1)
-        cancelOrder(o1, 1, null, "CUSTOMER") // o1: PAID, CANCELED 두 사건
-        pay(o2, 2)
-        eventFaults.failNext.set(1)             // o1의 PAID 발행만 실패
+        val firstOrderId = orderOf(1, product(20_000) to 1)
+        val secondOrderId = orderOf(2, product(20_000) to 1)
+        pay(
+            orderId = firstOrderId,
+            userId = 1,
+        )
+        cancelOrder(
+            orderId = firstOrderId,
+            userId = 1,
+            quantities = null,
+            fault = "CUSTOMER",
+        )
+        pay(
+            orderId = secondOrderId,
+            userId = 2,
+        )
+        faultyEventPublisher.failNext.set(1)
 
-        relayOrderEvents() shouldBe 2        // o1 PAID(실패) + o2 PAID. o1 CANCELED는 앞 사건이 안 나가서 안 집힘
-        eventually { inbox(o2) shouldContainExactly listOf("ORDER_PAID") }
-        inbox(o1) shouldBe emptyList()
+        relayOrderEvents() shouldBe 2
+        eventually { inbox(secondOrderId) shouldContainExactly listOf("ORDER_PAID") }
+        inbox(firstOrderId) shouldBe emptyList()
 
         TestClock.advance(Duration.ofSeconds(2))
-        relayOrderEvents() shouldBe 1        // o1 PAID
-        relayOrderEvents() shouldBe 1        // 그다음 o1 CANCELED
-        eventually { inbox(o1) shouldContainExactly listOf("ORDER_PAID", "ORDER_CANCELED") }
+        relayOrderEvents() shouldBe 1
+        relayOrderEvents() shouldBe 1
+        eventually { inbox(firstOrderId) shouldContainExactly listOf("ORDER_PAID", "ORDER_CANCELED") }
     }
 }

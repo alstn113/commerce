@@ -1,6 +1,6 @@
 package commerce.order.outbox.infra.persistence.entity
 
-import commerce.order.outbox.application.dto.EventRow
+import commerce.order.outbox.application.dto.ClaimedOrderEvent
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
 import jakarta.persistence.GeneratedValue
@@ -29,5 +29,12 @@ class OrderEventEntity(
     var leaseUntil: Instant? = null,
     var createdAt: Instant,
 ) {
-    fun toRow() = EventRow(checkNotNull(id) { "order event not persisted" }, orderId, payload, attempts)
+    fun toClaimed(): ClaimedOrderEvent {
+        return ClaimedOrderEvent(
+            id = checkNotNull(id) { "order event not persisted" },
+            orderId = orderId,
+            payload = payload,
+            attempts = attempts,
+        )
+    }
 }

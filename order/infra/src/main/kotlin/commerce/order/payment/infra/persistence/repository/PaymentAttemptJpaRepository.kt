@@ -14,30 +14,62 @@ interface PaymentAttemptJpaRepository : JpaRepository<PaymentAttemptEntity, Stri
     @Query("select attempt from PaymentAttemptEntity attempt where attempt.id = :id")
     fun findForUpdate(id: String): PaymentAttemptEntity?
 
-    fun findAllByOrderIdAndStatusNot(orderId: Long, status: String): List<PaymentAttemptEntity>
+    fun findAllByOrderIdAndStatusNot(
+        orderId: Long,
+        status: String,
+    ): List<PaymentAttemptEntity>
 
     fun findAllByOrderIdOrderByCreatedAt(orderId: Long): List<PaymentAttemptEntity>
 
-    fun findAllByOrderIdAndStatusIn(orderId: Long, statuses: Collection<String>): List<PaymentAttemptEntity>
+    fun findAllByOrderIdAndStatusIn(
+        orderId: Long,
+        statuses: Collection<String>,
+    ): List<PaymentAttemptEntity>
 
     @Query("select attempt.paymentKey from PaymentAttemptEntity attempt where attempt.id = :id")
     fun findPaymentKey(id: String): String?
 
-    fun findAllByStatusInAndUpdatedAtLessThanEqualOrderByUpdatedAt(statuses: Collection<String>, updatedBefore: Instant, limit: Limit): List<PaymentAttemptEntity>
+    fun findAllByStatusInAndUpdatedAtLessThanEqualOrderByUpdatedAt(
+        statuses: Collection<String>,
+        updatedBefore: Instant,
+        limit: Limit,
+    ): List<PaymentAttemptEntity>
 
-    @Query("select attempt.id from PaymentAttemptEntity attempt where attempt.approvedAt >= :from and attempt.approvedAt < :to")
-    fun findApprovedBetween(from: Instant, to: Instant): List<String>
+    @Query(
+        """
+        select attempt.id from PaymentAttemptEntity attempt
+        where attempt.approvedAt >= :from and attempt.approvedAt < :to
+        """,
+    )
+    fun findApprovedBetween(
+        from: Instant,
+        to: Instant,
+    ): List<String>
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(
         """
-        update PaymentAttemptEntity attempt set attempt.status = 'PAYING', attempt.paymentKey = :paymentKey, attempt.updatedAt = :now
+        update PaymentAttemptEntity attempt
+        set attempt.status = 'PAYING', attempt.paymentKey = :paymentKey, attempt.updatedAt = :now
         where attempt.id = :id
         """,
     )
-    fun startPaying(id: String, paymentKey: String, now: Instant): Int
+    fun startPaying(
+        id: String,
+        paymentKey: String,
+        now: Instant,
+    ): Int
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("update PaymentAttemptEntity attempt set attempt.updatedAt = :now where attempt.id = :id")
-    fun touch(id: String, now: Instant): Int
+    @Query(
+        """
+        update PaymentAttemptEntity attempt
+        set attempt.updatedAt = :now
+        where attempt.id = :id
+        """,
+    )
+    fun touch(
+        id: String,
+        now: Instant,
+    ): Int
 }

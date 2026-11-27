@@ -1,6 +1,6 @@
 package commerce.order.order.infra.persistence.entity
 
-import commerce.order.order.application.dto.OrderUnitView
+import commerce.order.order.application.dto.OrderUnitResult
 import commerce.order.order.domain.OrderUnit
 import jakarta.persistence.Entity
 import jakarta.persistence.GeneratedValue
@@ -23,7 +23,24 @@ class OrderUnitEntity(
     var paid: Long,
     var canceledAt: Instant? = null,
 ) {
-    fun toDomain() = OrderUnit(checkNotNull(id) { "order unit not persisted" }, itemId, productId, unitPrice, paid)
+    fun toDomain(): OrderUnit {
+        return OrderUnit(
+            id = checkNotNull(id) { "order unit not persisted" },
+            itemId = itemId,
+            productId = productId,
+            price = unitPrice,
+            paid = paid,
+        )
+    }
 
-    fun toView() = OrderUnitView(checkNotNull(id), itemId, unitPrice, discount, paid, canceledAt != null)
+    fun toResult(): OrderUnitResult {
+        return OrderUnitResult(
+            unitId = checkNotNull(id),
+            itemId = itemId,
+            unitPrice = unitPrice,
+            discount = discount,
+            paid = paid,
+            canceled = canceledAt != null,
+        )
+    }
 }

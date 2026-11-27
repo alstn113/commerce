@@ -8,7 +8,6 @@ import org.springframework.data.jpa.repository.Query
 import java.time.Instant
 
 interface PgCancelRequestJpaRepository : JpaRepository<PgCancelRequestEntity, String> {
-    // 중복 키 예외로 받으면 JPA가 트랜잭션을 롤백 전용으로 만들므로, 있으면 아무것도 바꾸지 않는 UPSERT로 씁니다.
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @NativeQuery(
         """
@@ -17,14 +16,25 @@ interface PgCancelRequestJpaRepository : JpaRepository<PgCancelRequestEntity, St
         ON DUPLICATE KEY UPDATE idempotency_key = idempotency_key
         """,
     )
-    fun insertIfAbsent(key: String, attemptId: String, paymentKey: String, amount: Long, reason: String, firstSentAt: Instant): Int
+    fun insertIfAbsent(
+        key: String,
+        attemptId: String,
+        paymentKey: String,
+        amount: Long,
+        reason: String,
+        firstSentAt: Instant,
+    ): Int
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(
         """
-        update PgCancelRequestEntity request set request.completedAt = coalesce(request.completedAt, :now)
+        update PgCancelRequestEntity request
+        set request.completedAt = coalesce(request.completedAt, :now)
         where request.idempotencyKey = :key
         """,
     )
-    fun markDone(key: String, now: Instant): Int
+    fun markDone(
+        key: String,
+        now: Instant,
+    ): Int
 }

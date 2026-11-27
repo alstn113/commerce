@@ -56,79 +56,146 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-/** 결제 승인: 금액 대조 → PENDING→PAYING 조건부 전이 → PG. */
 class ConfirmPaymentServiceIT : AbstractIntegrationTest() {
-
     @Test
     fun `승인되면 주문을 결제 완료로 바꾸고 쿠폰 확정을 보낸다`() {
-        val p = product(20_000)
-        val c = issued(template(value = 3_000), 1)
-        val o = orderOf(1, p to 1)
+        val productId = product(20_000)
+        val userCouponId = issued(
+            templateId = template(value = 3_000),
+            userId = 1,
+        )
+        val orderId = orderOf(1, productId to 1)
 
-        val prep = preparePayment(o, 1, c)
-        prep.amount shouldBe 17_000L
-        couponStatus(c) shouldBe "RESERVED"
-        orderStatus(o) shouldBe "PENDING" // 결제창에 있는 동안은 아직 PENDING
+        val prepared = preparePayment(
+            orderId = orderId,
+            userId = 1,
+            userCouponId = userCouponId,
+        )
+        prepared.amount shouldBe 17_000L
+        couponStatus(userCouponId) shouldBe "RESERVED"
+        orderStatus(orderId) shouldBe "PENDING"
 
-        confirmPayment(o, 1, prep.attemptId!!, widget(prep), 17_000).code shouldBe "PAID"
-        couponStatus(c) shouldBe "RESERVED" // 확정은 outbox가 보냄
+        confirmPayment(
+            orderId = orderId,
+            userId = 1,
+            attemptId = prepared.attemptId!!,
+            paymentKey = widget(prepared),
+            amount = 17_000,
+        ).code shouldBe "PAID"
+        couponStatus(userCouponId) shouldBe "RESERVED"
         relayAll()
-        couponStatus(c) shouldBe "USED"
-        usageStatus("${prep.attemptId}_$c") shouldBe "CONFIRMED"
+        couponStatus(userCouponId) shouldBe "USED"
+        usageStatus("${prepared.attemptId}_$userCouponId") shouldBe "CONFIRMED"
     }
 
     @Test
     fun `결제창 금액이 저장한 금액과 다르면 PG를 부르지 않는다`() {
-        val o = orderOf(1, product(20_000) to 1)
-        val prep = preparePayment(o, 1, null)
-        confirmPayment(o, 1, prep.attemptId!!, "pk", 100).code shouldBe "AMOUNT_TAMPERED"
+        val orderId = orderOf(1, product(20_000) to 1)
+        val prepared = preparePayment(
+            orderId = orderId,
+            userId = 1,
+            userCouponId = null,
+        )
+        confirmPayment(
+            orderId = orderId,
+            userId = 1,
+            attemptId = prepared.attemptId!!,
+            paymentKey = "pk",
+            amount = 100,
+        ).code shouldBe "AMOUNT_TAMPERED"
         pg.confirmCalls.get() shouldBe 0
-        orderStatus(o) shouldBe "PENDING"
+        orderStatus(orderId) shouldBe "PENDING"
     }
 
     @Test
     fun `confirm이 두 번 와도 PG 승인은 한 번만 한다`() {
-        val o = orderOf(1, product(20_000) to 1)
-        val prep = preparePayment(o, 1, null)
-        val key = widget(prep)
-        confirmPayment(o, 1, prep.attemptId!!, key, 20_000).code shouldBe "PAID"
-        confirmPayment(o, 1, prep.attemptId!!, key, 20_000).code shouldBe "ATTEMPT_NOT_READY"
+        val orderId = orderOf(1, product(20_000) to 1)
+        val prepared = preparePayment(
+            orderId = orderId,
+            userId = 1,
+            userCouponId = null,
+        )
+        val paymentKey = widget(prepared)
+        confirmPayment(
+            orderId = orderId,
+            userId = 1,
+            attemptId = prepared.attemptId!!,
+            paymentKey = paymentKey,
+            amount = 20_000,
+        ).code shouldBe "PAID"
+        confirmPayment(
+            orderId = orderId,
+            userId = 1,
+            attemptId = prepared.attemptId!!,
+            paymentKey = paymentKey,
+            amount = 20_000,
+        ).code shouldBe "ATTEMPT_NOT_READY"
         pg.confirmCalls.get() shouldBe 1
     }
 
     @Test
     fun `카드가 거절되면 해제가 확인된 뒤에만 새 시도로 다시 결제하게 한다`() {
-        val p = product(20_000)
-        val c = issued(template(), 1)
-        val o = orderOf(1, p to 1)
+        val productId = product(20_000)
+        val userCouponId = issued(
+            templateId = template(),
+            userId = 1,
+        )
+        val orderId = orderOf(1, productId to 1)
         pg.inject(Fault.DECLINE)
 
-        val first = pay(o, 1, c)
+        val first = pay(
+            orderId = orderId,
+            userId = 1,
+            userCouponId = userCouponId,
+        )
         first.code shouldBe "CARD_DECLINED"
-        orderStatus(o) shouldBe "PENDING"
-        shouldThrow<AttemptInProgressException> { preparePayment(o, 1, c) } // 이전 시도의 해제가 확정되기 전에는 새 시도 없음
+        orderStatus(orderId) shouldBe "PENDING"
+        shouldThrow<AttemptInProgressException> {
+            preparePayment(
+            orderId = orderId,
+            userId = 1,
+            userCouponId = userCouponId,
+        )
+        }
 
         relayAll()
-        couponStatus(c) shouldBe "ISSUED"
-        val second = pay(o, 1, c)
+        couponStatus(userCouponId) shouldBe "ISSUED"
+        val second = pay(
+            orderId = orderId,
+            userId = 1,
+            userCouponId = userCouponId,
+        )
         second.code shouldBe "PAID"
         relayAll()
-        usageStatus("${first.attemptId}_$c") shouldBe "RELEASED"
-        usageStatus("${second.attemptId}_$c") shouldBe "CONFIRMED"
-        couponStatus(c) shouldBe "USED"
+        usageStatus("${first.attemptId}_$userCouponId") shouldBe "RELEASED"
+        usageStatus("${second.attemptId}_$userCouponId") shouldBe "CONFIRMED"
+        couponStatus(userCouponId) shouldBe "USED"
     }
 
     @Test
     fun `결제 제한 시간이 지난 confirm은 결제 중으로 못 바꾸고 PG를 부르지 않는다`() {
-        val c = issued(template(), 1)
-        val o = orderOf(1, product(20_000) to 1)
-        val prep = preparePayment(o, 1, c)
-        TestClock.advance(Duration.ofMinutes(16)) // 배치는 아직 안 돎
+        val userCouponId = issued(
+            templateId = template(),
+            userId = 1,
+        )
+        val orderId = orderOf(1, product(20_000) to 1)
+        val prepared = preparePayment(
+            orderId = orderId,
+            userId = 1,
+            userCouponId = userCouponId,
+        )
+        TestClock.advance(Duration.ofMinutes(16))
 
-        confirmPayment(o, 1, prep.attemptId!!, widget(prep), prep.amount!!).code shouldBe "ORDER_EXPIRED"
+        confirmPayment(
+            orderId = orderId,
+            userId = 1,
+            attemptId = prepared.attemptId!!,
+            paymentKey = widget(prepared),
+            amount = prepared.amount!!,
+        ).code shouldBe "ORDER_EXPIRED"
         pg.confirmCalls.get() shouldBe 0
         expireUnpaidOrders() shouldBe 1
         relayAll()
-        couponStatus(c) shouldBe "ISSUED"
+        couponStatus(userCouponId) shouldBe "ISSUED"
     }
 }

@@ -8,28 +8,53 @@ import org.springframework.data.jpa.repository.Query
 import java.time.Instant
 
 interface OrderJpaRepository : JpaRepository<OrderEntity, Long> {
-    @Query("select o.userId from OrderEntity o where o.id = :id")
+    @Query("select placedOrder.userId from OrderEntity placedOrder where placedOrder.id = :id")
     fun findUserId(id: Long): Long?
 
-    @Query("select o.paidAmount from OrderEntity o where o.id = :id")
+    @Query("select placedOrder.paidAmount from OrderEntity placedOrder where placedOrder.id = :id")
     fun findPaidAmount(id: Long): Long?
 
-    @Query("select o.id from OrderEntity o where o.status = 'PENDING' and o.payDeadline <= :now order by o.id")
-    fun findExpiredPendingIds(now: Instant, limit: Limit): List<Long>
+    @Query(
+        """
+        select placedOrder.id from OrderEntity placedOrder
+        where placedOrder.status = 'PENDING' and placedOrder.payDeadline <= :now
+        order by placedOrder.id
+        """,
+    )
+    fun findExpiredPendingIds(
+        now: Instant,
+        limit: Limit,
+    ): List<Long>
 
-    @Query("select o.id from OrderEntity o where o.status = 'HOLD'")
+    @Query("select placedOrder.id from OrderEntity placedOrder where placedOrder.status = 'HOLD'")
     fun findHeldIds(): List<Long>
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(
         """
-        update OrderEntity o set o.status = 'CANCELED', o.cancelCompletedAt = :completedAt, o.cancelFault = :fault
-        where o.id = :id
+        update OrderEntity placedOrder
+        set placedOrder.status = 'CANCELED',
+            placedOrder.cancelCompletedAt = :completedAt,
+            placedOrder.cancelFault = :fault
+        where placedOrder.id = :id
         """,
     )
-    fun markCanceled(id: Long, completedAt: Instant, fault: String?): Int
+    fun markCanceled(
+        id: Long,
+        completedAt: Instant,
+        fault: String?,
+    ): Int
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("update OrderEntity o set o.couponResult = :result where o.id = :id")
-    fun updateCouponResult(id: Long, result: String?): Int
+    @Query(
+        """
+        update OrderEntity placedOrder
+        set placedOrder.couponResult = :result
+        where placedOrder.id = :id
+        """,
+    )
+    fun updateCouponResult(
+        id: Long,
+        result: String?,
+    ): Int
 }

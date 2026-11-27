@@ -14,10 +14,11 @@ class ApiExceptionHandler {
     @ExceptionHandler(BaseException::class)
     fun handle(exception: BaseException): ResponseEntity<ErrorResponse> {
         val errorType = errorTypeOf(exception)
+        val exceptionName = exception.javaClass.simpleName
         when {
-            errorType == ErrorType.INTERNAL_SERVER_ERROR -> log.error("unmapped {}", exception.javaClass.simpleName, exception)
-            errorType.status.is5xxServerError -> log.warn("{} -> {}", exception.javaClass.simpleName, errorType.code, exception)
-            else -> log.info("{} -> {}", exception.javaClass.simpleName, errorType.code)
+            errorType == ErrorType.INTERNAL_SERVER_ERROR -> log.error("unmapped {}", exceptionName, exception)
+            errorType.status.is5xxServerError -> log.warn("{} -> {}", exceptionName, errorType.code, exception)
+            else -> log.info("{} -> {}", exceptionName, errorType.code)
         }
         return ResponseEntity.status(errorType.status).body(ErrorResponse(errorType.code))
     }

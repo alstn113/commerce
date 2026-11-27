@@ -18,5 +18,14 @@ class PgCancelRequestEntity(
     var firstSentAt: Instant,
     var completedAt: Instant?,
 ) {
-    fun toRequest() = PgCancelRequest(idempotencyKey, attemptId, paymentKey, amount, reason, firstSentAt)
+    fun toRequest(): PgCancelRequest {
+        return PgCancelRequest(
+            key = idempotencyKey,
+            attemptId = attemptId,
+            paymentKey = paymentKey,
+            amount = amount,
+            reason = reason,
+            firstSentAt = firstSentAt,
+        )
+    }
 }

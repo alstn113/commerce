@@ -33,7 +33,7 @@ class IssueCouponServiceIT : AbstractIntegrationTest() {
         val codes =
             concurrently(10) { index ->
                 val response = issue(templateId, 100L + index)
-                if (response.ok) {
+                if (response.isOk) {
                     "OK"
                 } else {
                     response.body["code"]
@@ -47,9 +47,9 @@ class IssueCouponServiceIT : AbstractIntegrationTest() {
     fun `같은 사람이 동시에 10번 요청해도 한 장만 발급하고 나머지에는 기존 쿠폰 ID를 준다`() {
         val templateId = template()
         val responses = concurrently(10) { issue(templateId, 1) }
-        responses.count { response -> response.ok } shouldBe 1
-        val userCouponId = responses.first { response -> response.ok }.body["userCouponId"]
-        responses.filter { response -> !response.ok }.map { response -> response.body["userCouponId"] }.toSet() shouldBe
+        responses.count { response -> response.isOk } shouldBe 1
+        val userCouponId = responses.first { response -> response.isOk }.body["userCouponId"]
+        responses.filter { response -> !response.isOk }.map { response -> response.body["userCouponId"] }.toSet() shouldBe
             setOf(userCouponId)
     }
 
@@ -79,7 +79,7 @@ class IssueCouponServiceIT : AbstractIntegrationTest() {
     @Test
     fun `매진된 템플릿은 통계 행 잠금을 기다리지 않고 바로 SOLD_OUT을 준다`() {
         val templateId = template(maxIssue = 1)
-        issue(templateId, 1).ok shouldBe true
+        issue(templateId, 1).isOk shouldBe true
         openCouponDbConnection().use { holder ->
             lockStatsRow(connection = holder, templateId = templateId)
             val response = CompletableFuture.supplyAsync { issue(templateId, 2) }.get(3, TimeUnit.SECONDS)

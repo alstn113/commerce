@@ -1,6 +1,6 @@
 package commerce.order.order.application.dto
 
-data class OrderView(
+data class OrderResult(
     val orderId: Long,
     val userId: Long,
     val status: String,
@@ -9,6 +9,6 @@ data class OrderView(
     val paidAmount: Long,
     val activeAttemptId: String?,
     val couponResult: String?,
-    val units: List<OrderUnitView>,
-    val attempts: List<PaymentAttemptView>,
+    val units: List<OrderUnitResult>,
+    val attempts: List<PaymentAttemptResult>,
 )

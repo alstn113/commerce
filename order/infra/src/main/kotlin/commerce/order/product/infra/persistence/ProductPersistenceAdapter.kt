@@ -11,31 +11,66 @@ import org.springframework.transaction.annotation.Transactional
 @Repository
 @Transactional
 class ProductPersistenceAdapter(
-    private val products: ProductJpaRepository,
-    private val queries: ProductQueryRepository,
+    private val productJpaRepository: ProductJpaRepository,
+    private val productQueryRepository: ProductQueryRepository,
     private val entityManager: EntityManager,
 ) : ProductRepository {
-    override fun create(name: String, price: Long, stock: Int): Long {
-        val product = ProductEntity(name = name, price = price, stock = stock)
+    override fun create(
+        name: String,
+        price: Long,
+        stock: Int,
+    ): Long {
+        val product = ProductEntity(
+            name = name,
+            price = price,
+            stock = stock,
+        )
         entityManager.persist(product)
         entityManager.flush()
         return checkNotNull(product.id) { "product id not generated" }
     }
 
-    override fun changePrice(productId: Long, price: Long) {
-        products.updatePrice(productId, price)
+    override fun changePrice(
+        productId: Long,
+        price: Long,
+    ) {
+        productJpaRepository.updatePrice(
+            id = productId,
+            price = price,
+        )
     }
 
-    override fun tryDecreaseStock(productId: Long, quantity: Int) = queries.decreaseStockIfEnough(productId, quantity)
+    override fun tryDecreaseStock(
+        productId: Long,
+        quantity: Int,
+    ): Boolean {
+        return productQueryRepository.decreaseStockIfEnough(
+            productId = productId,
+            quantity = quantity,
+        )
+    }
 
-    override fun stockOf(productIds: Collection<Long>): Map<Long, Int> = if (productIds.isEmpty()) emptyMap() else queries.stockOf(productIds)
+    override fun stockOf(productIds: Collection<Long>): Map<Long, Int> {
+        if (productIds.isEmpty()) {
+            return emptyMap()
+        }
+        return productQueryRepository.stockOf(productIds)
+    }
 
     override fun lockAll(productIds: Collection<Long>) {
-        if (productIds.isEmpty()) return
-        products.findAllForUpdate(productIds)
+        if (productIds.isEmpty()) {
+            return
+        }
+        productJpaRepository.findAllForUpdate(productIds)
     }
 
-    override fun increaseStock(productId: Long, quantity: Int) {
-        products.increaseStock(productId, quantity)
+    override fun increaseStock(
+        productId: Long,
+        quantity: Int,
+    ) {
+        productJpaRepository.increaseStock(
+            id = productId,
+            quantity = quantity,
+        )
     }
 }

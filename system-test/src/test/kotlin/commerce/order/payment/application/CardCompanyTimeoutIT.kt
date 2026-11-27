@@ -20,80 +20,125 @@ import commerce.order.product.application.port.*
 import commerce.order.reconciliation.application.ReconcileTransactionsService
 import commerce.order.reconciliation.application.dto.*
 import commerce.order.reconciliation.application.port.*
-import commerce.order.reconciliation.domain.ReconIssue
+import commerce.order.reconciliation.domain.ReconciliationIssue
 import commerce.system.support.*
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
+import commerce.order.reconciliation.application.dto.ReconcileTransactionsCommand
 import org.springframework.beans.factory.annotation.Autowired
 import java.time.Duration
 import java.time.LocalDate
 import java.time.ZoneId
 
-/** 카드사 타임아웃: 토스가 500 FAILED_CARD_COMPANY_RESPONSE를 주고, 카드사 결론은 나중에 납니다. */
 class CardCompanyTimeoutIT : AbstractIntegrationTest() {
-    @Autowired lateinit var reconcileTransactions: ReconcileTransactionsService
+    @Autowired lateinit var reconcileTransactionsService: ReconcileTransactionsService
 
     @Test
     fun `카드사 응답이 늦으면 결과 불명으로 쿠폰·재고를 쥐고 카드사가 승인하면 대조가 결제 완료로 맞춘다`() {
-        val p = product(20_000, stock = 1)
-        val c = issued(template(), 1)
-        val o = orderOf(1, p to 1)
+        val productId = product(
+            price = 20_000,
+            stock = 1,
+        )
+        val userCouponId = issued(
+            templateId = template(),
+            userId = 1,
+        )
+        val orderId = orderOf(1, productId to 1)
         pg.inject(Fault.CARD_COMPANY_TIMEOUT)
-        val r = pay(o, 1, c)
-        r.code shouldBe "PAYMENT_UNKNOWN"
-        couponStatus(c) shouldBe "RESERVED"
-        stock(p) shouldBe 0
+        val paid = pay(
+            orderId = orderId,
+            userId = 1,
+            userCouponId = userCouponId,
+        )
+        paid.code shouldBe "PAYMENT_UNKNOWN"
+        couponStatus(userCouponId) shouldBe "RESERVED"
+        stock(productId) shouldBe 0
 
-        TestClock.advance(Duration.ofMinutes(2))
-        reconcilePayments() // 같은 키 재요청은 첫 응답(500) 그대로 → 아직 결과 불명
-        orderStatus(o) shouldBe "PAYING"
-
-        pg.resolveCardCompany(r.attemptId!!, approved = true)
         TestClock.advance(Duration.ofMinutes(2))
         reconcilePayments()
-        orderStatus(o) shouldBe "PAID"
+        orderStatus(orderId) shouldBe "PAYING"
+
+        pg.resolveCardCompany(
+            orderId = paid.attemptId!!,
+            approved = true,
+        )
+        TestClock.advance(Duration.ofMinutes(2))
+        reconcilePayments()
+        orderStatus(orderId) shouldBe "PAID"
         relayAll()
-        couponStatus(c) shouldBe "USED"
+        couponStatus(userCouponId) shouldBe "USED"
     }
 
     @Test
     fun `카드사가 결국 실패하면 최종 실패로 보고 쿠폰을 푼다`() {
-        val c = issued(template(), 1)
-        val o = orderOf(1, product(20_000) to 1)
+        val userCouponId = issued(
+            templateId = template(),
+            userId = 1,
+        )
+        val orderId = orderOf(1, product(20_000) to 1)
         pg.inject(Fault.CARD_COMPANY_TIMEOUT)
-        val r = pay(o, 1, c)
-        pg.resolveCardCompany(r.attemptId!!, approved = false)
+        val paid = pay(
+            orderId = orderId,
+            userId = 1,
+            userCouponId = userCouponId,
+        )
+        pg.resolveCardCompany(
+            orderId = paid.attemptId!!,
+            approved = false,
+        )
         TestClock.advance(Duration.ofMinutes(2))
         reconcilePayments()
-        orderStatus(o) shouldBe "PENDING" // 거절과 같은 갈래: 기한 안이면 다시 결제 가능
+        orderStatus(orderId) shouldBe "PENDING"
         relayAll()
-        couponStatus(c) shouldBe "ISSUED"
+        couponStatus(userCouponId) shouldBe "ISSUED"
     }
 
     @Test
     fun `카드사 결론이 30분 넘게 안 나면 사람에게 넘기고 나중에 승인이 나면 거래 대사가 반영한다`() {
-        val c = issued(template(), 1)
-        val o = orderOf(1, product(20_000) to 1)
+        val userCouponId = issued(
+            templateId = template(),
+            userId = 1,
+        )
+        val orderId = orderOf(1, product(20_000) to 1)
         pg.inject(Fault.CARD_COMPANY_TIMEOUT)
-        val r = pay(o, 1, c)
+        val paid = pay(
+            orderId = orderId,
+            userId = 1,
+            userCouponId = userCouponId,
+        )
         TestClock.advance(Duration.ofMinutes(31))
         reconcilePayments()
-        attempts(o).single().status shouldBe "MANUAL_REVIEW" // 인증 10분이 지났어도 카드사 대기 중이라 만료로 보지 않음
-        couponStatus(c) shouldBe "RESERVED"
+        attempts(orderId).single().status shouldBe "MANUAL_REVIEW"
+        couponStatus(userCouponId) shouldBe "RESERVED"
 
-        pg.resolveCardCompany(r.attemptId!!, approved = true)
-        val s = reconcileTransactions(TestClock.instant().minus(Duration.ofHours(2)), TestClock.instant().plusSeconds(1))
-        s.issues shouldBe mapOf(ReconIssue.APPLY_APPROVAL to 1)
-        orderStatus(o) shouldBe "PAID"
+        pg.resolveCardCompany(
+            orderId = paid.attemptId!!,
+            approved = true,
+        )
+        val result = reconcileTransactionsService(
+            ReconcileTransactionsCommand(
+                from = TestClock.instant().minus(Duration.ofHours(2)),
+                to = TestClock.instant().plusSeconds(1),
+            ),
+        )
+        result.issues shouldBe mapOf(ReconciliationIssue.APPLY_APPROVAL to 1)
+        orderStatus(orderId) shouldBe "PAID"
     }
 
     @Test
     fun `카드사가 거절하면 바로 실패로 보고 쿠폰을 푼다`() {
-        val c = issued(template(), 1)
-        val o = orderOf(1, product(20_000) to 1)
+        val userCouponId = issued(
+            templateId = template(),
+            userId = 1,
+        )
+        val orderId = orderOf(1, product(20_000) to 1)
         pg.inject(Fault.CARD_COMPANY_REJECT)
-        pay(o, 1, c).code shouldBe "CARD_DECLINED"
+        pay(
+            orderId = orderId,
+            userId = 1,
+            userCouponId = userCouponId,
+        ).code shouldBe "CARD_DECLINED"
         relayAll()
-        couponStatus(c) shouldBe "ISSUED"
+        couponStatus(userCouponId) shouldBe "ISSUED"
     }
 }

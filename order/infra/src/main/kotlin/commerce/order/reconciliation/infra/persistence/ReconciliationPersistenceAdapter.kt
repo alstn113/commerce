@@ -1,6 +1,6 @@
 package commerce.order.reconciliation.infra.persistence
 
-import commerce.order.reconciliation.application.dto.ReconItem
+import commerce.order.reconciliation.application.dto.ReconciliationItem
 import commerce.order.reconciliation.application.port.ReconciliationRepository
 import commerce.order.reconciliation.infra.persistence.entity.ReconciliationItemEntity
 import commerce.order.reconciliation.infra.persistence.entity.ReconciliationRunEntity
@@ -14,26 +14,76 @@ import java.time.Instant
 @Repository
 @Transactional
 class ReconciliationPersistenceAdapter(
-    private val runs: ReconciliationRunJpaRepository,
+    private val reconciliationRunJpaRepository: ReconciliationRunJpaRepository,
     private val entityManager: EntityManager,
 ) : ReconciliationRepository {
-    override fun startRun(kind: String, from: Instant, to: Instant, now: Instant): Long {
-        val run = ReconciliationRunEntity(kind = kind, windowFrom = from, windowTo = to, startedAt = now)
+    override fun startRun(
+        kind: String,
+        from: Instant,
+        to: Instant,
+        now: Instant,
+    ): Long {
+        val run = ReconciliationRunEntity(
+            kind = kind,
+            windowFrom = from,
+            windowTo = to,
+            startedAt = now,
+        )
         entityManager.persist(run)
         entityManager.flush()
         return checkNotNull(run.id) { "reconciliation run id not generated" }
     }
 
-    override fun addItem(runId: Long, item: ReconItem, now: Instant) {
-        entityManager.persist(ReconciliationItemEntity.from(runId, item, now))
+    override fun addItem(
+        runId: Long,
+        item: ReconciliationItem,
+        now: Instant,
+    ) {
+        entityManager.persist(
+            ReconciliationItemEntity.from(
+                runId = runId,
+                item = item,
+                now = now,
+            ),
+        )
         entityManager.flush()
     }
 
-    override fun finishedWindowsFrom(kind: String, from: Instant): List<Instant> = runs.findFinishedWindowsFrom(kind, from)
+    override fun finishedWindowsFrom(
+        kind: String,
+        from: Instant,
+    ): List<Instant> {
+        return reconciliationRunJpaRepository.findFinishedWindowsFrom(
+            kind = kind,
+            from = from,
+        )
+    }
 
-    override fun lastFinishedTo(kind: String): Instant? = runs.findFinishedTo(kind, Limit.of(1)).firstOrNull()
+    override fun lastFinishedTo(kind: String): Instant? {
+        return reconciliationRunJpaRepository
+            .findFinishedTo(
+                kind = kind,
+                limit = Limit.of(1),
+            ).firstOrNull()
+    }
 
-    override fun finishRun(runId: Long, checked: Int, mismatched: Int, summary: String, now: Instant) {
-        runs.finish(runId, checked, mismatched, summary.take(500), now)
+    override fun finishRun(
+        runId: Long,
+        checked: Int,
+        mismatched: Int,
+        summary: String,
+        now: Instant,
+    ) {
+        reconciliationRunJpaRepository.finish(
+            id = runId,
+            checked = checked,
+            mismatched = mismatched,
+            summary = summary.take(SUMMARY_MAX_LENGTH),
+            now = now,
+        )
+    }
+
+    companion object {
+        const val SUMMARY_MAX_LENGTH = 500
     }
 }

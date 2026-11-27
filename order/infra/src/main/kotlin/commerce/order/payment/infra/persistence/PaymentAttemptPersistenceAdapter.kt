@@ -19,11 +19,17 @@ import java.time.Instant
 @Repository
 @Transactional
 class PaymentAttemptPersistenceAdapter(
-    private val attempts: PaymentAttemptJpaRepository,
-    private val queries: PaymentAttemptQueryRepository,
+    private val paymentAttemptJpaRepository: PaymentAttemptJpaRepository,
+    private val paymentAttemptQueryRepository: PaymentAttemptQueryRepository,
     private val entityManager: EntityManager,
 ) : PaymentAttemptRepository {
-    override fun create(id: String, orderId: Long, userCouponId: Long?, usageId: String?, now: Instant) {
+    override fun create(
+        id: String,
+        orderId: Long,
+        userCouponId: Long?,
+        usageId: String?,
+        now: Instant,
+    ) {
         entityManager.persist(
             PaymentAttemptEntity(
                 id = id,
@@ -38,54 +44,175 @@ class PaymentAttemptPersistenceAdapter(
         entityManager.flush()
     }
 
-    override fun openAttempts(orderId: Long) = attempts.findAllByOrderIdAndStatusNot(orderId, AttemptStatus.CLOSED.name).map { it.toDomain() }
+    override fun openAttempts(orderId: Long): List<PaymentAttempt> {
+        return paymentAttemptJpaRepository
+            .findAllByOrderIdAndStatusNot(
+                orderId = orderId,
+                status = AttemptStatus.CLOSED.name,
+            ).map { attempt -> attempt.toDomain() }
+    }
 
-    override fun attemptsOf(orderId: Long, statuses: Set<AttemptStatus>) =
-        attempts.findAllByOrderIdAndStatusIn(orderId, statuses.map { it.name }).map { it.toDomain() }
+    override fun attemptsOf(
+        orderId: Long,
+        statuses: Set<AttemptStatus>,
+    ): List<PaymentAttempt> {
+        return paymentAttemptJpaRepository
+            .findAllByOrderIdAndStatusIn(
+                orderId = orderId,
+                statuses = statuses.map { status -> status.name },
+            ).map { attempt -> attempt.toDomain() }
+    }
 
     override fun lock(id: String): PaymentAttempt? {
         entityManager.forgetCached()
-        return attempts.findForUpdate(id)?.toDomain()
+        return paymentAttemptJpaRepository.findForUpdate(id)?.toDomain()
     }
 
-    override fun find(id: String) = attempts.findByIdOrNull(id)?.toDomain()
-
-    override fun move(id: String, from: Set<AttemptStatus>, to: AttemptStatus, now: Instant) = queries.move(id, from, to, now)
-
-    override fun ready(id: String, discount: Long, amount: Long, now: Instant) = queries.ready(id, discount, amount, now)
-
-    override fun startPaying(id: String, paymentKey: String, now: Instant) {
-        attempts.startPaying(id, paymentKey, now)
+    override fun find(id: String): PaymentAttempt? {
+        return paymentAttemptJpaRepository.findByIdOrNull(id)?.toDomain()
     }
 
-    override fun paymentKeyOf(id: String): String? = attempts.findPaymentKey(id)
-
-    override fun touch(id: String, now: Instant) {
-        attempts.touch(id, now)
+    override fun move(
+        id: String,
+        from: Set<AttemptStatus>,
+        to: AttemptStatus,
+        now: Instant,
+    ): Boolean {
+        return paymentAttemptQueryRepository.move(
+            id = id,
+            from = from,
+            to = to,
+            now = now,
+        )
     }
 
-    override fun stuck(updatedBefore: Instant) =
-        attempts
+    override fun ready(
+        id: String,
+        discount: Long,
+        amount: Long,
+        now: Instant,
+    ): Boolean {
+        return paymentAttemptQueryRepository.ready(
+            id = id,
+            discount = discount,
+            amount = amount,
+            now = now,
+        )
+    }
+
+    override fun startPaying(
+        id: String,
+        paymentKey: String,
+        now: Instant,
+    ) {
+        paymentAttemptJpaRepository.startPaying(
+            id = id,
+            paymentKey = paymentKey,
+            now = now,
+        )
+    }
+
+    override fun paymentKeyOf(id: String): String? {
+        return paymentAttemptJpaRepository.findPaymentKey(id)
+    }
+
+    override fun touch(
+        id: String,
+        now: Instant,
+    ) {
+        paymentAttemptJpaRepository.touch(
+            id = id,
+            now = now,
+        )
+    }
+
+    override fun stuck(updatedBefore: Instant): List<StuckAttempt> {
+        return paymentAttemptJpaRepository
             .findAllByStatusInAndUpdatedAtLessThanEqualOrderByUpdatedAt(
-                listOf(AttemptStatus.PAYING.name, AttemptStatus.UNKNOWN.name),
-                updatedBefore,
-                Limit.of(200),
-            ).map { StuckAttempt(it.id, checkNotNull(it.paymentKey), checkNotNull(it.amount), it.createdAt) }
+                statuses = listOf(AttemptStatus.PAYING.name, AttemptStatus.UNKNOWN.name),
+                updatedBefore = updatedBefore,
+                limit = Limit.of(STUCK_BATCH_SIZE),
+            ).map { attempt ->
+                StuckAttempt(
+                    id = attempt.id,
+                    paymentKey = checkNotNull(attempt.paymentKey),
+                    amount = checkNotNull(attempt.amount),
+                    createdAt = attempt.createdAt,
+                )
+            }
+    }
 
-    override fun approve(id: String, from: AttemptStatus, now: Instant) = queries.approve(id, from, now)
+    override fun approve(
+        id: String,
+        from: AttemptStatus,
+        now: Instant,
+    ): Boolean {
+        return paymentAttemptQueryRepository.approve(
+            id = id,
+            from = from,
+            now = now,
+        )
+    }
 
-    override fun ledger(id: String): OurPayment? = queries.ledgers(listOf(id)).firstOrNull()
+    override fun ledger(id: String): OurPayment? {
+        return paymentAttemptQueryRepository.ledgers(listOf(id)).firstOrNull()
+    }
 
-    override fun ledgers(ids: Collection<String>): Map<String, OurPayment> =
-        ids.chunked(1000).flatMap { queries.ledgers(it) }.associateBy { it.attemptId }
+    override fun ledgers(ids: Collection<String>): Map<String, OurPayment> {
+        return ids
+            .chunked(LEDGER_CHUNK_SIZE)
+            .flatMap { chunk -> paymentAttemptQueryRepository.ledgers(chunk) }
+            .associateBy { ledger -> ledger.attemptId }
+    }
 
-    override fun approvedBetween(from: Instant, to: Instant): List<String> = attempts.findApprovedBetween(from, to)
+    override fun approvedBetween(
+        from: Instant,
+        to: Instant,
+    ): List<String> {
+        return paymentAttemptJpaRepository.findApprovedBetween(
+            from = from,
+            to = to,
+        )
+    }
 
-    override fun canceledBetween(from: Instant, to: Instant): List<String> = queries.canceledBetween(from, to)
+    override fun canceledBetween(
+        from: Instant,
+        to: Instant,
+    ): List<String> {
+        return paymentAttemptQueryRepository.canceledBetween(
+            from = from,
+            to = to,
+        )
+    }
 
-    override fun netBetween(id: String, from: Instant, to: Instant): Long = queries.netBetween(id, from, to)
+    override fun netBetween(
+        id: String,
+        from: Instant,
+        to: Instant,
+    ): Long {
+        return paymentAttemptQueryRepository.netBetween(
+            id = id,
+            from = from,
+            to = to,
+        )
+    }
 
-    override fun moveByUsage(usageId: String, from: AttemptStatus, to: AttemptStatus, now: Instant) {
-        queries.moveByUsage(usageId, from, to, now)
+    override fun moveByUsage(
+        usageId: String,
+        from: AttemptStatus,
+        to: AttemptStatus,
+        now: Instant,
+    ) {
+        paymentAttemptQueryRepository.moveByUsage(
+            usageId = usageId,
+            from = from,
+            to = to,
+            now = now,
+        )
+    }
+
+    companion object {
+        const val STUCK_BATCH_SIZE = 200
+        const val LEDGER_CHUNK_SIZE = 1000
     }
 }

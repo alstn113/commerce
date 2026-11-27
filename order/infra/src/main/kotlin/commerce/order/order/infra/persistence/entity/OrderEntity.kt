@@ -27,5 +27,13 @@ class OrderEntity(
     var cancelFault: String? = null,
     var couponResult: String? = null,
 ) {
-    fun toDomain() = Order(checkNotNull(id) { "order not persisted" }, userId, OrderStatus.valueOf(status), totalAmount, payDeadline)
+    fun toDomain(): Order {
+        return Order(
+            id = checkNotNull(id) { "order not persisted" },
+            userId = userId,
+            status = OrderStatus.valueOf(status),
+            total = totalAmount,
+            payDeadline = payDeadline,
+        )
+    }
 }

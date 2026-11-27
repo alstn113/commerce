@@ -12,28 +12,65 @@ import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RestController
 
-// shortcut: 측정 전용이라 presentation이 infra(가짜 토스·JDBC)를 직접 씁니다. LayerRuleTest 허용 목록에 이 파일만 있습니다.
-/** 부하 측정 전용: 브라우저 결제창 대신 가짜 토스에서 인증을 마치고 paymentKey를 받습니다. 운영에는 없음. */
 @RestController
 @ConditionalOnProperty("commerce.dev-endpoints", havingValue = "true")
-class DevController(private val pg: TossPaymentsClient, private val db: JdbcClient) {
+class DevController(
+    private val tossPaymentsClient: TossPaymentsClient,
+    private val jdbcClient: JdbcClient,
+) {
     @PostMapping("/dev/toss/authenticate")
-    fun authenticate(@RequestBody r: DevAuthenticateRequest) = DevPaymentKeyResponse((pg as FakeTossPayments).authenticate(r.orderId, r.amount))
+    fun authenticate(@RequestBody request: DevAuthenticateRequest): DevPaymentKeyResponse {
+        val paymentKey = fakeTossPayments().authenticate(
+            orderId = request.orderId,
+            amount = request.amount,
+        )
+        return DevPaymentKeyResponse(paymentKey)
+    }
 
-    /** 측정 뒤 정합성 조회: 어긋나면 0이 아닌 값이 나옵니다. */
     @GetMapping("/dev/consistency")
     fun consistency(): DevConsistencyResponse {
-        fun q(sql: String) = db.sql(sql).query(Long::class.java).single()
         return DevConsistencyResponse(
-            orders = db.sql("SELECT status, COUNT(*) c FROM orders GROUP BY status").query { rs, _ -> rs.getString(1) to rs.getLong(2) }.list().toMap(),
-            attempts = db.sql("SELECT status, COUNT(*) c FROM payment_attempts GROUP BY status").query { rs, _ -> rs.getString(1) to rs.getLong(2) }.list().toMap(),
-            outboxPending = q("SELECT COUNT(*) FROM outbox WHERE status = 'PENDING'"),
-            outboxFailed = q("SELECT COUNT(*) FROM outbox WHERE status = 'FAILED'"),
-            // 재고 + 살아 있는 주문 수량 = 처음 재고(시드가 products.name에 처음 재고를 적어 둠)
-            stockMismatch = q("""SELECT COUNT(*) FROM products p WHERE p.stock + (SELECT COUNT(*) FROM order_units u JOIN orders o ON o.id = u.order_id
-                 WHERE u.product_id = p.id AND u.canceled_at IS NULL AND o.status IN ('PENDING','PAYING','PAID','HOLD')) <> CAST(p.name AS UNSIGNED)"""),
-            paidWithoutApproval = q("SELECT COUNT(*) FROM orders o JOIN payment_attempts a ON a.id = o.active_attempt_id WHERE o.status = 'PAID' AND a.status <> 'APPROVED'"),
-            fakePgConfirmCalls = (pg as FakeTossPayments).confirmCalls.get(),
+            orders = countByStatus("SELECT status, COUNT(*) FROM orders GROUP BY status"),
+            attempts = countByStatus("SELECT status, COUNT(*) FROM payment_attempts GROUP BY status"),
+            outboxPending = count("SELECT COUNT(*) FROM outbox WHERE status = 'PENDING'"),
+            outboxFailed = count("SELECT COUNT(*) FROM outbox WHERE status = 'FAILED'"),
+            stockMismatch = count(STOCK_MISMATCH_SQL),
+            paidWithoutApproval = count(PAID_WITHOUT_APPROVAL_SQL),
+            fakePgConfirmCalls = fakeTossPayments().confirmCalls.get(),
         )
+    }
+
+    private fun fakeTossPayments(): FakeTossPayments {
+        return tossPaymentsClient as FakeTossPayments
+    }
+
+    private fun count(sql: String): Long {
+        return jdbcClient.sql(sql).query(Long::class.java).single()
+    }
+
+    private fun countByStatus(sql: String): Map<String, Long> {
+        return jdbcClient
+            .sql(sql)
+            .query { resultSet, _ -> resultSet.getString(1) to resultSet.getLong(2) }
+            .list()
+            .toMap()
+    }
+
+    companion object {
+        const val STOCK_MISMATCH_SQL = """
+            SELECT COUNT(*) FROM products product
+            WHERE product.stock + (
+                SELECT COUNT(*) FROM order_units order_unit
+                JOIN orders customer_order ON customer_order.id = order_unit.order_id
+                WHERE order_unit.product_id = product.id
+                  AND order_unit.canceled_at IS NULL
+                  AND customer_order.status IN ('PENDING','PAYING','PAID','HOLD')
+            ) <> CAST(product.name AS UNSIGNED)
+        """
+        const val PAID_WITHOUT_APPROVAL_SQL = """
+            SELECT COUNT(*) FROM orders customer_order
+            JOIN payment_attempts attempt ON attempt.id = customer_order.active_attempt_id
+            WHERE customer_order.status = 'PAID' AND attempt.status <> 'APPROVED'
+        """
     }
 }

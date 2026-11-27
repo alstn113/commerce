@@ -1,4 +1,22 @@
 package commerce.order.payment.presentation.api.dto
 
-/** 결제창 successUrl로 받은 값. orderId(토스) = paymentAttemptId. */
-data class ConfirmPaymentRequest(val paymentKey: String, val paymentAttemptId: String, val amount: Long)
+import commerce.order.payment.application.dto.ConfirmPaymentCommand
+
+data class ConfirmPaymentRequest(
+    val paymentKey: String,
+    val paymentAttemptId: String,
+    val amount: Long,
+) {
+    fun toCommand(
+        orderId: Long,
+        userId: Long,
+    ): ConfirmPaymentCommand {
+        return ConfirmPaymentCommand(
+            orderId = orderId,
+            userId = userId,
+            attemptId = paymentAttemptId,
+            paymentKey = paymentKey,
+            amount = amount,
+        )
+    }
+}

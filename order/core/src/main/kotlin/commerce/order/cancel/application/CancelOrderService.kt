@@ -1,11 +1,14 @@
 package commerce.order.cancel.application
 
+import commerce.order.cancel.application.dto.CancelOrderCommand
+import commerce.order.cancel.application.dto.PgCancelRequest
 import commerce.order.cancel.application.exception.BadCancelQuantityException
 import commerce.order.cancel.application.exception.NothingToCancelException
 import commerce.order.cancel.application.exception.OrderNotCancelableException
-import commerce.order.cancel.domain.CancelFault
 import commerce.order.cancel.domain.service.CancelUnitSelector
+import commerce.order.order.application.dto.PaidOrder
 import commerce.order.order.application.port.OrderRepository
+import commerce.order.order.domain.OrderUnit
 import commerce.order.outbox.application.OrderEventRecorder
 import commerce.order.outbox.application.port.CouponOutboxRepository
 import commerce.order.outbox.domain.CouponCommand
@@ -16,57 +19,166 @@ import commerce.order.product.application.port.ProductRepository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
+import java.time.Instant
 
-/**
- * 취소. 부분 취소는 고른 수량에 저장된 실결제액만 환불하고 쿠폰은 건드리지 않습니다.
- * 마지막 수량까지 취소된 순간 = cancelCompletedAt, 그때 restore를 한 번 보냅니다(51 §5). 한 번에 전체 취소한 것과 결과가 같습니다.
- */
 @Service
 class CancelOrderService(
-    private val orders: OrderRepository,
-    private val attempts: PaymentAttemptRepository,
-    private val products: ProductRepository,
-    private val pgCancel: PgCancelHandler,
-    private val outbox: CouponOutboxRepository,
-    private val events: OrderEventRecorder,
+    private val orderRepository: OrderRepository,
+    private val paymentAttemptRepository: PaymentAttemptRepository,
+    private val productRepository: ProductRepository,
+    private val pgCancelHandler: PgCancelHandler,
+    private val couponOutboxRepository: CouponOutboxRepository,
+    private val orderEventRecorder: OrderEventRecorder,
     private val clock: Clock,
-    private val tx: TransactionTemplate,
+    private val transactionTemplate: TransactionTemplate,
 ) {
-    /** @param quantities itemId → 취소 수량. null이면 남은 전체. @return 환불액 */
-    operator fun invoke(orderId: Long, userId: Long, quantities: Map<Long, Int>?, fault: CancelFault): Long {
-        val reason = fault.pgReason
-        // 1) 잠그고 고른 수량의 취소 요청을 기록한 뒤 커밋: 토스를 부르기 전에 "보낸다"가 남습니다.
-        val plan = tx.execute {
-            val paid = orders.lockPaid(orderId, userId) ?: throw OrderNotCancelableException()
-            val active = orders.activeUnits(orderId)
-            val chosen = CancelUnitSelector.select(active, quantities) ?: throw BadCancelQuantityException()
-            if (chosen.isEmpty()) throw NothingToCancelException()
-            // 취소 멱등키는 수량 하나마다 하나. 커밋이 실패한 뒤 다른 묶음으로 다시 취소해도 같은 수량은 한 번만 환불됩니다.
-            chosen.filter { it.paid > 0 }.forEach { pgCancel.record("cancel:${it.id}", paid.attemptId, paid.paymentKey, it.paid, reason) }
-            chosen.map { it.id }.toSet()
-        }!!
-        // 2) 다시 잠그고 토스에 보낸 뒤 반영. 주문 행 잠금이 같은 결제의 취소를 한 줄로 세웁니다.
-        // shortcut: 토스 응답을 기다리는 동안 커넥션 하나와 주문 행 잠금을 쥡니다. 취소가 몰리면 "보내기는 트랜잭션 밖 + 결제별 진행 중 표시"로 나눕니다.
-        return tx.execute {
-            val paid = orders.lockPaid(orderId, userId) ?: throw OrderNotCancelableException()
-            val active = orders.activeUnits(orderId)
-            val chosen = active.filter { it.id in plan } // 그사이 다른 취소가 끝낸 수량은 빠집니다
-            if (chosen.isEmpty()) throw OrderNotCancelableException()
-            chosen.filter { it.paid > 0 }.forEach { pgCancel.send(pgCancel.record("cancel:${it.id}", paid.attemptId, paid.paymentKey, it.paid, reason)) }
+    operator fun invoke(command: CancelOrderCommand): Long {
+        val reason = command.fault.pgReason
+        val plannedUnitIds = checkNotNull(
+            transactionTemplate.execute {
+                recordCancelRequests(command = command, reason = reason)
+            },
+        )
+        return checkNotNull(
+            transactionTemplate.execute {
+                sendAndApply(
+                    command = command,
+                    reason = reason,
+                    plannedUnitIds = plannedUnitIds,
+                )
+            },
+        )
+    }
 
-            val refund = chosen.sumOf { it.paid }
-            val now = clock.instant()
-            orders.cancelUnits(chosen.map { it.id }, now)
-            chosen.groupingBy { it.productId }.eachCount().toSortedMap().forEach { (productId, n) -> products.increaseStock(productId, n) } // 상품 ID 순서(교착 방지)
-            if (chosen.size == active.size) {
-                orders.markCanceled(orderId, now, fault)
-                attempts.move(paid.attemptId, setOf(AttemptStatus.APPROVED), AttemptStatus.CANCELED, now)
-                paid.usageId?.let { outbox.enqueue(orderId, it, CouponCommand.Restore(now, fault), now) }
-                events.record(orderId, OrderEventType.CANCELED, mapOf("refundAmount" to refund, "reason" to fault.name))
-            } else {
-                events.record(orderId, OrderEventType.PARTIALLY_CANCELED, mapOf("refundAmount" to refund, "canceledUnits" to chosen.size))
+    private fun recordCancelRequests(
+        command: CancelOrderCommand,
+        reason: String,
+    ): Set<Long> {
+        val paidOrder = orderRepository.lockPaid(
+            orderId = command.orderId,
+            userId = command.userId,
+        ) ?: throw OrderNotCancelableException()
+        val activeUnits = orderRepository.activeUnits(command.orderId)
+        val chosenUnits = CancelUnitSelector.select(
+            active = activeUnits,
+            quantities = command.quantities,
+        ) ?: throw BadCancelQuantityException()
+        if (chosenUnits.isEmpty()) {
+            throw NothingToCancelException()
+        }
+        chosenUnits
+            .filter { unit -> unit.paid > 0 }
+            .forEach { unit ->
+                recordUnitCancel(
+                    unit = unit,
+                    paidOrder = paidOrder,
+                    reason = reason,
+                )
             }
-            refund
-        }!!
+        return chosenUnits.map { unit -> unit.id }.toSet()
+    }
+
+    private fun sendAndApply(
+        command: CancelOrderCommand,
+        reason: String,
+        plannedUnitIds: Set<Long>,
+    ): Long {
+        val paidOrder = orderRepository.lockPaid(
+            orderId = command.orderId,
+            userId = command.userId,
+        ) ?: throw OrderNotCancelableException()
+        val activeUnits = orderRepository.activeUnits(command.orderId)
+        val chosenUnits = activeUnits.filter { unit -> unit.id in plannedUnitIds }
+        if (chosenUnits.isEmpty()) {
+            throw OrderNotCancelableException()
+        }
+        chosenUnits
+            .filter { unit -> unit.paid > 0 }
+            .forEach { unit ->
+                val request = recordUnitCancel(
+                    unit = unit,
+                    paidOrder = paidOrder,
+                    reason = reason,
+                )
+                pgCancelHandler.send(request)
+            }
+        val refund = chosenUnits.sumOf { unit -> unit.paid }
+        val now = clock.instant()
+        orderRepository.cancelUnits(
+            unitIds = chosenUnits.map { unit -> unit.id },
+            now = now,
+        )
+        chosenUnits
+            .groupingBy { unit -> unit.productId }
+            .eachCount()
+            .toSortedMap()
+            .forEach { (productId, quantity) ->
+                productRepository.increaseStock(
+                    productId = productId,
+                    quantity = quantity,
+                )
+            }
+        if (chosenUnits.size == activeUnits.size) {
+            completeCancel(
+                command = command,
+                paidOrder = paidOrder,
+                refund = refund,
+                now = now,
+            )
+        } else {
+            orderEventRecorder.record(
+                orderId = command.orderId,
+                type = OrderEventType.PARTIALLY_CANCELED,
+                data = mapOf("refundAmount" to refund, "canceledUnits" to chosenUnits.size),
+            )
+        }
+        return refund
+    }
+
+    private fun completeCancel(
+        command: CancelOrderCommand,
+        paidOrder: PaidOrder,
+        refund: Long,
+        now: Instant,
+    ) {
+        orderRepository.markCanceled(
+            orderId = command.orderId,
+            completedAt = now,
+            fault = command.fault,
+        )
+        paymentAttemptRepository.move(
+            id = paidOrder.attemptId,
+            from = setOf(AttemptStatus.APPROVED),
+            to = AttemptStatus.CANCELED,
+            now = now,
+        )
+        val usageId = paidOrder.usageId
+        if (usageId != null) {
+            couponOutboxRepository.enqueue(
+                orderId = command.orderId,
+                usageId = usageId,
+                command = CouponCommand.Restore(cancelCompletedAt = now, fault = command.fault),
+                now = now,
+            )
+        }
+        orderEventRecorder.record(
+            orderId = command.orderId,
+            type = OrderEventType.CANCELED,
+            data = mapOf("refundAmount" to refund, "reason" to command.fault.name),
+        )
+    }
+
+    private fun recordUnitCancel(
+        unit: OrderUnit,
+        paidOrder: PaidOrder,
+        reason: String,
+    ): PgCancelRequest {
+        return pgCancelHandler.record(
+            key = "cancel:${unit.id}",
+            attemptId = paidOrder.attemptId,
+            paymentKey = paidOrder.paymentKey,
+            amount = unit.paid,
+            reason = reason,
+        )
     }
 }

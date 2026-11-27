@@ -1,16 +1,25 @@
 package commerce.order.order.presentation.api.dto
 
-import commerce.order.order.application.dto.OrderUnitView
+import commerce.order.order.application.dto.OrderUnitResult
 
-data class OrderUnitResponse(val unitId: Long, val itemId: Long, val unitPrice: Long, val discount: Long, val paid: Long, val canceled: Boolean) {
+data class OrderUnitResponse(
+    val unitId: Long,
+    val itemId: Long,
+    val unitPrice: Long,
+    val discount: Long,
+    val paid: Long,
+    val canceled: Boolean,
+) {
     companion object {
-        fun from(view: OrderUnitView) = OrderUnitResponse(
-            unitId = view.unitId,
-            itemId = view.itemId,
-            unitPrice = view.unitPrice,
-            discount = view.discount,
-            paid = view.paid,
-            canceled = view.canceled,
-        )
+        fun from(result: OrderUnitResult): OrderUnitResponse {
+            return OrderUnitResponse(
+                unitId = result.unitId,
+                itemId = result.itemId,
+                unitPrice = result.unitPrice,
+                discount = result.discount,
+                paid = result.paid,
+                canceled = result.canceled,
+            )
+        }
     }
 }

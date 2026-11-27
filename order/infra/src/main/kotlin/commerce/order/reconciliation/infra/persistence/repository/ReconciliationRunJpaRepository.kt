@@ -14,7 +14,10 @@ interface ReconciliationRunJpaRepository : JpaRepository<ReconciliationRunEntity
         where run.kind = :kind and run.finishedAt is not null and run.windowFrom >= :from
         """,
     )
-    fun findFinishedWindowsFrom(kind: String, from: Instant): List<Instant>
+    fun findFinishedWindowsFrom(
+        kind: String,
+        from: Instant,
+    ): List<Instant>
 
     @Query(
         """
@@ -23,7 +26,10 @@ interface ReconciliationRunJpaRepository : JpaRepository<ReconciliationRunEntity
         order by run.windowTo desc
         """,
     )
-    fun findFinishedTo(kind: String, limit: Limit): List<Instant>
+    fun findFinishedTo(
+        kind: String,
+        limit: Limit,
+    ): List<Instant>
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(
@@ -33,5 +39,11 @@ interface ReconciliationRunJpaRepository : JpaRepository<ReconciliationRunEntity
         where run.id = :id
         """,
     )
-    fun finish(id: Long, checked: Int, mismatched: Int, summary: String, now: Instant): Int
+    fun finish(
+        id: Long,
+        checked: Int,
+        mismatched: Int,
+        summary: String,
+        now: Instant,
+    ): Int
 }

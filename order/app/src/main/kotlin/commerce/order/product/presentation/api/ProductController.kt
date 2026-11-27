@@ -8,9 +8,9 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RestController
 
 @RestController
-class ProductController(
-    private val createProduct: CreateProductService,
-) {
+class ProductController(private val createProductService: CreateProductService) {
     @PostMapping("/products")
-    fun createProduct(@RequestBody r: CreateProductRequest) = CreatedProductResponse(createProduct(r.name, r.price, r.stock))
+    fun createProduct(@RequestBody request: CreateProductRequest): CreatedProductResponse {
+        return CreatedProductResponse(createProductService(request.toCommand()))
+    }
 }

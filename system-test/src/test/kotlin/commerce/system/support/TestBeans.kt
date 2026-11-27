@@ -11,7 +11,7 @@ import commerce.order.cart.application.port.*
 import commerce.order.common.application.exception.*
 import commerce.order.common.application.port.*
 import commerce.order.common.presentation.api.*
-import commerce.order.config.CommerceProps
+import commerce.order.config.CommerceProperties
 import commerce.order.order.application.*
 import commerce.order.order.application.dto.*
 import commerce.order.order.application.exception.*
@@ -48,6 +48,6 @@ import java.time.Clock
 class TestBeans {
     @Bean @Primary fun testEventPublisher(kafka: KafkaEventPublisher) = FaultyEventPublisher(kafka)
     @Bean @Primary fun testClock(): Clock = TestClock
-    @Bean @Primary fun testCouponHttp(props: CommerceProps) = FaultyCouponHttp(RestCouponHttp(props.couponBaseUrl))
+    @Bean @Primary fun testCouponHttp(commerceProperties: CommerceProperties) = FaultyCouponHttp(RestCouponHttp(commerceProperties.couponBaseUrl))
     @Bean @Primary fun testTossPayments() = FakeTossPayments(TestClock)
 }

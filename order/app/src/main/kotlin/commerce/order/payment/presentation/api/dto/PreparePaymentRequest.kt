@@ -1,3 +1,16 @@
 package commerce.order.payment.presentation.api.dto
 
-data class PreparePaymentRequest(val userCouponId: Long? = null)
+import commerce.order.payment.application.dto.PreparePaymentCommand
+
+data class PreparePaymentRequest(val userCouponId: Long? = null) {
+    fun toCommand(
+        orderId: Long,
+        userId: Long,
+    ): PreparePaymentCommand {
+        return PreparePaymentCommand(
+            orderId = orderId,
+            userId = userId,
+            userCouponId = userCouponId,
+        )
+    }
+}
