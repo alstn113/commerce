@@ -65,7 +65,8 @@ class CouponOutboxPersistenceAdapter(
             token = token,
             until = leaseUntil,
         )
-        return outboxJpaRepository.findAllByIdInOrderById(ids).map { entity -> toClaimed(entity) }
+        val entitiesById = outboxJpaRepository.findAllById(ids).associateBy { entity -> entity.id }
+        return ids.map { id -> toClaimed(checkNotNull(entitiesById[id])) }
     }
 
     private fun toClaimed(entity: OutboxEntity): ClaimedCouponCommand {
@@ -101,6 +102,20 @@ class CouponOutboxPersistenceAdapter(
             token = token,
             status = status,
             result = result.take(RESULT_MAX_LENGTH),
+        )
+    }
+
+    override fun postpone(
+        id: Long,
+        token: String,
+        nextAttemptAt: Instant,
+        why: String,
+    ): Boolean {
+        return outboxQueryRepository.postpone(
+            id = id,
+            token = token,
+            nextAttemptAt = nextAttemptAt,
+            why = why,
         )
     }
 

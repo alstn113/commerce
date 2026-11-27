@@ -119,9 +119,21 @@ class PaymentAttemptPersistenceAdapter(
     override fun touch(
         id: String,
         now: Instant,
-    ) {
-        paymentAttemptJpaRepository.touch(
+    ): Boolean {
+        return paymentAttemptJpaRepository.touch(
             id = id,
+            now = now,
+        ) == 1
+    }
+
+    override fun revertUnsent(
+        id: String,
+        untouchedBefore: Instant,
+        now: Instant,
+    ): Boolean {
+        return paymentAttemptQueryRepository.revertUnsent(
+            id = id,
+            untouchedBefore = untouchedBefore,
             now = now,
         )
     }

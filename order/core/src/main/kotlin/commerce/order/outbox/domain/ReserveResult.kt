@@ -11,5 +11,7 @@ sealed class ReserveResult {
         val reason: String,
     ) : ReserveResult()
 
+    object NotSent : ReserveResult()
+
     object Unknown : ReserveResult()
 }

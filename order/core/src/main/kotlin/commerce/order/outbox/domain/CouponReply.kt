@@ -9,6 +9,8 @@ sealed class CouponReply {
 
     data class RetryLater(val why: String) : CouponReply()
 
+    data class NotSent(val why: String) : CouponReply()
+
     data class Rejected(
         val kind: RejectKind,
         val reason: String,

@@ -56,6 +56,24 @@ class PaymentAttemptQueryRepository(
         return entityManager.executeFresh(update) == 1L
     }
 
+    fun revertUnsent(
+        id: String,
+        untouchedBefore: Instant,
+        now: Instant,
+    ): Boolean {
+        val update =
+            queryFactory
+                .update(attempt)
+                .set(attempt.status, AttemptStatus.READY.name)
+                .set(attempt.updatedAt, now)
+                .where(
+                    attempt.id.eq(id),
+                    attempt.status.eq(AttemptStatus.PAYING.name),
+                    attempt.updatedAt.lt(untouchedBefore),
+                )
+        return entityManager.executeFresh(update) == 1L
+    }
+
     fun approve(
         id: String,
         from: AttemptStatus,

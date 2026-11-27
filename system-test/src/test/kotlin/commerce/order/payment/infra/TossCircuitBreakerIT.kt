@@ -1,19 +1,46 @@
 package commerce.order.payment.infra
 
 import commerce.order.cancel.application.dto.CancelOrderCommand
+import commerce.order.common.application.PaymentPolicy
 import commerce.order.common.domain.CancelFault
+import commerce.order.order.application.port.OrderRepository
+import commerce.order.payment.application.ConfirmPaymentService
+import commerce.order.payment.application.PaymentResultHandler
 import commerce.order.payment.application.dto.ConfirmPaymentCommand
 import commerce.order.payment.application.dto.PayOutcome
 import commerce.order.payment.application.dto.PreparePaymentCommand
 import commerce.order.payment.application.exception.PgUnavailableException
+import commerce.order.payment.application.port.PaymentAttemptRepository
+import commerce.order.payment.application.port.PaymentGatewayPort
+import commerce.order.payment.domain.PaymentOutcome
 import commerce.order.payment.infra.toss.FakeTossPayments.Fault
+import commerce.order.reconciliation.application.ReconcilePaymentsService
 import commerce.system.support.AbstractIntegrationTest
+import commerce.system.support.TestClock
 import io.github.resilience4j.circuitbreaker.CircuitBreaker
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.transaction.support.TransactionTemplate
+import java.time.Duration
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 class TossCircuitBreakerIT : AbstractIntegrationTest() {
+    @Autowired lateinit var orderRepository: OrderRepository
+
+    @Autowired lateinit var paymentAttemptRepository: PaymentAttemptRepository
+
+    @Autowired lateinit var paymentGatewayPort: PaymentGatewayPort
+
+    @Autowired lateinit var paymentResultHandler: PaymentResultHandler
+
+    @Autowired lateinit var paymentPolicy: PaymentPolicy
+
+    @Autowired lateinit var transactionTemplate: TransactionTemplate
+
     private val tossCircuitBreaker: CircuitBreaker
         get() {
             return circuitBreakerRegistry.circuitBreaker("toss")
@@ -47,6 +74,94 @@ class TossCircuitBreakerIT : AbstractIntegrationTest() {
         tossCircuitBreaker.transitionToHalfOpenState()
         confirmPaymentService(command).outcome shouldBe PayOutcome.PAID
         orderStatus(orderId) shouldBe "PAID"
+    }
+
+    @Test
+    fun `대조가 이미 승인을 보낸 시도는 사용자 승인이 회로에 막혀도 READY로 되돌리지 않고 결제로 끝난다`() {
+        val orderId = orderOf(BLOCKED_USER, product(20_000) to 1)
+        val prepared = preparePaymentService(
+            PreparePaymentCommand(
+                orderId = orderId,
+                userId = BLOCKED_USER,
+                userCouponId = null,
+            ),
+        )
+        val command = ConfirmPaymentCommand(
+            orderId = orderId,
+            userId = BLOCKED_USER,
+            attemptId = prepared.attemptId!!,
+            paymentKey = widget(prepared),
+            amount = prepared.amount!!,
+        )
+        val userCommitted = CountDownLatch(1)
+        val userResume = CountDownLatch(1)
+        val reconcilerApproved = CountDownLatch(1)
+        val reconcilerResume = CountDownLatch(1)
+        val pausedUserService = ConfirmPaymentService(
+            orderRepository = orderRepository,
+            paymentAttemptRepository = paymentAttemptRepository,
+            paymentGatewayPort = object : PaymentGatewayPort by paymentGatewayPort {
+                override fun confirm(
+                    paymentKey: String,
+                    attemptId: String,
+                    amount: Long,
+                ): PaymentOutcome {
+                    userCommitted.countDown()
+                    userResume.await(WAIT_SECONDS, TimeUnit.SECONDS)
+                    return paymentGatewayPort.confirm(
+                        paymentKey = paymentKey,
+                        attemptId = attemptId,
+                        amount = amount,
+                    )
+                }
+            },
+            paymentResultHandler = paymentResultHandler,
+            clock = TestClock,
+            transactionTemplate = transactionTemplate,
+        )
+        val pausedReconciler = ReconcilePaymentsService(
+            paymentAttemptRepository = paymentAttemptRepository,
+            paymentGatewayPort = object : PaymentGatewayPort by paymentGatewayPort {
+                override fun confirm(
+                    paymentKey: String,
+                    attemptId: String,
+                    amount: Long,
+                ): PaymentOutcome {
+                    val outcome = paymentGatewayPort.confirm(
+                        paymentKey = paymentKey,
+                        attemptId = attemptId,
+                        amount = amount,
+                    )
+                    reconcilerApproved.countDown()
+                    reconcilerResume.await(WAIT_SECONDS, TimeUnit.SECONDS)
+                    return outcome
+                }
+            },
+            paymentResultHandler = paymentResultHandler,
+            paymentPolicy = paymentPolicy,
+            clock = TestClock,
+        )
+        val pool = Executors.newFixedThreadPool(2)
+        try {
+            val userResult = pool.submit<PayOutcome> { pausedUserService(command).outcome }
+            userCommitted.await(WAIT_SECONDS, TimeUnit.SECONDS) shouldBe true
+            TestClock.advance(paymentPolicy.reconcileAfter.plus(Duration.ofMinutes(1)))
+            val reconciled = pool.submit<Int> { pausedReconciler() }
+            reconcilerApproved.await(WAIT_SECONDS, TimeUnit.SECONDS) shouldBe true
+            tossCircuitBreaker.transitionToOpenState()
+            userResume.countDown()
+            userResult.get(WAIT_SECONDS, TimeUnit.SECONDS) shouldBe PayOutcome.PG_UNAVAILABLE
+            reconcilerResume.countDown()
+            reconciled.get(WAIT_SECONDS, TimeUnit.SECONDS) shouldBe 1
+        } finally {
+            userResume.countDown()
+            reconcilerResume.countDown()
+            pool.shutdownNow()
+        }
+
+        fakeTossPayments.confirmCalls.get() shouldBe 1
+        orderStatus(orderId) shouldBe "PAID"
+        attempts(orderId).single().status shouldBe "APPROVED"
     }
 
     @Test
@@ -114,5 +229,6 @@ class TossCircuitBreakerIT : AbstractIntegrationTest() {
     companion object {
         const val FAILURES_TO_OPEN = 5
         const val BLOCKED_USER = 100L
+        const val WAIT_SECONDS = 10L
     }
 }

@@ -49,6 +49,4 @@ interface OutboxJpaRepository : JpaRepository<OutboxEntity, Long> {
         token: String,
         until: Instant,
     ): Int
-
-    fun findAllByIdInOrderById(ids: List<Long>): List<OutboxEntity>
 }

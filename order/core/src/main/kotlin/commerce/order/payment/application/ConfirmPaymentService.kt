@@ -14,6 +14,7 @@ import commerce.order.payment.domain.service.DiscountAllocator
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
+import java.time.Instant
 
 @Service
 class ConfirmPaymentService(
@@ -25,7 +26,13 @@ class ConfirmPaymentService(
     private val transactionTemplate: TransactionTemplate,
 ) {
     operator fun invoke(command: ConfirmPaymentCommand): PayResult {
-        val notStarted = transactionTemplate.execute { startPaying(command) }
+        val startedAt = clock.instant()
+        val notStarted = transactionTemplate.execute {
+            startPaying(
+                command = command,
+                now = startedAt,
+            )
+        }
         if (notStarted != null) {
             return notStarted
         }
@@ -36,7 +43,10 @@ class ConfirmPaymentService(
                 amount = command.amount,
             )
         } catch (exception: PgUnavailableException) {
-            paymentResultHandler.notSent(command.attemptId)
+            paymentResultHandler.notSent(
+                attemptId = command.attemptId,
+                startedAt = startedAt,
+            )
             return PayResult(
                 outcome = PayOutcome.PG_UNAVAILABLE,
                 attemptId = command.attemptId,
@@ -71,7 +81,10 @@ class ConfirmPaymentService(
         )
     }
 
-    private fun startPaying(command: ConfirmPaymentCommand): PayResult? {
+    private fun startPaying(
+        command: ConfirmPaymentCommand,
+        now: Instant,
+    ): PayResult? {
         orderRepository.lock(
             orderId = command.orderId,
             userId = command.userId,
@@ -92,7 +105,6 @@ class ConfirmPaymentService(
                 attemptId = command.attemptId,
             )
         }
-        val now = clock.instant()
         val started = orderRepository.startPaying(
             orderId = command.orderId,
             attemptId = command.attemptId,

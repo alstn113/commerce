@@ -53,7 +53,13 @@ interface PaymentAttemptRepository {
     fun touch(
         id: String,
         now: Instant,
-    )
+    ): Boolean
+
+    fun revertUnsent(
+        id: String,
+        untouchedBefore: Instant,
+        now: Instant,
+    ): Boolean
 
     fun moveByUsage(
         usageId: String,

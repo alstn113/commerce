@@ -26,6 +26,13 @@ interface CouponOutboxRepository {
         result: String,
     ): Boolean
 
+    fun postpone(
+        id: Long,
+        token: String,
+        nextAttemptAt: Instant,
+        why: String,
+    ): Boolean
+
     fun retry(
         id: Long,
         token: String,

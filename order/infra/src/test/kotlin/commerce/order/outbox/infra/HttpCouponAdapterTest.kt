@@ -64,8 +64,8 @@ class HttpCouponAdapterTest :
                     )
                 }
             }
-            it("425·5xx·응답 없음은 나중에 다시로 본다") {
-                listOf(425, 500, 503).forEach { status ->
+            it("425·429·5xx·응답 없음은 나중에 다시로 본다") {
+                listOf(425, 429, 500, 503).forEach { status ->
                     respond(status = status, body = mapOf("code" to "X"))
                     httpCouponAdapter.send(usageId = "a_1", command = CouponCommand.Confirm(1))
                         .shouldBeInstanceOf<CouponReply.RetryLater>()

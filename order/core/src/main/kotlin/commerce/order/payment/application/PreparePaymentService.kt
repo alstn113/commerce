@@ -64,6 +64,18 @@ class PreparePaymentService(
                     )
                 }
 
+                ReserveResult.NotSent -> {
+                    releaseReserving(
+                        orderId = command.orderId,
+                        attemptId = attempt.id,
+                        usageId = null,
+                    )
+                    return PayResult(
+                        outcome = PayOutcome.COUPON_UNAVAILABLE,
+                        attemptId = attempt.id,
+                    )
+                }
+
                 ReserveResult.Unknown -> {
                     releaseReserving(
                         orderId = command.orderId,

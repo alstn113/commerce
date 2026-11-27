@@ -36,7 +36,8 @@ class CouponCircuitBreakerIT : AbstractIntegrationTest() {
         couponStatus(userCouponId) shouldBe "ISSUED"
 
         relayCouponCommandsService() shouldBeGreaterThan 0
-        pendingOutbox() shouldBe FAILURES_TO_OPEN + 1
+        pendingOutbox() shouldBe FAILURES_TO_OPEN
+        outboxRows().map { row -> row.third } shouldBe List(FAILURES_TO_OPEN) { 0 }
 
         couponCircuitBreaker.transitionToHalfOpenState()
         TestClock.advance(Duration.ofMinutes(1))
@@ -48,6 +49,76 @@ class CouponCircuitBreakerIT : AbstractIntegrationTest() {
             userCouponId = userCouponId,
         ).code shouldBe "READY"
         couponStatus(userCouponId) shouldBe "RESERVED"
+    }
+
+    @Test
+    fun `회로가 막은 예약은 해제 명령 없이 시도를 닫아 회복 직후 같은 주문을 다시 준비할 수 있다`() {
+        couponCircuitBreaker.transitionToOpenState()
+        val userCouponId = issued(
+            templateId = template(),
+            userId = BLOCKED_USER,
+        )
+        val orderId = orderOf(BLOCKED_USER, product(20_000) to 1)
+        val command = PreparePaymentCommand(
+            orderId = orderId,
+            userId = BLOCKED_USER,
+            userCouponId = userCouponId,
+        )
+
+        preparePaymentService(command).code shouldBe "COUPON_UNAVAILABLE"
+        outboxRows() shouldBe emptyList()
+        attempts(orderId).single().status shouldBe "CLOSED"
+
+        couponCircuitBreaker.transitionToClosedState()
+        preparePaymentService(command).code shouldBe "READY"
+        couponStatus(userCouponId) shouldBe "RESERVED"
+    }
+
+    @Test
+    fun `쿠폰 확정이 429를 받으면 실패로 닫지 않고 다음 회차에 다시 보내 쿠폰을 쓴다`() {
+        val userCouponId = issued(
+            templateId = template(),
+            userId = BLOCKED_USER,
+        )
+        val orderId = orderOf(BLOCKED_USER, product(20_000) to 1)
+        faultyCouponHttp.fail("/confirm", Mode.TOO_MANY_REQUESTS)
+        pay(
+            orderId = orderId,
+            userId = BLOCKED_USER,
+            userCouponId = userCouponId,
+        ).code shouldBe "PAID"
+
+        relayCouponCommandsService() shouldBe 1
+        outboxRows().single().second shouldBe "PENDING"
+
+        TestClock.advance(Duration.ofMinutes(1))
+        relayAll()
+        outboxRows().single().second shouldBe "DONE"
+        couponStatus(userCouponId) shouldBe "USED"
+        orderStatus(orderId) shouldBe "PAID"
+    }
+
+    @Test
+    fun `쿠폰 해제가 429를 받으면 시도를 사람 확인으로 넘기지 않고 다음 회차에 풀어 닫는다`() {
+        val userCouponId = issued(
+            templateId = template(),
+            userId = BLOCKED_USER,
+        )
+        prepareWithCoupon(
+            userId = BLOCKED_USER,
+            userCouponId = userCouponId,
+        ).code shouldBe "READY"
+        TestClock.advance(Duration.ofMinutes(16))
+        expireUnpaidOrdersService()
+        faultyCouponHttp.fail("/release", Mode.TOO_MANY_REQUESTS)
+
+        relayCouponCommandsService() shouldBe 1
+        attemptStatuses() shouldBe listOf("RELEASING")
+
+        TestClock.advance(Duration.ofMinutes(1))
+        relayAll()
+        couponStatus(userCouponId) shouldBe "ISSUED"
+        attemptStatuses() shouldBe listOf("CLOSED")
     }
 
     @Test
@@ -81,6 +152,13 @@ class CouponCircuitBreakerIT : AbstractIntegrationTest() {
                 userCouponId = userCouponId,
             ),
         )
+    }
+
+    private fun attemptStatuses(): List<String> {
+        return orderDatabase
+            .sql("SELECT status FROM payment_attempts WHERE user_coupon_id IS NOT NULL ORDER BY created_at")
+            .query { resultSet, _ -> resultSet.getString(1) }
+            .list()
     }
 
     private fun pendingOutbox(): Int {

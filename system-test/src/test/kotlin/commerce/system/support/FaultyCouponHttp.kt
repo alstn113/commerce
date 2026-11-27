@@ -6,7 +6,7 @@ import commerce.order.outbox.infra.coupon.dto.CouponResponse
 import java.util.concurrent.ConcurrentLinkedQueue
 
 class FaultyCouponHttp(private val delegate: CouponHttp) : CouponHttp {
-    enum class Mode { FAIL_BEFORE, LOSE_RESPONSE, CRASH }
+    enum class Mode { FAIL_BEFORE, LOSE_RESPONSE, CRASH, TOO_MANY_REQUESTS }
 
     private val rules = ConcurrentLinkedQueue<Pair<String, Mode>>()
 
@@ -43,6 +43,12 @@ class FaultyCouponHttp(private val delegate: CouponHttp) : CouponHttp {
         if (rule?.second == Mode.FAIL_BEFORE) {
             throw CouponUnavailableException()
         }
+        if (rule?.second == Mode.TOO_MANY_REQUESTS) {
+            return CouponResponse(
+                status = TOO_MANY_REQUESTS,
+                body = mapOf("code" to "TOO_MANY_REQUESTS"),
+            )
+        }
         if (rule?.second == Mode.CRASH) {
             throw IllegalStateException("예상 밖 오류(직렬화·버그 등)")
         }
@@ -58,5 +64,9 @@ class FaultyCouponHttp(private val delegate: CouponHttp) : CouponHttp {
 
     override fun get(path: String): CouponResponse {
         return delegate.get(path)
+    }
+
+    companion object {
+        const val TOO_MANY_REQUESTS = 429
     }
 }

@@ -31,6 +31,23 @@ class OutboxQueryRepository(
         return entityManager.executeFresh(update) == 1L
     }
 
+    fun postpone(
+        id: Long,
+        token: String,
+        nextAttemptAt: Instant,
+        why: String,
+    ): Boolean {
+        val update =
+            queryFactory
+                .update(entry)
+                .set(entry.status, PENDING)
+                .set(entry.nextAttemptAt, nextAttemptAt)
+                .set(entry.lastResult, why)
+                .setNull(entry.leaseToken)
+                .where(entry.id.eq(id), entry.leaseToken.eq(token))
+        return entityManager.executeFresh(update) == 1L
+    }
+
     fun retry(
         id: Long,
         token: String,

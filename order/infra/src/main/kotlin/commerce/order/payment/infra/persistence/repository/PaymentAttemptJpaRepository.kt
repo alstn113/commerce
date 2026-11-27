@@ -65,7 +65,7 @@ interface PaymentAttemptJpaRepository : JpaRepository<PaymentAttemptEntity, Stri
         """
         update PaymentAttemptEntity attempt
         set attempt.updatedAt = :now
-        where attempt.id = :id
+        where attempt.id = :id and attempt.status in ('PAYING', 'UNKNOWN')
         """,
     )
     fun touch(

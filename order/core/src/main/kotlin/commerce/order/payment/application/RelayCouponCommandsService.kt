@@ -134,6 +134,13 @@ class RelayCouponCommandsService(
                 now = now,
             )
 
+            is CouponReply.NotSent -> couponOutboxRepository.postpone(
+                id = claimed.id,
+                token = token,
+                nextAttemptAt = now.plusSeconds(backoffSeconds(claimed.attempts)),
+                why = reply.why,
+            )
+
             is CouponReply.Rejected -> recordRejected(
                 claimed = claimed,
                 command = command,

@@ -261,6 +261,7 @@ class RelayCouponCommandsServiceIT : AbstractIntegrationTest() {
         TestClock.advance(Duration.ofMinutes(16))
         expireUnpaidOrdersService()
         repeat(10) {
+            circuitBreakerRegistry.circuitBreaker("coupon").reset()
             faultyCouponHttp.fail("/release", Mode.FAIL_BEFORE)
             relayCouponCommandsService()
             TestClock.advance(Duration.ofSeconds(61))
@@ -269,7 +270,7 @@ class RelayCouponCommandsServiceIT : AbstractIntegrationTest() {
         output.all shouldContain "retried 10 times"
         output.all.contains("retried 9 times") shouldBe false
         faultyCouponHttp.reset()
-        circuitBreakerRegistry.circuitBreaker("coupon").transitionToHalfOpenState()
+        circuitBreakerRegistry.circuitBreaker("coupon").reset()
         relayAll()
         couponStatus(userCouponId) shouldBe "ISSUED"
     }

@@ -64,12 +64,15 @@ class ReconcilePaymentsService(
         stuckAttempt: StuckAttempt,
         now: Instant,
     ) {
+        val claimed = paymentAttemptRepository.touch(
+            id = stuckAttempt.id,
+            now = now,
+        )
+        if (!claimed) {
+            return
+        }
         val outcome = runCatching { lookUpOrConfirm(stuckAttempt) }.getOrDefault(PaymentOutcome.UNKNOWN)
         if (outcome == PaymentOutcome.UNKNOWN) {
-            paymentAttemptRepository.touch(
-                id = stuckAttempt.id,
-                now = now,
-            )
             if (isOverdue(stuckAttempt, now) && moveToManualReview(stuckAttempt.id, now)) {
                 log.error(
                     "ALERT attempt {} unresolved, handed to manual review (coupon stays RESERVED)",

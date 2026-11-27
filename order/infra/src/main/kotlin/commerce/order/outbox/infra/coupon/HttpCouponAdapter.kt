@@ -34,6 +34,8 @@ class HttpCouponAdapter(
                     "finalOrderAmount" to finalOrderAmount,
                 ),
             )
+        } catch (exception: CallNotPermittedException) {
+            return ReserveResult.NotSent
         } catch (exception: CouponUnavailableException) {
             return ReserveResult.Unknown
         }
@@ -61,6 +63,8 @@ class HttpCouponAdapter(
                 path = "/internal/usages/$usageId/${command.name}",
                 body = bodyOf(command),
             )
+        } catch (exception: CallNotPermittedException) {
+            return CouponReply.NotSent("circuit open")
         } catch (exception: CouponUnavailableException) {
             return CouponReply.RetryLater("unavailable")
         }
@@ -71,11 +75,7 @@ class HttpCouponAdapter(
         path: String,
         body: Map<String, Any?>,
     ): CouponResponse {
-        try {
-            return circuitBreaker.executeSupplier { couponHttp.post(path, body) }
-        } catch (exception: CallNotPermittedException) {
-            throw CouponUnavailableException(exception)
-        }
+        return circuitBreaker.executeSupplier { couponHttp.post(path, body) }
     }
 
     private fun replyOf(response: CouponResponse): CouponReply {
@@ -86,7 +86,7 @@ class HttpCouponAdapter(
                 expiresAt = response.body["expiresAt"] as String?,
             )
         }
-        if (response.status == TOO_EARLY || response.status >= SERVER_ERROR) {
+        if (response.status in RETRYABLE || response.status >= SERVER_ERROR) {
             return CouponReply.RetryLater("${response.status} ${response.body["code"]}")
         }
         return CouponReply.Rejected(
@@ -131,6 +131,8 @@ class HttpCouponAdapter(
         const val CONFLICT = 409
         const val UNPROCESSABLE = 422
         const val TOO_EARLY = 425
+        const val TOO_MANY_REQUESTS = 429
         const val SERVER_ERROR = 500
+        val RETRYABLE = setOf(TOO_EARLY, TOO_MANY_REQUESTS)
     }
 }
