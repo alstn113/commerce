@@ -22,6 +22,10 @@ includeWithFlags(":notification:core", "kotlin", "core")
 includeWithFlags(":notification:infra", "kotlin", "infra", "jpa", "resilience")
 includeWithFlags(":notification:app", "kotlin", "app", "kafka", "resilience")
 
+includeWithFlags(":user:core", "kotlin", "core")
+includeWithFlags(":user:infra", "kotlin", "infra", "jpa", "security")
+includeWithFlags(":user:app", "kotlin", "app", "security", "validation")
+
 includeWithFlags(":system-test", "kotlin", "system-test")
 
 gradle.extra["projectFlags"] = projectFlags

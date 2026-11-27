@@ -26,9 +26,9 @@ class LayerRuleTest :
         }
 
         describe("계층 의존 방향") {
-            it("세 서비스 모두 계층마다 소스를 읽었다") {
+            it("네 서비스 모두 계층마다 소스를 읽었다") {
                 modules.size shouldBeGreaterThan 9
-                listOf("order", "coupon", "notification").forEach { service ->
+                listOf("order", "coupon", "notification", "user").forEach { service ->
                     LAYERS.forEach { layer ->
                         check(sources.any { source -> serviceOf(source) == service && source.layer == layer }) {
                             "$service 의 $layer 소스를 하나도 못 읽음"

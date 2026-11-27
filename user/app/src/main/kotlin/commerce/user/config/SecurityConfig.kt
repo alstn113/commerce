@@ -1,0 +1,57 @@
+package commerce.user.config
+
+import com.nimbusds.jose.jwk.JWKSet
+import com.nimbusds.jose.jwk.RSAKey
+import commerce.user.presentation.api.exception.UnauthorizedEntryPoint
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Configuration
+import org.springframework.http.HttpMethod
+import org.springframework.security.config.annotation.web.builders.HttpSecurity
+import org.springframework.security.config.annotation.web.invoke
+import org.springframework.security.config.http.SessionCreationPolicy
+import org.springframework.security.oauth2.jwt.JwtDecoder
+import org.springframework.security.oauth2.jwt.JwtValidators
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder
+import org.springframework.security.web.SecurityFilterChain
+
+@Configuration
+class SecurityConfig {
+    @Bean
+    fun securityFilterChain(
+        http: HttpSecurity,
+        unauthorizedEntryPoint: UnauthorizedEntryPoint,
+    ): SecurityFilterChain {
+        http {
+            csrf { disable() }
+            httpBasic { disable() }
+            formLogin { disable() }
+            logout { disable() }
+            sessionManagement { sessionCreationPolicy = SessionCreationPolicy.STATELESS }
+            exceptionHandling { authenticationEntryPoint = unauthorizedEntryPoint }
+            oauth2ResourceServer {
+                authenticationEntryPoint = unauthorizedEntryPoint
+                jwt { }
+            }
+            authorizeHttpRequests {
+                authorize(HttpMethod.POST, "/users", permitAll)
+                authorize(HttpMethod.POST, "/auth/tokens", permitAll)
+                authorize(HttpMethod.GET, "/.well-known/jwks.json", permitAll)
+                authorize("/actuator/health/**", permitAll)
+                authorize("/error", permitAll)
+                authorize(anyRequest, authenticated)
+            }
+        }
+        return http.build()
+    }
+
+    @Bean
+    fun jwtDecoder(
+        jwkSet: JWKSet,
+        userProperties: UserProperties,
+    ): JwtDecoder {
+        val signingKey = jwkSet.keys.single() as RSAKey
+        val jwtDecoder = NimbusJwtDecoder.withPublicKey(signingKey.toRSAPublicKey()).build()
+        jwtDecoder.setJwtValidator(JwtValidators.createDefaultWithIssuer(userProperties.tokenIssuer))
+        return jwtDecoder
+    }
+}

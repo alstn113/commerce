@@ -161,6 +161,18 @@ configure(projectsWithFlags("resilience")) {
     }
 }
 
+configure(projectsWithFlags("security")) {
+    dependencies {
+        "implementation"("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server")
+    }
+}
+
+configure(projectsWithFlags("validation")) {
+    dependencies {
+        "implementation"("org.springframework.boot:spring-boot-starter-validation")
+    }
+}
+
 project(":order:infra") {
     dependencies {
         "implementation"("org.springframework.boot:spring-boot-starter-restclient")

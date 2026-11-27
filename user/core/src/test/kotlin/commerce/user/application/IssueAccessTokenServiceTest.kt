@@ -1,0 +1,104 @@
+package commerce.user.application
+
+import commerce.user.application.dto.AccessTokenResult
+import commerce.user.application.dto.IssueAccessTokenCommand
+import commerce.user.application.exception.InvalidCredentialsException
+import commerce.user.application.port.AccessTokenPort
+import commerce.user.application.port.PasswordHashPort
+import commerce.user.application.port.UserRepository
+import commerce.user.domain.Email
+import commerce.user.domain.User
+import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.core.spec.style.DescribeSpec
+import io.kotest.matchers.shouldBe
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.verify
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
+
+class IssueAccessTokenServiceTest :
+    DescribeSpec({
+        val now = Instant.parse("2026-11-27T00:00:00Z")
+        val clock = Clock.fixed(now, ZoneOffset.UTC)
+        val user = User(
+            id = 7,
+            email = Email.of("buyer@example.com"),
+            passwordHash = "hashed",
+            name = "구매자",
+            createdAt = now,
+        )
+
+        describe("로그인") {
+            it("비밀번호가 맞으면 사용자 ID로 토큰을 발급한다") {
+                val userRepository = mockk<UserRepository>()
+                val passwordHashPort = mockk<PasswordHashPort>()
+                val accessTokenPort = mockk<AccessTokenPort>()
+                every { userRepository.findByEmail(Email.of("buyer@example.com")) } returns user
+                every { passwordHashPort.matches(rawPassword = "password-1234", passwordHash = "hashed") } returns true
+                val token = AccessTokenResult(
+                    accessToken = "token",
+                    expiresInSeconds = 900,
+                )
+                every { accessTokenPort.issue(userId = 7, issuedAt = now) } returns token
+                val issueAccessTokenService = IssueAccessTokenService(
+                    userRepository = userRepository,
+                    passwordHashPort = passwordHashPort,
+                    accessTokenPort = accessTokenPort,
+                    clock = clock,
+                )
+
+                val command = IssueAccessTokenCommand(
+                    email = "BUYER@example.com",
+                    password = "password-1234",
+                )
+
+                issueAccessTokenService(command) shouldBe token
+            }
+
+            it("비밀번호가 틀리면 토큰 없이 거절한다") {
+                val userRepository = mockk<UserRepository>()
+                val passwordHashPort = mockk<PasswordHashPort>()
+                val accessTokenPort = mockk<AccessTokenPort>()
+                every { userRepository.findByEmail(any()) } returns user
+                every { passwordHashPort.matches(rawPassword = any(), passwordHash = "hashed") } returns false
+                val issueAccessTokenService = IssueAccessTokenService(
+                    userRepository = userRepository,
+                    passwordHashPort = passwordHashPort,
+                    accessTokenPort = accessTokenPort,
+                    clock = clock,
+                )
+
+                val command = IssueAccessTokenCommand(
+                    email = "buyer@example.com",
+                    password = "wrong-password",
+                )
+
+                shouldThrow<InvalidCredentialsException> { issueAccessTokenService(command) }
+                verify(exactly = 0) { accessTokenPort.issue(userId = any(), issuedAt = any()) }
+            }
+
+            it("없는 이메일도 같은 예외로 거절하고 비밀번호 비교를 똑같이 거친다") {
+                val userRepository = mockk<UserRepository>()
+                val passwordHashPort = mockk<PasswordHashPort>()
+                val accessTokenPort = mockk<AccessTokenPort>()
+                every { userRepository.findByEmail(any()) } returns null
+                every { passwordHashPort.matches(rawPassword = "password-1234", passwordHash = null) } returns false
+                val issueAccessTokenService = IssueAccessTokenService(
+                    userRepository = userRepository,
+                    passwordHashPort = passwordHashPort,
+                    accessTokenPort = accessTokenPort,
+                    clock = clock,
+                )
+
+                val command = IssueAccessTokenCommand(
+                    email = "nobody@example.com",
+                    password = "password-1234",
+                )
+
+                shouldThrow<InvalidCredentialsException> { issueAccessTokenService(command) }
+                verify(exactly = 1) { passwordHashPort.matches(rawPassword = "password-1234", passwordHash = null) }
+            }
+        }
+    })

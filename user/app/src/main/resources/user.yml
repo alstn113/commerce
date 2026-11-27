@@ -1,0 +1,23 @@
+server:
+  port: 8083
+spring:
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate.type.preferred_instant_jdbc_type: TIMESTAMP
+  application:
+    name: user-service
+  datasource:
+    url: jdbc:mysql://localhost:3306/user_db?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true
+    username: root
+    password: root
+    hikari:
+      transaction-isolation: TRANSACTION_READ_COMMITTED
+  flyway:
+    locations: classpath:db/user
+user:
+  token-issuer: http://user-service
+  access-token-ttl: 15m
+  signing-key: ${USER_SIGNING_KEY:}
