@@ -15,7 +15,7 @@ Kotlin 코드는 파일당 최상위 타입 하나와 블록 본문을 기준으
 | 주입받는 의존성의 필드·파라미터 이름은 타입 이름을 끝까지 camelCase로 씁니다. `getOrderService: GetOrderService`, `templateRepository: TemplateRepository`처럼 쓰고 호출도 `getOrderService(query)`입니다. `getOrder`·`templates`·`log`처럼 줄이지 않습니다. 테스트의 `@Autowired lateinit var`도 같습니다. | `CodeRuleTest`(Service·Repository·Handler·Port·Gateway·Publisher·Adapter·Policy·Sender·Lock 접미어 타입) |
 | 값과 컬렉션은 불변을 기본으로 합니다. 정해진 값은 `enum`, 닫힌 결과 계층은 `sealed`를 사용합니다. 생성자로 의존성을 주입합니다. 테스트 기반 클래스에서는 필드 주입을 허용합니다. main은 null 가능성을 타입과 분기로 처리합니다. | 컴파일, 리뷰 |
 
-**기존 코드 모양을 따라 쓰지 않습니다.** 고치기 전 코드에는 규칙 위반이 남아 있을 수 있습니다. 새 코드는 이 규칙을 기준으로 쓰고, `CodeRuleTest`(`system-test/src/test/kotlin/commerce/system/support/`)가 주석·표현식 본문·한두 글자 이름·의존성 이름·금지 접미어·파일당 타입 수를 막습니다.
+**기존 코드 모양을 따라 쓰지 않습니다.** 고치기 전 코드에는 규칙 위반이 남아 있을 수 있습니다. 새 코드는 이 규칙을 기준으로 쓰고, `CodeRuleTest`(`system-test/src/test/kotlin/com/daon/commerce/system/support/`)가 주석·표현식 본문·한두 글자 이름·의존성 이름·금지 접미어·파일당 타입 수를 막습니다.
 
 Spotless는 `type`이 `kotlin`으로 시작하는 하위 프로젝트에 적용됩니다. 루트 Gradle 스크립트도 검사 대상에 포함해야 합니다. 저장소 `.editorconfig`의 Kotlin 설정에 이미 있는 아래 두 항목을 유지합니다. `standard:function-expression-body`를 끄면 포매터가 블록을 표현식 본문으로 바꾸는 일을 피할 수 있습니다. 블록 본문 사용 자체는 위 소스 검사에서 확인합니다.
 

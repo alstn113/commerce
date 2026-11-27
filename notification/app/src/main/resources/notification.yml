@@ -51,4 +51,4 @@ resilience4j:
       message-vendor:
         base-config: default
         record-exceptions:
-          - commerce.notification.application.exception.MessageSendFailedException
+          - com.daon.commerce.notification.application.exception.MessageSendFailedException

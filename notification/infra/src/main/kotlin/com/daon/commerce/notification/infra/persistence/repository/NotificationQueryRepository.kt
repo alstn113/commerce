@@ -1,0 +1,69 @@
+package com.daon.commerce.notification.infra.persistence.repository
+
+import com.daon.commerce.notification.domain.NotificationStatus
+import com.daon.commerce.notification.infra.persistence.entity.QNotificationEntity
+import com.querydsl.jpa.impl.JPAQueryFactory
+import org.springframework.stereotype.Repository
+import java.time.Instant
+
+@Repository
+class NotificationQueryRepository(private val jpaQueryFactory: JPAQueryFactory) {
+    private val notification = QNotificationEntity.notificationEntity
+
+    fun lease(
+        ids: List<Long>,
+        token: String,
+        until: Instant,
+    ): Long {
+        return jpaQueryFactory.update(notification)
+            .set(notification.status, NotificationStatus.SENDING)
+            .set(notification.leaseToken, token)
+            .set(notification.leaseUntil, until)
+            .where(notification.id.`in`(ids))
+            .execute()
+    }
+
+    fun markSent(
+        id: Long,
+        token: String,
+        now: Instant,
+    ): Long {
+        return jpaQueryFactory.update(notification)
+            .set(notification.status, NotificationStatus.SENT)
+            .set(notification.attempts, notification.attempts.add(1))
+            .set(notification.sentAt, now)
+            .setNull(notification.leaseToken)
+            .where(notification.id.eq(id), notification.leaseToken.eq(token))
+            .execute()
+    }
+
+    fun markFailed(
+        id: Long,
+        token: String,
+        status: NotificationStatus,
+        nextAttemptAt: Instant,
+        error: String,
+    ): Long {
+        return jpaQueryFactory.update(notification)
+            .set(notification.status, status)
+            .set(notification.attempts, notification.attempts.add(1))
+            .set(notification.nextAttemptAt, nextAttemptAt)
+            .set(notification.lastError, error)
+            .setNull(notification.leaseToken)
+            .where(notification.id.eq(id), notification.leaseToken.eq(token))
+            .execute()
+    }
+
+    fun postpone(
+        id: Long,
+        token: String,
+        nextAttemptAt: Instant,
+    ): Long {
+        return jpaQueryFactory.update(notification)
+            .set(notification.status, NotificationStatus.PENDING)
+            .set(notification.nextAttemptAt, nextAttemptAt)
+            .setNull(notification.leaseToken)
+            .where(notification.id.eq(id), notification.leaseToken.eq(token))
+            .execute()
+    }
+}

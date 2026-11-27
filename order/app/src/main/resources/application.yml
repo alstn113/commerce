@@ -69,8 +69,8 @@ resilience4j:
       coupon:
         base-config: default
         record-exceptions:
-          - commerce.order.outbox.infra.coupon.CouponUnavailableException
-        record-result-predicate: commerce.order.outbox.infra.coupon.CouponFailurePredicate
+          - com.daon.commerce.order.outbox.infra.coupon.CouponUnavailableException
+        record-result-predicate: com.daon.commerce.order.outbox.infra.coupon.CouponFailurePredicate
       tosspayments:
         base-config: default
-        record-failure-predicate: commerce.order.payment.infra.tosspayments.TossPaymentsFailurePredicate
+        record-failure-predicate: com.daon.commerce.order.payment.infra.tosspayments.TossPaymentsFailurePredicate

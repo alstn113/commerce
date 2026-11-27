@@ -22,6 +22,8 @@ val catalog = libs
 val services = listOf("order", "coupon", "notification", "user")
 
 configureByTypePrefix("kotlin") {
+    group = if (parent == rootProject) "com.daon.commerce" else "com.daon.commerce.${parent!!.name}"
+
     apply(plugin = "org.jetbrains.kotlin.jvm")
     apply(plugin = "org.jetbrains.kotlin.plugin.spring")
     apply(plugin = "io.spring.dependency-management")
@@ -218,7 +220,7 @@ configureByTypeHaving("systemtest") {
     val gatewayJar = project(":gateway:app").tasks.named<BootJar>("bootJar")
 
     tasks.named<Test>("test") {
-        exclude("commerce/e2e/**")
+        exclude("com/daon/commerce/e2e/**")
         maxHeapSize = "1g"
     }
 
@@ -228,7 +230,7 @@ configureByTypeHaving("systemtest") {
             group = "verification"
             testClassesDirs = testSourceSet.output.classesDirs
             classpath = testSourceSet.runtimeClasspath
-            include("commerce/e2e/**")
+            include("com/daon/commerce/e2e/**")
             maxHeapSize = "1g"
             dependsOn(gatewayJar)
             inputs.file(gatewayJar.flatMap { jar -> jar.archiveFile })

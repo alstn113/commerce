@@ -1,0 +1,378 @@
+package com.daon.commerce.system.support
+
+import io.kotest.core.spec.style.DescribeSpec
+import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.ints.shouldBeGreaterThan
+import io.kotest.matchers.shouldBe
+import java.io.File
+
+class CodeRuleTest :
+    DescribeSpec({
+        val rootDirectory = findRootDirectory()
+        val sourceFiles = findSourceFiles(rootDirectory)
+        val buildScripts = findBuildScripts(rootDirectory)
+
+        describe("코드 규칙") {
+            it("읽을 소스가 있다") {
+                sourceFiles.size shouldBeGreaterThan 100
+            }
+
+            it("빌드 스크립트를 읽었다") {
+                buildScripts.size shouldBeGreaterThan 0
+            }
+
+            it("주석이 없다") {
+                val violations = (sourceFiles + buildScripts).flatMap { sourceFile ->
+                    sourceFile.lines
+                        .withIndex()
+                        .filter { indexedLine -> containsComment(indexedLine.value) }
+                        .map { indexedLine -> "${sourceFile.path}:${indexedLine.index + 1}" }
+                }
+                violations.shouldBeEmpty()
+            }
+
+            it("빌드 스크립트는 의존성 좌표 문자열 대신 버전 카탈로그를 쓴다") {
+                val coordinate = Regex("\"[a-z0-9.]+:[a-z0-9-]+(:[^\"]*)?\"")
+                val violations = buildScripts.flatMap { buildScript ->
+                    buildScript.lines
+                        .withIndex()
+                        .filter { indexedLine -> coordinate.containsMatchIn(indexedLine.value) }
+                        .map { indexedLine -> "${buildScript.path}:${indexedLine.index + 1}" }
+                }
+                violations.shouldBeEmpty()
+            }
+
+            it("함수 이름에 조건을 읊지 않는다") {
+                val violations = sourceFiles.flatMap { sourceFile ->
+                    sourceFile.lines
+                        .withIndex()
+                        .filter { indexedLine -> CONDITION_FUNCTION_NAME_PATTERN.containsMatchIn(indexedLine.value) }
+                        .map { indexedLine -> "${sourceFile.path}:${indexedLine.index + 1}" }
+                }
+                violations.shouldBeEmpty()
+            }
+
+            it("main 코드에 runCatching·타입 없는 맵·영속성 컨텍스트 플래그를 쓰지 않는다") {
+                val violations = sourceFiles
+                    .filter { sourceFile -> sourceFile.path.contains("/src/main/") }
+                    .flatMap { sourceFile ->
+                        sourceFile.lines
+                            .withIndex()
+                            .filter { indexedLine ->
+                                val code = removeStringLiterals(indexedLine.value)
+                                FORBIDDEN_MAIN_CODE.any { forbidden -> code.contains(forbidden) }
+                            }
+                            .map { indexedLine -> "${sourceFile.path}:${indexedLine.index + 1}" }
+                    }
+                violations.shouldBeEmpty()
+            }
+
+            it("함수는 표현식 본문 대신 블록 본문과 return으로 쓴다") {
+                val violations = sourceFiles.flatMap { sourceFile ->
+                    findExpressionBodyLines(sourceFile.lines).map { lineIndex -> "${sourceFile.path}:${lineIndex + 1}" }
+                }
+                violations.shouldBeEmpty()
+            }
+
+            it("한두 글자 이름을 쓰지 않는다") {
+                val violations = sourceFiles.flatMap { sourceFile ->
+                    sourceFile.lines
+                        .withIndex()
+                        .flatMap { indexedLine ->
+                            findShortNames(indexedLine.value).map { name ->
+                                "${sourceFile.path}:${indexedLine.index + 1} $name"
+                            }
+                        }
+                }
+                violations.shouldBeEmpty()
+            }
+
+            it("주입받는 의존성의 이름은 타입 이름 그대로다") {
+                val violations = sourceFiles.flatMap { sourceFile ->
+                    sourceFile.lines
+                        .withIndex()
+                        .flatMap { indexedLine ->
+                            findShortenedDependencyNames(indexedLine.value).map { name ->
+                                "${sourceFile.path}:${indexedLine.index + 1} $name"
+                            }
+                        }
+                }
+                violations.shouldBeEmpty()
+            }
+
+            it("금지한 접미어로 타입 이름을 짓지 않는다") {
+                val violations = sourceFiles.flatMap { sourceFile ->
+                    findTopLevelTypeNames(sourceFile)
+                        .filter { typeName -> hasForbiddenSuffix(typeName) }
+                        .map { typeName -> "${sourceFile.path} $typeName" }
+                }
+                violations.shouldBeEmpty()
+            }
+
+            it("파일 하나에 최상위 타입은 하나이고 파일 이름과 같다") {
+                val violations = sourceFiles.mapNotNull { sourceFile ->
+                    val typeNames = findTopLevelTypeNames(sourceFile)
+                    val fileName = File(sourceFile.path).nameWithoutExtension
+                    if (typeNames.size > 1) {
+                        return@mapNotNull "${sourceFile.path} ${typeNames.joinToString()}"
+                    }
+                    if (typeNames.size == 1 && typeNames.single() != fileName) {
+                        return@mapNotNull "${sourceFile.path} ${typeNames.single()}"
+                    }
+                    return@mapNotNull null
+                }
+                violations.shouldBeEmpty()
+            }
+        }
+
+        describe("검사 자체") {
+            it("선언과 = 가 다른 줄에 있는 표현식 본문도 찾는다") {
+                val lines = listOf(
+                    "fun total(",
+                    "    price: Long,",
+                    "    quantity: Long = 1,",
+                    "): Long = price * quantity",
+                )
+                findExpressionBodyLines(lines) shouldBe listOf(0)
+            }
+
+            it("기본값이 있는 파라미터와 블록 본문, 본문 없는 선언은 통과시킨다") {
+                val lines = listOf(
+                    "fun total(quantity: Long = 1): Long {",
+                    "    return quantity",
+                    "}",
+                    "fun touch(",
+                    "    id: String,",
+                    "): Boolean",
+                )
+                findExpressionBodyLines(lines).shouldBeEmpty()
+            }
+
+            it("여러 줄 문자열 안의 // 는 주석으로 보지 않는다") {
+                val lines = blankRawStrings(
+                    listOf(
+                        "val query = \"\"\"",
+                        "    // SELECT 1",
+                        "    \"\"\"",
+                    ),
+                )
+                lines.filter { line -> containsComment(line) }.shouldBeEmpty()
+            }
+
+            it("여러 줄 문자열이 끝난 뒤의 주석은 찾는다") {
+                val lines = blankRawStrings(listOf("val query = \"\"\"SELECT 1\"\"\" // 이유"))
+                lines.filter { line -> containsComment(line) }.size shouldBe 1
+            }
+        }
+    })
+
+private val SOURCE_SETS = listOf("src/main/kotlin", "src/test/kotlin")
+
+private val ALLOWED_SHORT_NAMES = setOf("id", "it", "to", "at", "of", "on", "by", "in", "up")
+
+private val DEPENDENCY_TYPE_SUFFIXES =
+    listOf("Service", "Repository", "Handler", "Port", "Gateway", "Publisher", "Adapter", "Policy", "Sender", "Lock")
+
+private val CONDITION_FUNCTION_NAME_PATTERN =
+    Regex(
+        "\\bfun\\s+(?:[A-Za-z]+\\.)?" +
+            "(?:try(?!Acquire\\b)[A-Z]\\w*|\\w+If[A-Z]\\w*|\\w+Without[A-Z]\\w*|forget\\w*|executeFresh\\w*)" +
+            "\\s*\\(",
+    )
+
+private val FORBIDDEN_MAIN_CODE =
+    listOf("runCatching", "Map<String, Any", "flushAutomatically", "clearAutomatically")
+
+private val FORBIDDEN_TYPE_SUFFIXES =
+    listOf(
+        "Dto",
+        "Info",
+        "Vo",
+        "View",
+        "Summary",
+        "Row",
+        "Props",
+        "Configuration",
+        "Req",
+        "Res",
+        "Util",
+        "Utils",
+        "ReplyBody",
+    )
+
+private val TOP_LEVEL_TYPE_PATTERN =
+    Regex(
+        "^(?:(?:public|private|internal|data|sealed|abstract|open|enum|annotation|value|inline|fun)\\s+)*" +
+            "(?:class|interface|object|typealias)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+    )
+
+private val FUNCTION_START_PATTERN =
+    Regex(
+        "^\\s*(?:(?:override|private|internal|protected|public|operator|suspend|inline|infix|open|abstract)\\s+)*" +
+            "fun\\s+(?!interface\\b)",
+    )
+
+private const val RAW_STRING_QUOTE = "\"\"\""
+
+private val SHORT_NAME_PATTERNS =
+    listOf(
+        Regex("\\b(?:val|var)\\s+([a-z][a-zA-Z0-9]?)\\b\\s*[:=]"),
+        Regex("[({,]\\s*([a-z][a-zA-Z0-9]?)\\s*:\\s*[A-Z]"),
+        Regex("\\{\\s*([a-z][a-zA-Z0-9]?)\\s*(?:,\\s*[a-z_][a-zA-Z0-9_]*\\s*)*->"),
+        Regex("\\{\\s*[a-z_][a-zA-Z0-9_]*\\s*,\\s*([a-z][a-zA-Z0-9]?)\\s*->"),
+    )
+
+private val DEPENDENCY_PATTERN =
+    Regex(
+        "(?:(?:private|protected)\\s+val|lateinit\\s+var)\\s+([a-z][A-Za-z0-9]*)\\s*:\\s*([A-Z][A-Za-z0-9]*)\\s*[,)]?\\s*$",
+    )
+
+private fun findRootDirectory(): File {
+    return generateSequence(File("").absoluteFile) { directory -> directory.parentFile }
+        .first { directory -> File(directory, "settings.gradle.kts").exists() }
+}
+
+private fun findSourceFiles(rootDirectory: File): List<SourceFile> {
+    val settingsText = File(rootDirectory, "settings.gradle.kts").readText()
+    val modulePaths = Regex("include\\(\":([a-z:-]+)\"\\)")
+        .findAll(settingsText)
+        .map { match -> match.groupValues[1].replace(':', '/') }
+        .toList()
+    return modulePaths.flatMap { modulePath ->
+        SOURCE_SETS.flatMap { sourceSet ->
+            File(rootDirectory, "$modulePath/$sourceSet")
+                .walkTopDown()
+                .filter { file -> file.extension == "kt" }
+                .map { file -> readSourceFile(rootDirectory, file) }
+                .toList()
+        }
+    }
+}
+
+private fun findBuildScripts(rootDirectory: File): List<SourceFile> {
+    return rootDirectory
+        .walkTopDown()
+        .onEnter { directory ->
+            directory == rootDirectory ||
+                directory.name !in setOf("build", ".gradle", ".git", "node_modules")
+        }
+        .filter { file -> file.name.endsWith(".gradle.kts") }
+        .map { file -> readSourceFile(rootDirectory, file) }
+        .toList()
+}
+
+private fun readSourceFile(
+    rootDirectory: File,
+    file: File,
+): SourceFile {
+    return SourceFile(
+        path = file.relativeTo(rootDirectory).path,
+        lines = blankRawStrings(file.readLines()),
+    )
+}
+
+private fun blankRawStrings(lines: List<String>): List<String> {
+    var insideRawString = false
+    return lines.map { line ->
+        val code = StringBuilder()
+        var rest = line
+        while (true) {
+            val quoteIndex = rest.indexOf(RAW_STRING_QUOTE)
+            if (quoteIndex < 0) {
+                if (!insideRawString) {
+                    code.append(rest)
+                }
+                break
+            }
+            if (!insideRawString) {
+                code.append(rest, 0, quoteIndex)
+            }
+            code.append("\"\"")
+            insideRawString = !insideRawString
+            rest = rest.substring(quoteIndex + RAW_STRING_QUOTE.length)
+        }
+        code.toString()
+    }
+}
+
+private fun removeStringLiterals(line: String): String {
+    return line.replace(Regex("\"(?:\\\\.|[^\"\\\\])*\""), "\"\"")
+}
+
+private fun containsComment(line: String): Boolean {
+    val code = removeStringLiterals(line)
+    val trimmed = code.trimStart()
+    if (trimmed.startsWith("//") || trimmed.startsWith("/*") || trimmed.matches(Regex("^\\*(\\s.*|/.*)?$"))) {
+        return true
+    }
+    return code.contains(Regex("(?<!:)//")) || code.contains("/*")
+}
+
+private fun findExpressionBodyLines(lines: List<String>): List<Int> {
+    val codeLines = lines.map { line -> removeStringLiterals(line) }
+    return codeLines.indices.filter { lineIndex ->
+        FUNCTION_START_PATTERN.containsMatchIn(codeLines[lineIndex]) &&
+            hasExpressionBody(
+                codeLines = codeLines,
+                startLineIndex = lineIndex,
+            )
+    }
+}
+
+private fun hasExpressionBody(
+    codeLines: List<String>,
+    startLineIndex: Int,
+): Boolean {
+    var depth = 0
+    var opened = false
+    for (lineIndex in startLineIndex until codeLines.size) {
+        val line = codeLines[lineIndex]
+        for (charIndex in line.indices) {
+            val character = line[charIndex]
+            if (!opened && (character == '{' || character == '=')) {
+                return false
+            }
+            if (character == '(') {
+                depth += 1
+                opened = true
+            } else if (character == ')') {
+                depth -= 1
+                if (opened && depth == 0) {
+                    val afterParameters = line.substring(charIndex + 1).substringBefore('{')
+                    return afterParameters.contains('=')
+                }
+            }
+        }
+    }
+    return false
+}
+
+private fun findShortNames(line: String): List<String> {
+    val code = removeStringLiterals(line)
+    return SHORT_NAME_PATTERNS
+        .flatMap { pattern -> pattern.findAll(code).map { match -> match.groupValues[1] }.toList() }
+        .filter { name -> name !in ALLOWED_SHORT_NAMES }
+}
+
+private fun findShortenedDependencyNames(line: String): List<String> {
+    val match = DEPENDENCY_PATTERN.find(removeStringLiterals(line)) ?: return emptyList()
+    val name = match.groupValues[1]
+    val typeName = match.groupValues[2]
+    if (DEPENDENCY_TYPE_SUFFIXES.none { suffix -> typeName.endsWith(suffix) }) {
+        return emptyList()
+    }
+    val expectedName = typeName.replaceFirstChar { character -> character.lowercaseChar() }
+    if (name == expectedName) {
+        return emptyList()
+    }
+    return listOf("$name: $typeName")
+}
+
+private fun findTopLevelTypeNames(sourceFile: SourceFile): List<String> {
+    return sourceFile.lines
+        .mapNotNull { line -> TOP_LEVEL_TYPE_PATTERN.find(line)?.groupValues?.get(1) }
+}
+
+private fun hasForbiddenSuffix(typeName: String): Boolean {
+    return FORBIDDEN_TYPE_SUFFIXES.any { suffix -> typeName.endsWith(suffix) && typeName != suffix }
+}

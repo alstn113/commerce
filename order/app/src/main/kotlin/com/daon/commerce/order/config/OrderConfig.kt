@@ -1,0 +1,69 @@
+package com.daon.commerce.order.config
+
+import com.daon.commerce.order.common.application.PaymentPolicy
+import com.daon.commerce.order.outbox.infra.coupon.CouponHttp
+import com.daon.commerce.order.outbox.infra.coupon.RestCouponHttp
+import com.daon.commerce.order.outbox.infra.kafka.ORDER_EVENTS_TOPIC
+import com.daon.commerce.order.payment.infra.tosspayments.FakeTossPayments
+import org.apache.kafka.clients.admin.NewTopic
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
+import org.springframework.boot.context.properties.EnableConfigurationProperties
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Configuration
+import org.springframework.context.annotation.Profile
+import org.springframework.kafka.config.TopicBuilder
+import java.time.Clock
+
+@Configuration
+@EnableConfigurationProperties(CommerceProperties::class)
+class OrderConfig {
+    @Bean
+    @ConditionalOnMissingBean
+    fun clock(): Clock {
+        return Clock.systemUTC()
+    }
+
+    @Bean
+    fun paymentPolicy(commerceProperties: CommerceProperties): PaymentPolicy {
+        return PaymentPolicy(
+            payLimit = commerceProperties.payLimit,
+            reconcileAfter = commerceProperties.reconcileAfter,
+            manualReviewAfter = commerceProperties.manualReviewAfter,
+        )
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    fun couponHttp(commerceProperties: CommerceProperties): CouponHttp {
+        return RestCouponHttp(
+            baseUrl = commerceProperties.couponBaseUrl,
+            internalServiceToken = commerceProperties.internalServiceToken,
+        )
+    }
+
+    @Bean
+    @Profile("local", "test")
+    @ConditionalOnMissingBean
+    fun tossPayments(
+        clock: Clock,
+        commerceProperties: CommerceProperties,
+    ): FakeTossPayments {
+        return FakeTossPayments(
+            clock = clock,
+            latency = commerceProperties.fakePgLatency,
+        )
+    }
+
+    @Bean
+    fun orderEventsTopic(): NewTopic {
+        return TopicBuilder
+            .name(ORDER_EVENTS_TOPIC)
+            .partitions(ORDER_EVENTS_PARTITIONS)
+            .replicas(1)
+            .build()
+    }
+
+    companion object {
+        const val ORDER_EVENTS_PARTITIONS = 3
+    }
+}

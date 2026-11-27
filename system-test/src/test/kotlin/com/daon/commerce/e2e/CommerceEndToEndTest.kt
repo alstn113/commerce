@@ -1,0 +1,343 @@
+package com.daon.commerce.e2e
+
+import com.daon.commerce.system.support.FaultyTossPayments.Fault
+import com.daon.commerce.system.support.Http
+import com.daon.commerce.system.support.HttpResult
+import io.kotest.matchers.shouldBe
+import org.junit.jupiter.api.Test
+import java.sql.DriverManager
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
+
+class CommerceEndToEndTest {
+    private val environment = E2eEnv
+    private val gateway = Http { environment.gatewayUrl }
+    private val devClient = Http { environment.orderUrls[1] }
+    private val accessTokens = ConcurrentHashMap<Long, String>()
+    private val operatorId by lazy { newAdmin() }
+
+    private data class ReadyPayment(
+        val attemptId: String,
+        val amount: Long,
+    )
+
+    private fun clientOf(userId: Long): Http {
+        return gateway.withToken(accessTokens.getValue(userId))
+    }
+
+    private fun product(
+        price: Long,
+        stock: Int,
+    ): Long {
+        val response = clientOf(operatorId).post(
+            path = "/products",
+            body = mapOf("name" to "$stock", "price" to price, "stock" to stock),
+        )
+        return (response.map["productId"] as Number).toLong()
+    }
+
+    private fun couponFor(
+        userId: Long,
+        discount: Long = 3_000,
+    ): Long {
+        val templateResponse = clientOf(operatorId).post(
+            path = "/coupon-templates",
+            body = mapOf(
+                "name" to "e2e",
+                "discountType" to "FIXED",
+                "discountValue" to discount,
+                "minOrderAmount" to 0,
+                "maxIssueCount" to 100,
+                "validDays" to 30,
+            ),
+        )
+        val templateId = (templateResponse.map["templateId"] as Number).toLong()
+        val issueResponse = clientOf(userId).post("/coupon-templates/$templateId/issue")
+        issueResponse.status shouldBe 200
+        return (issueResponse.map["userCouponId"] as Number).toLong()
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun couponStatus(
+        userId: Long,
+        userCouponId: Long,
+    ): Any? {
+        val response = clientOf(userId).get("/users/me/coupons")
+        response.status shouldBe 200
+        val coupons = response.body as List<Map<String, Any?>>
+        return coupons.single { coupon -> (coupon["userCouponId"] as Number).toLong() == userCouponId }["status"]
+    }
+
+    private fun placeOrder(
+        userId: Long,
+        productId: Long,
+        quantity: Int,
+    ): HttpResult {
+        val cartResponse = clientOf(userId).post(
+            path = "/cart/items/$productId",
+            body = mapOf("quantity" to quantity),
+        )
+        cartResponse.status shouldBe 200
+        return clientOf(userId).post("/orders")
+    }
+
+    private fun prepare(
+        userId: Long,
+        orderId: Long,
+        userCouponId: Long? = null,
+    ): ReadyPayment {
+        val response = clientOf(userId).post(
+            path = "/orders/$orderId/payments/prepare",
+            body = mapOf("userCouponId" to userCouponId),
+        )
+        response.status shouldBe 200
+        return ReadyPayment(
+            attemptId = response.map["attemptId"] as String,
+            amount = (response.map["amount"] as Number).toLong(),
+        )
+    }
+
+    private fun confirm(
+        userId: Long,
+        orderId: Long,
+        ready: ReadyPayment,
+    ): HttpResult {
+        val paymentKey = devClient
+            .post(
+                path = "/dev/toss/authenticate",
+                body = mapOf("orderId" to ready.attemptId, "amount" to ready.amount),
+            ).map["paymentKey"]
+        return clientOf(userId).post(
+            path = "/orders/$orderId/payments/confirm",
+            body = mapOf(
+                "paymentKey" to paymentKey,
+                "paymentAttemptId" to ready.attemptId,
+                "amount" to ready.amount,
+            ),
+        )
+    }
+
+    private fun orderView(
+        userId: Long,
+        orderId: Long,
+    ): Map<String, Any?> {
+        return clientOf(userId).get("/orders/$orderId").map
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun notifications(userId: Long): List<Map<String, Any?>> {
+        val response = clientOf(userId).get("/users/me/notifications")
+        response.status shouldBe 200
+        return response.body as List<Map<String, Any?>>
+    }
+
+    private fun stock(productId: Long): Int {
+        return DriverManager.getConnection(environment.mysql.jdbcUrl, "root", "root").use { connection ->
+            connection.prepareStatement("SELECT stock FROM products WHERE id = ?").use { statement ->
+                statement.setLong(1, productId)
+                statement.executeQuery().use { resultSet ->
+                    resultSet.next()
+                    resultSet.getInt(1)
+                }
+            }
+        }
+    }
+
+    private fun consistent() {
+        eventually {
+            val consistency = devClient.get("/dev/consistency").map
+            consistency["stockMismatch"] shouldBe 0
+            consistency["paidWithoutApproval"] shouldBe 0
+            consistency["outboxFailed"] shouldBe 0
+        }
+    }
+
+    private fun newAdmin(): Long {
+        val email = "operator-${users.incrementAndGet()}@example.com"
+        val userId = register(email)
+        DriverManager.getConnection(environment.url("user_db"), "root", "root").use { connection ->
+            connection.prepareStatement("UPDATE users SET role = 'ADMIN' WHERE id = ?").use { statement ->
+                statement.setLong(1, userId)
+                statement.executeUpdate()
+            }
+        }
+        accessTokens[userId] = login(email)
+        return userId
+    }
+
+    private fun newUser(): Long {
+        val email = "buyer-${users.incrementAndGet()}@example.com"
+        val userId = register(email)
+        accessTokens[userId] = login(email)
+        return userId
+    }
+
+    private fun register(email: String): Long {
+        val registered = gateway.post(
+            path = "/users",
+            body = mapOf(
+                "email" to email,
+                "password" to PASSWORD,
+                "name" to "구매자",
+            ),
+        )
+        registered.status shouldBe 201
+        return (registered.map["userId"] as Number).toLong()
+    }
+
+    private fun login(email: String): String {
+        val login = gateway.post(
+            path = "/auth/tokens",
+            body = mapOf(
+                "email" to email,
+                "password" to PASSWORD,
+            ),
+        )
+        login.status shouldBe 200
+        return login.map["accessToken"] as String
+    }
+
+    private fun orderIdOf(response: HttpResult): Long {
+        return (response.map["orderId"] as Number).toLong()
+    }
+
+    @Test
+    fun `쿠폰으로 결제하면 쿠폰 확정과 결제 완료 알림이 저절로 끝난다`() {
+        val userId = newUser()
+        val productId = product(price = 20_000, stock = 10)
+        val userCouponId = couponFor(userId)
+        val orderId = orderIdOf(placeOrder(userId = userId, productId = productId, quantity = 1))
+
+        val ready = prepare(userId = userId, orderId = orderId, userCouponId = userCouponId)
+        ready.amount shouldBe 17_000L
+        couponStatus(userId = userId, userCouponId = userCouponId) shouldBe "RESERVED"
+        confirm(userId = userId, orderId = orderId, ready = ready).status shouldBe 200
+
+        eventually {
+            orderView(userId = userId, orderId = orderId)["status"] shouldBe "PAID"
+            couponStatus(userId = userId, userCouponId = userCouponId) shouldBe "USED"
+            notifications(userId).map { notification -> notification["type"] to notification["status"] } shouldBe
+                listOf("ORDER_PAID" to "SENT")
+        }
+        stock(productId) shouldBe 9
+        consistent()
+    }
+
+    @Test
+    fun `결제한 주문을 취소하면 환불·재고·쿠폰 복원·취소 알림까지 끝난다`() {
+        val userId = newUser()
+        val productId = product(price = 20_000, stock = 3)
+        val userCouponId = couponFor(userId)
+        val orderId = orderIdOf(placeOrder(userId = userId, productId = productId, quantity = 1))
+        val ready = prepare(userId = userId, orderId = orderId, userCouponId = userCouponId)
+        confirm(userId = userId, orderId = orderId, ready = ready).status shouldBe 200
+        eventually { couponStatus(userId = userId, userCouponId = userCouponId) shouldBe "USED" }
+
+        val cancelResponse = clientOf(userId).post(
+            path = "/orders/$orderId/cancel",
+            body = mapOf<String, Any?>(),
+        )
+        cancelResponse.map["refund"] shouldBe 17_000
+        val activeAttemptId = orderView(userId = userId, orderId = orderId)["activeAttemptId"] as String
+        environment.fakeTossPayments.canceledAmount(activeAttemptId) shouldBe 17_000L
+
+        eventually {
+            orderView(userId = userId, orderId = orderId)["status"] shouldBe "CANCELED"
+            couponStatus(userId = userId, userCouponId = userCouponId) shouldBe "ISSUED"
+            notifications(userId).map { notification -> notification["type"] } shouldBe
+                listOf("ORDER_PAID", "ORDER_CANCELED")
+            notifications(userId).all { notification -> notification["status"] == "SENT" } shouldBe true
+        }
+        stock(productId) shouldBe 3
+        consistent()
+    }
+
+    @Test
+    fun `인기 상품 재고 5개에 20명이 두 서버로 몰리면 5명만 주문하고 결제까지 끝나 재고가 0이 된다`() {
+        val productId = product(price = 10_000, stock = 5)
+        val buyers = (1..20).map { newUser() }
+        val start = CountDownLatch(1)
+        val pool = Executors.newFixedThreadPool(buyers.size)
+        val futures = buyers.map { userId ->
+            pool.submit<Pair<Long, HttpResult>> {
+                start.await()
+                userId to placeOrder(userId = userId, productId = productId, quantity = 1)
+            }
+        }
+        start.countDown()
+        val results = futures.map { future -> future.get() }
+        pool.shutdown()
+
+        val winners = results.filter { (_, response) -> response.status == 200 }
+        winners.size shouldBe 5
+        results
+            .filter { (_, response) -> response.status != 200 }
+            .map { (_, response) -> response.map["code"] }
+            .toSet() shouldBe setOf("OUT_OF_STOCK")
+
+        winners.forEach { (userId, response) ->
+            val orderId = orderIdOf(response)
+            val ready = prepare(userId = userId, orderId = orderId)
+            confirm(userId = userId, orderId = orderId, ready = ready).status shouldBe 200
+        }
+        eventually {
+            winners.forEach { (userId, response) ->
+                orderView(userId = userId, orderId = orderIdOf(response))["status"] shouldBe "PAID"
+            }
+        }
+        stock(productId) shouldBe 0
+        consistent()
+    }
+
+    @Test
+    fun `승인 응답을 잃어도 재조회 배치가 결제를 끝내고 쿠폰 확정과 알림이 이어진다`() {
+        val userId = newUser()
+        val productId = product(price = 20_000, stock = 10)
+        val userCouponId = couponFor(userId)
+        val orderId = orderIdOf(placeOrder(userId = userId, productId = productId, quantity = 1))
+        val ready = prepare(userId = userId, orderId = orderId, userCouponId = userCouponId)
+
+        environment.fakeTossPayments.inject(Fault.TIMEOUT_AFTER_APPROVE)
+        confirm(userId = userId, orderId = orderId, ready = ready).status shouldBe 202
+        environment.fakeTossPayments.pendingFaults() shouldBe 0
+        couponStatus(userId = userId, userCouponId = userCouponId) shouldBe "RESERVED"
+
+        eventually {
+            orderView(userId = userId, orderId = orderId)["status"] shouldBe "PAID"
+            couponStatus(userId = userId, userCouponId = userCouponId) shouldBe "USED"
+            notifications(userId).map { notification -> notification["type"] to notification["status"] } shouldBe
+                listOf("ORDER_PAID" to "SENT")
+        }
+        consistent()
+    }
+
+    @Test
+    fun `결제창에서 떠나면 만료 배치가 주문을 닫고 재고와 쿠폰을 돌려준다`() {
+        val userId = newUser()
+        val productId = product(price = 20_000, stock = 2)
+        val userCouponId = couponFor(userId)
+        val orderId = orderIdOf(placeOrder(userId = userId, productId = productId, quantity = 2))
+        prepare(userId = userId, orderId = orderId, userCouponId = userCouponId)
+        stock(productId) shouldBe 0
+        couponStatus(userId = userId, userCouponId = userCouponId) shouldBe "RESERVED"
+
+        eventually(60_000) {
+            orderView(userId = userId, orderId = orderId)["status"] shouldBe "EXPIRED"
+            couponStatus(userId = userId, userCouponId = userCouponId) shouldBe "ISSUED"
+        }
+        stock(productId) shouldBe 2
+        eventually {
+            notifications(userId).map { notification -> notification["type"] to notification["status"] } shouldBe
+                listOf("ORDER_EXPIRED" to "SENT")
+        }
+        consistent()
+    }
+
+    companion object {
+        private const val PASSWORD = "password-1234"
+
+        private val users = AtomicLong(System.currentTimeMillis() % 1_000_000 * 1_000)
+    }
+}

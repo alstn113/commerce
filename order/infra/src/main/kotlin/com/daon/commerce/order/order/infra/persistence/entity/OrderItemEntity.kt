@@ -1,0 +1,19 @@
+package com.daon.commerce.order.order.infra.persistence.entity
+
+import jakarta.persistence.Entity
+import jakarta.persistence.GeneratedValue
+import jakarta.persistence.GenerationType
+import jakarta.persistence.Id
+import jakarta.persistence.Table
+
+@Entity
+@Table(name = "order_items")
+class OrderItemEntity(
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    var id: Long? = null,
+    var orderId: Long,
+    var productId: Long,
+    var unitPrice: Long,
+    var quantity: Int,
+)

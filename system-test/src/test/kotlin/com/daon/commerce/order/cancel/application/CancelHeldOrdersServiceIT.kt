@@ -1,0 +1,106 @@
+package com.daon.commerce.order.cancel.application
+
+import com.daon.commerce.order.cancel.application.dto.CancelOrderCommand
+import com.daon.commerce.order.common.domain.CancelFault
+import com.daon.commerce.order.outbox.domain.CouponCommandType
+import com.daon.commerce.system.support.AbstractIntegrationTest
+import com.daon.commerce.system.support.TestClock
+import io.kotest.matchers.shouldBe
+import org.junit.jupiter.api.Test
+import java.time.Duration
+
+class CancelHeldOrdersServiceIT : AbstractIntegrationTest() {
+    @Test
+    fun `쿠폰 확정이 거절된 주문은 승인을 취소하고 쿠폰을 푼다`() {
+        val productId = product(20_000, stock = 5)
+        val userCouponId = issued(
+            templateId = template(),
+            userId = 1,
+        )
+        val orderId = orderOf(1, productId to 1)
+        val attemptId = pay(
+            orderId = orderId,
+            userId = 1,
+            userCouponId = userCouponId,
+        ).attemptId!!
+        replaceConfirmDiscount(2999)
+        relayAll()
+        orderStatus(orderId) shouldBe "HOLD"
+        usageStatus("${attemptId}_$userCouponId") shouldBe "CONFIRM_REJECTED"
+
+        cancelHeldOrdersService()
+        orderStatus(orderId) shouldBe "CANCELED"
+        fakeTossPayments.canceledAmount(attemptId) shouldBe 17_000L
+        relayAll()
+        usageStatus("${attemptId}_$userCouponId") shouldBe "RELEASED"
+        couponStatus(userCouponId) shouldBe "ISSUED"
+        stock(productId) shouldBe 5
+    }
+
+    @Test
+    fun `일부 취소된 주문이 보류되면 남은 금액만 승인 취소한다`() {
+        val userCouponId = issued(
+            templateId = template(value = 3_000),
+            userId = 1,
+        )
+        val orderId = orderOf(1, product(10_000) to 2)
+        faultyCouponCommandPublisher.fail(CouponCommandType.CONFIRM)
+        val attemptId = pay(
+            orderId = orderId,
+            userId = 1,
+            userCouponId = userCouponId,
+        ).attemptId!!
+        relayAll()
+        val itemId = units(orderId).first().itemId
+        val refunded = cancelOrderService(
+            CancelOrderCommand(
+                orderId = orderId,
+                userId = 1,
+                quantities = mapOf(itemId to 1),
+                fault = CancelFault.CUSTOMER,
+            ),
+        )
+        replaceConfirmDiscount(1)
+        TestClock.advance(Duration.ofMinutes(1))
+        relayAll()
+        orderStatus(orderId) shouldBe "HOLD"
+
+        cancelHeldOrdersService()
+        orderStatus(orderId) shouldBe "CANCELED"
+        fakeTossPayments.canceledAmount(attemptId) shouldBe 17_000L
+        refunded shouldBe 8_500L
+    }
+
+    @Test
+    fun `다른 경로가 이미 전액 취소한 결제는 보류 취소가 성공으로 보고 주문을 닫는다`() {
+        val userCouponId = issued(
+            templateId = template(),
+            userId = 1,
+        )
+        val orderId = orderOf(1, product(20_000) to 1)
+        val attemptId = pay(
+            orderId = orderId,
+            userId = 1,
+            userCouponId = userCouponId,
+        ).attemptId!!
+        replaceConfirmDiscount(1)
+        relayAll()
+        orderStatus(orderId) shouldBe "HOLD"
+        fakeTossPayments.cancel(
+            paymentKey = paymentKey(attemptId),
+            cancelReason = "운영자 수동 취소",
+            cancelAmount = 17_000,
+            idempotencyKey = "manual:1",
+        )
+        cancelHeldOrdersService()
+        orderStatus(orderId) shouldBe "CANCELED"
+        fakeTossPayments.canceledAmount(attemptId) shouldBe 17_000L
+    }
+
+    private fun replaceConfirmDiscount(discountAmount: Long) {
+        orderDatabase
+            .sql("UPDATE outbox SET payload = ? WHERE command = 'confirm'")
+            .param("{\"discountAmount\":$discountAmount,\"seq\":2}")
+            .update()
+    }
+}
