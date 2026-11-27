@@ -65,7 +65,7 @@ java -jar gateway-service.jar   # 업스트림은 spring.cloud.discovery.client.
 | `order/core/.../payment/application/ReceiveCouponReplyService.kt`, `order/app/.../payment/presentation/consumer/CouponReplyListener.kt` | 쿠폰 결과를 outbox 행에 조건부로 반영하고 후속 처리(해제 완료·보상 사건·보류) |
 | `coupon/app/.../usage/presentation/consumer/UsageCommandListener.kt` | 서명 검증 → 확정·해제·복원 Service → 결과 발행 → ack |
 | `coupon/core/.../usage/application/ReserveCouponService.kt` 외 `*UsageService.kt` | reserve·confirm·release·restore, 명령 기록, 묘비 |
-| `coupon/core/.../usage/domain/CouponUsage.kt`, `UsageRules.kt` | 사용 상태와 확정·해제·복원 판단 |
+| `coupon/core/.../usage/domain/CouponUsage.kt`, `UsageStatus.kt` | 사용 기록과 상태 값. 확정·해제·복원 판단은 위 `*UsageService.kt`가 직접 합니다 |
 | `coupon/core/.../firstcome/application/EnterFirstComeService.kt`, `IssueFirstComeService.kt` | 선착순 접수와 최종 발급(한도 조건부 증가, 1인 1장) |
 | `notification/core/.../application/ReceiveOrderEventService.kt`, `DispatchNotificationsService.kt` | inbox 중복 제거와 임대 기반 발송·재시도 |
 | `notification/app/.../config/KafkaConsumerConfig.kt` | Kafka 오류 처리기·DLT |
