@@ -69,13 +69,16 @@
 
 ```
 <서비스>/core/src/main/kotlin/commerce/<서비스>/<도메인>/
-  domain/                      도메인 모델·규칙. Spring을 모릅니다
+  domain/                      도메인 모델·규칙. JPA·Spring을 모릅니다
+  domain/service/              도메인 서비스(여러 domain 객체가 함께 필요한 규칙)
   application/                 Service(유스케이스 하나) · Handler(여러 Service가 함께 쓰는 조율)
   application/port/            밖으로 나가는 인터페이스(저장소·PG·쿠폰 HTTP·발행·잠금)
   application/dto/             Command · Result
   application/exception/       그 도메인의 예외(BaseException은 common/application/exception/)
 <서비스>/infra/src/main/kotlin/commerce/<서비스>/<도메인>/infra/
-  persistence/                 Jdbc 구현(port 구현)
+  persistence/                 port 구현(XxxPersistenceAdapter)
+  persistence/entity/          JPA 엔티티(XxxEntity)
+  persistence/repository/      Spring Data(XxxJpaRepository) · Querydsl(XxxQueryRepository)
   kafka/ · redis/ · toss/ · coupon/   외부 연동. 폴더 이름은 연동 대상
   <연동>/dto/                   외부와 주고받는 Message · 외부 API Request·Response
 <서비스>/app/src/main/kotlin/commerce/<서비스>/
@@ -100,3 +103,11 @@
 - 여러 Service가 같은 조율을 쓰면 Handler로 뺍니다(`PaymentResultHandler`). Handler는 트랜잭션 경계를 갖지 않고 부르는 Service의 트랜잭션 안에서 돕니다.
 - 트랜잭션은 Service의 `@Transactional`이 정합니다. 외부 호출(PG·쿠폰 HTTP)은 잠금을 쥔 트랜잭션 안에서 하지 않습니다.
 - 도메인 규칙(상태 전이, 금액 계산, 판정)은 `domain`의 객체가 갖고, Service는 불러서 조립만 합니다.
+
+## domain과 entity, 도메인 서비스
+
+- **domain 모델과 JPA 엔티티는 다른 클래스입니다.** domain 모델(`Order`, `PaymentAttempt`)은 `domain/`에 두고 JPA·Spring을 모릅니다. 엔티티(`OrderEntity`)는 `infra/persistence/entity/`에 두고, `toDomain()`과 `OrderEntity.from(order)`로 옮깁니다. application은 엔티티를 모르고 port로 domain 모델만 주고받습니다.
+- **domain 모델이 자기 규칙을 갖습니다.** 상태 전이(`order.startPaying()`), 금액 계산, 한 객체 안에서 끝나는 판정은 그 객체의 메서드입니다.
+- **한 객체가 혼자 정할 수 없는 규칙은 도메인 서비스로 뺍니다.** 여러 domain 객체가 함께 필요한 규칙(주문 품목별 할인 안분, 재고와 반환 수량으로 주문 가능 판정, 쿠폰 사용 확정·해제 판단, 재시도 간격 계산)입니다. 이름은 하는 일로 짓고(`DiscountAllocator`, `StockAvailabilityPolicy`, `UsageTransitionPolicy`) `domain/service/`에 둡니다.
+- 도메인 서비스는 상태가 없고 port·저장소·Spring을 모릅니다. 값을 받아 값을 돌려줍니다. 저장소를 읽어야 하면 application Service가 읽어서 넘깁니다.
+- application Service에는 「읽고 → domain에 묻고 → 저장하고 → 내보내는」 순서만 남깁니다. Service 안에 `if`로 업무 규칙을 판단하고 있으면 domain 객체나 도메인 서비스로 옮길 자리입니다.
