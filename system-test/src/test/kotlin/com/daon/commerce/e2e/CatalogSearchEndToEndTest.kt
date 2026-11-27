@@ -14,10 +14,10 @@ class CatalogSearchEndToEndTest {
     fun `관리자가 만든 상품이 gateway를 통해 검색되고 가격 변경과 삭제가 반영된다`() {
         check(environment.catalogUrl.isNotBlank())
         val operator = gateway.withToken(operatorToken())
-        val keyword = "searchable${System.nanoTime()}"
+        val keyword = "3searchable${System.nanoTime()}"
         val productId = (
             operator
-                .post(path = "/products", body = mapOf("name" to keyword, "price" to 20_000, "stock" to 3))
+                .post(path = "/products", body = mapOf("name" to keyword, "price" to 20_000, "stock" to INITIAL_STOCK))
                 .map["productId"] as Number
             ).toLong()
 
@@ -65,6 +65,7 @@ class CatalogSearchEndToEndTest {
     }
 
     companion object {
+        private const val INITIAL_STOCK = 3
         private const val PASSWORD = "password-1234"
         private const val SEARCH_TIMEOUT_MILLIS = 60_000L
     }
