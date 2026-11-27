@@ -4,7 +4,7 @@ import com.daon.commerce.coupon.usage.application.dto.PublishUsageResultCommand
 import com.daon.commerce.coupon.usage.application.port.UsageResultPublishPort
 import java.util.concurrent.atomic.AtomicInteger
 
-class FaultyUsageResultPublisher(private val delegate: UsageResultPublishPort) : UsageResultPublishPort {
+class FaultyUsageResultPublisher(private val usageResultPublishPort: UsageResultPublishPort) : UsageResultPublishPort {
     private val failureCounter = AtomicInteger()
 
     @Volatile var failing = false
@@ -24,6 +24,6 @@ class FaultyUsageResultPublisher(private val delegate: UsageResultPublishPort) :
             failureCounter.incrementAndGet()
             throw IllegalStateException("broker unavailable")
         }
-        delegate.publish(command)
+        usageResultPublishPort.publish(command)
     }
 }

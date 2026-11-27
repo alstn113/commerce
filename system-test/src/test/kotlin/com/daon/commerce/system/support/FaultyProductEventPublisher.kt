@@ -4,7 +4,9 @@ import com.daon.commerce.order.product.application.port.ProductEventPublishPort
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.atomic.AtomicInteger
 
-class FaultyProductEventPublisher(private val delegate: ProductEventPublishPort) : ProductEventPublishPort {
+class FaultyProductEventPublisher(
+    private val productEventPublishPort: ProductEventPublishPort,
+) : ProductEventPublishPort {
     val failNext = AtomicInteger()
 
     override fun publish(
@@ -14,6 +16,6 @@ class FaultyProductEventPublisher(private val delegate: ProductEventPublishPort)
         if (failNext.getAndUpdate { remaining -> maxOf(0, remaining - 1) } > 0) {
             return CompletableFuture.failedFuture<Unit>(IllegalStateException("broker unavailable"))
         }
-        return delegate.publish(key, value)
+        return productEventPublishPort.publish(key, value)
     }
 }

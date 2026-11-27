@@ -87,6 +87,11 @@ class CodeRuleTest :
                 violations.shouldBeEmpty()
             }
 
+            it("의존성 선언을 읽었다") {
+                sourceFiles.sumOf { sourceFile -> sourceFile.lines.sumOf { line -> findDependencies(line).size } }
+                    .shouldBeGreaterThan(300)
+            }
+
             it("주입받는 의존성의 이름은 타입 이름 그대로다") {
                 val violations = sourceFiles.flatMap { sourceFile ->
                     sourceFile.lines
@@ -146,6 +151,25 @@ class CodeRuleTest :
                     "): Boolean",
                 )
                 findExpressionBodyLines(lines).shouldBeEmpty()
+            }
+
+            it("한 줄 생성자에 몰린 의존성의 이름도 검사한다") {
+                val line = "class Placement(private val orderRepo: OrderRepository, private val clock: Clock) {"
+                findShortenedDependencyNames(line) shouldBe listOf("orderRepo: OrderRepository")
+            }
+
+            it("한 줄 생성자의 마지막 의존성과 여러 줄 생성자의 의존성도 검사한다") {
+                val oneLine = "class Placement(private val clock: Clock, private val orderRepo: OrderRepository) {"
+                findShortenedDependencyNames(oneLine) shouldBe listOf("orderRepo: OrderRepository")
+                findShortenedDependencyNames("    private val orderRepo: OrderRepository,") shouldBe
+                    listOf("orderRepo: OrderRepository")
+                findShortenedDependencyNames("    private val orderRepo: OrderRepository") shouldBe
+                    listOf("orderRepo: OrderRepository")
+            }
+
+            it("타입 이름 그대로 쓴 의존성과 접미어가 없는 타입은 통과시킨다") {
+                val line = "class Placement(private val orderRepository: OrderRepository, private val clock: Clock) {"
+                findShortenedDependencyNames(line).shouldBeEmpty()
             }
 
             it("여러 줄 문자열 안의 // 는 주석으로 보지 않는다") {
@@ -224,7 +248,8 @@ private val SHORT_NAME_PATTERNS =
 
 private val DEPENDENCY_PATTERN =
     Regex(
-        "(?:(?:private|protected)\\s+val|lateinit\\s+var)\\s+([a-z][A-Za-z0-9]*)\\s*:\\s*([A-Z][A-Za-z0-9]*)\\s*[,)]?\\s*$",
+        "(?:(?:private|protected)\\s+val|lateinit\\s+var)\\s+([a-z][A-Za-z0-9]*)\\s*:\\s*([A-Z][A-Za-z0-9]*)" +
+            "(?=\\s*(?:[,)]|$))",
     )
 
 private fun findRootDirectory(): File {
@@ -354,18 +379,22 @@ private fun findShortNames(line: String): List<String> {
         .filter { name -> name !in ALLOWED_SHORT_NAMES }
 }
 
+private fun findDependencies(line: String): List<Pair<String, String>> {
+    return DEPENDENCY_PATTERN
+        .findAll(removeStringLiterals(line))
+        .map { match -> match.groupValues[1] to match.groupValues[2] }
+        .filter { dependency -> DEPENDENCY_TYPE_SUFFIXES.any { suffix -> dependency.second.endsWith(suffix) } }
+        .toList()
+}
+
 private fun findShortenedDependencyNames(line: String): List<String> {
-    val match = DEPENDENCY_PATTERN.find(removeStringLiterals(line)) ?: return emptyList()
-    val name = match.groupValues[1]
-    val typeName = match.groupValues[2]
-    if (DEPENDENCY_TYPE_SUFFIXES.none { suffix -> typeName.endsWith(suffix) }) {
-        return emptyList()
-    }
-    val expectedName = typeName.replaceFirstChar { character -> character.lowercaseChar() }
-    if (name == expectedName) {
-        return emptyList()
-    }
-    return listOf("$name: $typeName")
+    return findDependencies(line)
+        .filter { dependency -> dependency.first != toExpectedDependencyName(dependency.second) }
+        .map { dependency -> "${dependency.first}: ${dependency.second}" }
+}
+
+private fun toExpectedDependencyName(typeName: String): String {
+    return typeName.replaceFirstChar { character -> character.lowercaseChar() }
 }
 
 private fun findTopLevelTypeNames(sourceFile: SourceFile): List<String> {
