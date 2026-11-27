@@ -1,5 +1,10 @@
 package commerce.coupon.application
 
+import commerce.coupon.application.dto.ConfirmCommand
+import commerce.coupon.application.dto.UsageCommandResult
+import commerce.coupon.application.dto.UsageOutcome
+import commerce.coupon.application.port.UsageRepository
+import commerce.coupon.application.port.UserCouponRepository
 import commerce.coupon.domain.Seq
 import commerce.coupon.domain.UsageRules
 import commerce.coupon.domain.UsageStatus
@@ -16,23 +21,23 @@ class ConfirmUsageService(
     private val clock: Clock,
 ) {
     @Transactional
-    operator fun invoke(usageId: String, c: ConfirmCommand): Reply {
-        if (c.seq != Seq.CONFIRM) return Reply.error(Reply.BAD_REQUEST, "BAD_SEQ")
+    operator fun invoke(usageId: String, c: ConfirmCommand): UsageCommandResult {
+        if (c.seq != Seq.CONFIRM) return UsageCommandResult(UsageOutcome.BAD_SEQ)
         val hash = log.hash("confirm", usageId, c.discountAmount)
-        val u = usages.lock(usageId) ?: return Reply.error(Reply.NOT_FOUND, "USAGE_NOT_FOUND")
+        val u = usages.lock(usageId) ?: return UsageCommandResult(UsageOutcome.USAGE_NOT_FOUND)
         log.replay(usageId, Seq.CONFIRM, hash)?.let { return it }
         val now = clock.instant()
         return when (UsageRules.confirm(u, c.discountAmount)) {
-            UsageRules.Confirm.NO_RESERVATION -> Reply.error(Reply.CONFLICT, "NO_RESERVATION", "usageStatus" to u.status.name)
+            UsageRules.Confirm.NO_RESERVATION -> UsageCommandResult(UsageOutcome.NO_RESERVATION, usageStatus = u.status)
             UsageRules.Confirm.REJECT_AMOUNT -> {
                 // 완료 결과로 저장해 재전송에도 같은 422를 줍니다.
                 usages.setStatus(usageId, UsageStatus.CONFIRM_REJECTED, now)
-                log.record(usageId, Seq.CONFIRM, "confirm", hash, Reply.error(Reply.UNPROCESSABLE, "AMOUNT_MISMATCH", "reservedDiscount" to u.discount))
+                log.record(usageId, Seq.CONFIRM, "confirm", hash, UsageCommandResult(UsageOutcome.AMOUNT_MISMATCH, reservedDiscount = u.discount))
             }
             UsageRules.Confirm.CONFIRM -> {
                 check(coupons.move(u.userCouponId, u.attemptId, UserCouponStatus.RESERVED, UserCouponStatus.USED))
                 usages.setStatus(usageId, UsageStatus.CONFIRMED, now)
-                log.record(usageId, Seq.CONFIRM, "confirm", hash, Reply.ok("status" to "CONFIRMED"))
+                log.record(usageId, Seq.CONFIRM, "confirm", hash, UsageCommandResult(UsageOutcome.CONFIRMED))
             }
         }
     }

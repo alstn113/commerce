@@ -1,8 +1,8 @@
 package commerce.coupon.infra.persistence
 
-import commerce.coupon.application.FirstComeEntryRepository
-import commerce.coupon.application.FirstComeResult
-import commerce.coupon.application.IssueRequest
+import commerce.coupon.application.dto.FirstComeResult
+import commerce.coupon.application.dto.IssueFirstComeCommand
+import commerce.coupon.application.port.FirstComeEntryRepository
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
 import java.time.Instant
@@ -30,9 +30,9 @@ class JdbcFirstComeEntryRepository(private val db: JdbcClient) : FirstComeEntryR
         db.sql("SELECT status, user_coupon_id FROM first_come_entries WHERE template_id = ? AND user_id = ?").params(templateId, userId)
             .query { rs, _ -> FirstComeResult(rs.getString(1), rs.getObject(2)?.let { (it as Number).toLong() }) }.optional().orElse(null)
 
-    override fun dueForRepublish(now: Instant, limit: Int): List<IssueRequest> =
+    override fun dueForRepublish(now: Instant, limit: Int): List<IssueFirstComeCommand> =
         db.sql("SELECT template_id, user_id, accepted_at FROM first_come_entries WHERE status = 'ACCEPTED' AND next_attempt_at <= ? ORDER BY next_attempt_at LIMIT ?")
-            .params(now.ts(), limit).query { rs, _ -> IssueRequest(rs.getLong(1), rs.getLong(2), rs.getTimestamp(3).toInstant()) }.list()
+            .params(now.ts(), limit).query { rs, _ -> IssueFirstComeCommand(rs.getLong(1), rs.getLong(2), rs.getTimestamp(3).toInstant()) }.list()
 
     /** 다음 시도 = now + 2^횟수 분(최대 30분) */
     override fun markRepublished(templateId: Long, userId: Long, next: Instant): Int {

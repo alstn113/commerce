@@ -23,9 +23,9 @@ import java.sql.DriverManager
 import java.time.Duration
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /** 선착순 발급(49): 통계 행 잠금 아래 잔량·1인 1장 판정. */
 class IssueCouponServiceIT : AbstractIntegrationTest() {

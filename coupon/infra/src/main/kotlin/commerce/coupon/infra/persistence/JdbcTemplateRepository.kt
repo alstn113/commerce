@@ -1,6 +1,7 @@
 package commerce.coupon.infra.persistence
 
-import commerce.coupon.application.TemplateRepository
+import commerce.coupon.application.dto.FirstComeEvent
+import commerce.coupon.application.port.TemplateRepository
 import commerce.coupon.domain.CouponTemplate
 import commerce.coupon.domain.DiscountPolicy
 import org.springframework.jdbc.core.simple.JdbcClient
@@ -33,11 +34,11 @@ class JdbcTemplateRepository(private val db: JdbcClient) : TemplateRepository {
                     rs.getInt(5), rs.getInt(6), rs.getBoolean(7))
             }.single()
 
-    override fun openFirstComeEvents(now: Instant): List<commerce.coupon.application.FirstComeEvent> = db.sql(
+    override fun openFirstComeEvents(now: Instant): List<FirstComeEvent> = db.sql(
         """SELECT id, max_issue_count, created_at, valid_days, waiting_room FROM coupon_templates
            WHERE first_come AND created_at IS NOT NULL AND DATE_ADD(created_at, INTERVAL valid_days + 1 DAY) > ?""",
     ).param(now.ts()).query { rs, _ ->
-        commerce.coupon.application.FirstComeEvent(rs.getLong(1), rs.getInt(2), rs.getTimestamp(3).toInstant().plus(java.time.Duration.ofDays(rs.getInt(4) + 1L)), rs.getBoolean(5))
+        FirstComeEvent(rs.getLong(1), rs.getInt(2), rs.getTimestamp(3).toInstant().plus(java.time.Duration.ofDays(rs.getInt(4) + 1L)), rs.getBoolean(5))
     }.list()
 
     override fun tryIncrementIssueCount(templateId: Long) = db.sql(

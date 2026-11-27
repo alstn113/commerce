@@ -1,7 +1,7 @@
 package commerce.coupon.infra.redis
 
-import commerce.coupon.application.WaitingRoomPort
-import commerce.coupon.application.WaitingRoomPort.Position
+import commerce.coupon.application.port.WaitingRoom.Position
+import commerce.coupon.application.port.WaitingRoom
 import org.springframework.data.redis.core.StringRedisTemplate
 import org.springframework.data.redis.core.script.DefaultRedisScript
 import org.springframework.stereotype.Component
@@ -15,7 +15,7 @@ import java.time.Duration
  * - 입장: 이벤트마다 1초에 한 번만(SET NX PX 1000), 앞에서부터 n명. 서버가 여러 대여도 속도가 곱해지지 않음.
  */
 @Component
-class RedisWaitingRoom(private val redis: StringRedisTemplate) : WaitingRoomPort {
+class RedisWaitingRoom(private val redis: StringRedisTemplate) : WaitingRoom {
     private fun keys(t: Long) = listOf("fc:{$t}:max", "fc:{$t}:count", "fc:{$t}:queue", "fc:{$t}:passes", "fc:{$t}:admit", "fc:{$t}:seq", "fc:{$t}:entries")
 
     // 시각은 모두 Redis TIME(입장권 발급·조회·응모 검증이 한 시계). 앱 서버 시계가 서로 달라도 만료가 어긋나지 않음

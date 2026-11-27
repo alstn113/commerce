@@ -1,5 +1,7 @@
 package commerce.coupon.application
 
+import commerce.coupon.application.dto.FirstComeResult
+import commerce.coupon.application.port.FirstComeEntryRepository
 import commerce.system.support.AbstractIntegrationTest
 import commerce.system.support.Env
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder

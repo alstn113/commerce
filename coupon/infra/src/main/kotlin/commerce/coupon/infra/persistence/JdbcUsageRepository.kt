@@ -1,6 +1,6 @@
 package commerce.coupon.infra.persistence
 
-import commerce.coupon.application.UsageRepository
+import commerce.coupon.application.port.UsageRepository
 import commerce.coupon.domain.CouponUsage
 import commerce.coupon.domain.UsageStatus
 import org.springframework.jdbc.core.simple.JdbcClient

@@ -1,5 +1,6 @@
 package commerce.coupon.application
 
+import commerce.coupon.application.port.CommandLogRepository
 import org.springframework.stereotype.Service
 import java.time.Clock
 import java.time.Duration

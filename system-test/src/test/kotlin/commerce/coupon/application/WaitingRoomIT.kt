@@ -1,6 +1,6 @@
 package commerce.coupon.application
 
-import commerce.coupon.presentation.FixedWindowLimiter
+import commerce.coupon.config.FixedWindowLimiter
 import commerce.system.support.AbstractIntegrationTest
 import commerce.system.support.Env
 import commerce.system.support.TestClock

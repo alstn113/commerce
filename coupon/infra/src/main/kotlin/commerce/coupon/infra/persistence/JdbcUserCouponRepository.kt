@@ -1,9 +1,9 @@
 package commerce.coupon.infra.persistence
 
-import commerce.coupon.application.CouponOwner
-import commerce.coupon.application.ReservableCoupon
-import commerce.coupon.application.UserCouponRepository
-import commerce.coupon.application.UserCouponView
+import commerce.coupon.application.dto.CouponOwner
+import commerce.coupon.application.dto.ReservableCoupon
+import commerce.coupon.application.dto.UserCouponView
+import commerce.coupon.application.port.UserCouponRepository
 import commerce.coupon.domain.DiscountPolicy
 import commerce.coupon.domain.UserCouponStatus
 import org.springframework.jdbc.core.simple.JdbcClient

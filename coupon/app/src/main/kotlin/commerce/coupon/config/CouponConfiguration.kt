@@ -1,0 +1,22 @@
+package commerce.coupon.config
+
+import commerce.coupon.domain.WaitingRoomPolicy
+import org.springframework.beans.factory.annotation.Value
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Configuration
+import java.time.Clock
+import java.time.Duration
+
+@Configuration
+class CouponConfiguration {
+    @Bean
+    @ConditionalOnMissingBean
+    fun clock(): Clock = Clock.systemUTC()
+
+    @Bean
+    fun waitingRoomPolicy(
+        @Value("\${coupon.first-come.admit-per-second:500}") admitPerSecond: Int,
+        @Value("\${coupon.first-come.pass-seconds:60}") passSeconds: Long,
+    ) = WaitingRoomPolicy(admitPerSecond, Duration.ofSeconds(passSeconds))
+}

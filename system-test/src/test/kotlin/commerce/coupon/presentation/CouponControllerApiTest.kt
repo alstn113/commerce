@@ -23,9 +23,9 @@ import java.sql.DriverManager
 import java.time.Duration
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /** 쿠폰 서비스 내부 API 하나(명령 기록·묘비)를 HTTP로. */
 class CouponControllerApiTest : AbstractApiTest() {

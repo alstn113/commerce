@@ -1,7 +1,7 @@
 package commerce.coupon.infra.redis
 
-import commerce.coupon.application.FirstComeGatePort
-import commerce.coupon.application.FirstComeGatePort.Entry
+import commerce.coupon.application.port.FirstComeGate.Entry
+import commerce.coupon.application.port.FirstComeGate
 import org.springframework.data.redis.core.StringRedisTemplate
 import org.springframework.data.redis.core.script.DefaultRedisScript
 import org.springframework.stereotype.Component
@@ -15,7 +15,7 @@ import java.time.Instant
  * 매진 요청은 아무것도 쓰지 않으므로 순번은 한도를 넘지 않습니다. 카운터는 마스터에서(배민 2016: 레플리카 읽기로 과발급).
  */
 @Component
-class RedisFirstComeGate(private val redis: StringRedisTemplate) : FirstComeGatePort {
+class RedisFirstComeGate(private val redis: StringRedisTemplate) : FirstComeGate {
     // 해시태그 {템플릿}: Redis Cluster로 옮겨도 Lua가 쓰는 세 키가 같은 슬롯에 있어야 함(아니면 CROSSSLOT 오류)
     private fun max(t: Long) = "fc:{$t}:max"
     private fun entries(t: Long) = "fc:{$t}:entries"
