@@ -35,8 +35,8 @@ import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
 import io.kotest.matchers.longs.shouldBeGreaterThan as shouldBeGreaterThanL
+import java.util.concurrent.TimeUnit
 
 /** 알림 서비스의 Kafka 소비자: 중복 제거, 따라잡기, DLT, 일시 장애. */
 class OrderEventListenerIT : AbstractIntegrationTest() {

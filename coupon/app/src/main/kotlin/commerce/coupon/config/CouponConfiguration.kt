@@ -1,6 +1,6 @@
 package commerce.coupon.config
 
-import commerce.coupon.domain.WaitingRoomPolicy
+import commerce.coupon.firstcome.domain.WaitingRoomPolicy
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.context.annotation.Bean

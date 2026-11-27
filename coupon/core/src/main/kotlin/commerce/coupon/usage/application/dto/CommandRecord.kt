@@ -1,0 +1,3 @@
+package commerce.coupon.usage.application.dto
+
+data class CommandRecord(val seq: Int, val command: String, val responseStatus: Int)
