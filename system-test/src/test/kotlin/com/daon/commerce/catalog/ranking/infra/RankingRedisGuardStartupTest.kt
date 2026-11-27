@@ -43,6 +43,19 @@ class RankingRedisGuardStartupTest {
     }
 
     @Test
+    fun `접속을 URL로 지정해도 실제 접속 대상이 쿠폰 Redis와 같으면 기동을 거절한다`() {
+        val failure = shouldThrow<Exception> {
+            startCatalog(
+                "--spring.data.redis.url=redis://127.0.0.1:6390",
+                "--catalog.ranking.redis.coupon-host=localhost",
+                "--catalog.ranking.redis.coupon-port=6390",
+            )
+        }
+
+        failure.causes().any { cause -> cause.message?.contains("같은 인스턴스") == true } shouldBe true
+    }
+
+    @Test
     fun `퇴출 정책이 noeviction이 아닌 Redis에는 시작하지 않는다`() {
         GenericContainer("redis:7.4-alpine")
             .withExposedPorts(CatalogContainers.RANKING_REDIS_PORT)
@@ -62,6 +75,36 @@ class RankingRedisGuardStartupTest {
     }
 
     @Test
+    fun `퇴출 정책을 읽을 권한이 없어 확인하지 못하면 기동을 거절한다`() {
+        infoDeniedRedis().use { restrictedRedis ->
+            restrictedRedis.start()
+            val port = restrictedRedis.getMappedPort(CatalogContainers.RANKING_REDIS_PORT)
+
+            val failure = shouldThrow<Exception> {
+                startCatalog(
+                    "--spring.data.redis.host=${restrictedRedis.host}",
+                    "--spring.data.redis.port=$port",
+                )
+            }
+
+            failure.causes().any { cause -> cause.message?.contains("확인하지 못했습니다") == true } shouldBe true
+        }
+    }
+
+    @Test
+    fun `noeviction을 요구하지 않으면 퇴출 정책을 읽지 못해도 시작한다`() {
+        infoDeniedRedis().use { restrictedRedis ->
+            restrictedRedis.start()
+
+            startCatalog(
+                "--spring.data.redis.host=${restrictedRedis.host}",
+                "--spring.data.redis.port=${restrictedRedis.getMappedPort(CatalogContainers.RANKING_REDIS_PORT)}",
+                "--catalog.ranking.redis.require-noeviction=false",
+            ).use { context -> context.isRunning shouldBe true }
+        }
+    }
+
+    @Test
     fun `다른 인스턴스이고 noeviction이면 정상으로 시작한다`() {
         startCatalog(
             "--spring.data.redis.host=${CatalogEnv.rankingRedis.host}",
@@ -69,6 +112,12 @@ class RankingRedisGuardStartupTest {
             "--catalog.ranking.redis.coupon-host=${Env.redis.host}",
             "--catalog.ranking.redis.coupon-port=${Env.redis.getMappedPort(CatalogContainers.RANKING_REDIS_PORT)}",
         ).use { context -> context.isRunning shouldBe true }
+    }
+
+    private fun infoDeniedRedis(): GenericContainer<*> {
+        return GenericContainer("redis:7.4-alpine")
+            .withExposedPorts(CatalogContainers.RANKING_REDIS_PORT)
+            .withCommand("redis-server", "--user", "default", "on", "nopass", "~*", "&*", "+@all", "-info")
     }
 
     private fun startCatalog(vararg arguments: String): ConfigurableApplicationContext {

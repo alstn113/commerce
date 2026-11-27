@@ -55,48 +55,31 @@ class RedisRankingRebuildAdapter(
         buckets: List<Long>,
         now: Instant,
     ): PublishOutcome {
+        val keys = mutableListOf(
+            RankingKeys.lock(RankingLockName.REBUILD),
+            RankingKeys.REBUILDING,
+            RankingKeys.META,
+        )
+        val arguments = mutableListOf(lockToken, runId, now.toEpochMilli().toString())
         for (bucket in buckets) {
+            keys += RankingKeys.temporary(runId, bucket)
+            keys += RankingKeys.bucket(bucket)
             val lifetime = Duration.between(now, rankingPolicy.window.expiresAt(bucket))
-            val keys = listOf(
-                RankingKeys.lock(RankingLockName.REBUILD),
-                RankingKeys.REBUILDING,
-                RankingKeys.temporary(runId, bucket),
-                RankingKeys.bucket(bucket),
-            )
-            val reply = stringRedisTemplate.execute(
-                LuaScripts.rebuildPublish,
-                keys,
-                lockToken,
-                runId,
-                lifetime.toMillis().coerceAtLeast(1).toString(),
-            )
-            if (reply == REJECTED) {
-                return PublishOutcome.REJECTED
-            }
+            arguments += lifetime.toMillis().coerceAtLeast(1).toString()
         }
-        finish(runId = runId, buckets = buckets, readyAt = now.toEpochMilli().toString())
-        return PublishOutcome.PUBLISHED
+        val reply = stringRedisTemplate.execute(LuaScripts.rebuildPublish, keys, *arguments.toTypedArray())
+        return PublishOutcome.valueOf(checkNotNull(reply))
     }
 
     override fun discard(
         runId: String,
         buckets: List<Long>,
     ) {
-        finish(runId = runId, buckets = buckets, readyAt = "")
-    }
-
-    private fun finish(
-        runId: String,
-        buckets: List<Long>,
-        readyAt: String,
-    ) {
-        val keys = listOf(RankingKeys.REBUILDING, RankingKeys.META) +
-            buckets.map { bucket -> RankingKeys.temporary(runId, bucket) }
-        stringRedisTemplate.execute(LuaScripts.rebuildFinish, keys, runId, readyAt)
+        val keys = listOf(RankingKeys.REBUILDING) + buckets.map { bucket -> RankingKeys.temporary(runId, bucket) }
+        stringRedisTemplate.execute(LuaScripts.rebuildDiscard, keys, runId)
     }
 
     companion object {
         private const val READY_AT = "readyAt"
-        private const val REJECTED = "REJECTED"
     }
 }

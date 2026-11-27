@@ -100,6 +100,12 @@ abstract class AbstractRankingTest {
         return rankingPolicy.window.bucketOf(TestClock.instant())
     }
 
+    fun redisCommandCalls(command: String): Long {
+        val stats = CatalogEnv.rankingRedis.execInContainer("redis-cli", "INFO", "commandstats").stdout
+        val line = stats.lines().firstOrNull { text -> text.startsWith("cmdstat_$command:") } ?: return 0L
+        return line.substringAfter("calls=").substringBefore(",").toLong()
+    }
+
     fun <T> concurrently(
         threadCount: Int,
         task: (Int) -> T,

@@ -186,12 +186,6 @@ class PopularSnapshotHotKeyIT : AbstractRankingTest() {
         return loads.get()
     }
 
-    private fun redisCommandCalls(command: String): Long {
-        val stats = CatalogEnv.rankingRedis.execInContainer("redis-cli", "INFO", "commandstats").stdout
-        val line = stats.lines().firstOrNull { text -> text.startsWith("cmdstat_$command:") } ?: return 0L
-        return line.substringAfter("calls=").substringBefore(",").toLong()
-    }
-
     companion object {
         private const val REQUESTS = 200
         private const val LOAD_WAIT_SECONDS = 20L

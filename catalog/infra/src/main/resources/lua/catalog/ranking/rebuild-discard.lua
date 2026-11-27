@@ -1,0 +1,7 @@
+if redis.call('GET', KEYS[1]) == ARGV[1] then
+  redis.call('DEL', KEYS[1])
+end
+for index = 2, #KEYS do
+  redis.call('UNLINK', KEYS[index])
+end
+return 1

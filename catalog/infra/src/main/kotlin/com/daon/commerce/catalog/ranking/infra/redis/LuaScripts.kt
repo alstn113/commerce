@@ -11,7 +11,7 @@ object LuaScripts {
     val rebuildBegin = script("rebuild-begin", Long::class.javaObjectType)
     val rebuildAdd = script("rebuild-add", Long::class.javaObjectType)
     val rebuildPublish = script("rebuild-publish", String::class.java)
-    val rebuildFinish = script("rebuild-finish", Long::class.javaObjectType)
+    val rebuildDiscard = script("rebuild-discard", Long::class.javaObjectType)
 
     private fun <T : Any> script(
         name: String,

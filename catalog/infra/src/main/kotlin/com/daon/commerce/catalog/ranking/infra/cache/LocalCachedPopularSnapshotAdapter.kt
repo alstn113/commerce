@@ -9,6 +9,7 @@ import org.slf4j.LoggerFactory
 import org.springframework.dao.DataAccessException
 import org.springframework.stereotype.Component
 import java.util.Optional
+import java.util.concurrent.atomic.AtomicReference
 
 @Component
 class LocalCachedPopularSnapshotAdapter(
@@ -16,6 +17,7 @@ class LocalCachedPopularSnapshotAdapter(
     popularCacheProperties: PopularCacheProperties,
 ) : PopularSnapshotPort {
     private val log = LoggerFactory.getLogger(javaClass)
+    private val lastReadSnapshot = AtomicReference<PopularSnapshot?>()
     private val cache = Caffeine
         .newBuilder()
         .expireAfterWrite(popularCacheProperties.localTtl)
@@ -32,10 +34,12 @@ class LocalCachedPopularSnapshotAdapter(
 
     private fun load(): Optional<PopularSnapshot> {
         try {
-            return Optional.ofNullable(popularSnapshotRepository.find())
+            val snapshot = popularSnapshotRepository.find()
+            lastReadSnapshot.set(snapshot)
+            return Optional.ofNullable(snapshot)
         } catch (exception: DataAccessException) {
             log.warn("popular snapshot read failed: {}", exception.javaClass.simpleName)
-            return Optional.empty()
+            return Optional.ofNullable(lastReadSnapshot.get())
         }
     }
 

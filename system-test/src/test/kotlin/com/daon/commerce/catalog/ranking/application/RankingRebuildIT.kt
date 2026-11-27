@@ -7,11 +7,13 @@ import com.daon.commerce.catalog.ranking.application.dto.RefreshPopularSnapshotR
 import com.daon.commerce.catalog.ranking.application.port.RankingLockPort
 import com.daon.commerce.catalog.ranking.application.port.RankingRebuildRepository
 import com.daon.commerce.catalog.ranking.domain.ApplyOutcome
+import com.daon.commerce.catalog.ranking.domain.PublishOutcome
 import com.daon.commerce.catalog.ranking.domain.RankingLockName
 import com.daon.commerce.catalog.ranking.domain.SaleDirection
 import com.daon.commerce.catalog.ranking.domain.SoldItem
 import com.daon.commerce.catalog.ranking.infra.redis.RankingKeys
 import com.daon.commerce.system.support.AbstractRankingTest
+import com.daon.commerce.system.support.CatalogEnv
 import com.daon.commerce.system.support.OrderRankingStub.StubOrder
 import com.daon.commerce.system.support.RankingEnv
 import com.daon.commerce.system.support.TestClock
@@ -25,6 +27,7 @@ import io.kotest.matchers.string.shouldContain
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import java.time.Duration
+import java.time.temporal.ChronoUnit
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
@@ -177,6 +180,86 @@ class RankingRebuildIT : AbstractRankingTest() {
         bucketScores(currentBucket()) shouldBe mapOf(999L to 7L)
         bean(RankingRebuildRepository::class.java).readyAt().shouldBeNull()
         stringRedisTemplate.keys("${RankingKeys.TEMPORARY_PREFIX}*").shouldBeEmpty()
+        stringRedisTemplate.hasKey(RankingKeys.REBUILDING) shouldBe false
+    }
+
+    @Test
+    fun `락이 만료돼 교체가 거절되면 어느 버킷도 바뀌지 않고 이전 준비 시각도 그대로다`() {
+        markReady()
+        val previousReadyAt = checkNotNull(bean(RankingRebuildRepository::class.java).readyAt())
+        order("a1", hoursAgo = 0, 101L to 3L)
+        order("a2", hoursAgo = 2, 102L to 4L)
+        order("a3", hoursAgo = 5, 103L to 5L)
+        apply(items = listOf(901L to 7L))
+        apply(paidAt = TestClock.instant().minus(Duration.ofHours(2)), items = listOf(902L to 8L))
+        apply(paidAt = TestClock.instant().minus(Duration.ofHours(5)), items = listOf(903L to 9L))
+        val buckets = rankingPolicy.window.bucketsAt(TestClock.instant())
+        val liveBefore = buckets.associateWith { bucket -> bucketScores(bucket) }
+        TestClock.advance(Duration.ofMinutes(1))
+        orderStub.salesRequests.clear()
+        orderStub.onSalesRequest = { requestNumber ->
+            if (requestNumber == buckets.size) {
+                stringRedisTemplate.delete(RankingKeys.lock(RankingLockName.REBUILD))
+            }
+        }
+
+        rebuildRankingService(RebuildRankingCommand()) shouldBe RebuildRankingResult.FAILED
+
+        buckets.associateWith { bucket -> bucketScores(bucket) } shouldBe liveBefore
+        bean(RankingRebuildRepository::class.java).readyAt() shouldBe previousReadyAt
+        stringRedisTemplate.keys("${RankingKeys.TEMPORARY_PREFIX}*").shouldBeEmpty()
+        stringRedisTemplate.hasKey(RankingKeys.REBUILDING) shouldBe false
+    }
+
+    @Test
+    fun `락을 잃은 사이 다른 재구축이 시작됐으면 이전 실행의 교체는 거절되고 새 실행의 표시를 지우지 않는다`() {
+        val repository = bean(RankingRebuildRepository::class.java)
+        val lockPort = bean(RankingLockPort::class.java)
+        val buckets = rankingPolicy.window.bucketsAt(TestClock.instant())
+        apply(items = listOf(901L to 7L))
+        val firstToken = checkNotNull(lockPort.acquire(RankingLockName.REBUILD, Duration.ofSeconds(30)))
+        repository.begin(runId = "first-run", lockToken = firstToken) shouldBe true
+        repository.addPage("first-run", buckets.last(), listOf(SoldItem(productId = 101L, quantity = 3L))) shouldBe true
+        stringRedisTemplate.delete(RankingKeys.lock(RankingLockName.REBUILD))
+        val secondToken = checkNotNull(lockPort.acquire(RankingLockName.REBUILD, Duration.ofSeconds(30)))
+        repository.begin(runId = "second-run", lockToken = secondToken) shouldBe true
+
+        repository.publish(
+            runId = "first-run",
+            lockToken = firstToken,
+            buckets = buckets,
+            now = TestClock.instant(),
+        ) shouldBe PublishOutcome.REJECTED
+        repository.discard(runId = "first-run", buckets = buckets)
+
+        bucketScores(currentBucket()) shouldBe mapOf(901L to 7L)
+        repository.readyAt().shouldBeNull()
+        stringRedisTemplate.opsForValue().get(RankingKeys.REBUILDING) shouldBe "second-run"
+    }
+
+    @Test
+    fun `교체는 락 확인부터 준비 시각 기록까지 Redis 스크립트 한 번으로 실행한다`() {
+        markReady()
+        val repository = bean(RankingRebuildRepository::class.java)
+        val buckets = rankingPolicy.window.bucketsAt(TestClock.instant())
+        val token = checkNotNull(
+            bean(RankingLockPort::class.java).acquire(RankingLockName.REBUILD, Duration.ofSeconds(30)),
+        )
+        repository.begin(runId = "single-run", lockToken = token) shouldBe true
+        repository.addPage("single-run", buckets.last(), listOf(SoldItem(productId = 101L, quantity = 3L))) shouldBe
+            true
+        CatalogEnv.rankingRedis.execInContainer("redis-cli", "CONFIG", "RESETSTAT")
+
+        repository.publish(
+            runId = "single-run",
+            lockToken = token,
+            buckets = buckets,
+            now = TestClock.instant(),
+        ) shouldBe PublishOutcome.PUBLISHED
+
+        redisCommandCalls("evalsha") shouldBe 1L
+        scores() shouldBe mapOf(101L to 3L)
+        repository.readyAt() shouldBe TestClock.instant().truncatedTo(ChronoUnit.MILLIS)
         stringRedisTemplate.hasKey(RankingKeys.REBUILDING) shouldBe false
     }
 
