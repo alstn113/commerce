@@ -8,11 +8,21 @@ import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
 
 @Component
-class InboxPersistenceAdapter(private val inbox: InboxJpaRepository) : InboxRepository {
+class InboxPersistenceAdapter(private val inboxJpaRepository: InboxJpaRepository) : InboxRepository {
     @Transactional
-    override fun insertIfNew(e: OrderEvent, receivedAt: Instant) =
-        inbox.insertIgnore(e.eventId, e.orderId, e.type, e.occurredAt, receivedAt) == 1
+    override fun insertIfNew(event: OrderEvent, receivedAt: Instant): Boolean {
+        val inserted = inboxJpaRepository.insertIgnore(
+            eventId = event.eventId,
+            orderId = event.orderId,
+            type = event.type,
+            occurredAt = event.occurredAt,
+            receivedAt = receivedAt,
+        )
+        return inserted == 1
+    }
 
     @Transactional
-    override fun purge(before: Instant, limit: Int) = inbox.purge(before, limit)
+    override fun purge(before: Instant, limit: Int): Int {
+        return inboxJpaRepository.purge(before, limit)
+    }
 }

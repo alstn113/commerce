@@ -1,5 +1,6 @@
 package commerce.notification.application
 
+import commerce.notification.application.dto.PendingNotification
 import commerce.notification.application.port.MessageSenderPort
 import commerce.notification.application.port.NotificationRepository
 import commerce.notification.domain.NotificationStatus
@@ -9,56 +10,114 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
 import java.time.Duration
+import java.time.Instant
 import java.util.UUID
 
-/**
- * 발송: 집기(임대) → 업체 호출(커넥션 없이) → 기록. 실패하면 백오프 재시도, 한도를 넘으면 DEAD.
- * DEAD는 "보낼 수 없는 알림"의 실패함이고, Kafka DLT는 "읽을 수 없는 메시지"의 실패함입니다.
- */
 @Service
 class DispatchNotificationsService(
-    private val notifications: NotificationRepository,
-    private val sender: MessageSenderPort,
+    private val notificationRepository: NotificationRepository,
+    private val messageSenderPort: MessageSenderPort,
     private val clock: Clock,
-    private val tx: TransactionTemplate,
-    private val policy: DispatchPolicy,
+    private val transactionTemplate: TransactionTemplate,
+    private val dispatchPolicy: DispatchPolicy,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    operator fun invoke(limit: Int = 50): Int {
+    operator fun invoke(): Int {
         val token = UUID.randomUUID().toString()
         val leaseUntil = clock.instant().plus(LEASE)
-        val rows = tx.execute { notifications.claim(limit, clock.instant(), leaseUntil, token) }!!
-        for (n in rows) {
-            // 임대는 묶음 전체에 하나입니다. 남은 임대가 발송 한 번 시간보다 짧으면 멈춥니다: 남은 행은 기한이 지나면
-            // 다른 인스턴스가 집는데, 그 뒤에 내가 보내면 같은 알림이 두 번 나갑니다.
-            if (clock.instant().plus(SEND_TIMEOUT).isAfter(leaseUntil)) break
-            // 알림은 순서를 보장하지 않는 채널입니다(FCM·SMS도 순서 보장 없음). 대신 너무 늦은 알림은 보내지 않습니다:
-            // 업체 장애로 30분 뒤에 "결제 완료"가 가면 그사이 취소된 주문과 엇갈려 혼란만 줍니다(Uber RAMEN TTL, LinkedIn ATC 만료 폐기).
-            if (n.occurredAt != null && n.occurredAt.plus(TTL).isBefore(clock.instant())) {
-                log.warn("notification {} dropped: {} old, not sent", n.id, Duration.between(n.occurredAt, clock.instant()))
-                notifications.markFailed(n.id, token, NotificationStatus.DEAD, clock.instant(), "STALE")
+        val claimed = transactionTemplate.execute {
+            notificationRepository.claim(
+                limit = BATCH_SIZE,
+                now = clock.instant(),
+                leaseUntil = leaseUntil,
+                token = token,
+            )
+        } ?: emptyList()
+        for (notification in claimed) {
+            if (clock.instant().plus(SEND_TIMEOUT).isAfter(leaseUntil)) {
+                break
+            }
+            if (RetryPolicy.isExpired(notification.occurredAt, clock.instant())) {
+                dropExpired(notification, token)
                 continue
             }
-            val error = try { sender.send(n.userId, n.message, "notification-${n.id}"); null } catch (e: Exception) { e.message ?: "error" }
-            val now = clock.instant()
-            val recorded = if (error == null) {
-                notifications.markSent(n.id, token, now)
-            } else {
-                val next = RetryPolicy.afterFailure(n.attempts, policy.maxAttempts)
-                if (next == NotificationStatus.DEAD) log.error("ALERT notification {} dead after {} attempts: {}", n.id, n.attempts + 1, error)
-                notifications.markFailed(n.id, token, next, now.plus(RetryPolicy.backoff(n.attempts)), error.take(200))
-            }
-            if (!recorded) log.warn("notification {} lease lost before recording (sent={}): another dispatcher may send it again", n.id, error == null)
+            dispatch(notification, token)
         }
-        return rows.size
+        return claimed.size
+    }
+
+    private fun dropExpired(notification: PendingNotification, token: String) {
+        val now = clock.instant()
+        log.warn(
+            "notification {} dropped: {} old, not sent",
+            notification.id,
+            Duration.between(notification.occurredAt, now),
+        )
+        notificationRepository.markFailed(
+            id = notification.id,
+            token = token,
+            status = NotificationStatus.DEAD,
+            nextAttemptAt = now,
+            error = EXPIRED_ERROR,
+        )
+    }
+
+    private fun dispatch(notification: PendingNotification, token: String) {
+        val error = sendOrError(notification)
+        val now = clock.instant()
+        val recorded = if (error == null) {
+            notificationRepository.markSent(id = notification.id, token = token, now = now)
+        } else {
+            recordFailure(notification = notification, token = token, now = now, error = error)
+        }
+        if (!recorded) {
+            log.warn(
+                "notification {} lease lost before recording (sent={}): another dispatcher may send it again",
+                notification.id,
+                error == null,
+            )
+        }
+    }
+
+    private fun sendOrError(notification: PendingNotification): String? {
+        return try {
+            messageSenderPort.send(
+                userId = notification.userId,
+                message = notification.message,
+                idempotencyKey = "notification-${notification.id}",
+            )
+            null
+        } catch (exception: Exception) {
+            exception.message ?: UNKNOWN_ERROR
+        }
+    }
+
+    private fun recordFailure(notification: PendingNotification, token: String, now: Instant, error: String): Boolean {
+        val next = RetryPolicy.afterFailure(notification.attempts, dispatchPolicy.maxAttempts)
+        if (next == NotificationStatus.DEAD) {
+            log.error(
+                "ALERT notification {} dead after {} attempts: {}",
+                notification.id,
+                notification.attempts + 1,
+                error,
+            )
+        }
+        return notificationRepository.markFailed(
+            id = notification.id,
+            token = token,
+            status = next,
+            nextAttemptAt = now.plus(RetryPolicy.backoff(notification.attempts)),
+            error = error.take(LAST_ERROR_MAX_LENGTH),
+        )
     }
 
     companion object {
+        const val BATCH_SIZE = 50
+        const val LAST_ERROR_MAX_LENGTH = 200
+        const val EXPIRED_ERROR = "STALE"
+        const val UNKNOWN_ERROR = "error"
         val LEASE: Duration = Duration.ofSeconds(30)
-        /** 실제 업체 어댑터의 요청 제한 시간은 이 값 이하여야 합니다(임대 안에서 끝나게). */
         val SEND_TIMEOUT: Duration = Duration.ofSeconds(5)
-        /** 사건 뒤 이만큼 지나도 못 보냈으면 버림 */
-        val TTL: Duration = Duration.ofMinutes(30)
     }
 }

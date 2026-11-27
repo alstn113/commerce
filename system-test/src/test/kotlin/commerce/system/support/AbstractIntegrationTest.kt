@@ -73,8 +73,8 @@ abstract class AbstractIntegrationTest {
     @Autowired lateinit var couponFaults: FaultyCouponHttp
     @Autowired lateinit var pg: FakeTossPayments
     @Autowired lateinit var eventFaults: FaultyEventPublisher
-    val sender get() = Env.notificationApp.getBean(commerce.notification.infra.sender.FakeMessageSender::class.java)
-    val dispatcher get() = Env.notificationApp.getBean(commerce.notification.application.DispatchNotificationsService::class.java)
+    val fakeMessageSender get() = Env.notificationApp.getBean(commerce.notification.infra.sender.FakeMessageSender::class.java)
+    val dispatchNotificationsService get() = Env.notificationApp.getBean(commerce.notification.application.DispatchNotificationsService::class.java)
 
     /** 테스트가 직접 쿠폰 서비스를 부를 때(관리 API·상태 확인). 장애 주입을 거치지 않습니다. */
     val coupon: CouponHttp by lazy { RestCouponHttp(Env.couponUrl) }
@@ -105,7 +105,7 @@ abstract class AbstractIntegrationTest {
         couponFaults.reset()
         pg.reset()
         eventFaults.failNext.set(0)
-        sender.reset()
+        fakeMessageSender.reset()
     }
 
     // ---- 도우미 ----

@@ -1,11 +1,27 @@
 package commerce.notification.domain
 
 import java.time.Duration
+import java.time.Instant
 
-/** 발송 실패 뒤 다음 상태: 한도를 넘으면 DEAD(사람이 보는 실패함), 아니면 지수 백오프로 다시. */
 object RetryPolicy {
-    fun afterFailure(attemptsSoFar: Int, maxAttempts: Int): NotificationStatus =
-        if (attemptsSoFar + 1 >= maxAttempts) NotificationStatus.DEAD else NotificationStatus.PENDING
+    val EXPIRY: Duration = Duration.ofMinutes(30)
+    private const val MAX_BACKOFF_EXPONENT = 6
 
-    fun backoff(attemptsSoFar: Int): Duration = Duration.ofSeconds(1L shl minOf(attemptsSoFar, 6))
+    fun afterFailure(attemptsSoFar: Int, maxAttempts: Int): NotificationStatus {
+        if (attemptsSoFar + 1 >= maxAttempts) {
+            return NotificationStatus.DEAD
+        }
+        return NotificationStatus.PENDING
+    }
+
+    fun backoff(attemptsSoFar: Int): Duration {
+        return Duration.ofSeconds(1L shl minOf(attemptsSoFar, MAX_BACKOFF_EXPONENT))
+    }
+
+    fun isExpired(occurredAt: Instant?, now: Instant): Boolean {
+        if (occurredAt == null) {
+            return false
+        }
+        return occurredAt.plus(EXPIRY).isBefore(now)
+    }
 }

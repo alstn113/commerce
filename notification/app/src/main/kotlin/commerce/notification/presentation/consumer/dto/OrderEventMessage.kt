@@ -1,6 +1,7 @@
 package commerce.notification.presentation.consumer.dto
 
-import commerce.notification.domain.OrderEvent
+import commerce.notification.application.dto.ReceiveOrderEventCommand
+import commerce.notification.application.exception.InvalidOrderEventMessageException
 import java.time.Instant
 
 data class OrderEventMessage(
@@ -11,12 +12,21 @@ data class OrderEventMessage(
     val occurredAt: String,
     val data: Map<String, Any?>? = null,
 ) {
-    fun toOrderEvent() = OrderEvent(
-        eventId = eventId,
-        type = type,
-        orderId = orderId,
-        userId = userId,
-        occurredAt = Instant.parse(occurredAt),
-        data = data ?: emptyMap(),
-    )
+    fun toCommand(): ReceiveOrderEventCommand {
+        if (type.length > TYPE_MAX_LENGTH) {
+            throw InvalidOrderEventMessageException("event $eventId type longer than $TYPE_MAX_LENGTH")
+        }
+        return ReceiveOrderEventCommand(
+            eventId = eventId,
+            type = type,
+            orderId = orderId,
+            userId = userId,
+            occurredAt = Instant.parse(occurredAt),
+            data = data ?: emptyMap(),
+        )
+    }
+
+    companion object {
+        const val TYPE_MAX_LENGTH = 40
+    }
 }

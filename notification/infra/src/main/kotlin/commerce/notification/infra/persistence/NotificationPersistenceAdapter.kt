@@ -1,5 +1,6 @@
 package commerce.notification.infra.persistence
 
+import commerce.notification.application.dto.NotificationResult
 import commerce.notification.application.dto.PendingNotification
 import commerce.notification.application.port.NotificationRepository
 import commerce.notification.domain.NotificationStatus
@@ -13,33 +14,59 @@ import java.time.Instant
 
 @Component
 class NotificationPersistenceAdapter(
-    private val jpa: NotificationJpaRepository,
-    private val query: NotificationQueryRepository,
+    private val notificationJpaRepository: NotificationJpaRepository,
+    private val notificationQueryRepository: NotificationQueryRepository,
 ) : NotificationRepository {
     @Transactional
-    override fun insert(e: OrderEvent, message: String, now: Instant) {
-        jpa.save(NotificationEntity.from(e, message, now))
+    override fun insert(event: OrderEvent, message: String, now: Instant) {
+        notificationJpaRepository.save(NotificationEntity.from(event = event, message = message, now = now))
     }
 
-    // 집은 행은 조건부 UPDATE 전 상태로 1차 캐시에 남으므로, 갱신 전에 값으로 바꿔 돌려줍니다.
     @Transactional
     override fun claim(limit: Int, now: Instant, leaseUntil: Instant, token: String): List<PendingNotification> {
-        val expired = jpa.lockExpiredLeases(now, limit)
-        val rows = (expired + jpa.lockDuePending(now, limit - expired.size)).map { it.toPending() }
-        if (rows.isNotEmpty()) query.lease(rows.map { it.id }, token, leaseUntil)
-        return rows
+        val expiredLeases = notificationJpaRepository.lockExpiredLeases(now, limit)
+        val duePending = notificationJpaRepository.lockDuePending(now, limit - expiredLeases.size)
+        val claimed = (expiredLeases + duePending).map { entity -> entity.toPending() }
+        if (claimed.isNotEmpty()) {
+            notificationQueryRepository.lease(
+                ids = claimed.map { notification -> notification.id },
+                token = token,
+                until = leaseUntil,
+            )
+        }
+        return claimed
     }
 
     @Transactional
-    override fun markSent(id: Long, token: String, now: Instant) = query.markSent(id, token, now) == 1L
+    override fun markSent(id: Long, token: String, now: Instant): Boolean {
+        return notificationQueryRepository.markSent(id = id, token = token, now = now) == 1L
+    }
 
     @Transactional
-    override fun markFailed(id: Long, token: String, status: NotificationStatus, nextAttemptAt: Instant, error: String) =
-        query.markFailed(id, token, status, nextAttemptAt, error) == 1L
+    override fun markFailed(
+        id: Long,
+        token: String,
+        status: NotificationStatus,
+        nextAttemptAt: Instant,
+        error: String,
+    ): Boolean {
+        val updated = notificationQueryRepository.markFailed(
+            id = id,
+            token = token,
+            status = status,
+            nextAttemptAt = nextAttemptAt,
+            error = error,
+        )
+        return updated == 1L
+    }
 
     @Transactional(readOnly = true)
-    override fun listByUser(userId: Long) = jpa.findByUserIdOrderById(userId).map { it.toView() }
+    override fun listByUser(userId: Long): List<NotificationResult> {
+        return notificationJpaRepository.findByUserIdOrderById(userId).map { entity -> entity.toResult() }
+    }
 
     @Transactional
-    override fun purgeFinished(before: Instant, limit: Int) = jpa.purgeFinished(before, limit)
+    override fun purgeFinished(before: Instant, limit: Int): Int {
+        return notificationJpaRepository.purgeFinished(before, limit)
+    }
 }

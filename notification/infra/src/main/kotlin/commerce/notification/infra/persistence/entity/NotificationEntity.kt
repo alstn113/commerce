@@ -1,6 +1,6 @@
 package commerce.notification.infra.persistence.entity
 
-import commerce.notification.application.dto.NotificationView
+import commerce.notification.application.dto.NotificationResult
 import commerce.notification.application.dto.PendingNotification
 import commerce.notification.domain.NotificationStatus
 import commerce.notification.domain.OrderEvent
@@ -52,14 +52,38 @@ class NotificationEntity(
     @Column(name = "occurred_at")
     var occurredAt: Instant? = null,
 ) {
-    fun toPending() = PendingNotification(id!!, userId, message, attempts, occurredAt)
+    fun toPending(): PendingNotification {
+        return PendingNotification(
+            id = checkNotNull(id) { "notification not persisted" },
+            userId = userId,
+            message = message,
+            attempts = attempts,
+            occurredAt = occurredAt,
+        )
+    }
 
-    fun toView() = NotificationView(id!!, orderId, type, message, status.name)
+    fun toResult(): NotificationResult {
+        return NotificationResult(
+            id = checkNotNull(id) { "notification not persisted" },
+            orderId = orderId,
+            type = type,
+            message = message,
+            status = status.name,
+        )
+    }
 
     companion object {
-        fun from(e: OrderEvent, message: String, now: Instant) = NotificationEntity(
-            eventId = e.eventId, userId = e.userId, orderId = e.orderId, type = e.type, message = message,
-            status = NotificationStatus.PENDING, nextAttemptAt = now, occurredAt = e.occurredAt,
-        )
+        fun from(event: OrderEvent, message: String, now: Instant): NotificationEntity {
+            return NotificationEntity(
+                eventId = event.eventId,
+                userId = event.userId,
+                orderId = event.orderId,
+                type = event.type,
+                message = message,
+                status = NotificationStatus.PENDING,
+                nextAttemptAt = now,
+                occurredAt = event.occurredAt,
+            )
+        }
     }
 }

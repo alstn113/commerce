@@ -91,7 +91,7 @@ class 알림Steps(private val t: AbstractAcceptanceTest) {
     /** 사건이 Kafka를 거쳐 알림 서비스에 닿을 때까지 기다렸다가 발송까지 */
     fun 받을_때까지_기다려_보낸다(주문ID: Long, 개수: Int) {
         t.eventually { t.inbox(주문ID).size shouldBe 개수 }
-        t.dispatcher() shouldBe 개수
+        t.dispatchNotificationsService() shouldBe 개수
     }
 }
 

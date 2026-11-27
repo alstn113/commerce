@@ -11,12 +11,20 @@ import java.time.Clock
 
 @Configuration
 class NotificationConfig {
-    @Bean @ConditionalOnMissingBean
-    fun clock(): Clock = Clock.systemUTC()
-
-    @Bean @ConditionalOnMissingBean
-    fun messageSender(): MessageSenderPort = FakeMessageSender()
+    @Bean
+    @ConditionalOnMissingBean
+    fun clock(): Clock {
+        return Clock.systemUTC()
+    }
 
     @Bean
-    fun dispatchPolicy(@Value("\${notification.max-attempts}") maxAttempts: Int) = DispatchPolicy(maxAttempts)
+    @ConditionalOnMissingBean
+    fun messageSender(): MessageSenderPort {
+        return FakeMessageSender()
+    }
+
+    @Bean
+    fun dispatchPolicy(@Value("\${notification.max-attempts}") maxAttempts: Int): DispatchPolicy {
+        return DispatchPolicy(maxAttempts)
+    }
 }

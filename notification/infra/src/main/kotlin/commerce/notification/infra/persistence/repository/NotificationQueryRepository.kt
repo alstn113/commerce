@@ -7,33 +7,36 @@ import org.springframework.stereotype.Repository
 import java.time.Instant
 
 @Repository
-class NotificationQueryRepository(private val query: JPAQueryFactory) {
-    private val n = QNotificationEntity.notificationEntity
+class NotificationQueryRepository(private val jpaQueryFactory: JPAQueryFactory) {
+    private val notification = QNotificationEntity.notificationEntity
 
-    fun lease(ids: List<Long>, token: String, until: Instant): Long =
-        query.update(n)
-            .set(n.status, NotificationStatus.SENDING)
-            .set(n.leaseToken, token)
-            .set(n.leaseUntil, until)
-            .where(n.id.`in`(ids))
+    fun lease(ids: List<Long>, token: String, until: Instant): Long {
+        return jpaQueryFactory.update(notification)
+            .set(notification.status, NotificationStatus.SENDING)
+            .set(notification.leaseToken, token)
+            .set(notification.leaseUntil, until)
+            .where(notification.id.`in`(ids))
             .execute()
+    }
 
-    fun markSent(id: Long, token: String, now: Instant): Long =
-        query.update(n)
-            .set(n.status, NotificationStatus.SENT)
-            .set(n.attempts, n.attempts.add(1))
-            .set(n.sentAt, now)
-            .setNull(n.leaseToken)
-            .where(n.id.eq(id), n.leaseToken.eq(token))
+    fun markSent(id: Long, token: String, now: Instant): Long {
+        return jpaQueryFactory.update(notification)
+            .set(notification.status, NotificationStatus.SENT)
+            .set(notification.attempts, notification.attempts.add(1))
+            .set(notification.sentAt, now)
+            .setNull(notification.leaseToken)
+            .where(notification.id.eq(id), notification.leaseToken.eq(token))
             .execute()
+    }
 
-    fun markFailed(id: Long, token: String, status: NotificationStatus, nextAttemptAt: Instant, error: String): Long =
-        query.update(n)
-            .set(n.status, status)
-            .set(n.attempts, n.attempts.add(1))
-            .set(n.nextAttemptAt, nextAttemptAt)
-            .set(n.lastError, error)
-            .setNull(n.leaseToken)
-            .where(n.id.eq(id), n.leaseToken.eq(token))
+    fun markFailed(id: Long, token: String, status: NotificationStatus, nextAttemptAt: Instant, error: String): Long {
+        return jpaQueryFactory.update(notification)
+            .set(notification.status, status)
+            .set(notification.attempts, notification.attempts.add(1))
+            .set(notification.nextAttemptAt, nextAttemptAt)
+            .set(notification.lastError, error)
+            .setNull(notification.leaseToken)
+            .where(notification.id.eq(id), notification.leaseToken.eq(token))
             .execute()
+    }
 }

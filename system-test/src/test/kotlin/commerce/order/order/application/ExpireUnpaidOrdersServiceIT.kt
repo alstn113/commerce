@@ -99,7 +99,7 @@ class ExpireUnpaidOrdersServiceIT : AbstractIntegrationTest() {
         expireUnpaidOrders()
         relayOrderEvents()
         eventually { inbox(o) shouldContainExactly listOf("ORDER_EXPIRED") }
-        dispatcher()
-        sender.sent.single().message shouldContain "결제 기한"
+        dispatchNotificationsService()
+        fakeMessageSender.sent.single().message shouldContain "결제 기한"
     }
 }
