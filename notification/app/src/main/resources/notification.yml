@@ -5,6 +5,8 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: validate
+    properties:
+      hibernate.type.preferred_instant_jdbc_type: TIMESTAMP
   application:
     name: notification-service
   datasource:
