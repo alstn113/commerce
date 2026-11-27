@@ -1,13 +1,14 @@
 package commerce.coupon.common.infra.persistence
 
-import commerce.coupon.common.application.dto.CouponOwner
 import commerce.coupon.common.application.dto.ReservableCoupon
-import commerce.coupon.common.application.dto.StoredUserCouponResult
 import commerce.coupon.common.application.port.UserCouponRepository
+import commerce.coupon.common.domain.CouponSource
+import commerce.coupon.common.domain.UserCoupon
 import commerce.coupon.common.domain.UserCouponStatus
 import commerce.coupon.common.infra.persistence.entity.UserCouponEntity
 import commerce.coupon.common.infra.persistence.repository.UserCouponJpaRepository
 import commerce.coupon.common.infra.persistence.repository.UserCouponQueryRepository
+import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
@@ -26,17 +27,17 @@ class UserCouponPersistenceAdapter(
         userId: Long,
         templateId: Long,
         expiresAt: Instant,
-        source: String,
+        source: CouponSource,
         issueKey: String?,
         sourceUsageId: String?,
         now: Instant,
     ): Long {
         val coupon =
-            userCouponJpaRepository.saveAndFlush(
+            userCouponJpaRepository.save(
                 UserCouponEntity(
                     userId = userId,
                     templateId = templateId,
-                    status = UserCouponStatus.ISSUED.name,
+                    status = UserCouponStatus.ISSUED,
                     holderAttemptId = null,
                     expiresAt = expiresAt,
                     source = source,
@@ -48,17 +49,27 @@ class UserCouponPersistenceAdapter(
         return checkNotNull(coupon.id) { "user coupon id not generated" }
     }
 
+    override fun find(userCouponId: Long): UserCoupon {
+        val coupon = checkNotNull(userCouponJpaRepository.findByIdOrNull(userCouponId)) { "user coupon $userCouponId" }
+        return coupon.toDomain()
+    }
+
+    override fun lock(userCouponId: Long): UserCoupon {
+        val coupon = checkNotNull(userCouponJpaRepository.findForUpdate(userCouponId)) { "user coupon $userCouponId" }
+        return coupon.toDomain()
+    }
+
     override fun findReservable(userCouponId: Long): ReservableCoupon? {
         return userCouponQueryRepository.findReservable(userCouponId)
     }
 
-    override fun tryReserveIfIssuedAndUnexpired(
+    override fun reserve(
         userCouponId: Long,
         userId: Long,
         attemptId: String,
         now: Instant,
     ): Boolean {
-        return userCouponQueryRepository.reserveIfIssued(
+        return userCouponQueryRepository.reserve(
             userCouponId = userCouponId,
             userId = userId,
             attemptId = attemptId,
@@ -66,30 +77,16 @@ class UserCouponPersistenceAdapter(
         )
     }
 
-    override fun status(userCouponId: Long): Pair<UserCouponStatus, String?> {
-        return userCouponQueryRepository.status(userCouponId)
-    }
-
-    override fun moveIfHeldBy(
+    override fun move(
         userCouponId: Long,
         attemptId: String,
         from: UserCouponStatus,
         to: UserCouponStatus,
     ): Boolean {
-        return userCouponQueryRepository.move(
-            userCouponId = userCouponId,
-            attemptId = attemptId,
-            from = from,
-            to = to,
-        )
+        return userCouponQueryRepository.move(userCouponId = userCouponId, attemptId = attemptId, from = from, to = to)
     }
 
-    override fun lockOwner(userCouponId: Long): CouponOwner {
-        val coupon = checkNotNull(userCouponJpaRepository.findForUpdate(userCouponId)) { "user coupon $userCouponId" }
-        return coupon.toOwner()
-    }
-
-    override fun listByUser(userId: Long): List<StoredUserCouponResult> {
-        return userCouponJpaRepository.findAllByUserIdOrderById(userId).map { coupon -> coupon.toResult() }
+    override fun listByUser(userId: Long): List<UserCoupon> {
+        return userCouponJpaRepository.findAllByUserIdOrderById(userId).map { coupon -> coupon.toDomain() }
     }
 }

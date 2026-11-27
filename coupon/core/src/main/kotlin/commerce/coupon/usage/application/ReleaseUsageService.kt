@@ -5,8 +5,6 @@ import commerce.coupon.usage.application.dto.UsageCommandResult
 import commerce.coupon.usage.application.dto.UsageOutcome
 import commerce.coupon.usage.application.port.UsageRepository
 import commerce.coupon.usage.domain.CommandSequence
-import commerce.coupon.usage.domain.RELEASE_REASONS
-import commerce.coupon.usage.domain.UsageRules
 import commerce.coupon.usage.domain.UsageStatus
 import commerce.coupon.usage.domain.parseUsageId
 import org.springframework.stereotype.Service
@@ -25,9 +23,6 @@ class ReleaseUsageService(
         if (command.sequence != CommandSequence.FINISH) {
             return UsageCommandResult(UsageOutcome.BAD_SEQ)
         }
-        if (command.reason !in RELEASE_REASONS) {
-            return UsageCommandResult(UsageOutcome.BAD_REASON)
-        }
         val usageId = command.usageId
         val hash = usageCommandHandler.hash(COMMAND_NAME, usageId, command.reason)
         val usage = usageRepository.lock(usageId) ?: return recordTombstone(usageId = usageId, hash = hash)
@@ -35,16 +30,16 @@ class ReleaseUsageService(
         if (replayed != null) {
             return replayed
         }
-        return when (UsageRules.release(usage)) {
-            UsageRules.Release.RELEASE -> {
+        return when (usage.status) {
+            UsageStatus.RESERVED, UsageStatus.CONFIRM_REJECTED -> {
                 usageReleaseHandler.release(usage = usage, hash = hash, command = COMMAND_NAME)
             }
 
-            UsageRules.Release.ALREADY_CONFIRMED -> {
+            UsageStatus.CONFIRMED -> {
                 UsageCommandResult(UsageOutcome.ALREADY_CONFIRMED)
             }
 
-            UsageRules.Release.CLOSED -> {
+            else -> {
                 UsageCommandResult(UsageOutcome.USAGE_CLOSED, usageStatus = usage.status)
             }
         }

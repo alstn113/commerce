@@ -26,14 +26,15 @@ class AdmitWaitingRoomService(
     }
 
     private fun admit(event: FirstComeEvent): Int {
-        return runCatching {
-            waitingRoom.admit(
+        try {
+            return waitingRoom.admit(
                 templateId = event.templateId,
                 maxAdmitCount = waitingRoomPolicy.admitPerSecond,
                 passFor = waitingRoomPolicy.passFor,
             )
-        }.onFailure { exception ->
+        } catch (exception: Exception) {
             log.warn("admit {} failed: {}", event.templateId, exception.message)
-        }.getOrDefault(0)
+            return 0
+        }
     }
 }

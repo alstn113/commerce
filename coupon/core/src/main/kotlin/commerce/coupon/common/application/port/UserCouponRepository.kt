@@ -1,8 +1,8 @@
 package commerce.coupon.common.application.port
 
-import commerce.coupon.common.application.dto.CouponOwner
 import commerce.coupon.common.application.dto.ReservableCoupon
-import commerce.coupon.common.application.dto.StoredUserCouponResult
+import commerce.coupon.common.domain.CouponSource
+import commerce.coupon.common.domain.UserCoupon
 import commerce.coupon.common.domain.UserCouponStatus
 import java.time.Instant
 
@@ -13,31 +13,31 @@ interface UserCouponRepository {
         userId: Long,
         templateId: Long,
         expiresAt: Instant,
-        source: String,
+        source: CouponSource,
         issueKey: String?,
         sourceUsageId: String?,
         now: Instant,
     ): Long
 
+    fun find(userCouponId: Long): UserCoupon
+
+    fun lock(userCouponId: Long): UserCoupon
+
     fun findReservable(userCouponId: Long): ReservableCoupon?
 
-    fun tryReserveIfIssuedAndUnexpired(
+    fun reserve(
         userCouponId: Long,
         userId: Long,
         attemptId: String,
         now: Instant,
     ): Boolean
 
-    fun status(userCouponId: Long): Pair<UserCouponStatus, String?>
-
-    fun moveIfHeldBy(
+    fun move(
         userCouponId: Long,
         attemptId: String,
         from: UserCouponStatus,
         to: UserCouponStatus,
     ): Boolean
 
-    fun lockOwner(userCouponId: Long): CouponOwner
-
-    fun listByUser(userId: Long): List<StoredUserCouponResult>
+    fun listByUser(userId: Long): List<UserCoupon>
 }

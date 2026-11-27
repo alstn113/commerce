@@ -48,8 +48,7 @@ class RepublishFirstComeService(
         now: Instant,
     ) {
         val templateId = event.templateId
-        val open = runCatching { firstComeGate.isOpen(templateId) }.getOrDefault(true)
-        if (open) {
+        if (isOpen(templateId)) {
             brokenSinceByTemplateId.remove(templateId)
             return
         }
@@ -57,7 +56,7 @@ class RepublishFirstComeService(
         if (Duration.between(brokenSince, now) < REBUILD_GRACE) {
             return
         }
-        runCatching {
+        try {
             firstComeGate.open(
                 templateId = templateId,
                 maxIssueCount = event.maxIssueCount,
@@ -65,9 +64,20 @@ class RepublishFirstComeService(
                 takenUserIds = firstComeEntryRepository.takenUsers(templateId),
                 waitingRoom = event.waitingRoom,
             )
-        }.onSuccess {
-            brokenSinceByTemplateId.remove(templateId)
-            log.warn("first-come event {} was broken in Redis, rebuilt from DB and opened", templateId)
+        } catch (exception: Exception) {
+            log.warn("first-come event {} rebuild failed: {}", templateId, exception.message)
+            return
+        }
+        brokenSinceByTemplateId.remove(templateId)
+        log.warn("first-come event {} was broken in Redis, rebuilt from DB and opened", templateId)
+    }
+
+    private fun isOpen(templateId: Long): Boolean {
+        try {
+            return firstComeGate.isOpen(templateId)
+        } catch (exception: Exception) {
+            log.warn("first-come event {} gate check failed, treat as open: {}", templateId, exception.message)
+            return true
         }
     }
 
@@ -75,21 +85,8 @@ class RepublishFirstComeService(
         command: IssueFirstComeCommand,
         now: Instant,
     ): Boolean {
-        val sent =
-            runCatching { issueRequestPublisher.publish(command) }
-                .onFailure { exception ->
-                    log.warn("republish t={} u={} failed: {}", command.templateId, command.userId, exception.message)
-                }.isSuccess
-        val attemptCount =
-            runCatching {
-                firstComeEntryRepository.markRepublished(
-                    templateId = command.templateId,
-                    userId = command.userId,
-                    republishedAt = now,
-                )
-            }.onFailure { exception ->
-                log.warn("republish t={} u={} could not be pushed back", command.templateId, command.userId, exception)
-            }.getOrDefault(0)
+        val sent = publish(command)
+        val attemptCount = markRepublished(command = command, now = now)
         if (attemptCount == ALERT_AFTER_ATTEMPTS) {
             log.error(
                 "ALERT first-come entry t={} u={} republished {} times without a result",
@@ -99,6 +96,32 @@ class RepublishFirstComeService(
             )
         }
         return sent
+    }
+
+    private fun publish(command: IssueFirstComeCommand): Boolean {
+        try {
+            issueRequestPublisher.publish(command)
+            return true
+        } catch (exception: Exception) {
+            log.warn("republish t={} u={} failed: {}", command.templateId, command.userId, exception.message)
+            return false
+        }
+    }
+
+    private fun markRepublished(
+        command: IssueFirstComeCommand,
+        now: Instant,
+    ): Int {
+        try {
+            return firstComeEntryRepository.markRepublished(
+                templateId = command.templateId,
+                userId = command.userId,
+                republishedAt = now,
+            )
+        } catch (exception: Exception) {
+            log.warn("republish t={} u={} could not be pushed back", command.templateId, command.userId, exception)
+            return 0
+        }
     }
 
     companion object {

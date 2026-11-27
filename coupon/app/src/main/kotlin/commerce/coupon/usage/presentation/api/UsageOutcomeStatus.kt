@@ -14,8 +14,6 @@ fun httpStatusOf(outcome: UsageOutcome): HttpStatus {
         -> HttpStatus.OK
 
         UsageOutcome.BAD_SEQ,
-        UsageOutcome.BAD_REASON,
-        UsageOutcome.BAD_FAULT,
         UsageOutcome.BAD_USAGE_ID,
         -> HttpStatus.BAD_REQUEST
 

@@ -2,11 +2,12 @@ package commerce.coupon.usage.presentation.api.dto
 
 import com.fasterxml.jackson.annotation.JsonProperty
 import commerce.coupon.usage.application.dto.RestoreUsageCommand
+import commerce.coupon.usage.domain.CancelFault
 import java.time.Instant
 
 data class RestoreUsageRequest(
     val cancelCompletedAt: Instant,
-    val fault: String,
+    val fault: CancelFault,
     @JsonProperty("seq")
     val sequence: Int,
 ) {

@@ -1,9 +1,11 @@
 package commerce.coupon.common.infra.persistence.entity
 
-import commerce.coupon.common.application.dto.CouponOwner
-import commerce.coupon.common.application.dto.StoredUserCouponResult
+import commerce.coupon.common.domain.CouponSource
+import commerce.coupon.common.domain.UserCoupon
 import commerce.coupon.common.domain.UserCouponStatus
 import jakarta.persistence.Entity
+import jakarta.persistence.EnumType
+import jakarta.persistence.Enumerated
 import jakarta.persistence.GeneratedValue
 import jakarta.persistence.GenerationType
 import jakarta.persistence.Id
@@ -18,23 +20,22 @@ class UserCouponEntity(
     var id: Long? = null,
     var userId: Long,
     var templateId: Long,
-    var status: String,
+    @Enumerated(EnumType.STRING)
+    var status: UserCouponStatus,
     var holderAttemptId: String?,
     var expiresAt: Instant,
-    var source: String,
+    @Enumerated(EnumType.STRING)
+    var source: CouponSource,
     var issueKey: String?,
     var sourceUsageId: String?,
     var issuedAt: Instant,
 ) {
-    fun toOwner(): CouponOwner {
-        return CouponOwner(userId = userId, templateId = templateId, expiresAt = expiresAt)
-    }
-
-    fun toResult(): StoredUserCouponResult {
-        return StoredUserCouponResult(
+    fun toDomain(): UserCoupon {
+        return UserCoupon(
             id = checkNotNull(id) { "user coupon not persisted" },
+            userId = userId,
             templateId = templateId,
-            status = UserCouponStatus.valueOf(status),
+            status = status,
             holderAttemptId = holderAttemptId,
             expiresAt = expiresAt,
             source = source,

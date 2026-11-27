@@ -35,7 +35,7 @@ class UsagePersistenceAdapter(
                 orderId = orderId,
                 paymentAttemptId = attemptId,
                 userCouponId = userCouponId,
-                status = status.name,
+                status = status,
                 discountAmount = discount,
                 updatedAt = now,
             ),
@@ -48,7 +48,7 @@ class UsagePersistenceAdapter(
         status: UsageStatus,
         now: Instant,
     ) {
-        couponUsageJpaRepository.updateStatus(usageId = usageId, status = status.name, now = now)
+        couponUsageJpaRepository.updateStatus(usageId = usageId, status = status, now = now)
     }
 
     override fun findByUsageOrAttempt(

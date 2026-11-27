@@ -8,8 +8,6 @@ enum class UsageOutcome(val failure: Boolean) {
     NOT_RESTORED(failure = false),
     COMPENSATED(failure = false),
     BAD_SEQ(failure = true),
-    BAD_REASON(failure = true),
-    BAD_FAULT(failure = true),
     BAD_USAGE_ID(failure = true),
     USAGE_NOT_FOUND(failure = true),
     COUPON_NOT_FOUND(failure = true),

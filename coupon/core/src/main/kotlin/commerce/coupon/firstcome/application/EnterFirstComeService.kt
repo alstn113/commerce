@@ -94,14 +94,15 @@ class EnterFirstComeService(
             throw EntryAcceptUnavailableException(exception)
         }
         val issueCommand = IssueFirstComeCommand(templateId = templateId, userId = userId, requestedAt = now)
-        runCatching { issueRequestPublisher.publish(issueCommand) }
-            .onFailure { exception ->
-                log.warn(
-                    "issue queue failed t={} u={}, republish job will retry: {}",
-                    templateId,
-                    userId,
-                    exception.message,
-                )
-            }
+        try {
+            issueRequestPublisher.publish(issueCommand)
+        } catch (exception: Exception) {
+            log.warn(
+                "issue queue failed t={} u={}, republish job will retry: {}",
+                templateId,
+                userId,
+                exception.message,
+            )
+        }
     }
 }

@@ -24,7 +24,7 @@ class UsageReleaseHandler(
         command: String,
     ): UsageCommandResult {
         check(
-            userCouponRepository.moveIfHeldBy(
+            userCouponRepository.move(
                 userCouponId = usage.userCouponId,
                 attemptId = usage.attemptId,
                 from = UserCouponStatus.RESERVED,

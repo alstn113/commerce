@@ -3,6 +3,7 @@ package commerce.coupon.firstcome.infra.persistence
 import commerce.coupon.firstcome.application.dto.FirstComeResult
 import commerce.coupon.firstcome.application.dto.IssueFirstComeCommand
 import commerce.coupon.firstcome.application.port.FirstComeEntryRepository
+import commerce.coupon.firstcome.domain.FirstComeEntryStatus
 import commerce.coupon.firstcome.infra.persistence.entity.FirstComeEntryId
 import commerce.coupon.firstcome.infra.persistence.repository.FirstComeEntryJpaRepository
 import org.springframework.data.domain.Limit
@@ -32,14 +33,14 @@ class FirstComeEntryPersistenceAdapter(private val firstComeEntryJpaRepository: 
     override fun decide(
         templateId: Long,
         userId: Long,
-        status: String,
+        status: FirstComeEntryStatus,
         userCouponId: Long?,
         decidedAt: Instant,
     ) {
         firstComeEntryJpaRepository.upsertDecision(
             templateId = templateId,
             userId = userId,
-            status = status,
+            status = status.name,
             userCouponId = userCouponId,
             decidedAt = decidedAt,
         )
@@ -59,7 +60,7 @@ class FirstComeEntryPersistenceAdapter(private val firstComeEntryJpaRepository: 
     ): List<IssueFirstComeCommand> {
         return firstComeEntryJpaRepository
             .findAllByStatusAndNextAttemptAtLessThanEqualOrderByNextAttemptAt(
-                status = ACCEPTED,
+                status = FirstComeEntryStatus.ACCEPTED,
                 now = now,
                 limit = Limit.of(limit),
             ).map { entry -> entry.toIssueCommand() }
@@ -79,12 +80,13 @@ class FirstComeEntryPersistenceAdapter(private val firstComeEntryJpaRepository: 
     }
 
     override fun takenUsers(templateId: Long): List<Long> {
-        return firstComeEntryJpaRepository.findUserIds(templateId = templateId, statuses = listOf(ACCEPTED, ISSUED))
+        return firstComeEntryJpaRepository.findUserIds(
+            templateId = templateId,
+            statuses = listOf(FirstComeEntryStatus.ACCEPTED, FirstComeEntryStatus.ISSUED),
+        )
     }
 
     companion object {
-        private const val ACCEPTED = "ACCEPTED"
-        private const val ISSUED = "ISSUED"
         private val FIRST_REPUBLISH_DELAY: Duration = Duration.ofSeconds(60)
     }
 }

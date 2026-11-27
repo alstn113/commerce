@@ -3,6 +3,8 @@ package commerce.coupon.usage.infra.persistence.entity
 import commerce.coupon.usage.domain.CouponUsage
 import commerce.coupon.usage.domain.UsageStatus
 import jakarta.persistence.Entity
+import jakarta.persistence.EnumType
+import jakarta.persistence.Enumerated
 import jakarta.persistence.Id
 import jakarta.persistence.Table
 import java.time.Instant
@@ -15,7 +17,8 @@ class CouponUsageEntity(
     var orderId: Long?,
     var paymentAttemptId: String,
     var userCouponId: Long,
-    var status: String,
+    @Enumerated(EnumType.STRING)
+    var status: UsageStatus,
     var discountAmount: Long?,
     var updatedAt: Instant,
 ) {
@@ -24,7 +27,7 @@ class CouponUsageEntity(
             usageId = usageId,
             attemptId = paymentAttemptId,
             userCouponId = userCouponId,
-            status = UsageStatus.valueOf(status),
+            status = status,
             discount = discountAmount,
         )
     }

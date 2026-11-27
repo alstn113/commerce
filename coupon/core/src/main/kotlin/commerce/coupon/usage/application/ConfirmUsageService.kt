@@ -7,7 +7,6 @@ import commerce.coupon.usage.application.dto.UsageCommandResult
 import commerce.coupon.usage.application.dto.UsageOutcome
 import commerce.coupon.usage.application.port.UsageRepository
 import commerce.coupon.usage.domain.CommandSequence
-import commerce.coupon.usage.domain.UsageRules
 import commerce.coupon.usage.domain.UsageStatus
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -33,42 +32,42 @@ class ConfirmUsageService(
         if (replayed != null) {
             return replayed
         }
-        val now = clock.instant()
-        return when (UsageRules.confirm(usage = usage, requestedDiscount = command.discountAmount)) {
-            UsageRules.Confirm.NO_RESERVATION -> {
-                UsageCommandResult(UsageOutcome.NO_RESERVATION, usageStatus = usage.status)
-            }
-
-            UsageRules.Confirm.REJECT_AMOUNT -> {
-                usageRepository.setStatus(usageId = usageId, status = UsageStatus.CONFIRM_REJECTED, now = now)
-                usageCommandHandler.record(
-                    usageId = usageId,
-                    sequence = CommandSequence.CONFIRM,
-                    command = COMMAND_NAME,
-                    hash = hash,
-                    result = UsageCommandResult(UsageOutcome.AMOUNT_MISMATCH, reservedDiscount = usage.discount),
-                )
-            }
-
-            UsageRules.Confirm.CONFIRM -> {
-                check(
-                    userCouponRepository.moveIfHeldBy(
-                        userCouponId = usage.userCouponId,
-                        attemptId = usage.attemptId,
-                        from = UserCouponStatus.RESERVED,
-                        to = UserCouponStatus.USED,
-                    ),
-                )
-                usageRepository.setStatus(usageId = usageId, status = UsageStatus.CONFIRMED, now = now)
-                usageCommandHandler.record(
-                    usageId = usageId,
-                    sequence = CommandSequence.CONFIRM,
-                    command = COMMAND_NAME,
-                    hash = hash,
-                    result = UsageCommandResult(UsageOutcome.CONFIRMED),
-                )
-            }
+        if (usage.status != UsageStatus.RESERVED) {
+            return UsageCommandResult(UsageOutcome.NO_RESERVATION, usageStatus = usage.status)
         }
+        val now = clock.instant()
+        if (command.discountAmount != usage.discount) {
+            usageRepository.setStatus(usageId = usageId, status = UsageStatus.CONFIRM_REJECTED, now = now)
+            return record(
+                usageId = usageId,
+                hash = hash,
+                result = UsageCommandResult(UsageOutcome.AMOUNT_MISMATCH, reservedDiscount = usage.discount),
+            )
+        }
+        check(
+            userCouponRepository.move(
+                userCouponId = usage.userCouponId,
+                attemptId = usage.attemptId,
+                from = UserCouponStatus.RESERVED,
+                to = UserCouponStatus.USED,
+            ),
+        )
+        usageRepository.setStatus(usageId = usageId, status = UsageStatus.CONFIRMED, now = now)
+        return record(usageId = usageId, hash = hash, result = UsageCommandResult(UsageOutcome.CONFIRMED))
+    }
+
+    private fun record(
+        usageId: String,
+        hash: String,
+        result: UsageCommandResult,
+    ): UsageCommandResult {
+        return usageCommandHandler.record(
+            usageId = usageId,
+            sequence = CommandSequence.CONFIRM,
+            command = COMMAND_NAME,
+            hash = hash,
+            result = result,
+        )
     }
 
     companion object {

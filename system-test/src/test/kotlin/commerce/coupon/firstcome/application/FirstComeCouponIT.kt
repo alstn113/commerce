@@ -2,6 +2,7 @@ package commerce.coupon.firstcome.application
 
 import commerce.coupon.firstcome.application.dto.FirstComeResult
 import commerce.coupon.firstcome.application.port.FirstComeEntryRepository
+import commerce.coupon.firstcome.domain.FirstComeEntryStatus
 import commerce.system.support.AbstractIntegrationTest
 import commerce.system.support.Env
 import commerce.system.support.Http
@@ -159,19 +160,19 @@ class FirstComeCouponIT : AbstractIntegrationTest() {
         firstComeEntryRepository.decide(
             templateId = 1,
             userId = 1,
-            status = "ISSUED",
+            status = FirstComeEntryStatus.ISSUED,
             userCouponId = 77,
             decidedAt = now,
         )
         firstComeEntryRepository.decide(
             templateId = 1,
             userId = 1,
-            status = "REJECTED",
+            status = FirstComeEntryStatus.REJECTED,
             userCouponId = null,
             decidedAt = now,
         )
         firstComeEntryRepository.find(templateId = 1, userId = 1) shouldBe
-            FirstComeResult(status = "ISSUED", userCouponId = 77)
+            FirstComeResult(status = FirstComeEntryStatus.ISSUED, userCouponId = 77)
     }
 
     @Test

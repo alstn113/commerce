@@ -21,7 +21,7 @@ class GetUserCouponsService(
                 status = displayStatus(status = coupon.status, expiresAt = coupon.expiresAt, now = now),
                 holderAttemptId = coupon.holderAttemptId,
                 expiresAt = coupon.expiresAt,
-                source = coupon.source,
+                source = coupon.source.name,
             )
         }
     }

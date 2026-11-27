@@ -16,7 +16,7 @@ class CouponUsageQueryRepository(private val jpaQueryFactory: JPAQueryFactory) {
     ): List<String> {
         val usage = QCouponUsageEntity.couponUsageEntity
         val command = QCouponUsageCommandEntity.couponUsageCommandEntity
-        val closed = UsageStatus.entries.filter { status -> status.closed }.map { status -> status.name }
+        val closed = UsageStatus.entries.filter { status -> status.closed }
         val hasCommands =
             JPAExpressions
                 .selectOne()

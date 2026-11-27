@@ -2,6 +2,7 @@ package commerce.coupon.firstcome.application.port
 
 import commerce.coupon.firstcome.application.dto.FirstComeResult
 import commerce.coupon.firstcome.application.dto.IssueFirstComeCommand
+import commerce.coupon.firstcome.domain.FirstComeEntryStatus
 import java.time.Instant
 
 interface FirstComeEntryRepository {
@@ -14,7 +15,7 @@ interface FirstComeEntryRepository {
     fun decide(
         templateId: Long,
         userId: Long,
-        status: String,
+        status: FirstComeEntryStatus,
         userCouponId: Long?,
         decidedAt: Instant,
     )

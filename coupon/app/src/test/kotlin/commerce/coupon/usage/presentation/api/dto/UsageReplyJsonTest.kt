@@ -1,26 +1,30 @@
-package commerce.coupon.usage.infra.persistence.dto
+package commerce.coupon.usage.presentation.api.dto
 
+import commerce.coupon.config.CouponConfig
 import commerce.coupon.usage.application.dto.UsageCommandResult
 import commerce.coupon.usage.application.dto.UsageOutcome
+import commerce.coupon.usage.application.dto.UsageReply
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import tools.jackson.databind.JsonNode
-import tools.jackson.module.kotlin.jacksonObjectMapper
+import tools.jackson.module.kotlin.jacksonMapperBuilder
 import java.time.Instant
 
-class StoredUsageReplyBodyTest :
+class UsageReplyJsonTest :
     DescribeSpec({
-        val objectMapper = jacksonObjectMapper()
+        val builder = jacksonMapperBuilder()
+        CouponConfig().usageReplyJsonCustomizer().customize(builder)
+        val objectMapper = builder.build()
 
         fun read(body: String): UsageCommandResult {
-            return objectMapper.readValue(body, StoredUsageReplyBody::class.java).toResult()
+            return objectMapper.readValue(body, UsageReply::class.java).toResult()
         }
 
         fun write(result: UsageCommandResult): JsonNode {
-            return objectMapper.readTree(objectMapper.writeValueAsString(StoredUsageReplyBody.from(result)))
+            return objectMapper.readTree(objectMapper.writeValueAsString(UsageReply.from(result)))
         }
 
-        describe("명령 기록 본문은 예전 Map 형식 그대로 읽고 쓴다") {
+        describe("명령 기록 본문과 응답 본문은 예전 Map 형식 그대로 읽고 쓴다") {
             val expiresAt = Instant.parse("2026-12-03T00:00:00Z")
             val stored =
                 listOf(
@@ -43,9 +47,13 @@ class StoredUsageReplyBodyTest :
                     write(result) shouldBe objectMapper.readTree(body)
                 }
             }
-            it("응답 상태 숫자는 성공 200, 금액 불일치 422") {
-                val statuses = stored.map { (_, result) -> StoredUsageReplyBody.responseStatusOf(result.outcome) }
-                statuses shouldBe listOf(200, 200, 422, 200, 200, 200, 200, 200)
+            it("재생한 응답에만 replayed를 붙인다") {
+                write(UsageCommandResult(UsageOutcome.CONFIRMED, replayed = true)) shouldBe
+                    objectMapper.readTree("""{"status":"CONFIRMED","replayed":true}""")
+            }
+            it("실패 응답은 code와 붙은 값만 쓴다") {
+                write(UsageCommandResult(UsageOutcome.COUPON_HELD, holderAttemptId = "b")) shouldBe
+                    objectMapper.readTree("""{"code":"COUPON_HELD","holderAttemptId":"b"}""")
             }
         }
     })

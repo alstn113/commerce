@@ -1,13 +1,13 @@
-package commerce.coupon.common.application.dto
+package commerce.coupon.common.domain
 
-import commerce.coupon.common.domain.UserCouponStatus
 import java.time.Instant
 
-data class StoredUserCouponResult(
+data class UserCoupon(
     val id: Long,
+    val userId: Long,
     val templateId: Long,
     val status: UserCouponStatus,
     val holderAttemptId: String?,
     val expiresAt: Instant,
-    val source: String,
+    val source: CouponSource,
 )

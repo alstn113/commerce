@@ -3,8 +3,9 @@ package commerce.coupon.usage.infra.persistence
 import commerce.coupon.usage.application.dto.CommandRecord
 import commerce.coupon.usage.application.dto.StoredUsageCommand
 import commerce.coupon.usage.application.dto.UsageCommandResult
+import commerce.coupon.usage.application.dto.UsageOutcome
+import commerce.coupon.usage.application.dto.UsageReply
 import commerce.coupon.usage.application.port.CommandLogRepository
-import commerce.coupon.usage.infra.persistence.dto.StoredUsageReplyBody
 import commerce.coupon.usage.infra.persistence.entity.CouponUsageCommandEntity
 import commerce.coupon.usage.infra.persistence.entity.CouponUsageCommandId
 import commerce.coupon.usage.infra.persistence.repository.CouponUsageCommandJpaRepository
@@ -30,11 +31,8 @@ class CommandLogPersistenceAdapter(
     ): StoredUsageCommand? {
         val commandId = CouponUsageCommandId(usageId = usageId, sequence = sequence)
         val command = couponUsageCommandJpaRepository.findByIdOrNull(commandId) ?: return null
-        val result = objectMapper.readValue(command.responseBody, StoredUsageReplyBody::class.java).toResult()
-        check(StoredUsageReplyBody.responseStatusOf(result.outcome) == command.responseStatus) {
-            "stored status mismatch $usageId/$sequence"
-        }
-        return StoredUsageCommand(requestHash = command.requestHash, result = result)
+        val reply = objectMapper.readValue(command.responseBody, UsageReply::class.java)
+        return StoredUsageCommand(requestHash = command.requestHash, result = reply.toResult())
     }
 
     override fun save(
@@ -51,8 +49,8 @@ class CommandLogPersistenceAdapter(
                 sequence = sequence,
                 command = command,
                 requestHash = requestHash,
-                responseStatus = StoredUsageReplyBody.responseStatusOf(result.outcome),
-                responseBody = objectMapper.writeValueAsString(StoredUsageReplyBody.from(result)),
+                responseStatus = recordedStatusOf(result.outcome),
+                responseBody = objectMapper.writeValueAsString(UsageReply.from(result)),
                 createdAt = now,
             ),
         )
@@ -79,5 +77,17 @@ class CommandLogPersistenceAdapter(
         }
         couponUsageCommandJpaRepository.deleteAllByUsageIds(usageIds)
         return usageIds.size
+    }
+
+    companion object {
+        private const val RECORDED_SUCCESS_STATUS = 200
+        private const val RECORDED_FAILURE_STATUS = 422
+
+        internal fun recordedStatusOf(outcome: UsageOutcome): Int {
+            if (outcome.failure) {
+                return RECORDED_FAILURE_STATUS
+            }
+            return RECORDED_SUCCESS_STATUS
+        }
     }
 }

@@ -1,21 +1,16 @@
 package commerce.coupon.common.infra.persistence.repository
 
 import com.querydsl.jpa.impl.JPAQueryFactory
-import com.querydsl.jpa.impl.JPAUpdateClause
 import commerce.coupon.common.application.dto.ReservableCoupon
 import commerce.coupon.common.domain.DiscountPolicy
 import commerce.coupon.common.domain.UserCouponStatus
 import commerce.coupon.common.infra.persistence.entity.QCouponTemplateEntity
 import commerce.coupon.common.infra.persistence.entity.QUserCouponEntity
-import jakarta.persistence.EntityManager
 import org.springframework.stereotype.Repository
 import java.time.Instant
 
 @Repository
-class UserCouponQueryRepository(
-    private val jpaQueryFactory: JPAQueryFactory,
-    private val entityManager: EntityManager,
-) {
+class UserCouponQueryRepository(private val jpaQueryFactory: JPAQueryFactory) {
     private val coupon = QUserCouponEntity.userCouponEntity
     private val template = QCouponTemplateEntity.couponTemplateEntity
 
@@ -47,36 +42,24 @@ class UserCouponQueryRepository(
         )
     }
 
-    fun status(userCouponId: Long): Pair<UserCouponStatus, String?> {
-        val tuple =
-            checkNotNull(
-                jpaQueryFactory
-                    .select(coupon.status, coupon.holderAttemptId)
-                    .from(coupon)
-                    .where(coupon.id.eq(userCouponId))
-                    .fetchOne(),
-            ) { "user coupon $userCouponId" }
-        return UserCouponStatus.valueOf(checkNotNull(tuple.get(coupon.status))) to tuple.get(coupon.holderAttemptId)
-    }
-
-    fun reserveIfIssued(
+    fun reserve(
         userCouponId: Long,
         userId: Long,
         attemptId: String,
         now: Instant,
     ): Boolean {
-        val update =
+        val updated =
             jpaQueryFactory
                 .update(coupon)
-                .set(coupon.status, UserCouponStatus.RESERVED.name)
+                .set(coupon.status, UserCouponStatus.RESERVED)
                 .set(coupon.holderAttemptId, attemptId)
                 .where(
                     coupon.id.eq(userCouponId),
                     coupon.userId.eq(userId),
-                    coupon.status.eq(UserCouponStatus.ISSUED.name),
+                    coupon.status.eq(UserCouponStatus.ISSUED),
                     coupon.expiresAt.gt(now),
-                )
-        return execute(update) == 1L
+                ).execute()
+        return updated == 1L
     }
 
     fun move(
@@ -85,7 +68,7 @@ class UserCouponQueryRepository(
         from: UserCouponStatus,
         to: UserCouponStatus,
     ): Boolean {
-        val update = jpaQueryFactory.update(coupon).set(coupon.status, to.name)
+        val update = jpaQueryFactory.update(coupon).set(coupon.status, to)
         if (to == UserCouponStatus.ISSUED) {
             update.setNull(coupon.holderAttemptId)
         } else {
@@ -93,16 +76,9 @@ class UserCouponQueryRepository(
         }
         update.where(
             coupon.id.eq(userCouponId),
-            coupon.status.eq(from.name),
+            coupon.status.eq(from),
             coupon.holderAttemptId.eq(attemptId),
         )
-        return execute(update) == 1L
-    }
-
-    private fun execute(update: JPAUpdateClause): Long {
-        entityManager.flush()
-        val updated = update.execute()
-        entityManager.clear()
-        return updated
+        return update.execute() == 1L
     }
 }

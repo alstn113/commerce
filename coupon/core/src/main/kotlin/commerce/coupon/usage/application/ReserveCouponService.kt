@@ -1,6 +1,7 @@
 package commerce.coupon.usage.application
 
 import commerce.coupon.common.application.port.UserCouponRepository
+import commerce.coupon.common.domain.UserCouponStatus
 import commerce.coupon.usage.application.dto.ReserveCouponCommand
 import commerce.coupon.usage.application.dto.UsageCommandResult
 import commerce.coupon.usage.application.dto.UsageOutcome
@@ -8,7 +9,6 @@ import commerce.coupon.usage.application.port.UsageRepository
 import commerce.coupon.usage.domain.CommandSequence
 import commerce.coupon.usage.domain.CouponUsage
 import commerce.coupon.usage.domain.UsageStatus
-import commerce.coupon.usage.domain.service.CouponReservationPolicy
 import commerce.coupon.usage.domain.usageIdOf
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -40,31 +40,17 @@ class ReserveCouponService(
         }
 
         val coupon = userCouponRepository.findReservable(userCouponId)
-        val decision =
-            CouponReservationPolicy.decide(
-                ownerUserId = coupon?.userId,
-                requesterUserId = command.userId,
-                discountPolicy = coupon?.discountPolicy,
-                finalOrderAmount = command.finalOrderAmount,
-            )
-        val discount =
-            when (decision) {
-                CouponReservationPolicy.Decision.CouponNotFound -> {
-                    return UsageCommandResult(UsageOutcome.COUPON_NOT_FOUND)
-                }
-
-                CouponReservationPolicy.Decision.MinimumNotMet -> {
-                    return UsageCommandResult(UsageOutcome.MIN_ORDER_AMOUNT_NOT_MET)
-                }
-
-                is CouponReservationPolicy.Decision.Reserve -> {
-                    decision.discount
-                }
-            }
+        if (coupon == null || coupon.userId != command.userId) {
+            return UsageCommandResult(UsageOutcome.COUPON_NOT_FOUND)
+        }
+        if (!coupon.discountPolicy.meetsMinimum(command.finalOrderAmount)) {
+            return UsageCommandResult(UsageOutcome.MIN_ORDER_AMOUNT_NOT_MET)
+        }
+        val discount = coupon.discountPolicy.discountFor(command.finalOrderAmount)
         val now = clock.instant()
 
         val reserved =
-            userCouponRepository.tryReserveIfIssuedAndUnexpired(
+            userCouponRepository.reserve(
                 userCouponId = userCouponId,
                 userId = command.userId,
                 attemptId = command.paymentAttemptId,
@@ -100,16 +86,11 @@ class ReserveCouponService(
         if (committedUsage != null) {
             return replayReserve(usage = committedUsage, hash = hash)
         }
-        val (status, holderAttemptId) = userCouponRepository.status(userCouponId)
-        return when (CouponReservationPolicy.lossReason(status)) {
-            CouponReservationPolicy.Loss.EXPIRED -> {
-                UsageCommandResult(UsageOutcome.COUPON_EXPIRED)
-            }
-
-            CouponReservationPolicy.Loss.HELD -> {
-                UsageCommandResult(UsageOutcome.COUPON_HELD, holderAttemptId = holderAttemptId)
-            }
+        val coupon = userCouponRepository.find(userCouponId)
+        if (coupon.status == UserCouponStatus.ISSUED) {
+            return UsageCommandResult(UsageOutcome.COUPON_EXPIRED)
         }
+        return UsageCommandResult(UsageOutcome.COUPON_HELD, holderAttemptId = coupon.holderAttemptId)
     }
 
     private fun replayReserve(

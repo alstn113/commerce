@@ -2,7 +2,10 @@ package commerce.coupon.firstcome.infra.persistence.entity
 
 import commerce.coupon.firstcome.application.dto.FirstComeResult
 import commerce.coupon.firstcome.application.dto.IssueFirstComeCommand
+import commerce.coupon.firstcome.domain.FirstComeEntryStatus
 import jakarta.persistence.Entity
+import jakarta.persistence.EnumType
+import jakarta.persistence.Enumerated
 import jakarta.persistence.Id
 import jakarta.persistence.IdClass
 import jakarta.persistence.Table
@@ -16,7 +19,8 @@ class FirstComeEntryEntity(
     var templateId: Long,
     @Id
     var userId: Long,
-    var status: String,
+    @Enumerated(EnumType.STRING)
+    var status: FirstComeEntryStatus,
     var userCouponId: Long?,
     var decidedAt: Instant?,
     var acceptedAt: Instant?,

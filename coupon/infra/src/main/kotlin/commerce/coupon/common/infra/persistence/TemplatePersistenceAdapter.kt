@@ -46,11 +46,10 @@ class TemplatePersistenceAdapter(
         entityManager.persist(template)
         val templateId = checkNotNull(template.id) { "template id not generated" }
         entityManager.persist(CouponTemplateStatsEntity(templateId = templateId, issueCount = 0))
-        entityManager.flush()
         return templateId
     }
 
-    override fun issueCountWithoutLock(templateId: Long): Int? {
+    override fun findIssueCount(templateId: Long): Int? {
         return couponTemplateStatsJpaRepository.findIssueCount(templateId)
     }
 
@@ -75,11 +74,7 @@ class TemplatePersistenceAdapter(
         }
     }
 
-    override fun tryIncrementIssueCountWithinLimit(templateId: Long): Boolean {
-        return couponTemplateQueryRepository.incrementIssueCountWithinLimit(templateId)
-    }
-
-    override fun incrementIssueCount(templateId: Long) {
-        couponTemplateStatsJpaRepository.increment(templateId)
+    override fun incrementIssueCount(templateId: Long): Boolean {
+        return couponTemplateQueryRepository.incrementIssueCount(templateId)
     }
 }

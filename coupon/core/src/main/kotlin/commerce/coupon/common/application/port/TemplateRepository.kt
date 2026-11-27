@@ -16,15 +16,13 @@ interface TemplateRepository {
         waitingRoom: Boolean = false,
     ): Long
 
-    fun tryIncrementIssueCountWithinLimit(templateId: Long): Boolean
+    fun find(templateId: Long): CouponTemplate
 
-    fun openFirstComeEvents(now: Instant): List<FirstComeEvent>
-
-    fun issueCountWithoutLock(templateId: Long): Int?
+    fun findIssueCount(templateId: Long): Int?
 
     fun lockIssueCount(templateId: Long): Int?
 
-    fun find(templateId: Long): CouponTemplate
+    fun incrementIssueCount(templateId: Long): Boolean
 
-    fun incrementIssueCount(templateId: Long)
+    fun openFirstComeEvents(now: Instant): List<FirstComeEvent>
 }

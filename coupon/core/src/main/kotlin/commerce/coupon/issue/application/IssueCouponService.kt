@@ -3,13 +3,14 @@ package commerce.coupon.issue.application
 import commerce.coupon.common.application.exception.CouponSoldOutException
 import commerce.coupon.common.application.port.TemplateRepository
 import commerce.coupon.common.application.port.UserCouponRepository
+import commerce.coupon.common.domain.CouponSource
+import commerce.coupon.common.domain.CouponTemplate
 import commerce.coupon.common.domain.issueKeyOf
 import commerce.coupon.issue.application.dto.IssueCouponCommand
 import commerce.coupon.issue.application.dto.IssuedCouponResult
 import commerce.coupon.issue.application.exception.CouponAlreadyIssuedException
 import commerce.coupon.issue.application.exception.FirstComeEntryRequiredException
 import commerce.coupon.issue.application.exception.TemplateNotFoundException
-import commerce.coupon.issue.domain.service.CouponIssuePolicy
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -23,41 +24,28 @@ class IssueCouponService(
     @Transactional
     operator fun invoke(command: IssueCouponCommand): IssuedCouponResult {
         val templateId = command.templateId
-        val userId = command.userId
-        val issueKey = issueKeyOf(userId = userId, templateId = templateId)
+        val issueKey = issueKeyOf(userId = command.userId, templateId = templateId)
         val unlockedIssueCount =
-            templateRepository.issueCountWithoutLock(templateId) ?: throw TemplateNotFoundException(templateId)
+            templateRepository.findIssueCount(templateId) ?: throw TemplateNotFoundException(templateId)
         val template = templateRepository.find(templateId)
-        rejectUnlessIssuable(
-            templateId = templateId,
-            decision =
-            CouponIssuePolicy.decide(
-                template = template,
-                issueCount = unlockedIssueCount,
-                existingCouponId = userCouponRepository.findIdByIssueKey(issueKey),
-            ),
-        )
-
+        if (template.firstCome) {
+            throw FirstComeEntryRequiredException(templateId)
+        }
+        if (unlockedIssueCount >= template.maxIssueCount) {
+            rejectUnlessIssuable(template = template, issueCount = unlockedIssueCount, issueKey = issueKey)
+        }
         val lockedIssueCount =
             templateRepository.lockIssueCount(templateId) ?: throw TemplateNotFoundException(templateId)
+        rejectUnlessIssuable(template = template, issueCount = lockedIssueCount, issueKey = issueKey)
+        check(templateRepository.incrementIssueCount(templateId))
         val now = clock.instant()
-        rejectUnlessIssuable(
-            templateId = templateId,
-            decision =
-            CouponIssuePolicy.decide(
-                template = template,
-                issueCount = lockedIssueCount,
-                existingCouponId = userCouponRepository.findIdByIssueKey(issueKey),
-            ),
-        )
-        templateRepository.incrementIssueCount(templateId)
         val expiresAt = template.expiresAt(now)
         val userCouponId =
             userCouponRepository.insert(
-                userId = userId,
+                userId = command.userId,
                 templateId = templateId,
                 expiresAt = expiresAt,
-                source = ISSUE_SOURCE,
+                source = CouponSource.ISSUE,
                 issueKey = issueKey,
                 sourceUsageId = null,
                 now = now,
@@ -66,29 +54,16 @@ class IssueCouponService(
     }
 
     private fun rejectUnlessIssuable(
-        templateId: Long,
-        decision: CouponIssuePolicy.Decision,
+        template: CouponTemplate,
+        issueCount: Int,
+        issueKey: String,
     ) {
-        when (decision) {
-            CouponIssuePolicy.Decision.Issue -> {
-                Unit
-            }
-
-            CouponIssuePolicy.Decision.FirstComeOnly -> {
-                throw FirstComeEntryRequiredException(templateId)
-            }
-
-            is CouponIssuePolicy.Decision.AlreadyIssued -> {
-                throw CouponAlreadyIssuedException(decision.userCouponId)
-            }
-
-            CouponIssuePolicy.Decision.SoldOut -> {
-                throw CouponSoldOutException(templateId)
-            }
+        val existingCouponId = userCouponRepository.findIdByIssueKey(issueKey)
+        if (existingCouponId != null) {
+            throw CouponAlreadyIssuedException(existingCouponId)
         }
-    }
-
-    companion object {
-        private const val ISSUE_SOURCE = "ISSUE"
+        if (issueCount >= template.maxIssueCount) {
+            throw CouponSoldOutException(template.id)
+        }
     }
 }

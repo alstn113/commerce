@@ -7,11 +7,11 @@ import commerce.coupon.usage.application.ReleaseUsageService
 import commerce.coupon.usage.application.ReserveCouponService
 import commerce.coupon.usage.application.RestoreUsageService
 import commerce.coupon.usage.application.dto.UsageCommandResult
+import commerce.coupon.usage.application.dto.UsageReply
 import commerce.coupon.usage.presentation.api.dto.ConfirmUsageRequest
 import commerce.coupon.usage.presentation.api.dto.ReleaseUsageRequest
 import commerce.coupon.usage.presentation.api.dto.ReserveCouponRequest
 import commerce.coupon.usage.presentation.api.dto.RestoreUsageRequest
-import commerce.coupon.usage.presentation.api.dto.UsageCommandResponse
 import commerce.coupon.usage.presentation.api.dto.UsageSearchParams
 import commerce.coupon.usage.presentation.api.dto.UsagesResponse
 import org.springframework.http.ResponseEntity
@@ -33,7 +33,7 @@ class UsageController(
     fun reserve(
         @PathVariable userCouponId: Long,
         @RequestBody request: ReserveCouponRequest,
-    ): ResponseEntity<UsageCommandResponse> {
+    ): ResponseEntity<UsageReply> {
         val command = request.toCommand(userCouponId)
         return respond { reserveCouponService(command) }
     }
@@ -42,7 +42,7 @@ class UsageController(
     fun confirm(
         @PathVariable usageId: String,
         @RequestBody request: ConfirmUsageRequest,
-    ): ResponseEntity<UsageCommandResponse> {
+    ): ResponseEntity<UsageReply> {
         val command = request.toCommand(usageId)
         return respond { confirmUsageService(command) }
     }
@@ -51,7 +51,7 @@ class UsageController(
     fun release(
         @PathVariable usageId: String,
         @RequestBody request: ReleaseUsageRequest,
-    ): ResponseEntity<UsageCommandResponse> {
+    ): ResponseEntity<UsageReply> {
         val command = request.toCommand(usageId)
         return respond { releaseUsageService(command) }
     }
@@ -60,7 +60,7 @@ class UsageController(
     fun restore(
         @PathVariable usageId: String,
         @RequestBody request: RestoreUsageRequest,
-    ): ResponseEntity<UsageCommandResponse> {
+    ): ResponseEntity<UsageReply> {
         val command = request.toCommand(usageId)
         return respond { restoreUsageService(command) }
     }
@@ -72,8 +72,8 @@ class UsageController(
         return UsagesResponse.from(results)
     }
 
-    private fun respond(block: () -> UsageCommandResult): ResponseEntity<UsageCommandResponse> {
+    private fun respond(block: () -> UsageCommandResult): ResponseEntity<UsageReply> {
         val result = retryOnDuplicateKey(block)
-        return ResponseEntity.status(httpStatusOf(result.outcome)).body(UsageCommandResponse.from(result))
+        return ResponseEntity.status(httpStatusOf(result.outcome)).body(UsageReply.from(result))
     }
 }

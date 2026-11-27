@@ -1,5 +1,6 @@
 package commerce.coupon.firstcome.infra.persistence.repository
 
+import commerce.coupon.firstcome.domain.FirstComeEntryStatus
 import commerce.coupon.firstcome.infra.persistence.entity.FirstComeEntryEntity
 import commerce.coupon.firstcome.infra.persistence.entity.FirstComeEntryId
 import org.springframework.data.domain.Limit
@@ -10,7 +11,7 @@ import org.springframework.data.jpa.repository.Query
 import java.time.Instant
 
 interface FirstComeEntryJpaRepository : JpaRepository<FirstComeEntryEntity, FirstComeEntryId> {
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Modifying
     @NativeQuery(
         """
         INSERT IGNORE INTO first_come_entries(template_id, user_id, status, accepted_at, next_attempt_at)
@@ -24,7 +25,7 @@ interface FirstComeEntryJpaRepository : JpaRepository<FirstComeEntryEntity, Firs
         nextAttemptAt: Instant,
     ): Int
 
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Modifying
     @NativeQuery(
         """
         INSERT INTO first_come_entries(template_id, user_id, status, user_coupon_id, decided_at)
@@ -43,7 +44,7 @@ interface FirstComeEntryJpaRepository : JpaRepository<FirstComeEntryEntity, Firs
         decidedAt: Instant,
     ): Int
 
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Modifying
     @NativeQuery(
         """
         UPDATE first_come_entries
@@ -70,7 +71,7 @@ interface FirstComeEntryJpaRepository : JpaRepository<FirstComeEntryEntity, Firs
     ): Int?
 
     fun findAllByStatusAndNextAttemptAtLessThanEqualOrderByNextAttemptAt(
-        status: String,
+        status: FirstComeEntryStatus,
         now: Instant,
         limit: Limit,
     ): List<FirstComeEntryEntity>
@@ -83,6 +84,6 @@ interface FirstComeEntryJpaRepository : JpaRepository<FirstComeEntryEntity, Firs
     )
     fun findUserIds(
         templateId: Long,
-        statuses: List<String>,
+        statuses: List<FirstComeEntryStatus>,
     ): List<Long>
 }

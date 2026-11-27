@@ -1,5 +1,6 @@
 package commerce.coupon.usage.infra.persistence.repository
 
+import commerce.coupon.usage.domain.UsageStatus
 import commerce.coupon.usage.infra.persistence.entity.CouponUsageEntity
 import jakarta.persistence.LockModeType
 import org.springframework.data.jpa.repository.JpaRepository
@@ -13,7 +14,7 @@ interface CouponUsageJpaRepository : JpaRepository<CouponUsageEntity, String> {
     @Query("select couponUsage from CouponUsageEntity couponUsage where couponUsage.usageId = :usageId")
     fun findForUpdate(usageId: String): CouponUsageEntity?
 
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Modifying
     @Query(
         """
         update CouponUsageEntity couponUsage
@@ -23,7 +24,7 @@ interface CouponUsageJpaRepository : JpaRepository<CouponUsageEntity, String> {
     )
     fun updateStatus(
         usageId: String,
-        status: String,
+        status: UsageStatus,
         now: Instant,
     ): Int
 
