@@ -32,10 +32,34 @@ catalog:
     uri: http://localhost:9200
     connect-timeout: 1s
     response-timeout: 10s
+    search-timeout: 250ms
+    replicas: 1
+    bulk-retry-attempts: 5
+    bulk-retry-initial-backoff: 100ms
+    bulk-retry-max-backoff: 2s
 
-  search: {}
+  order:
+    base-url: http://localhost:8080
+    service-token: ${commerce.internal-service-token}
+    connect-timeout: 500ms
+    lookup-timeout: 300ms
+    fallback-timeout: 600ms
+    scan-timeout: 10s
+    max-concurrent-lookups: 8
+    max-concurrent-fallbacks: 8
 
-  indexing: {}
+  search:
+    candidate-multiplier: 1.5
+
+  indexing:
+    consumer-group: catalog-indexer
+    auto-startup: true
+    scan-page-size: 1000
+    retained-old-indexes: 1
+    stale-building-after: 1h
+    scheduled-reindex-enabled: false
+    scheduled-reindex-interval: 24h
+    scheduled-reindex-initial-delay: 1m
 
   ranking:
     consumer-group: catalog-ranking
@@ -83,3 +107,19 @@ resilience4j:
         base-config: default
         record-exceptions:
           - com.daon.commerce.catalog.ranking.application.exception.OrderUnavailableException
+      order-confirm:
+        base-config: default
+        record-exceptions:
+          - com.daon.commerce.catalog.common.application.exception.ProductSourceUnavailableException
+      order-fallback:
+        base-config: default
+        record-exceptions:
+          - com.daon.commerce.catalog.common.application.exception.ProductSourceUnavailableException
+      order-scan:
+        base-config: default
+        record-exceptions:
+          - com.daon.commerce.catalog.common.application.exception.ProductSourceUnavailableException
+      opensearch-search:
+        base-config: default
+        record-exceptions:
+          - com.daon.commerce.catalog.search.application.exception.ProductSearchUnavailableException

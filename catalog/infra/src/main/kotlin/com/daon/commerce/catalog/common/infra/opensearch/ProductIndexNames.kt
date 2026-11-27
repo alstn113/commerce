@@ -1,0 +1,9 @@
+package com.daon.commerce.catalog.common.infra.opensearch
+
+object ProductIndexNames {
+    const val WRITE_ALIAS = "products"
+    const val VISIBLE_ALIAS = "products-visible"
+    const val INDEX_PREFIX = "products-v"
+    const val INDEX_PATTERN = "products-v*"
+    const val VISIBLE_STATUS = "ON_SALE"
+}

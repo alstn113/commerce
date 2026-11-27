@@ -15,7 +15,7 @@ class OpenSearchClientConfig {
     fun openSearchTransport(openSearchProperties: OpenSearchProperties): ApacheHttpClient5Transport {
         return ApacheHttpClient5TransportBuilder
             .builder(HttpHost.create(openSearchProperties.uri))
-            .setMapper(JacksonJsonpMapper())
+            .setMapper(JacksonJsonpMapper(openSearchObjectMapper()))
             .setConnectionConfigCallback { builder ->
                 builder
                     .setConnectTimeout(Timeout.of(openSearchProperties.connectTimeout))
