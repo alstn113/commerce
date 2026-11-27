@@ -37,4 +37,49 @@ catalog:
 
   indexing: {}
 
-  ranking: {}
+  ranking:
+    consumer-group: catalog-ranking
+    bucket-duration: 1h
+    window-buckets: 24
+    future-tolerance: 5m
+    candidates: 200
+    snapshot-size: 100
+    snapshot-interval: 5s
+    soft-ttl: 10s
+    hard-ttl: 60s
+    refresh-lock-ttl: 15s
+    refresh-attempt-gap: 1s
+    rebuild-interval: 1h
+    rebuild-check-interval: 30s
+    rebuild-lease: 30m
+    rebuild-page-orders: 2000
+    rebuild-attempts: 3
+    popular:
+      local-ttl: 2s
+    order:
+      base-url: http://localhost:8080
+      service-token: ${commerce.internal-service-token}
+      connect-timeout: 500ms
+      read-timeout: 3s
+      max-concurrent-lookups: 8
+      max-concurrent-sales-pages: 1
+    redis:
+      coupon-host: localhost
+      coupon-port: 6379
+      require-noeviction: true
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        register-health-indicator: false
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 3
+    instances:
+      order-ranking:
+        base-config: default
+        record-exceptions:
+          - com.daon.commerce.catalog.ranking.application.exception.OrderUnavailableException

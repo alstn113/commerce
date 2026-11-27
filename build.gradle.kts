@@ -203,6 +203,12 @@ configureByTypeHaving("opensearch") {
     }
 }
 
+configureByTypeHaving("caffeine") {
+    dependencies {
+        "implementation"(catalog.caffeine)
+    }
+}
+
 configureByTypeHaving("systemtest") {
     dependencies {
         services.forEach { service ->
@@ -214,6 +220,7 @@ configureByTypeHaving("systemtest") {
         "testImplementation"(catalog.spring.boot.starter.webmvc)
         "testImplementation"(catalog.spring.boot.starter.jdbc)
         "testImplementation"(catalog.spring.boot.starter.kafka)
+        "testImplementation"(catalog.spring.boot.starter.data.redis)
         "testImplementation"(catalog.jackson.module.kotlin)
         "testImplementation"(catalog.archunit)
         "testImplementation"(catalog.spring.security.oauth2.jose)

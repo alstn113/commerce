@@ -40,6 +40,7 @@
 | `gateway` | Boot 플러그인, Spring Cloud BOM(`2025.1.5`, Boot 4.0·4.1 지원 열차), Gateway Server WebFlux·LoadBalancer 스타터, reactive Redis, `gateway-service.jar`. `app`과 달리 core·infra를 붙이지 않습니다. |
 | `jdbc` `kafka` `redis` `resilience` `security` `validation` `restclient` | 각 스타터(Resilience4j, OAuth2 리소스 서버) |
 | `opensearch` | opensearch-java(Apache HttpClient 5 전송, Jackson 3 매퍼) |
+| `caffeine` | Caffeine(Boot BOM이 버전을 정함) |
 | `systemtest` | 네 서비스 전체와 Testcontainers·ArchUnit, `e2eTest` 작업(gateway bootJar에 의존) |
 
 | 모듈 | type |
@@ -52,7 +53,7 @@
 | `order:app` | `kotlin-app-jdbc-kafka-security-validation` |
 | `coupon:app`, `notification:app` | `kotlin-app-kafka-security` |
 | `user:app` | `kotlin-app-security-validation` |
-| `catalog:infra` | `kotlin-infra-kafka-redis-resilience-restclient-opensearch` |
+| `catalog:infra` | `kotlin-infra-kafka-redis-resilience-restclient-opensearch-caffeine` |
 | `catalog:app` | `kotlin-app-kafka-security-validation` |
 | `gateway:app` | `kotlin-gateway` |
 | `system-test` | `kotlin-systemtest` |

@@ -4,6 +4,7 @@ import com.daon.commerce.catalog.common.application.exception.BaseException
 import com.daon.commerce.catalog.common.presentation.api.dto.ErrorResponse
 import org.slf4j.LoggerFactory
 import org.springframework.http.ResponseEntity
+import org.springframework.validation.BindException
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
 
@@ -22,5 +23,12 @@ class ApiExceptionHandler {
             log.info("{}: {}", errorType.code, exception.message)
         }
         return ResponseEntity.status(errorType.status).body(ErrorResponse(errorType.code))
+    }
+
+    @ExceptionHandler(BindException::class)
+    fun invalid(exception: BindException): ResponseEntity<ErrorResponse> {
+        val exceptionName = exception.javaClass.simpleName
+        log.info("{} -> {} field={}", exceptionName, ErrorType.BAD_REQUEST.code, exception.fieldError?.field)
+        return ResponseEntity.status(ErrorType.BAD_REQUEST.status).body(ErrorResponse(ErrorType.BAD_REQUEST.code))
     }
 }

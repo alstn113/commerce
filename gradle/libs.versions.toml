@@ -47,6 +47,7 @@ spring-boot-starter-test = { module = "org.springframework.boot:spring-boot-star
 spring-cloud-starter-gateway-server-webflux = { module = "org.springframework.cloud:spring-cloud-starter-gateway-server-webflux" }
 spring-cloud-starter-loadbalancer = { module = "org.springframework.cloud:spring-cloud-starter-loadbalancer" }
 jackson-module-kotlin = { module = "tools.jackson.module:jackson-module-kotlin" }
+caffeine = { module = "com.github.ben-manes.caffeine:caffeine" }
 flyway-mysql = { module = "org.flywaydb:flyway-mysql" }
 mysql-connector-j = { module = "com.mysql:mysql-connector-j" }
 testcontainers-mysql = { module = "org.testcontainers:testcontainers-mysql" }
