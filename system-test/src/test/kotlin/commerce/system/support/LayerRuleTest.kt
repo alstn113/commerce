@@ -10,6 +10,8 @@ import java.io.File
  * - 읽을 모듈은 settings.gradle.kts의 include에서 얻고, 계층마다 소스가 하나도 없으면 실패합니다(입력이 줄어든 채 통과하지 않게).
  * - 알려진 예외는 boundary/layer-allowlist.txt에만 두고, 이미 없어진 예외가 남아 있으면 실패합니다(목록은 줄이기만).
  */
+private val LAYERS = listOf("domain", "application", "presentation", "infra")
+
 class LayerRuleTest : DescribeSpec({
     val root = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "settings.gradle.kts").exists() }
     val modules = Regex("includeWithFlags\\(\":([a-z:-]+)\"").findAll(File(root, "settings.gradle.kts").readText()).map { it.groupValues[1].replace(':', '/') }.toList()
@@ -21,8 +23,9 @@ class LayerRuleTest : DescribeSpec({
         base.walkTopDown().filter { it.extension == "kt" }.map { f ->
             val text = f.readText()
             val pkg = Regex("^package ([\\w.]+)", RegexOption.MULTILINE).find(text)!!.groupValues[1]
-            val layer = listOf("domain", "application", "presentation", "infra").firstOrNull { pkg.split('.').contains(it) } ?: "config"
-            val rel = f.relativeTo(base).path.split('/').dropWhile { it != layer }.joinToString("/").ifEmpty { f.name }
+            val layer = LAYERS.firstOrNull { pkg.split('.').contains(it) } ?: "config"
+            // commerce/<서비스>/ 아래 경로: 도메인 폴더가 있으면 남겨 같은 이름의 파일을 가립니다.
+            val rel = f.relativeTo(base).path.split('/').drop(2).joinToString("/")
             Src(m, rel, layer, Regex("^import ([\\w.]+)", RegexOption.MULTILINE).findAll(text).map { it.groupValues[1] }.toList(), text)
         }.toList()
     }
@@ -39,12 +42,14 @@ class LayerRuleTest : DescribeSpec({
     fun forbidden(s: Src, ref: String): Boolean {
         val own = "commerce.${svc(s)}."
         val std = ref.startsWith("java.") || ref.startsWith("kotlin.")
+        // 같은 서비스 안 참조의 계층: commerce.<서비스>.[<도메인>.]<계층>.…
+        val to = if (ref.startsWith(own)) ref.removePrefix(own).split('.').firstOrNull { it in LAYERS } else null
         return when (s.layer) {
-            "domain" -> !(std || ref.startsWith(own + "domain."))
-            "application" -> !(std || ref.startsWith(own + "domain.") || ref.startsWith(own + "application.") ||
+            "domain" -> !(std || to == "domain")
+            "application" -> !(std || to == "domain" || to == "application" ||
                 listOf("org.springframework.stereotype.", "org.springframework.transaction.", "org.springframework.dao.", "org.slf4j.").any { ref.startsWith(it) })
-            "presentation" -> ref.startsWith(own + "infra.")
-            "infra" -> ref.startsWith(own + "presentation.")
+            "presentation" -> to == "infra"
+            "infra" -> to == "presentation"
             else -> false
         }
     }

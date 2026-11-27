@@ -1,6 +1,6 @@
 package commerce.e2e
 
-import commerce.order.infra.toss.FakeTossPayments.Fault
+import commerce.order.payment.infra.toss.FakeTossPayments.Fault
 import commerce.system.support.Http
 import commerce.system.support.Res
 import io.kotest.matchers.shouldBe

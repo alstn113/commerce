@@ -1,17 +1,26 @@
 package commerce.notification.presentation
 
-import commerce.order.application.*
-import commerce.order.domain.*
-import commerce.order.infra.coupon.*
-import commerce.order.infra.toss.*
-import commerce.order.infra.toss.FakeTossPayments.Fault
+import commerce.order.cancel.application.*
+import commerce.order.cancel.domain.*
+import commerce.order.cart.application.*
+import commerce.order.order.application.*
+import commerce.order.order.domain.*
+import commerce.order.outbox.application.*
+import commerce.order.outbox.domain.*
+import commerce.order.outbox.infra.coupon.*
+import commerce.order.payment.application.*
+import commerce.order.payment.domain.*
+import commerce.order.payment.infra.toss.*
+import commerce.order.payment.infra.toss.FakeTossPayments.Fault
+import commerce.order.product.application.*
+import commerce.order.reconciliation.application.*
+import commerce.order.reconciliation.domain.*
 import commerce.system.support.*
 import commerce.system.support.FaultyCouponHttp.Mode
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.ints.shouldBeGreaterThan
-import io.kotest.matchers.longs.shouldBeGreaterThan as shouldBeGreaterThanL
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import org.apache.kafka.clients.consumer.ConsumerConfig
@@ -24,9 +33,10 @@ import java.sql.DriverManager
 import java.time.Duration
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import io.kotest.matchers.longs.shouldBeGreaterThan as shouldBeGreaterThanL
 
 /** 알림 서비스의 Kafka 소비자: 중복 제거, 따라잡기, DLT, 일시 장애. */
 class OrderEventListenerIT : AbstractIntegrationTest() {

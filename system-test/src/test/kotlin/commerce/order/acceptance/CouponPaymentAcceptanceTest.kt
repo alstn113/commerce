@@ -1,6 +1,6 @@
 package commerce.order.acceptance
 
-import commerce.order.infra.toss.FakeTossPayments.Fault
+import commerce.order.payment.infra.toss.FakeTossPayments.Fault
 import commerce.system.support.AbstractAcceptanceTest
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe

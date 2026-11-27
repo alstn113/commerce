@@ -1,11 +1,11 @@
 package commerce.order.config
 
-import commerce.order.application.PaymentPolicy
-import commerce.order.infra.coupon.CouponHttp
-import commerce.order.infra.coupon.RestCouponHttp
-import commerce.order.infra.kafka.ORDER_EVENTS_TOPIC
-import commerce.order.infra.toss.FakeTossPayments
-import commerce.order.infra.toss.TossPaymentsClient
+import commerce.order.outbox.infra.coupon.CouponHttp
+import commerce.order.outbox.infra.coupon.RestCouponHttp
+import commerce.order.outbox.infra.kafka.ORDER_EVENTS_TOPIC
+import commerce.order.payment.application.PaymentPolicy
+import commerce.order.payment.infra.toss.FakeTossPayments
+import commerce.order.payment.infra.toss.TossPaymentsClient
 import org.apache.kafka.clients.admin.NewTopic
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.context.properties.EnableConfigurationProperties

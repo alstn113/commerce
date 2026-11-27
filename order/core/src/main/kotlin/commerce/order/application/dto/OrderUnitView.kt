@@ -1,3 +1,0 @@
-package commerce.order.application.dto
-
-data class OrderUnitView(val unitId: Long, val itemId: Long, val unitPrice: Long, val discount: Long, val paid: Long, val canceled: Boolean)

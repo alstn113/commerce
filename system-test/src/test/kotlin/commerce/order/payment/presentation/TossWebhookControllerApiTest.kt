@@ -1,0 +1,27 @@
+package commerce.order.payment.presentation
+
+import commerce.order.payment.infra.toss.FakeTossPayments.Fault
+import commerce.system.support.AbstractApiTest
+import io.kotest.matchers.shouldBe
+import org.junit.jupiter.api.Test
+
+class TossWebhookControllerApiTest : AbstractApiTest() {
+
+    @Test
+    fun `웹훅 본문의 상태는 믿지 않고 조회로 확인하며 일곱 번 와도 한 번만 반영한다`() {
+        val c = issued(template(), 1)
+        val o = orderOf(1, product(20_000) to 1)
+        pg.inject(Fault.TIMEOUT_AFTER_APPROVE)
+        val r = pay(o, 1, c)
+        // 위조된 ABORTED가 와도 조회 결과(DONE)를 따름
+        val hook = mapOf("eventType" to "PAYMENT_STATUS_CHANGED", "data" to mapOf("orderId" to r.attemptId, "status" to "ABORTED"))
+        repeat(7) { orderApi.post("/webhooks/toss", hook).status shouldBe 200 }
+        orderStatus(o) shouldBe "PAID"
+        outboxRows().count { it.first == "confirm" } shouldBe 1
+    }
+
+    @Test
+    fun `모르는 사건 종류는 200만 주고 아무것도 바꾸지 않는다`() {
+        orderApi.post("/webhooks/toss", mapOf("eventType" to "DEPOSIT_CALLBACK", "data" to mapOf("orderId" to "x"))).status shouldBe 200
+    }
+}

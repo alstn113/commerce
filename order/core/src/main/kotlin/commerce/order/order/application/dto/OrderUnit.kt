@@ -1,0 +1,3 @@
+package commerce.order.order.application.dto
+
+data class OrderUnit(val id: Long, val itemId: Long, val productId: Long, val price: Long, val paid: Long)

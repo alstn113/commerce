@@ -1,6 +1,6 @@
 package commerce.system.support.acceptance
 
-import commerce.order.application.dto.OrderView
+import commerce.order.order.application.dto.OrderView
 import commerce.system.support.AbstractAcceptanceTest
 import commerce.system.support.Env
 import commerce.system.support.Res
