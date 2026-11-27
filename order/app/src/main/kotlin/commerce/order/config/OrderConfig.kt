@@ -4,8 +4,8 @@ import commerce.order.common.application.PaymentPolicy
 import commerce.order.outbox.infra.coupon.CouponHttp
 import commerce.order.outbox.infra.coupon.RestCouponHttp
 import commerce.order.outbox.infra.kafka.ORDER_EVENTS_TOPIC
-import commerce.order.payment.infra.toss.FakeTossPayments
-import commerce.order.payment.infra.toss.TossPaymentsClient
+import commerce.order.payment.infra.tosspayments.FakeTossPayments
+import commerce.order.payment.infra.tosspayments.TossPaymentsClient
 import org.apache.kafka.clients.admin.NewTopic
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.context.properties.EnableConfigurationProperties

@@ -41,7 +41,7 @@ system-test/  통합·API·인수 테스트, LayerRuleTest
 | `order/core/.../payment/application/RelayCouponCommandsService.kt`, `outbox/application/RelayOrderEventsService.kt` | 쿠폰 명령의 HTTP 재시도와 주문 사건의 주문별 Kafka 발행 |
 | `order/core/.../cancel/application/CancelOrderService.kt`, `PgCancelHandler.kt` | 취소 의도 커밋, 주문 잠금 아래 PG 취소와 결과 반영, 마지막 수량에서 restore |
 | `order/core/.../order/domain/Order.kt`, `order/core/.../payment/domain/service/DiscountAllocator.kt` | 주문 상태 판정과 할인 안분 |
-| `order/infra/.../payment/infra/toss/TossPaymentAdapter.kt` | 토스 오류 코드·조회 상태를 승인·최종 실패·결과 불명으로 변환 |
+| `order/infra/.../payment/infra/tosspayments/TossPaymentsAdapter.kt` | 토스 오류 코드·조회 상태를 승인·최종 실패·결과 불명으로 변환 |
 | `order/infra/.../outbox/infra/coupon/HttpCouponAdapter.kt` | 쿠폰 HTTP 상태를 완료·재시도·거절로 변환 |
 | `coupon/core/.../usage/application/ReserveCouponService.kt` 외 `*UsageService.kt` | reserve·confirm·release·restore, 명령 기록, 묘비 |
 | `coupon/core/.../usage/domain/CouponUsage.kt`, `UsageRules.kt` | 사용 상태와 확정·해제·복원 판단 |

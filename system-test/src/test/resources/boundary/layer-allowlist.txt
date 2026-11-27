@@ -1,4 +1,4 @@
 # 계층 규칙(LayerRuleTest)의 알려진 예외. 줄이기만 합니다: 위반을 없앴으면 이 줄을 지워야 테스트가 통과합니다.
 # 형식: <모듈>/<src 기준 경로> -> <import>
-order/app/payment/presentation/api/DevController.kt -> commerce.order.payment.infra.toss.FakeTossPayments
-order/app/payment/presentation/api/DevController.kt -> commerce.order.payment.infra.toss.TossPaymentsClient
+order/app/payment/presentation/api/DevController.kt -> commerce.order.payment.infra.tosspayments.FakeTossPayments
+order/app/payment/presentation/api/DevController.kt -> commerce.order.payment.infra.tosspayments.TossPaymentsClient

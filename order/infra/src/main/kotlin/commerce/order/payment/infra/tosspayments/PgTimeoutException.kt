@@ -1,3 +1,3 @@
-package commerce.order.payment.infra.toss
+package commerce.order.payment.infra.tosspayments
 
 class PgTimeoutException : RuntimeException("PG timeout")

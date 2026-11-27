@@ -1,6 +1,6 @@
-package commerce.order.payment.infra.toss
+package commerce.order.payment.infra.tosspayments
 
-class TossApiException(
+class TossPaymentsApiException(
     val httpStatus: Int,
     val code: String,
 ) : RuntimeException("$httpStatus $code")

@@ -1,11 +1,11 @@
 package commerce.order.payment.infra
 
 import commerce.order.payment.domain.PaymentOutcome
-import commerce.order.payment.infra.toss.PgTimeoutException
-import commerce.order.payment.infra.toss.TossApiException
-import commerce.order.payment.infra.toss.TossPaymentAdapter
-import commerce.order.payment.infra.toss.TossPaymentsClient
-import commerce.order.payment.infra.toss.dto.TossPayment
+import commerce.order.payment.infra.tosspayments.PgTimeoutException
+import commerce.order.payment.infra.tosspayments.TossPaymentsAdapter
+import commerce.order.payment.infra.tosspayments.TossPaymentsApiException
+import commerce.order.payment.infra.tosspayments.TossPaymentsClient
+import commerce.order.payment.infra.tosspayments.dto.TossPaymentsPayment
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
@@ -13,16 +13,16 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 
-class TossPaymentAdapterTest :
+class TossPaymentsAdapterTest :
     DescribeSpec({
         val tossPaymentsClient = mockk<TossPaymentsClient>()
-        val tossPaymentAdapter = TossPaymentAdapter(
+        val tossPaymentAdapter = TossPaymentsAdapter(
             tossPaymentsClient = tossPaymentsClient,
             circuitBreakerRegistry = CircuitBreakerRegistry.ofDefaults(),
         )
 
-        fun payment(status: String): TossPayment {
-            return TossPayment(
+        fun payment(status: String): TossPaymentsPayment {
+            return TossPaymentsPayment(
                 paymentKey = "pk",
                 orderId = "a1",
                 status = status,
@@ -77,7 +77,7 @@ class TossPaymentAdapterTest :
                     "INVALID_REJECT_CARD" to 400,
                     "NOT_FOUND_PAYMENT_SESSION" to 404,
                 ).forEach { (code, status) ->
-                    failConfirm(TossApiException(httpStatus = status, code = code))
+                    failConfirm(TossPaymentsApiException(httpStatus = status, code = code))
                     confirm() shouldBe PaymentOutcome.DECLINED
                 }
             }
@@ -92,7 +92,7 @@ class TossPaymentAdapterTest :
                     "FAILED_PAYMENT_INTERNAL_SYSTEM_PROCESSING" to 500,
                     "UNKNOWN_PAYMENT_ERROR" to 500,
                 ).forEach { (code, status) ->
-                    failConfirm(TossApiException(httpStatus = status, code = code))
+                    failConfirm(TossPaymentsApiException(httpStatus = status, code = code))
                     confirm() shouldBe PaymentOutcome.UNKNOWN
                 }
                 failConfirm(PgTimeoutException())

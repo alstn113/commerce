@@ -1,7 +1,7 @@
 package commerce.order.payment.presentation.api
 
-import commerce.order.payment.infra.toss.FakeTossPayments
-import commerce.order.payment.infra.toss.TossPaymentsClient
+import commerce.order.payment.infra.tosspayments.FakeTossPayments
+import commerce.order.payment.infra.tosspayments.TossPaymentsClient
 import commerce.order.payment.presentation.api.dto.DevAuthenticateRequest
 import commerce.order.payment.presentation.api.dto.DevConsistencyResponse
 import commerce.order.payment.presentation.api.dto.DevPaymentKeyResponse

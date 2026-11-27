@@ -1,6 +1,6 @@
 package commerce.order.payment.application
 
-import commerce.order.payment.infra.toss.FakeTossPayments.Fault
+import commerce.order.payment.infra.tosspayments.FakeTossPayments.Fault
 import commerce.order.reconciliation.application.ReconcileTransactionsService
 import commerce.order.reconciliation.application.dto.ReconcileTransactionsCommand
 import commerce.order.reconciliation.domain.ReconciliationIssue

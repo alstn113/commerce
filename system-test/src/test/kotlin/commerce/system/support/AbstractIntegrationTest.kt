@@ -27,7 +27,7 @@ import commerce.order.payment.application.dto.ConfirmPaymentCommand
 import commerce.order.payment.application.dto.PayOutcome
 import commerce.order.payment.application.dto.PayResult
 import commerce.order.payment.application.dto.PreparePaymentCommand
-import commerce.order.payment.infra.toss.FakeTossPayments
+import commerce.order.payment.infra.tosspayments.FakeTossPayments
 import commerce.order.product.application.ChangeProductPriceService
 import commerce.order.product.application.CreateProductService
 import commerce.order.product.application.dto.CreateProductCommand

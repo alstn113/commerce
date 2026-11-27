@@ -2,16 +2,16 @@ package commerce.order.payment.presentation.api
 
 import commerce.order.payment.application.HandlePaymentWebhookService
 import commerce.order.payment.application.dto.HandlePaymentWebhookCommand
-import commerce.order.payment.presentation.api.dto.TossWebhookRequest
+import commerce.order.payment.presentation.api.dto.TossPaymentsWebhookRequest
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RestController
 
 @RestController
-class TossWebhookController(private val handlePaymentWebhookService: HandlePaymentWebhookService) {
+class TossPaymentsWebhookController(private val handlePaymentWebhookService: HandlePaymentWebhookService) {
     @PostMapping("/webhooks/toss")
-    fun tossWebhook(@RequestBody request: TossWebhookRequest): ResponseEntity<Unit> {
+    fun tossWebhook(@RequestBody request: TossPaymentsWebhookRequest): ResponseEntity<Unit> {
         val attemptId = request.attemptId
         if (request.eventType == PAYMENT_STATUS_CHANGED && attemptId != null) {
             handlePaymentWebhookService(HandlePaymentWebhookCommand(attemptId))

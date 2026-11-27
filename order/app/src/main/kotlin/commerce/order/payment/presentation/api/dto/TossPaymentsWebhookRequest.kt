@@ -1,6 +1,6 @@
 package commerce.order.payment.presentation.api.dto
 
-data class TossWebhookRequest(
+data class TossPaymentsWebhookRequest(
     val eventType: Any? = null,
     val data: Any? = null,
 ) {

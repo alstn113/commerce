@@ -9,7 +9,7 @@ import commerce.order.order.application.dto.OrderQuery
 import commerce.order.order.application.dto.PlaceOrderCommand
 import commerce.order.order.application.exception.CartEmptyException
 import commerce.order.order.application.exception.OutOfStockException
-import commerce.order.payment.infra.toss.FakeTossPayments.Fault
+import commerce.order.payment.infra.tosspayments.FakeTossPayments.Fault
 import commerce.order.product.application.dto.ChangeProductPriceCommand
 import commerce.system.support.AbstractIntegrationTest
 import commerce.system.support.TestClock

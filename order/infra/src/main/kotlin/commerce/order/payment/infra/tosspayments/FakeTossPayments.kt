@@ -1,8 +1,8 @@
-package commerce.order.payment.infra.toss
+package commerce.order.payment.infra.tosspayments
 
-import commerce.order.payment.infra.toss.dto.TossPayment
-import commerce.order.payment.infra.toss.dto.TossSettlement
-import commerce.order.payment.infra.toss.dto.TossTransaction
+import commerce.order.payment.infra.tosspayments.dto.TossPaymentsPayment
+import commerce.order.payment.infra.tosspayments.dto.TossPaymentsSettlement
+import commerce.order.payment.infra.tosspayments.dto.TossPaymentsTransaction
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -38,8 +38,8 @@ class FakeTossPayments(
         var canceled = 0L
         var cardPending = false
 
-        fun toTossPayment(): TossPayment {
-            return TossPayment(
+        fun toTossPayment(): TossPaymentsPayment {
+            return TossPaymentsPayment(
                 paymentKey = paymentKey,
                 orderId = orderId,
                 status = status,
@@ -49,9 +49,9 @@ class FakeTossPayments(
         }
     }
 
-    private val recordedTransactions = CopyOnWriteArrayList<TossTransaction>()
+    private val recordedTransactions = CopyOnWriteArrayList<TossPaymentsTransaction>()
     private val paymentsByOrderId = ConcurrentHashMap<String, Payment>()
-    private val firstResponses = ConcurrentHashMap<String, Result<TossPayment>>()
+    private val firstResponses = ConcurrentHashMap<String, Result<TossPaymentsPayment>>()
     private val faults = ConcurrentLinkedQueue<Fault>()
     val confirmCalls = AtomicInteger()
     val lookups = AtomicInteger()
@@ -135,7 +135,7 @@ class FakeTossPayments(
         orderId: String,
         amount: Long,
         idempotencyKey: String,
-    ): TossPayment {
+    ): TossPaymentsPayment {
         if (!latency.isZero) {
             Thread.sleep(latency.toMillis())
         }
@@ -154,7 +154,7 @@ class FakeTossPayments(
         orderId: String,
         amount: Long,
         idempotencyKey: String,
-    ): TossPayment {
+    ): TossPaymentsPayment {
         confirmCalls.incrementAndGet()
         if (down) {
             throw PgTimeoutException()
@@ -164,13 +164,13 @@ class FakeTossPayments(
         when (faults.poll()) {
             Fault.TIMEOUT_BEFORE -> throw PgTimeoutException()
 
-            Fault.PROCESSING -> throw TossApiException(409, "IDEMPOTENT_REQUEST_PROCESSING")
+            Fault.PROCESSING -> throw TossPaymentsApiException(409, "IDEMPOTENT_REQUEST_PROCESSING")
 
-            Fault.PROVIDER_ERROR -> throw TossApiException(400, "PROVIDER_ERROR")
+            Fault.PROVIDER_ERROR -> throw TossPaymentsApiException(400, "PROVIDER_ERROR")
 
             Fault.DECLINE -> return remember(responseKey) {
                 paymentsByOrderId[orderId]?.status = ABORTED
-                throw TossApiException(403, "REJECT_CARD_PAYMENT")
+                throw TossPaymentsApiException(403, "REJECT_CARD_PAYMENT")
             }
 
             Fault.TIMEOUT_AFTER_APPROVE -> {
@@ -186,12 +186,12 @@ class FakeTossPayments(
 
             Fault.CARD_COMPANY_TIMEOUT -> return remember(responseKey) {
                 paymentsByOrderId[orderId]?.cardPending = true
-                throw TossApiException(500, "FAILED_CARD_COMPANY_RESPONSE")
+                throw TossPaymentsApiException(500, "FAILED_CARD_COMPANY_RESPONSE")
             }
 
             Fault.CARD_COMPANY_REJECT -> return remember(responseKey) {
                 paymentsByOrderId[orderId]?.status = ABORTED
-                throw TossApiException(403, "REJECT_CARD_COMPANY")
+                throw TossPaymentsApiException(403, "REJECT_CARD_COMPANY")
             }
 
             null -> Unit
@@ -209,18 +209,18 @@ class FakeTossPayments(
         paymentKey: String,
         orderId: String,
         amount: Long,
-    ): TossPayment {
+    ): TossPaymentsPayment {
         val payment = paymentsByOrderId[orderId]?.takeIf { found -> found.paymentKey == paymentKey }
-            ?: throw TossApiException(404, "NOT_FOUND_PAYMENT_SESSION")
+            ?: throw TossPaymentsApiException(404, "NOT_FOUND_PAYMENT_SESSION")
         expireIfLate(payment)
         if (payment.status == EXPIRED) {
-            throw TossApiException(404, "NOT_FOUND_PAYMENT_SESSION")
+            throw TossPaymentsApiException(404, "NOT_FOUND_PAYMENT_SESSION")
         }
         if (payment.status != IN_PROGRESS) {
-            throw TossApiException(400, "ALREADY_PROCESSED_PAYMENT")
+            throw TossPaymentsApiException(400, "ALREADY_PROCESSED_PAYMENT")
         }
         if (payment.amount != amount) {
-            throw TossApiException(400, "INVALID_REQUEST")
+            throw TossPaymentsApiException(400, "INVALID_REQUEST")
         }
         payment.status = DONE
         recordTransaction(
@@ -231,7 +231,7 @@ class FakeTossPayments(
         return payment.toTossPayment()
     }
 
-    override fun getByOrderId(orderId: String): TossPayment? {
+    override fun getByOrderId(orderId: String): TossPaymentsPayment? {
         lookups.incrementAndGet()
         if (down || lookupDown) {
             throw PgTimeoutException()
@@ -247,7 +247,7 @@ class FakeTossPayments(
         cancelReason: String,
         cancelAmount: Long,
         idempotencyKey: String,
-    ): TossPayment {
+    ): TossPaymentsPayment {
         val responseKey = "cancel|$idempotencyKey"
         firstResponses[responseKey]?.let { firstResponse -> return firstResponse.getOrThrow() }
         return remember(responseKey) {
@@ -263,18 +263,18 @@ class FakeTossPayments(
         paymentKey: String,
         cancelReason: String,
         cancelAmount: Long,
-    ): TossPayment {
+    ): TossPaymentsPayment {
         require(cancelReason.isNotBlank())
         val payment = paymentsByOrderId.values.firstOrNull { found -> found.paymentKey == paymentKey }
-            ?: throw TossApiException(404, "NOT_FOUND_PAYMENT")
+            ?: throw TossPaymentsApiException(404, "NOT_FOUND_PAYMENT")
         if (payment.status == CANCELED) {
-            throw TossApiException(400, "ALREADY_CANCELED_PAYMENT")
+            throw TossPaymentsApiException(400, "ALREADY_CANCELED_PAYMENT")
         }
         if (payment.status !in setOf(DONE, PARTIAL_CANCELED)) {
-            throw TossApiException(400, "NOT_CANCELABLE_PAYMENT")
+            throw TossPaymentsApiException(400, "NOT_CANCELABLE_PAYMENT")
         }
         if (payment.canceled + cancelAmount > payment.amount) {
-            throw TossApiException(400, "NOT_CANCELABLE_AMOUNT")
+            throw TossPaymentsApiException(400, "NOT_CANCELABLE_AMOUNT")
         }
         payment.canceled += cancelAmount
         payment.status = if (payment.canceled == payment.amount) {
@@ -293,7 +293,7 @@ class FakeTossPayments(
     override fun transactions(
         from: Instant,
         to: Instant,
-    ): List<TossTransaction> {
+    ): List<TossPaymentsTransaction> {
         if (down) {
             throw PgTimeoutException()
         }
@@ -304,7 +304,7 @@ class FakeTossPayments(
             .sortedBy { transaction -> transaction.transactionAt }
     }
 
-    override fun settlements(soldDate: LocalDate): List<TossSettlement> {
+    override fun settlements(soldDate: LocalDate): List<TossPaymentsSettlement> {
         if (!soldDate.isBefore(LocalDate.ofInstant(clock.instant(), SEOUL))) {
             return emptyList()
         }
@@ -314,9 +314,9 @@ class FakeTossPayments(
     }
 
     private fun settlementOf(
-        transaction: TossTransaction,
+        transaction: TossPaymentsTransaction,
         soldDate: LocalDate,
-    ): TossSettlement {
+    ): TossPaymentsSettlement {
         val sign = if (transaction.status == DONE) {
             1
         } else {
@@ -324,7 +324,7 @@ class FakeTossPayments(
         }
         val amount = sign * transaction.amount
         val fees = Math.round(amount * FEE_RATE)
-        return TossSettlement(
+        return TossPaymentsSettlement(
             paymentKey = transaction.paymentKey,
             orderId = transaction.orderId,
             transactionKey = transaction.transactionKey,
@@ -341,7 +341,7 @@ class FakeTossPayments(
         amount: Long,
     ) {
         recordedTransactions.add(
-            TossTransaction(
+            TossPaymentsTransaction(
                 transactionKey = "tx_" + UUID.randomUUID().toString().take(TRANSACTION_KEY_LENGTH),
                 paymentKey = payment.paymentKey,
                 orderId = payment.orderId,
@@ -361,8 +361,8 @@ class FakeTossPayments(
 
     private fun remember(
         key: String,
-        block: () -> TossPayment,
-    ): TossPayment {
+        block: () -> TossPaymentsPayment,
+    ): TossPaymentsPayment {
         val response = runCatching(block)
         firstResponses[key] = response
         return response.getOrThrow()

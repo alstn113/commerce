@@ -1,13 +1,13 @@
-package commerce.order.payment.infra.toss
+package commerce.order.payment.infra.tosspayments
 
 import java.util.function.Predicate
 
-class TossFailurePredicate : Predicate<Throwable> {
+class TossPaymentsFailurePredicate : Predicate<Throwable> {
     override fun test(throwable: Throwable): Boolean {
         if (throwable is PgTimeoutException) {
             return true
         }
-        if (throwable !is TossApiException) {
+        if (throwable !is TossPaymentsApiException) {
             return false
         }
         return throwable.httpStatus == TOO_MANY_REQUESTS || throwable.httpStatus >= SERVER_ERROR

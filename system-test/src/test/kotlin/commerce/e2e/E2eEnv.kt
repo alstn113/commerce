@@ -3,7 +3,7 @@ package commerce.e2e
 import commerce.coupon.CouponApplication
 import commerce.notification.NotificationApplication
 import commerce.order.OrderApplication
-import commerce.order.payment.infra.toss.FakeTossPayments
+import commerce.order.payment.infra.tosspayments.FakeTossPayments
 import org.apache.kafka.clients.admin.AdminClient
 import org.apache.kafka.clients.admin.NewTopic
 import org.springframework.boot.builder.SpringApplicationBuilder

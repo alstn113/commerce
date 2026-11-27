@@ -71,17 +71,17 @@
 |---|---|---|---|
 | order → coupon `reserve`(사용자 대기) | HTTP 타임아웃 3초. 타임아웃·5xx는 결과 불명이라 해제 명령을 남김. 429 등 4xx는 처리되지 않은 거절(`Refused`)로 해제 명령 없이 시도를 닫음 | `coupon` | 보내지 않았으므로(`ReserveResult.NotSent`) 해제 명령 없이 시도를 닫고 503. 회복 직후 같은 주문을 다시 준비할 수 있음 |
 | order → coupon 릴레이(confirm·release·restore) | outbox + 백오프 재시도, 425·429·5xx 재시도 | `coupon`(같은 인스턴스) | 보내지 않고 시도 횟수도 올리지 않고 임대를 풀어 미룸(`CouponReply.NotSent` → `postpone`) |
-| order → 토스 confirm | `PAYING`을 커밋한 뒤 호출, 타임아웃은 결과 불명으로 대사가 마무리 | `toss` | 이번 호출은 보내지 않았으므로 503(`PG_UNAVAILABLE`). 대사가 PG를 부르기 전에 시도를 조건부 `touch`로 집으므로, `PAYING` 이후 대사가 건드리지 않은 시도만 `READY`·주문 `PENDING`으로 되돌림. 대사가 집은 시도는 대사가 결과를 반영. 자동 재시도는 하지 않고, 대사의 재승인은 결과 불명으로 남겨 다음 회차로 |
-| order → 토스 취소 | 저장한 키·금액·사유로 재시도 | `toss` | `PgUnavailableException`으로 트랜잭션을 되돌려 다음 회차로(사용자 취소 요청은 503). 14일 재전송 창은 의도 기록 시각부터 세므로, 막힌 채 14일이 지나면 사람 확인으로 넘어감(전송 시각을 PG 호출 전에 따로 커밋하려면 취소 트랜잭션 구조를 바꿔야 해 후속) |
+| order → 토스페이먼츠 confirm | `PAYING`을 커밋한 뒤 호출, 타임아웃은 결과 불명으로 대사가 마무리 | `tosspayments` | 이번 호출은 보내지 않았으므로 503(`PG_UNAVAILABLE`). 대사가 PG를 부르기 전에 시도를 조건부 `touch`로 집으므로, `PAYING` 이후 대사가 건드리지 않은 시도만 `READY`·주문 `PENDING`으로 되돌림. 대사가 집은 시도는 대사가 결과를 반영. 자동 재시도는 하지 않고, 대사의 재승인은 결과 불명으로 남겨 다음 회차로 |
+| order → 토스페이먼츠 취소 | 저장한 키·금액·사유로 재시도 | `tosspayments` | `PgUnavailableException`으로 트랜잭션을 되돌려 다음 회차로(사용자 취소 요청은 503). 14일 재전송 창은 의도 기록 시각부터 세므로, 막힌 채 14일이 지나면 사람 확인으로 넘어감(전송 시각을 PG 호출 전에 따로 커밋하려면 취소 트랜잭션 구조를 바꿔야 해 후속) |
 | notification → 문자·푸시 업체 | 실패마다 시도 횟수 증가, 5번이면 DEAD | `message-vendor` | 보내지 않고 시도 횟수도 올리지 않고 `PENDING`으로 미룸(업체 장애가 알림을 DEAD로 만들지 않게) |
 | Redis · Kafka 발행 | 짧은 타임아웃과 503, outbox·재발행 배치 | 두지 않음 | — |
 
 - 설정은 heymoa와 같습니다: `COUNT_BASED` 10회, 최소 5회, 실패율 50%, 열림 30초, 반열림 3회.
 - 실패로 세는 것은 5xx·타임아웃·연결 실패·429뿐입니다. 업무 거절(4xx)은 성공으로 셉니다.
   - `coupon`: `CouponUnavailableException`(연결 실패·타임아웃)과 `CouponFailurePredicate`(응답 5xx·429)
-  - `toss`: `TossFailurePredicate`(`PgTimeoutException`, `TossApiException` 중 5xx·429)
+  - `tosspayments`: `TossPaymentsFailurePredicate`(`PgTimeoutException`, `TossPaymentsApiException` 중 5xx·429)
   - `message-vendor`: `MessageSendFailedException`
 - `register-health-indicator: false`. 회로가 열렸다고 서버를 죽이지 않습니다.
-- 브레이커는 infra 어댑터(`HttpCouponAdapter`·`TossPaymentAdapter`·`MessageVendorAdapter`) 안에서 `CircuitBreakerRegistry`로 꺼내 감싸고, `CallNotPermittedException`은 port의 결과나 예외(`ReserveResult.NotSent`·`CouponReply.NotSent`·`PgUnavailableException`·`MessageVendorUnavailableException`)로 번역합니다. 차단은 「보내지 않음」이라 결과 불명·발송 실패와 구분합니다. application은 Resilience4j를 모릅니다.
+- 브레이커는 infra 어댑터(`HttpCouponAdapter`·`TossPaymentsAdapter`·`MessageVendorAdapter`) 안에서 `CircuitBreakerRegistry`로 꺼내 감싸고, `CallNotPermittedException`은 port의 결과나 예외(`ReserveResult.NotSent`·`CouponReply.NotSent`·`PgUnavailableException`·`MessageVendorUnavailableException`)로 번역합니다. 차단은 「보내지 않음」이라 결과 불명·발송 실패와 구분합니다. application은 Resilience4j를 모릅니다.
 - 재시도(`Retry`)는 넣지 않습니다. 재시도는 outbox 릴레이·대사·재발행 배치가 이미 맡고 있고, 결제 승인은 자동 재시도하지 않습니다. 격벽·TimeLimiter도 HTTP 클라이언트 타임아웃과 브레이커로 충분해 두지 않습니다.
 - 브레이커마다 열림 → 빠른 실패 → 반열림 복구를 통합 테스트로 확인합니다. 반열림은 레지스트리로 전환하고, 테스트마다 레지스트리를 초기화합니다.

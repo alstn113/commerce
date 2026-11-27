@@ -1,4 +1,4 @@
-package commerce.order.payment.infra.toss
+package commerce.order.payment.infra.tosspayments
 
 import commerce.order.payment.application.exception.PgUnavailableException
 import commerce.order.payment.application.port.PaymentGatewayPort
@@ -14,7 +14,7 @@ import java.time.Instant
 import java.time.LocalDate
 
 @Component
-class TossPaymentAdapter(
+class TossPaymentsAdapter(
     private val tossPaymentsClient: TossPaymentsClient,
     circuitBreakerRegistry: CircuitBreakerRegistry,
 ) : PaymentGatewayPort {
@@ -36,18 +36,18 @@ class TossPaymentAdapter(
                 )
             }
             ofStatus(payment.status) ?: PaymentOutcome.UNKNOWN
-        } catch (exception: TossApiException) {
+        } catch (exception: TossPaymentsApiException) {
             outcomeOfFailure(exception)
         } catch (exception: PgTimeoutException) {
             PaymentOutcome.UNKNOWN
         }
     }
 
-    private fun outcomeOfFailure(exception: TossApiException): PaymentOutcome {
+    private fun outcomeOfFailure(exception: TossPaymentsApiException): PaymentOutcome {
         if (exception.code in FINAL_FAILURE) {
             return PaymentOutcome.DECLINED
         }
-        log.warn("toss confirm {} → treat as unknown", exception.message)
+        log.warn("tosspayments confirm {} → treat as unknown", exception.message)
         return PaymentOutcome.UNKNOWN
     }
 
@@ -70,7 +70,7 @@ class TossPaymentAdapter(
                     idempotencyKey = idempotencyKey,
                 )
             }
-        } catch (exception: TossApiException) {
+        } catch (exception: TossPaymentsApiException) {
             if (exception.code != ALREADY_CANCELED_PAYMENT) {
                 throw exception
             }
@@ -131,7 +131,7 @@ class TossPaymentAdapter(
     }
 
     companion object {
-        const val CIRCUIT_BREAKER = "toss"
+        const val CIRCUIT_BREAKER = "tosspayments"
         const val DONE = "DONE"
         const val ALREADY_CANCELED_PAYMENT = "ALREADY_CANCELED_PAYMENT"
         val FINAL_FAILURE = setOf(

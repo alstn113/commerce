@@ -1,6 +1,6 @@
 package commerce.order.reconciliation.application
 
-import commerce.order.payment.infra.toss.FakeTossPayments.Fault
+import commerce.order.payment.infra.tosspayments.FakeTossPayments.Fault
 import commerce.system.support.AbstractIntegrationTest
 import commerce.system.support.FaultyCouponHttp.Mode
 import commerce.system.support.TestClock

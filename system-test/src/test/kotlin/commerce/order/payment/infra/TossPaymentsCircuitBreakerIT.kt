@@ -13,7 +13,7 @@ import commerce.order.payment.application.exception.PgUnavailableException
 import commerce.order.payment.application.port.PaymentAttemptRepository
 import commerce.order.payment.application.port.PaymentGatewayPort
 import commerce.order.payment.domain.PaymentOutcome
-import commerce.order.payment.infra.toss.FakeTossPayments.Fault
+import commerce.order.payment.infra.tosspayments.FakeTossPayments.Fault
 import commerce.order.reconciliation.application.ReconcilePaymentsService
 import commerce.system.support.AbstractIntegrationTest
 import commerce.system.support.TestClock
@@ -28,7 +28,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-class TossCircuitBreakerIT : AbstractIntegrationTest() {
+class TossPaymentsCircuitBreakerIT : AbstractIntegrationTest() {
     @Autowired lateinit var orderRepository: OrderRepository
 
     @Autowired lateinit var paymentAttemptRepository: PaymentAttemptRepository
@@ -41,9 +41,9 @@ class TossCircuitBreakerIT : AbstractIntegrationTest() {
 
     @Autowired lateinit var transactionTemplate: TransactionTemplate
 
-    private val tossCircuitBreaker: CircuitBreaker
+    private val tossPaymentsCircuitBreaker: CircuitBreaker
         get() {
-            return circuitBreakerRegistry.circuitBreaker("toss")
+            return circuitBreakerRegistry.circuitBreaker("tosspayments")
         }
 
     @Test
@@ -71,7 +71,7 @@ class TossCircuitBreakerIT : AbstractIntegrationTest() {
         orderStatus(orderId) shouldBe "PENDING"
         attempts(orderId).single().status shouldBe "READY"
 
-        tossCircuitBreaker.transitionToHalfOpenState()
+        tossPaymentsCircuitBreaker.transitionToHalfOpenState()
         confirmPaymentService(command).outcome shouldBe PayOutcome.PAID
         orderStatus(orderId) shouldBe "PAID"
     }
@@ -148,7 +148,7 @@ class TossCircuitBreakerIT : AbstractIntegrationTest() {
             TestClock.advance(paymentPolicy.reconcileAfter.plus(Duration.ofMinutes(1)))
             val reconciled = pool.submit<Int> { pausedReconciler() }
             reconcilerApproved.await(WAIT_SECONDS, TimeUnit.SECONDS) shouldBe true
-            tossCircuitBreaker.transitionToOpenState()
+            tossPaymentsCircuitBreaker.transitionToOpenState()
             userResume.countDown()
             userResult.get(WAIT_SECONDS, TimeUnit.SECONDS) shouldBe PayOutcome.PG_UNAVAILABLE
             reconcilerResume.countDown()
@@ -185,7 +185,7 @@ class TossCircuitBreakerIT : AbstractIntegrationTest() {
         orderStatus(orderId) shouldBe "PAID"
         cancelRequests(attemptId) shouldBe 1
 
-        tossCircuitBreaker.transitionToHalfOpenState()
+        tossPaymentsCircuitBreaker.transitionToHalfOpenState()
         cancelOrderService(command) shouldBe 20_000L
         fakeTossPayments.canceledAmount(attemptId) shouldBe 20_000L
         cancelRequests(attemptId) shouldBe 1
@@ -201,8 +201,8 @@ class TossCircuitBreakerIT : AbstractIntegrationTest() {
                 userId = userId,
             ).code shouldBe "CARD_DECLINED"
         }
-        tossCircuitBreaker.state shouldBe CircuitBreaker.State.CLOSED
-        tossCircuitBreaker.metrics.numberOfFailedCalls shouldBe 0
+        tossPaymentsCircuitBreaker.state shouldBe CircuitBreaker.State.CLOSED
+        tossPaymentsCircuitBreaker.metrics.numberOfFailedCalls shouldBe 0
     }
 
     private fun openByTimeouts(timeouts: Int = FAILURES_TO_OPEN) {
@@ -215,7 +215,7 @@ class TossCircuitBreakerIT : AbstractIntegrationTest() {
             ).code shouldBe "PAYMENT_UNKNOWN"
         }
         fakeTossPayments.down = false
-        tossCircuitBreaker.state shouldBe CircuitBreaker.State.OPEN
+        tossPaymentsCircuitBreaker.state shouldBe CircuitBreaker.State.OPEN
     }
 
     private fun cancelRequests(attemptId: String): Int {

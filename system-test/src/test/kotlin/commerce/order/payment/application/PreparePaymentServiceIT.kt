@@ -1,7 +1,7 @@
 package commerce.order.payment.application
 
 import commerce.order.payment.application.dto.PreparePaymentCommand
-import commerce.order.payment.infra.toss.FakeTossPayments.Fault
+import commerce.order.payment.infra.tosspayments.FakeTossPayments.Fault
 import commerce.system.support.AbstractIntegrationTest
 import commerce.system.support.Env
 import commerce.system.support.FaultyCouponHttp.Mode

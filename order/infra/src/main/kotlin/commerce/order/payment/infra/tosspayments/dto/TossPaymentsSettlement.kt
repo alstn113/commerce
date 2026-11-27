@@ -1,8 +1,8 @@
-package commerce.order.payment.infra.toss.dto
+package commerce.order.payment.infra.tosspayments.dto
 
 import java.time.LocalDate
 
-data class TossSettlement(
+data class TossPaymentsSettlement(
     val paymentKey: String,
     val orderId: String,
     val transactionKey: String,
