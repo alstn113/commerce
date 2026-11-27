@@ -9,6 +9,9 @@ plugins {
     alias(libs.plugins.spring.boot) apply false
     alias(libs.plugins.spring.dependency.management) apply false
     alias(libs.plugins.spotless) apply false
+    alias(libs.plugins.kotlin.jpa) apply false
+    alias(libs.plugins.kotlin.allopen) apply false
+    alias(libs.plugins.ksp) apply false
 }
 
 val catalog = libs
@@ -119,6 +122,24 @@ configure(projectsWithFlags("app")) {
 
     tasks.named<BootJar>("bootJar") {
         archiveFileName.set("$service-service.jar")
+    }
+}
+
+configure(projectsWithFlags("jpa")) {
+    apply(plugin = "org.jetbrains.kotlin.plugin.jpa")
+    apply(plugin = "org.jetbrains.kotlin.plugin.allopen")
+    apply(plugin = "com.google.devtools.ksp")
+
+    extensions.configure<org.jetbrains.kotlin.allopen.gradle.AllOpenExtension> {
+        annotation("jakarta.persistence.Entity")
+        annotation("jakarta.persistence.MappedSuperclass")
+        annotation("jakarta.persistence.Embeddable")
+    }
+
+    dependencies {
+        "implementation"("org.springframework.boot:spring-boot-starter-data-jpa")
+        "implementation"(catalog.querydsl.jpa)
+        "ksp"(catalog.querydsl.ksp.codegen)
     }
 }
 

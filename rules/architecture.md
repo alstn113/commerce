@@ -30,6 +30,7 @@
 | `core` | `spring-context`·`spring-tx`·`slf4j`만 |
 | `infra` | 자기 서비스 `core`, JDBC, Flyway, Jackson |
 | `app` | 자기 서비스 `core`·`infra`, Web MVC, Spring Boot 실행 jar |
+| `jpa` | Spring Data JPA, Querydsl(KSP 코드 생성), 엔티티 allopen·no-arg |
 | `kafka` · `redis` | Kafka·Redis 스타터 |
 | `system-test` | 세 서비스 전부와 Testcontainers |
 

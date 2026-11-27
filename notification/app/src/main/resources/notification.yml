@@ -1,6 +1,10 @@
 server:
   port: 8082
 spring:
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
   application:
     name: notification-service
   datasource:
