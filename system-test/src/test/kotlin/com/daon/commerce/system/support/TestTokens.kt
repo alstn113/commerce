@@ -15,11 +15,7 @@ object TestTokens {
 
     private val systemClock = Clock.systemUTC()
 
-    fun issue(
-        userId: Long,
-        role: UserRole = UserRole.USER,
-        issuedAt: Instant = systemClock.instant(),
-    ): String {
+    fun issue(userId: Long, role: UserRole = UserRole.USER, issuedAt: Instant = systemClock.instant()): String {
         return Env.userApp
             .getBean(AccessTokenPort::class.java)
             .issue(

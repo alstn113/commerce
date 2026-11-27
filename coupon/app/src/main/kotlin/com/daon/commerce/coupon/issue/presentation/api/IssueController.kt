@@ -32,10 +32,7 @@ class IssueController(
     }
 
     @PostMapping("/coupon-templates/{templateId}/issue")
-    fun issue(
-        @CurrentUserId userId: Long,
-        @PathVariable templateId: Long,
-    ): IssuedCouponResponse {
+    fun issue(@CurrentUserId userId: Long, @PathVariable templateId: Long): IssuedCouponResponse {
         val command = IssueCouponCommand(
             templateId = templateId,
             userId = userId,

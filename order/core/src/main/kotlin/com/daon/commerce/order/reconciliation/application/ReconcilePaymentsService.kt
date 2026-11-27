@@ -42,11 +42,7 @@ class ReconcilePaymentsService(
         return stuckAttempts.size
     }
 
-    private fun handleFailure(
-        stuckAttempt: StuckAttempt,
-        now: Instant,
-        exception: Exception,
-    ) {
+    private fun handleFailure(stuckAttempt: StuckAttempt, now: Instant, exception: Exception) {
         log.warn("reconcile {} failed, next round", stuckAttempt.id, exception)
         if (isOverdue(stuckAttempt, now) && handOverAfterFailure(stuckAttempt.id)) {
             log.error("ALERT attempt {} could not be applied for 30m, handed to manual review", stuckAttempt.id)
@@ -71,10 +67,7 @@ class ReconcilePaymentsService(
         }
     }
 
-    private fun reconcileOne(
-        stuckAttempt: StuckAttempt,
-        now: Instant,
-    ) {
+    private fun reconcileOne(stuckAttempt: StuckAttempt, now: Instant) {
         val claimed = paymentAttemptRepository.touch(
             id = stuckAttempt.id,
             now = now,
@@ -112,17 +105,11 @@ class ReconcilePaymentsService(
         }
     }
 
-    private fun isOverdue(
-        stuckAttempt: StuckAttempt,
-        now: Instant,
-    ): Boolean {
+    private fun isOverdue(stuckAttempt: StuckAttempt, now: Instant): Boolean {
         return !stuckAttempt.createdAt.isAfter(now.minus(paymentPolicy.manualReviewAfter))
     }
 
-    private fun moveToManualReview(
-        attemptId: String,
-        now: Instant,
-    ): Boolean {
+    private fun moveToManualReview(attemptId: String, now: Instant): Boolean {
         return paymentAttemptRepository.move(
             id = attemptId,
             from = AttemptStatus.RECONCILABLE,

@@ -16,10 +16,7 @@ class PurgeNotificationsServiceIT : AbstractIntegrationTest() {
         return notificationDb.sql(sql).query(Int::class.java).single()
     }
 
-    private fun insertInboxAndNotification(
-        daysAgo: Long,
-        status: String,
-    ) {
+    private fun insertInboxAndNotification(daysAgo: Long, status: String) {
         val at = TestClock.instant().minus(Duration.ofDays(daysAgo)).toTimestamp()
         val eventId = UUID.randomUUID().toString()
         notificationDb.sql(

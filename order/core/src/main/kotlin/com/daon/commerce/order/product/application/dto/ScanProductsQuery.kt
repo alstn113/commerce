@@ -1,6 +1,3 @@
 package com.daon.commerce.order.product.application.dto
 
-data class ScanProductsQuery(
-    val afterId: Long,
-    val size: Int,
-)
+data class ScanProductsQuery(val afterId: Long, val size: Int)

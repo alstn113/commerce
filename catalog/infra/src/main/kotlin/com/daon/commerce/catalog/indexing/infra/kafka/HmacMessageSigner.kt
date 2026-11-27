@@ -8,11 +8,7 @@ import javax.crypto.spec.SecretKeySpec
 class HmacMessageSigner(secret: String) : MessageSignerPort {
     private val secretKey = SecretKeySpec(secret.toByteArray(Charsets.UTF_8), ALGORITHM)
 
-    override fun sign(
-        topic: String,
-        key: String,
-        value: String,
-    ): String {
+    override fun sign(topic: String, key: String, value: String): String {
         val mac = Mac.getInstance(ALGORITHM)
         mac.init(secretKey)
         val signature = mac.doFinal("$topic\n$key\n$value".toByteArray(Charsets.UTF_8))

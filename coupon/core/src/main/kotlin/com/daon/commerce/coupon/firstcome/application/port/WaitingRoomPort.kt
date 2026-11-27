@@ -17,19 +17,9 @@ interface WaitingRoomPort {
         data object Recovering : Position
     }
 
-    fun join(
-        templateId: Long,
-        userId: Long,
-    ): Position
+    fun join(templateId: Long, userId: Long): Position
 
-    fun position(
-        templateId: Long,
-        userId: Long,
-    ): Position
+    fun position(templateId: Long, userId: Long): Position
 
-    fun admit(
-        templateId: Long,
-        maxAdmitCount: Int,
-        passFor: Duration,
-    ): Int
+    fun admit(templateId: Long, maxAdmitCount: Int, passFor: Duration): Int
 }

@@ -50,11 +50,7 @@ class CreateTemplateService(
         return templateId
     }
 
-    private fun openFirstComeAfterCommit(
-        templateId: Long,
-        command: CreateTemplateCommand,
-        until: Instant,
-    ) {
+    private fun openFirstComeAfterCommit(templateId: Long, command: CreateTemplateCommand, until: Instant) {
         TransactionSynchronizationManager.registerSynchronization(
             object : TransactionSynchronization {
                 override fun afterCommit() {

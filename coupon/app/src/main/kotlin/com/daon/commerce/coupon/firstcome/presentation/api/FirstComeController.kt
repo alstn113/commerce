@@ -30,40 +30,28 @@ class FirstComeController(
     private val getWaitingRoomPositionService: GetWaitingRoomPositionService,
 ) {
     @PostMapping("/coupon-templates/{templateId}/entries")
-    fun enter(
-        @CurrentUserId userId: Long,
-        @PathVariable templateId: Long,
-    ): ResponseEntity<StatusResponse> {
+    fun enter(@CurrentUserId userId: Long, @PathVariable templateId: Long): ResponseEntity<StatusResponse> {
         val command = EnterFirstComeCommand(templateId = templateId, userId = userId)
         retryOnDuplicateKey { enterFirstComeService(command) }
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(StatusResponse("ACCEPTED"))
     }
 
     @GetMapping("/coupon-templates/{templateId}/entries/me")
-    fun entry(
-        @CurrentUserId userId: Long,
-        @PathVariable templateId: Long,
-    ): Any {
+    fun entry(@CurrentUserId userId: Long, @PathVariable templateId: Long): Any {
         val query = FirstComeEntryQuery(templateId = templateId, userId = userId)
         val entry = retryOnDuplicateKey { getFirstComeEntryService(query) } ?: return StatusResponse("NONE")
         return FirstComeEntryResponse.from(entry)
     }
 
     @PostMapping("/coupon-templates/{templateId}/queue")
-    fun join(
-        @CurrentUserId userId: Long,
-        @PathVariable templateId: Long,
-    ): WaitingRoomResponse {
+    fun join(@CurrentUserId userId: Long, @PathVariable templateId: Long): WaitingRoomResponse {
         val command = JoinWaitingRoomCommand(templateId = templateId, userId = userId)
         val result = retryOnDuplicateKey { joinWaitingRoomService(command) }
         return WaitingRoomResponse.from(result)
     }
 
     @GetMapping("/coupon-templates/{templateId}/queue/me")
-    fun position(
-        @CurrentUserId userId: Long,
-        @PathVariable templateId: Long,
-    ): WaitingRoomResponse {
+    fun position(@CurrentUserId userId: Long, @PathVariable templateId: Long): WaitingRoomResponse {
         val query = WaitingRoomPositionQuery(templateId = templateId, userId = userId)
         val result = retryOnDuplicateKey { getWaitingRoomPositionService(query) }
         return WaitingRoomResponse.from(result)

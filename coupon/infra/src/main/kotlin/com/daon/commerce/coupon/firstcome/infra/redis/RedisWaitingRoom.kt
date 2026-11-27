@@ -105,27 +105,17 @@ class RedisWaitingRoom(private val stringRedisTemplate: StringRedisTemplate) : W
             Long::class.java,
         )
 
-    override fun join(
-        templateId: Long,
-        userId: Long,
-    ): Position {
+    override fun join(templateId: Long, userId: Long): Position {
         val reply = stringRedisTemplate.execute(joinScript, keysOf(templateId), userId.toString())
         return parsePosition(reply)
     }
 
-    override fun position(
-        templateId: Long,
-        userId: Long,
-    ): Position {
+    override fun position(templateId: Long, userId: Long): Position {
         val reply = stringRedisTemplate.execute(positionScript, keysOf(templateId), userId.toString())
         return parsePosition(reply)
     }
 
-    override fun admit(
-        templateId: Long,
-        maxAdmitCount: Int,
-        passFor: Duration,
-    ): Int {
+    override fun admit(templateId: Long, maxAdmitCount: Int, passFor: Duration): Int {
         val admittedCount =
             stringRedisTemplate.execute(
                 admitScript,

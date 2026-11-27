@@ -7,10 +7,7 @@ import java.time.Instant
 
 class MessageTemplatesTest :
     DescribeSpec({
-        fun event(
-            type: String,
-            detail: OrderEventDetail?,
-        ): OrderEvent {
+        fun event(type: String, detail: OrderEventDetail?): OrderEvent {
             return OrderEvent(
                 eventId = "e",
                 type = type,

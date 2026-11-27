@@ -43,10 +43,7 @@ class RedisPopularSnapshotRepository(
         }
     }
 
-    override fun save(
-        snapshot: PopularSnapshot,
-        lockToken: String,
-    ): SnapshotSaveOutcome {
+    override fun save(snapshot: PopularSnapshot, lockToken: String): SnapshotSaveOutcome {
         val body = objectMapper.writeValueAsString(
             snapshot.items.map { item ->
                 StoredPopularProduct(productId = item.productId, name = item.name, price = item.price)

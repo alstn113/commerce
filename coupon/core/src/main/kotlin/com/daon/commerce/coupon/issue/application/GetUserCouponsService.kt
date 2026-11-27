@@ -8,10 +8,7 @@ import org.springframework.stereotype.Service
 import java.time.Clock
 
 @Service
-class GetUserCouponsService(
-    private val userCouponRepository: UserCouponRepository,
-    private val clock: Clock,
-) {
+class GetUserCouponsService(private val userCouponRepository: UserCouponRepository, private val clock: Clock) {
     operator fun invoke(query: UserCouponsQuery): List<UserCouponResult> {
         val now = clock.instant()
         return userCouponRepository.listByUser(query.userId).map { coupon ->

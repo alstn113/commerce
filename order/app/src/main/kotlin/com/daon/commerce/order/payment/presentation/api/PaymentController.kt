@@ -50,11 +50,7 @@ class PaymentController(
     }
 
     @PostMapping("/orders/{orderId}/payments/{attemptId}/abandon")
-    fun abandon(
-        @CurrentUserId userId: Long,
-        @PathVariable orderId: Long,
-        @PathVariable attemptId: String,
-    ) {
+    fun abandon(@CurrentUserId userId: Long, @PathVariable orderId: Long, @PathVariable attemptId: String) {
         abandonPaymentService(
             AbandonPaymentCommand(
                 orderId = orderId,

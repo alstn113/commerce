@@ -2,10 +2,7 @@ package com.daon.commerce.catalog.common.presentation.api.exception
 
 import org.springframework.http.HttpStatus
 
-enum class ErrorType(
-    val status: HttpStatus,
-    val code: String,
-) {
+enum class ErrorType(val status: HttpStatus, val code: String) {
     BAD_REQUEST(HttpStatus.BAD_REQUEST, "BAD_REQUEST"),
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED"),
     INVALID_CURSOR(HttpStatus.BAD_REQUEST, "INVALID_CURSOR"),

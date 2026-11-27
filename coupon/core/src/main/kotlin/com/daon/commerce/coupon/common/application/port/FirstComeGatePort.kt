@@ -15,9 +15,5 @@ interface FirstComeGatePort {
 
     fun isOpen(templateId: Long): Boolean
 
-    fun enter(
-        templateId: Long,
-        userId: Long,
-        now: Instant,
-    ): Entry
+    fun enter(templateId: Long, userId: Long, now: Instant): Entry
 }

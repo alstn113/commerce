@@ -5,11 +5,7 @@ import io.github.resilience4j.circuitbreaker.CallNotPermittedException
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import java.util.concurrent.Semaphore
 
-class GuardedOrderCall(
-    circuitBreakerRegistry: CircuitBreakerRegistry,
-    circuitName: String,
-    maxConcurrent: Int,
-) {
+class GuardedOrderCall(circuitBreakerRegistry: CircuitBreakerRegistry, circuitName: String, maxConcurrent: Int) {
     private val circuitBreaker = circuitBreakerRegistry.circuitBreaker(circuitName)
     private val slots = Semaphore(maxConcurrent)
 

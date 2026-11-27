@@ -17,10 +17,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 @Component
-class OpenSearchIndexFreshnessAdapter(
-    openSearchClient: OpenSearchClient,
-    openSearchProperties: OpenSearchProperties,
-) : IndexFreshnessPort {
+class OpenSearchIndexFreshnessAdapter(openSearchClient: OpenSearchClient, openSearchProperties: OpenSearchProperties) :
+    IndexFreshnessPort {
     private val log = LoggerFactory.getLogger(javaClass)
     private val searchClient = openSearchClient.withTransportOptions(
         ApacheHttpClient5Options
@@ -81,10 +79,7 @@ class OpenSearchIndexFreshnessAdapter(
         }
     }
 
-    private class CachedValue(
-        val expiresAtNanos: Long,
-        val value: Instant?,
-    )
+    private class CachedValue(val expiresAtNanos: Long, val value: Instant?)
 
     companion object {
         private const val AGGREGATION_NAME = "lastOccurredAt"

@@ -84,21 +84,14 @@ class OrderEventPersistenceAdapter(
         return claimed
     }
 
-    override fun markPublished(
-        id: Long,
-        token: String,
-    ) {
+    override fun markPublished(id: Long, token: String) {
         orderEventQueryRepository.markPublished(
             id = id,
             token = token,
         )
     }
 
-    override fun retry(
-        id: Long,
-        token: String,
-        nextAttemptAt: Instant,
-    ) {
+    override fun retry(id: Long, token: String, nextAttemptAt: Instant) {
         orderEventQueryRepository.retry(
             id = id,
             token = token,
@@ -106,10 +99,7 @@ class OrderEventPersistenceAdapter(
         )
     }
 
-    override fun purgePublished(
-        before: Instant,
-        limit: Int,
-    ): Int {
+    override fun purgePublished(before: Instant, limit: Int): Int {
         return orderEventJpaRepository.purgePublished(
             before = before,
             limit = limit,

@@ -37,10 +37,7 @@ class RelayCouponCommandsService(
         return claimedCommands.size
     }
 
-    private fun relayOne(
-        claimed: ClaimedCouponCommand,
-        token: String,
-    ) {
+    private fun relayOne(claimed: ClaimedCouponCommand, token: String) {
         val command = claimed.command
         if (command == null) {
             closeUnreadable(claimed, token)
@@ -64,10 +61,7 @@ class RelayCouponCommandsService(
         record(claimed) { awaitResult(claimed, token) }
     }
 
-    private fun record(
-        claimed: ClaimedCouponCommand,
-        block: () -> Unit,
-    ) {
+    private fun record(claimed: ClaimedCouponCommand, block: () -> Unit) {
         try {
             transactionTemplate.execute { block() }
         } catch (exception: Exception) {
@@ -75,10 +69,7 @@ class RelayCouponCommandsService(
         }
     }
 
-    private fun awaitResult(
-        claimed: ClaimedCouponCommand,
-        token: String,
-    ) {
+    private fun awaitResult(claimed: ClaimedCouponCommand, token: String) {
         alertAfterManyAttempts(claimed, "awaiting final result")
         val waitSeconds = backoffSeconds(claimed.attempts).coerceAtLeast(LEASE.seconds)
         couponOutboxRepository.awaitResult(
@@ -88,11 +79,7 @@ class RelayCouponCommandsService(
         )
     }
 
-    private fun retry(
-        claimed: ClaimedCouponCommand,
-        token: String,
-        why: String,
-    ) {
+    private fun retry(claimed: ClaimedCouponCommand, token: String, why: String) {
         alertAfterManyAttempts(claimed, why)
         couponOutboxRepository.retry(
             id = claimed.id,
@@ -102,10 +89,7 @@ class RelayCouponCommandsService(
         )
     }
 
-    private fun closeUnreadable(
-        claimed: ClaimedCouponCommand,
-        token: String,
-    ) {
+    private fun closeUnreadable(claimed: ClaimedCouponCommand, token: String) {
         log.error(
             "ALERT outbox {} unreadable order={} usage={}: {}",
             claimed.id,
@@ -126,10 +110,7 @@ class RelayCouponCommandsService(
         }
     }
 
-    private fun alertAfterManyAttempts(
-        claimed: ClaimedCouponCommand,
-        why: String,
-    ) {
+    private fun alertAfterManyAttempts(claimed: ClaimedCouponCommand, why: String) {
         if (claimed.attempts + 1 < ALERT_AFTER) {
             return
         }

@@ -97,10 +97,7 @@ private val SERVICE_CLASS_PATTERN = Regex("@Service\\s+class (\\w+)\\(.*?\\n}\\n
 
 private val PUBLIC_FUNCTION_PATTERN = Regex("\\n    (?:operator )?fun (\\w+)")
 
-private fun readLayerSources(
-    rootDirectory: File,
-    module: String,
-): List<LayerSource> {
+private fun readLayerSources(rootDirectory: File, module: String): List<LayerSource> {
     val baseDirectory = File(rootDirectory, "$module/src/main/kotlin")
     return baseDirectory
         .walkTopDown()
@@ -138,10 +135,7 @@ private fun isInExpectedModule(source: LayerSource): Boolean {
     }
 }
 
-private fun isForbidden(
-    source: LayerSource,
-    reference: String,
-): Boolean {
+private fun isForbidden(source: LayerSource, reference: String): Boolean {
     val ownPackagePrefix = "com.daon.commerce.${serviceOf(source)}."
     val isStandardLibrary = reference.startsWith("java.") || reference.startsWith("kotlin.")
     val targetLayer =

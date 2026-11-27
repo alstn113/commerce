@@ -2,10 +2,7 @@ package com.daon.commerce.coupon.firstcome.domain
 
 import java.time.Duration
 
-data class WaitingRoomPolicy(
-    val admitPerSecond: Int,
-    val passFor: Duration,
-) {
+data class WaitingRoomPolicy(val admitPerSecond: Int, val passFor: Duration) {
     fun etaSeconds(rank: Long): Long {
         return rank / admitPerSecond.coerceAtLeast(1)
     }

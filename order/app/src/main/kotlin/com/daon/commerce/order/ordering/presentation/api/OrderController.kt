@@ -15,20 +15,14 @@ import org.springframework.web.bind.annotation.RestController
 
 @RestController
 @ApiOnly
-class OrderController(
-    private val placeOrderService: PlaceOrderService,
-    private val getOrderService: GetOrderService,
-) {
+class OrderController(private val placeOrderService: PlaceOrderService, private val getOrderService: GetOrderService) {
     @PostMapping("/orders")
     fun place(@CurrentUserId userId: Long): PlacedOrderResponse {
         return PlacedOrderResponse(placeOrderService(PlaceOrderCommand(userId)))
     }
 
     @GetMapping("/orders/{orderId}")
-    fun order(
-        @CurrentUserId userId: Long,
-        @PathVariable orderId: Long,
-    ): OrderResponse {
+    fun order(@CurrentUserId userId: Long, @PathVariable orderId: Long): OrderResponse {
         val result = getOrderService(
             OrderQuery(
                 orderId = orderId,

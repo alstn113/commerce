@@ -13,10 +13,7 @@ import java.util.concurrent.TimeUnit
 
 class ProductSalesLimitHandlerTest :
     DescribeSpec({
-        fun handlerOf(
-            pageConcurrency: Int,
-            topConcurrency: Int,
-        ): ProductSalesLimitHandler {
+        fun handlerOf(pageConcurrency: Int, topConcurrency: Int): ProductSalesLimitHandler {
             return ProductSalesLimitHandler(
                 ProductSalesPolicy(
                     maxWindow = Duration.ofHours(24),

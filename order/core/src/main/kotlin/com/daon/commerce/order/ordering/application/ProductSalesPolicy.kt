@@ -12,10 +12,7 @@ data class ProductSalesPolicy(
     val topConcurrency: Int,
     val queryTimeout: Duration,
 ) {
-    fun isValidWindow(
-        from: Instant,
-        to: Instant,
-    ): Boolean {
+    fun isValidWindow(from: Instant, to: Instant): Boolean {
         return from.isBefore(to) && Duration.between(from, to) <= maxWindow
     }
 }

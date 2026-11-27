@@ -9,10 +9,7 @@ import reactor.core.publisher.Mono
 
 @Component
 class PathGuardFilter : WebFilter {
-    override fun filter(
-        exchange: ServerWebExchange,
-        chain: WebFilterChain,
-    ): Mono<Void> {
+    override fun filter(exchange: ServerWebExchange, chain: WebFilterChain): Mono<Void> {
         if (!PLAIN_PATH.matches(exchange.request.uri.rawPath)) {
             exchange.response.statusCode = HttpStatus.BAD_REQUEST
             return exchange.response.setComplete()

@@ -13,10 +13,7 @@ class FaultyCouponClient(private val delegate: CouponClient) : CouponClient {
 
     @Volatile var afterReserve: (() -> Unit)? = null
 
-    fun fail(
-        pathPart: String,
-        mode: Mode,
-    ): Boolean {
+    fun fail(pathPart: String, mode: Mode): Boolean {
         return rules.add(pathPart to mode)
     }
 
@@ -25,10 +22,7 @@ class FaultyCouponClient(private val delegate: CouponClient) : CouponClient {
         afterReserve = null
     }
 
-    override fun post(
-        path: String,
-        body: Any,
-    ): ResponseEntity<CouponUsageResponse> {
+    override fun post(path: String, body: Any): ResponseEntity<CouponUsageResponse> {
         val rule = rules.firstOrNull { candidate -> path.contains(candidate.first) }
         if (rule != null) {
             rules.remove(rule)

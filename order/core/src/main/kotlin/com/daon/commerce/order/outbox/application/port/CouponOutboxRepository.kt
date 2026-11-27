@@ -20,11 +20,7 @@ interface CouponOutboxRepository {
         token: String,
     ): List<ClaimedCouponCommand>
 
-    fun awaitResult(
-        id: Long,
-        token: String,
-        resultDeadline: Instant,
-    ): Boolean
+    fun awaitResult(id: Long, token: String, resultDeadline: Instant): Boolean
 
     fun retry(
         id: Long,
@@ -33,11 +29,7 @@ interface CouponOutboxRepository {
         why: String,
     ): Boolean
 
-    fun fail(
-        id: Long,
-        token: String,
-        result: String,
-    ): Boolean
+    fun fail(id: Long, token: String, result: String): Boolean
 
     fun finish(
         id: Long,

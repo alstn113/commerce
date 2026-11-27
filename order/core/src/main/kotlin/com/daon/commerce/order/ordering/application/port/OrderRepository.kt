@@ -18,10 +18,7 @@ interface OrderRepository {
         now: Instant,
     ): Long
 
-    fun lock(
-        orderId: Long,
-        userId: Long? = null,
-    ): Order?
+    fun lock(orderId: Long, userId: Long? = null): Order?
 
     fun findUserId(orderId: Long): Long
 
@@ -34,38 +31,19 @@ interface OrderRepository {
         now: Instant,
     ): Boolean
 
-    fun expire(
-        orderId: Long,
-        now: Instant,
-    ): Boolean
+    fun expire(orderId: Long, now: Instant): Boolean
 
-    fun markPaid(
-        orderId: Long,
-        attemptId: String,
-    ): Boolean
+    fun markPaid(orderId: Long, attemptId: String): Boolean
 
-    fun revertToPending(
-        orderId: Long,
-        attemptId: String,
-    ): Boolean
+    fun revertToPending(orderId: Long, attemptId: String): Boolean
 
     fun hold(orderId: Long): Boolean
 
-    fun markCanceled(
-        orderId: Long,
-        completedAt: Instant,
-        fault: CancelFault?,
-    )
+    fun markCanceled(orderId: Long, completedAt: Instant, fault: CancelFault?)
 
-    fun updateCouponResult(
-        orderId: Long,
-        result: String?,
-    )
+    fun updateCouponResult(orderId: Long, result: String?)
 
-    fun findExpiredPendingIds(
-        now: Instant,
-        limit: Int,
-    ): List<Long>
+    fun findExpiredPendingIds(now: Instant, limit: Int): List<Long>
 
     fun lockPendingIds(userId: Long): List<Long>
 
@@ -75,10 +53,7 @@ interface OrderRepository {
 
     fun findHeldIds(): List<Long>
 
-    fun lockPaid(
-        orderId: Long,
-        userId: Long,
-    ): PaidOrder?
+    fun lockPaid(orderId: Long, userId: Long): PaidOrder?
 
     fun lockHeld(orderId: Long): HeldOrder?
 
@@ -88,10 +63,7 @@ interface OrderRepository {
 
     fun applyDiscounts(discounts: Map<Long, Long>)
 
-    fun cancelUnits(
-        unitIds: List<Long>,
-        now: Instant,
-    )
+    fun cancelUnits(unitIds: List<Long>, now: Instant)
 
     fun restockActiveUnits(orderId: Long)
 }

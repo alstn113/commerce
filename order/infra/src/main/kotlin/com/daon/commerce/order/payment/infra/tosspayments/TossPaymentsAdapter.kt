@@ -21,11 +21,7 @@ class TossPaymentsAdapter(
     private val log = LoggerFactory.getLogger(javaClass)
     private val circuitBreaker = circuitBreakerRegistry.circuitBreaker(CIRCUIT_BREAKER)
 
-    override fun confirm(
-        paymentKey: String,
-        attemptId: String,
-        amount: Long,
-    ): PaymentOutcome {
+    override fun confirm(paymentKey: String, attemptId: String, amount: Long): PaymentOutcome {
         return try {
             val payment = guarded {
                 tossPaymentsClient.confirm(
@@ -96,10 +92,7 @@ class TossPaymentsAdapter(
         }
     }
 
-    override fun transactions(
-        from: Instant,
-        to: Instant,
-    ): List<PgTransaction> {
+    override fun transactions(from: Instant, to: Instant): List<PgTransaction> {
         return tossPaymentsClient
             .transactions(
                 from = from,

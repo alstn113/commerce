@@ -18,11 +18,7 @@ class UsageReleaseHandler(
     private val usageCommandHandler: UsageCommandHandler,
     private val clock: Clock,
 ) {
-    fun release(
-        usage: CouponUsage,
-        hash: String,
-        command: String,
-    ): UsageCommandResult {
+    fun release(usage: CouponUsage, hash: String, command: String): UsageCommandResult {
         check(
             userCouponRepository.move(
                 userCouponId = usage.userCouponId,

@@ -35,11 +35,7 @@ class ReconciliationPersistenceAdapter(
         return checkNotNull(run.id) { "reconciliation run id not generated" }
     }
 
-    override fun addItem(
-        runId: Long,
-        item: ReconciliationItem,
-        now: Instant,
-    ) {
+    override fun addItem(runId: Long, item: ReconciliationItem, now: Instant) {
         entityManager.persist(
             ReconciliationItemEntity.from(
                 runId = runId,
@@ -50,10 +46,7 @@ class ReconciliationPersistenceAdapter(
         entityManager.flush()
     }
 
-    override fun finishedWindowsFrom(
-        kind: ReconciliationKind,
-        from: Instant,
-    ): List<Instant> {
+    override fun finishedWindowsFrom(kind: ReconciliationKind, from: Instant): List<Instant> {
         return reconciliationRunJpaRepository.findFinishedWindowsFrom(
             kind = kind,
             from = from,

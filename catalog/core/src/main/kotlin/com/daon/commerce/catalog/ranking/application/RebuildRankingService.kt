@@ -94,11 +94,7 @@ class RebuildRankingService(
         }
     }
 
-    private fun fill(
-        runId: String,
-        bucket: Long,
-        startedAt: Instant,
-    ): Boolean {
+    private fun fill(runId: String, bucket: Long, startedAt: Instant): Boolean {
         val from = rankingPolicy.window.startOf(bucket)
         val to = minOf(rankingPolicy.window.endOf(bucket), startedAt)
         if (!from.isBefore(to)) {
@@ -123,10 +119,7 @@ class RebuildRankingService(
         return true
     }
 
-    private fun discard(
-        runId: String,
-        buckets: List<Long>,
-    ) {
+    private fun discard(runId: String, buckets: List<Long>) {
         try {
             rankingRebuildRepository.discard(runId, buckets)
         } catch (exception: DataAccessException) {

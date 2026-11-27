@@ -18,11 +18,7 @@ interface CartItemJpaRepository : JpaRepository<CartItemEntity, CartItemId> {
         ON DUPLICATE KEY UPDATE quantity = quantity + VALUES(quantity)
         """,
     )
-    fun addQuantity(
-        userId: Long,
-        productId: Long,
-        quantity: Int,
-    ): Int
+    fun addQuantity(userId: Long, productId: Long, quantity: Int): Int
 
     @Modifying
     @Query(
@@ -32,11 +28,7 @@ interface CartItemJpaRepository : JpaRepository<CartItemEntity, CartItemId> {
         where item.userId = :userId and item.productId = :productId
         """,
     )
-    fun updateQuantity(
-        userId: Long,
-        productId: Long,
-        quantity: Int,
-    ): Int
+    fun updateQuantity(userId: Long, productId: Long, quantity: Int): Int
 
     @Modifying
     @Query(
@@ -46,11 +38,7 @@ interface CartItemJpaRepository : JpaRepository<CartItemEntity, CartItemId> {
         where item.userId = :userId and item.productId = :productId
         """,
     )
-    fun subtractQuantity(
-        userId: Long,
-        productId: Long,
-        quantity: Int,
-    ): Int
+    fun subtractQuantity(userId: Long, productId: Long, quantity: Int): Int
 
     @Modifying
     @Query(
@@ -59,10 +47,7 @@ interface CartItemJpaRepository : JpaRepository<CartItemEntity, CartItemId> {
         where item.userId = :userId and item.productId = :productId
         """,
     )
-    fun deleteLine(
-        userId: Long,
-        productId: Long,
-    ): Int
+    fun deleteLine(userId: Long, productId: Long): Int
 
     @Modifying
     @Query(
@@ -71,10 +56,7 @@ interface CartItemJpaRepository : JpaRepository<CartItemEntity, CartItemId> {
         where item.userId = :userId and item.productId = :productId and item.quantity <= 0
         """,
     )
-    fun deleteEmpty(
-        userId: Long,
-        productId: Long,
-    ): Int
+    fun deleteEmpty(userId: Long, productId: Long): Int
 
     @Modifying
     @Query(

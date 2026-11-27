@@ -120,11 +120,7 @@ class PreparePaymentService(
         )
     }
 
-    private fun releaseReserving(
-        orderId: Long,
-        attemptId: String,
-        usageId: String?,
-    ) {
+    private fun releaseReserving(orderId: Long, attemptId: String, usageId: String?) {
         transactionTemplate.execute {
             attemptReleaseHandler.release(
                 orderId = orderId,

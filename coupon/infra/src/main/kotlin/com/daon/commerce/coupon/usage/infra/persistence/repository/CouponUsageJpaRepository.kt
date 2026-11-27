@@ -22,11 +22,7 @@ interface CouponUsageJpaRepository : JpaRepository<CouponUsageEntity, String> {
         where couponUsage.usageId = :usageId
         """,
     )
-    fun updateStatus(
-        usageId: String,
-        status: UsageStatus,
-        now: Instant,
-    ): Int
+    fun updateStatus(usageId: String, status: UsageStatus, now: Instant): Int
 
     @Query(
         """
@@ -34,8 +30,5 @@ interface CouponUsageJpaRepository : JpaRepository<CouponUsageEntity, String> {
         where couponUsage.usageId = :usageId or couponUsage.paymentAttemptId = :attemptId
         """,
     )
-    fun findByUsageOrAttempt(
-        usageId: String?,
-        attemptId: String?,
-    ): List<CouponUsageEntity>
+    fun findByUsageOrAttempt(usageId: String?, attemptId: String?): List<CouponUsageEntity>
 }

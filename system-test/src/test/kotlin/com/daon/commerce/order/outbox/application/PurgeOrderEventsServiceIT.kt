@@ -13,10 +13,7 @@ import java.util.UUID
 class PurgeOrderEventsServiceIT : AbstractIntegrationTest() {
     @Autowired lateinit var purgeOrderEventsService: PurgeOrderEventsService
 
-    private fun insertEvent(
-        status: String,
-        createdAt: Instant,
-    ) {
+    private fun insertEvent(status: String, createdAt: Instant) {
         orderDatabase
             .sql(
                 """

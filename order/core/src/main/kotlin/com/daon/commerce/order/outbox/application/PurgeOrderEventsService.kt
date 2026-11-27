@@ -6,10 +6,7 @@ import java.time.Clock
 import java.time.Duration
 
 @Service
-class PurgeOrderEventsService(
-    private val orderEventRepository: OrderEventRepository,
-    private val clock: Clock,
-) {
+class PurgeOrderEventsService(private val orderEventRepository: OrderEventRepository, private val clock: Clock) {
     operator fun invoke(): Int {
         return orderEventRepository.purgePublished(before = clock.instant().minus(RETENTION), limit = BATCH_SIZE)
     }

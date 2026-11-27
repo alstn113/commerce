@@ -7,11 +7,7 @@ import com.daon.commerce.notification.domain.OrderEvent
 import java.time.Instant
 
 interface NotificationRepository {
-    fun insert(
-        event: OrderEvent,
-        message: String,
-        now: Instant,
-    )
+    fun insert(event: OrderEvent, message: String, now: Instant)
 
     fun claim(
         limit: Int,
@@ -20,11 +16,7 @@ interface NotificationRepository {
         token: String,
     ): List<PendingNotification>
 
-    fun markSent(
-        id: Long,
-        token: String,
-        now: Instant,
-    ): Boolean
+    fun markSent(id: Long, token: String, now: Instant): Boolean
 
     fun markFailed(
         id: Long,
@@ -34,16 +26,9 @@ interface NotificationRepository {
         error: String,
     ): Boolean
 
-    fun postpone(
-        id: Long,
-        token: String,
-        nextAttemptAt: Instant,
-    ): Boolean
+    fun postpone(id: Long, token: String, nextAttemptAt: Instant): Boolean
 
     fun listByUser(userId: Long): List<NotificationResult>
 
-    fun purgeFinished(
-        before: Instant,
-        limit: Int,
-    ): Int
+    fun purgeFinished(before: Instant, limit: Int): Int
 }

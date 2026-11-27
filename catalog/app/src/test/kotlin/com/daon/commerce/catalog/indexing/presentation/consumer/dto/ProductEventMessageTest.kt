@@ -22,10 +22,7 @@ class ProductEventMessageTest :
                 .readText()
         }
 
-        fun originOf(
-            key: String?,
-            value: String,
-        ): ProductEventOrigin {
+        fun originOf(key: String?, value: String): ProductEventOrigin {
             return ProductEventOrigin(
                 topic = "product-events",
                 partition = 0,
@@ -42,10 +39,7 @@ class ProductEventMessageTest :
             return node.toString()
         }
 
-        fun recordOf(
-            json: String,
-            key: String? = "42",
-        ): ProductEventRecord {
+        fun recordOf(json: String, key: String? = "42"): ProductEventRecord {
             return objectMapper.readValue(json, ProductEventMessage::class.java).toRecord(originOf(key, json))
         }
 

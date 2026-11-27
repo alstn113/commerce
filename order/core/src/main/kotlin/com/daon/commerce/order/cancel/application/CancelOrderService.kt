@@ -51,10 +51,7 @@ class CancelOrderService(
         )
     }
 
-    private fun recordCancelRequests(
-        command: CancelOrderCommand,
-        reason: String,
-    ): Set<Long> {
+    private fun recordCancelRequests(command: CancelOrderCommand, reason: String): Set<Long> {
         val paidOrder = orderRepository.lockPaid(
             orderId = command.orderId,
             userId = command.userId,
@@ -79,11 +76,7 @@ class CancelOrderService(
         return chosenUnits.map { unit -> unit.id }.toSet()
     }
 
-    private fun sendAndApply(
-        command: CancelOrderCommand,
-        reason: String,
-        plannedUnitIds: Set<Long>,
-    ): Long {
+    private fun sendAndApply(command: CancelOrderCommand, reason: String, plannedUnitIds: Set<Long>): Long {
         val paidOrder = orderRepository.lockPaid(
             orderId = command.orderId,
             userId = command.userId,
@@ -185,11 +178,7 @@ class CancelOrderService(
         )
     }
 
-    private fun recordUnitCancel(
-        unit: OrderUnit,
-        paidOrder: PaidOrder,
-        reason: String,
-    ): PgCancelRequest {
+    private fun recordUnitCancel(unit: OrderUnit, paidOrder: PaidOrder, reason: String): PgCancelRequest {
         return pgCancelHandler.record(
             key = "cancel:${unit.id}",
             attemptId = paidOrder.attemptId,

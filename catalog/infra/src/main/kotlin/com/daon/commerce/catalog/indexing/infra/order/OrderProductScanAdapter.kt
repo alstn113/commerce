@@ -28,10 +28,7 @@ class OrderProductScanAdapter(
         maxConcurrent = 1,
     )
 
-    override fun scan(
-        afterId: Long,
-        size: Int,
-    ): ProductScanPage {
+    override fun scan(afterId: Long, size: Int): ProductScanPage {
         val response = guardedOrderCall.execute { orderProductClient.scan(afterId = afterId, size = size) }
         val readAt = clock.instant()
         return ProductScanPage(

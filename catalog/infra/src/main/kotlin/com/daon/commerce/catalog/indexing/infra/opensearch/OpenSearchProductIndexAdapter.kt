@@ -44,10 +44,7 @@ class OpenSearchProductIndexAdapter(
         return bulk(ProductIndexNames.WRITE_ALIAS, documents)
     }
 
-    override fun indexInto(
-        indexName: String,
-        documents: List<ProductDocument>,
-    ): ProductIndexOutcome {
+    override fun indexInto(indexName: String, documents: List<ProductDocument>): ProductIndexOutcome {
         return bulk(indexName, documents)
     }
 
@@ -243,10 +240,7 @@ class OpenSearchProductIndexAdapter(
         return checkNotNull(ProductIndexNames.generationOf(indexName))
     }
 
-    private fun bulk(
-        target: String,
-        documents: List<ProductDocument>,
-    ): ProductIndexOutcome {
+    private fun bulk(target: String, documents: List<ProductDocument>): ProductIndexOutcome {
         var pending = documents
         var outcome = ProductIndexOutcome.EMPTY
         var attempt = 0
@@ -289,10 +283,7 @@ class OpenSearchProductIndexAdapter(
         return outcome
     }
 
-    private fun send(
-        target: String,
-        documents: List<ProductDocument>,
-    ): Map<Long, Int> {
+    private fun send(target: String, documents: List<ProductDocument>): Map<Long, Int> {
         val indexedAt = clock.instant()
         try {
             val response = openSearchClient.bulk { request ->
@@ -353,10 +344,7 @@ class OpenSearchProductIndexAdapter(
         return IndexUnavailableException("the index is unavailable: ${exception.javaClass.simpleName}", exception)
     }
 
-    private fun parserOf(
-        json: String,
-        mapper: JsonpMapper,
-    ): JsonParser {
+    private fun parserOf(json: String, mapper: JsonpMapper): JsonParser {
         return mapper.jsonProvider().createParser(StringReader(json))
     }
 

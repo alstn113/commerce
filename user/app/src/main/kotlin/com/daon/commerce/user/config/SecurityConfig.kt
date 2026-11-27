@@ -18,10 +18,7 @@ import org.springframework.security.web.SecurityFilterChain
 @Configuration
 class SecurityConfig {
     @Bean
-    fun securityFilterChain(
-        http: HttpSecurity,
-        unauthorizedEntryPoint: UnauthorizedEntryPoint,
-    ): SecurityFilterChain {
+    fun securityFilterChain(http: HttpSecurity, unauthorizedEntryPoint: UnauthorizedEntryPoint): SecurityFilterChain {
         http {
             csrf { disable() }
             httpBasic { disable() }
@@ -46,10 +43,7 @@ class SecurityConfig {
     }
 
     @Bean
-    fun jwtDecoder(
-        jwkSet: JWKSet,
-        userProperties: UserProperties,
-    ): JwtDecoder {
+    fun jwtDecoder(jwkSet: JWKSet, userProperties: UserProperties): JwtDecoder {
         val signingKey = jwkSet.keys.single() as RSAKey
         val jwtDecoder = NimbusJwtDecoder.withPublicKey(signingKey.toRSAPublicKey()).build()
         jwtDecoder.setJwtValidator(

@@ -20,10 +20,7 @@ interface OrderJpaRepository : JpaRepository<OrderEntity, Long> {
         order by placedOrder.id
         """,
     )
-    fun findExpiredPendingIds(
-        now: Instant,
-        limit: Limit,
-    ): List<Long>
+    fun findExpiredPendingIds(now: Instant, limit: Limit): List<Long>
 
     @Query(
         value = """
@@ -54,11 +51,7 @@ interface OrderJpaRepository : JpaRepository<OrderEntity, Long> {
         where placedOrder.id = :id
         """,
     )
-    fun markCanceled(
-        id: Long,
-        completedAt: Instant,
-        fault: CancelFault?,
-    ): Int
+    fun markCanceled(id: Long, completedAt: Instant, fault: CancelFault?): Int
 
     @Modifying
     @Query(
@@ -68,8 +61,5 @@ interface OrderJpaRepository : JpaRepository<OrderEntity, Long> {
         where placedOrder.id = :id
         """,
     )
-    fun updateCouponResult(
-        id: Long,
-        result: String?,
-    ): Int
+    fun updateCouponResult(id: Long, result: String?): Int
 }

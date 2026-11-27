@@ -1,9 +1,6 @@
 package com.daon.commerce.coupon.config
 
-class FixedWindowLimiter(
-    private val perSecond: Int,
-    private val nowNanos: () -> Long = System::nanoTime,
-) {
+class FixedWindowLimiter(private val perSecond: Int, private val nowNanos: () -> Long = System::nanoTime) {
     private var window = Long.MIN_VALUE
     private var used = 0
 

@@ -51,10 +51,7 @@ class PaymentAttemptPersistenceAdapter(
             ).map { attempt -> attempt.toDomain() }
     }
 
-    override fun attemptsOf(
-        orderId: Long,
-        statuses: Set<AttemptStatus>,
-    ): List<PaymentAttempt> {
+    override fun attemptsOf(orderId: Long, statuses: Set<AttemptStatus>): List<PaymentAttempt> {
         return paymentAttemptJpaRepository
             .findAllByOrderIdAndStatusIn(
                 orderId = orderId,
@@ -98,11 +95,7 @@ class PaymentAttemptPersistenceAdapter(
         )
     }
 
-    override fun startPaying(
-        id: String,
-        paymentKey: String,
-        now: Instant,
-    ) {
+    override fun startPaying(id: String, paymentKey: String, now: Instant) {
         paymentAttemptJpaRepository.startPaying(
             id = id,
             paymentKey = paymentKey,
@@ -110,10 +103,7 @@ class PaymentAttemptPersistenceAdapter(
         )
     }
 
-    override fun touch(
-        id: String,
-        now: Instant,
-    ): Boolean {
+    override fun touch(id: String, now: Instant): Boolean {
         return paymentAttemptJpaRepository.touch(
             id = id,
             statuses = AttemptStatus.RECONCILABLE,
@@ -121,11 +111,7 @@ class PaymentAttemptPersistenceAdapter(
         ) == 1
     }
 
-    override fun revertUnsent(
-        id: String,
-        untouchedBefore: Instant,
-        now: Instant,
-    ): Boolean {
+    override fun revertUnsent(id: String, untouchedBefore: Instant, now: Instant): Boolean {
         return paymentAttemptQueryRepository.revertUnsent(
             id = id,
             untouchedBefore = untouchedBefore,
@@ -133,10 +119,7 @@ class PaymentAttemptPersistenceAdapter(
         )
     }
 
-    override fun findStuck(
-        updatedBefore: Instant,
-        limit: Int,
-    ): List<StuckAttempt> {
+    override fun findStuck(updatedBefore: Instant, limit: Int): List<StuckAttempt> {
         return paymentAttemptJpaRepository
             .findAllByStatusInAndUpdatedAtLessThanEqualOrderByUpdatedAt(
                 statuses = AttemptStatus.RECONCILABLE,
@@ -153,11 +136,7 @@ class PaymentAttemptPersistenceAdapter(
             }
     }
 
-    override fun approve(
-        id: String,
-        from: AttemptStatus,
-        now: Instant,
-    ): Boolean {
+    override fun approve(id: String, from: AttemptStatus, now: Instant): Boolean {
         return paymentAttemptQueryRepository.approve(
             id = id,
             from = from,
@@ -176,31 +155,21 @@ class PaymentAttemptPersistenceAdapter(
             .associateBy { ledger -> ledger.attemptId }
     }
 
-    override fun findApprovedBetween(
-        from: Instant,
-        to: Instant,
-    ): List<String> {
+    override fun findApprovedBetween(from: Instant, to: Instant): List<String> {
         return paymentAttemptJpaRepository.findApprovedBetween(
             from = from,
             to = to,
         )
     }
 
-    override fun findCanceledBetween(
-        from: Instant,
-        to: Instant,
-    ): List<String> {
+    override fun findCanceledBetween(from: Instant, to: Instant): List<String> {
         return paymentAttemptQueryRepository.canceledBetween(
             from = from,
             to = to,
         )
     }
 
-    override fun netBetween(
-        id: String,
-        from: Instant,
-        to: Instant,
-    ): Long {
+    override fun netBetween(id: String, from: Instant, to: Instant): Long {
         return paymentAttemptQueryRepository.netBetween(
             id = id,
             from = from,

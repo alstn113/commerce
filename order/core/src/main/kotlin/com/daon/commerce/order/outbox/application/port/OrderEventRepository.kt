@@ -19,19 +19,9 @@ interface OrderEventRepository {
         token: String,
     ): List<ClaimedOrderEvent>
 
-    fun markPublished(
-        id: Long,
-        token: String,
-    )
+    fun markPublished(id: Long, token: String)
 
-    fun retry(
-        id: Long,
-        token: String,
-        nextAttemptAt: Instant,
-    )
+    fun retry(id: Long, token: String, nextAttemptAt: Instant)
 
-    fun purgePublished(
-        before: Instant,
-        limit: Int,
-    ): Int
+    fun purgePublished(before: Instant, limit: Int): Int
 }

@@ -19,10 +19,7 @@ interface NotificationJpaRepository : JpaRepository<NotificationEntity, Long> {
             FOR UPDATE SKIP LOCKED
         """,
     )
-    fun lockExpiredLeases(
-        now: Instant,
-        limit: Int,
-    ): List<NotificationEntity>
+    fun lockExpiredLeases(now: Instant, limit: Int): List<NotificationEntity>
 
     @Query(
         nativeQuery = true,
@@ -34,10 +31,7 @@ interface NotificationJpaRepository : JpaRepository<NotificationEntity, Long> {
             FOR UPDATE SKIP LOCKED
         """,
     )
-    fun lockDuePending(
-        now: Instant,
-        limit: Int,
-    ): List<NotificationEntity>
+    fun lockDuePending(now: Instant, limit: Int): List<NotificationEntity>
 
     @Modifying
     @Query(
@@ -48,8 +42,5 @@ interface NotificationJpaRepository : JpaRepository<NotificationEntity, Long> {
             LIMIT :limit
         """,
     )
-    fun purgeFinished(
-        before: Instant,
-        limit: Int,
-    ): Int
+    fun purgeFinished(before: Instant, limit: Int): Int
 }

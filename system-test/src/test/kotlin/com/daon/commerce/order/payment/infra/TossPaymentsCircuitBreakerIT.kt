@@ -101,11 +101,7 @@ class TossPaymentsCircuitBreakerIT : AbstractIntegrationTest() {
             orderRepository = orderRepository,
             paymentAttemptRepository = paymentAttemptRepository,
             paymentGatewayPort = object : PaymentGatewayPort by paymentGatewayPort {
-                override fun confirm(
-                    paymentKey: String,
-                    attemptId: String,
-                    amount: Long,
-                ): PaymentOutcome {
+                override fun confirm(paymentKey: String, attemptId: String, amount: Long): PaymentOutcome {
                     userCommitted.countDown()
                     userResume.await(WAIT_SECONDS, TimeUnit.SECONDS)
                     return paymentGatewayPort.confirm(
@@ -122,11 +118,7 @@ class TossPaymentsCircuitBreakerIT : AbstractIntegrationTest() {
         val pausedReconciler = ReconcilePaymentsService(
             paymentAttemptRepository = paymentAttemptRepository,
             paymentGatewayPort = object : PaymentGatewayPort by paymentGatewayPort {
-                override fun confirm(
-                    paymentKey: String,
-                    attemptId: String,
-                    amount: Long,
-                ): PaymentOutcome {
+                override fun confirm(paymentKey: String, attemptId: String, amount: Long): PaymentOutcome {
                     val outcome = paymentGatewayPort.confirm(
                         paymentKey = paymentKey,
                         attemptId = attemptId,

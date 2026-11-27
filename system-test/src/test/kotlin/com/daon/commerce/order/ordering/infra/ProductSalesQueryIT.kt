@@ -154,10 +154,7 @@ class ProductSalesQueryIT : AbstractIntegrationTest() {
         )
     }
 
-    private fun salesBetween(
-        from: Instant,
-        to: Instant,
-    ): Map<Long, Long> {
+    private fun salesBetween(from: Instant, to: Instant): Map<Long, Long> {
         val sales = mutableMapOf<Long, Long>()
         var cursor: ProductSalesCursor? = null
         do {
@@ -173,10 +170,7 @@ class ProductSalesQueryIT : AbstractIntegrationTest() {
         return sales
     }
 
-    private fun payNewOrder(
-        userId: Long,
-        vararg lines: Pair<Long, Int>,
-    ): Long {
+    private fun payNewOrder(userId: Long, vararg lines: Pair<Long, Int>): Long {
         val orderId = orderOf(userId, *lines)
         pay(
             orderId = orderId,
@@ -185,11 +179,7 @@ class ProductSalesQueryIT : AbstractIntegrationTest() {
         return orderId
     }
 
-    private fun cancel(
-        orderId: Long,
-        userId: Long,
-        quantity: Int?,
-    ) {
+    private fun cancel(orderId: Long, userId: Long, quantity: Int?) {
         cancelOrderService(
             CancelOrderCommand(
                 orderId = orderId,

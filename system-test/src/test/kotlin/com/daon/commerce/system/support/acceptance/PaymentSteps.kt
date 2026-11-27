@@ -5,11 +5,7 @@ import com.daon.commerce.system.support.HttpResult
 import io.kotest.matchers.shouldBe
 
 class PaymentSteps(private val acceptanceTest: AbstractAcceptanceTest) {
-    fun prepare(
-        orderId: Long,
-        userId: Long,
-        couponId: Long? = null,
-    ): PaymentPreparation {
+    fun prepare(orderId: Long, userId: Long, couponId: Long? = null): PaymentPreparation {
         val response = acceptanceTest.orderApi.asUser(userId).post(
             path = "/orders/$orderId/payments/prepare",
             body = mapOf("userCouponId" to couponId),

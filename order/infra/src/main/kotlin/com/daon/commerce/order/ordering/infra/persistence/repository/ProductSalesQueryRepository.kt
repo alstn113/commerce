@@ -68,11 +68,7 @@ class ProductSalesQueryRepository(
             .map { tuple -> tuple.toSale(quantity) }
     }
 
-    fun findTopActiveUnits(
-        from: Instant,
-        to: Instant,
-        limit: Int,
-    ): List<ProductSaleResult> {
+    fun findTopActiveUnits(from: Instant, to: Instant, limit: Int): List<ProductSaleResult> {
         val quantity = unit.count()
         return queryFactory
             .select(unit.productId, quantity)

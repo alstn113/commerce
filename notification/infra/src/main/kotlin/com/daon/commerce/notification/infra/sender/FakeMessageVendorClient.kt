@@ -5,11 +5,7 @@ import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
 
 class FakeMessageVendorClient : MessageVendorClient {
-    data class Sent(
-        val userId: Long,
-        val message: String,
-        val idempotencyKey: String,
-    )
+    data class Sent(val userId: Long, val message: String, val idempotencyKey: String)
 
     val sent = ConcurrentLinkedQueue<Sent>()
     val failNext = AtomicInteger()
@@ -23,11 +19,7 @@ class FakeMessageVendorClient : MessageVendorClient {
         down = false
     }
 
-    override fun send(
-        userId: Long,
-        message: String,
-        idempotencyKey: String,
-    ) {
+    override fun send(userId: Long, message: String, idempotencyKey: String) {
         if (down || failNext.getAndUpdate { remaining -> maxOf(0, remaining - 1) } > 0) {
             throw MessageSendFailedException("vendor unavailable")
         }

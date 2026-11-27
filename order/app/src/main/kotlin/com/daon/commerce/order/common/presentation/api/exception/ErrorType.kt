@@ -2,10 +2,7 @@ package com.daon.commerce.order.common.presentation.api.exception
 
 import org.springframework.http.HttpStatus
 
-enum class ErrorType(
-    val status: HttpStatus,
-    val code: String,
-) {
+enum class ErrorType(val status: HttpStatus, val code: String) {
     CART_EMPTY(HttpStatus.BAD_REQUEST, "CART_EMPTY"),
     OUT_OF_STOCK(HttpStatus.CONFLICT, "OUT_OF_STOCK"),
     ORDER_NOT_FOUND(HttpStatus.NOT_FOUND, "ORDER_NOT_FOUND"),

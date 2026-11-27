@@ -3,10 +3,7 @@ package com.daon.commerce.order.cancel.domain.service
 import com.daon.commerce.order.ordering.domain.OrderUnit
 
 object CancelUnitSelector {
-    fun select(
-        active: List<OrderUnit>,
-        quantities: Map<Long, Int>?,
-    ): List<OrderUnit>? {
+    fun select(active: List<OrderUnit>, quantities: Map<Long, Int>?): List<OrderUnit>? {
         if (quantities == null) {
             return active
         }

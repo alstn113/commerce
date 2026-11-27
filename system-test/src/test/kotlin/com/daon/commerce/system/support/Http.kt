@@ -30,10 +30,7 @@ class Http(
         )
     }
 
-    fun withHeader(
-        name: String,
-        value: String,
-    ): Http {
+    fun withHeader(name: String, value: String): Http {
         return Http(
             accessToken = accessToken,
             headers = headers + (name to value),
@@ -45,24 +42,15 @@ class Http(
         return call(method = HttpMethod.GET, path = path, body = null)
     }
 
-    fun post(
-        path: String,
-        body: Any? = null,
-    ): HttpResult {
+    fun post(path: String, body: Any? = null): HttpResult {
         return call(method = HttpMethod.POST, path = path, body = body)
     }
 
-    fun put(
-        path: String,
-        body: Any?,
-    ): HttpResult {
+    fun put(path: String, body: Any?): HttpResult {
         return call(method = HttpMethod.PUT, path = path, body = body)
     }
 
-    fun patch(
-        path: String,
-        body: Any?,
-    ): HttpResult {
+    fun patch(path: String, body: Any?): HttpResult {
         return call(method = HttpMethod.PATCH, path = path, body = body)
     }
 
@@ -70,11 +58,7 @@ class Http(
         return call(method = HttpMethod.DELETE, path = path, body = null)
     }
 
-    private fun call(
-        method: HttpMethod,
-        path: String,
-        body: Any?,
-    ): HttpResult {
+    private fun call(method: HttpMethod, path: String, body: Any?): HttpResult {
         val request = restClient
             .method(method)
             .uri(baseUrl() + path)

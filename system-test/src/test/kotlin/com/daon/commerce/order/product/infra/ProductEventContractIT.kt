@@ -19,10 +19,7 @@ class ProductEventContractIT : AbstractIntegrationTest() {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("events")
-    fun `상품 사건 JSON은 v1 fixture와 같다`(
-        fixture: String,
-        event: ProductEvent,
-    ) {
+    fun `상품 사건 JSON은 v1 fixture와 같다`(fixture: String, event: ProductEvent) {
         productEventRepository.record(
             event = event,
             occurredAt = Instant.parse("2026-11-27T01:02:03.456Z"),
@@ -43,10 +40,7 @@ class ProductEventContractIT : AbstractIntegrationTest() {
     companion object {
         const val EVENT_ID_LENGTH = 36
 
-        private fun product(
-            version: Long,
-            status: ProductStatus,
-        ): Product {
+        private fun product(version: Long, status: ProductStatus): Product {
             return Product(
                 id = 42,
                 name = "애플워치 SE 44mm",

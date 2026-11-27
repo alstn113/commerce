@@ -4,10 +4,7 @@ import java.time.Instant
 import java.time.format.DateTimeParseException
 import java.util.Base64
 
-data class ProductSalesCursor(
-    val approvedAt: Instant,
-    val attemptId: String,
-) {
+data class ProductSalesCursor(val approvedAt: Instant, val attemptId: String) {
     fun encode(): String {
         val position = "$approvedAt$SEPARATOR$attemptId"
         return Base64.getUrlEncoder().withoutPadding().encodeToString(position.toByteArray(Charsets.UTF_8))

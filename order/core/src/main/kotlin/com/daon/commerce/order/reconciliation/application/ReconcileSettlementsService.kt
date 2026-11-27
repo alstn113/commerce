@@ -143,11 +143,7 @@ class ReconcileSettlementsService(
         return result
     }
 
-    private fun hasInternalNet(
-        attemptIds: List<String>,
-        from: Instant,
-        to: Instant,
-    ): Boolean {
+    private fun hasInternalNet(attemptIds: List<String>, from: Instant, to: Instant): Boolean {
         return attemptIds.any { attemptId ->
             paymentAttemptRepository.netBetween(
                 id = attemptId,
@@ -157,10 +153,7 @@ class ReconcileSettlementsService(
         }
     }
 
-    private fun addItem(
-        runId: Long,
-        item: ReconciliationItem,
-    ) {
+    private fun addItem(runId: Long, item: ReconciliationItem) {
         reconciliationRepository.addItem(
             runId = runId,
             item = item,

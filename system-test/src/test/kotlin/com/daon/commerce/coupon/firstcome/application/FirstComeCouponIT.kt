@@ -19,17 +19,11 @@ class FirstComeCouponIT : AbstractIntegrationTest() {
         return couponApi.asUser(userId)
     }
 
-    private fun enter(
-        templateId: Long,
-        userId: Long,
-    ): HttpResult {
+    private fun enter(templateId: Long, userId: Long): HttpResult {
         return apiAs(userId).post("/coupon-templates/$templateId/entries")
     }
 
-    private fun entryStatus(
-        templateId: Long,
-        userId: Long,
-    ): Any? {
+    private fun entryStatus(templateId: Long, userId: Long): Any? {
         return apiAs(userId).get("/coupon-templates/$templateId/entries/me").map["status"]
     }
 

@@ -19,24 +19,15 @@ class WaitingRoomIT : AbstractIntegrationTest() {
         return couponApi.asUser(userId)
     }
 
-    private fun join(
-        templateId: Long,
-        userId: Long,
-    ): HttpResult {
+    private fun join(templateId: Long, userId: Long): HttpResult {
         return apiAs(userId).post("/coupon-templates/$templateId/queue")
     }
 
-    private fun myPosition(
-        templateId: Long,
-        userId: Long,
-    ): HttpResult {
+    private fun myPosition(templateId: Long, userId: Long): HttpResult {
         return apiAs(userId).get("/coupon-templates/$templateId/queue/me")
     }
 
-    private fun enter(
-        templateId: Long,
-        userId: Long,
-    ): HttpResult {
+    private fun enter(templateId: Long, userId: Long): HttpResult {
         return apiAs(userId).post("/coupon-templates/$templateId/entries")
     }
 

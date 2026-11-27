@@ -10,10 +10,7 @@ import org.junit.jupiter.api.Test
 import java.util.Base64
 
 class UserControllerApiTest : AbstractApiTest() {
-    private fun register(
-        email: String,
-        password: String = PASSWORD,
-    ): HttpResult {
+    private fun register(email: String, password: String = PASSWORD): HttpResult {
         return userApi.post(
             path = "/users",
             body = mapOf(
@@ -24,10 +21,7 @@ class UserControllerApiTest : AbstractApiTest() {
         )
     }
 
-    private fun login(
-        email: String,
-        password: String,
-    ): HttpResult {
+    private fun login(email: String, password: String): HttpResult {
         return userApi.post(
             path = "/auth/tokens",
             body = mapOf(

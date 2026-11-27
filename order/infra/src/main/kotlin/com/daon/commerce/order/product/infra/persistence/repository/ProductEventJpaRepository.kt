@@ -21,10 +21,7 @@ interface ProductEventJpaRepository : JpaRepository<ProductEventEntity, Long> {
         FOR UPDATE SKIP LOCKED
         """,
     )
-    fun pickExpiredLeases(
-        now: Instant,
-        limit: Int,
-    ): List<ProductEventEntity>
+    fun pickExpiredLeases(now: Instant, limit: Int): List<ProductEventEntity>
 
     @NativeQuery(
         """
@@ -39,10 +36,7 @@ interface ProductEventJpaRepository : JpaRepository<ProductEventEntity, Long> {
         FOR UPDATE SKIP LOCKED
         """,
     )
-    fun pickDue(
-        now: Instant,
-        limit: Int,
-    ): List<ProductEventEntity>
+    fun pickDue(now: Instant, limit: Int): List<ProductEventEntity>
 
     @Modifying
     @Query(
@@ -54,11 +48,7 @@ interface ProductEventJpaRepository : JpaRepository<ProductEventEntity, Long> {
         where productEvent.id in :ids
         """,
     )
-    fun lease(
-        ids: List<Long>,
-        token: String,
-        until: Instant,
-    ): Int
+    fun lease(ids: List<Long>, token: String, until: Instant): Int
 
     @Modifying
     @NativeQuery(

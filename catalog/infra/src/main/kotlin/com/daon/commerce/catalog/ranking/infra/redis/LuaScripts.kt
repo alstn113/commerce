@@ -13,10 +13,7 @@ object LuaScripts {
     val rebuildPublish = script("rebuild-publish", String::class.java)
     val rebuildDiscard = script("rebuild-discard", Long::class.javaObjectType)
 
-    private fun <T : Any> script(
-        name: String,
-        resultType: Class<T>,
-    ): DefaultRedisScript<T> {
+    private fun <T : Any> script(name: String, resultType: Class<T>): DefaultRedisScript<T> {
         val script = DefaultRedisScript<T>()
         script.setLocation(ClassPathResource("lua/catalog/ranking/$name.lua"))
         script.setResultType(resultType)

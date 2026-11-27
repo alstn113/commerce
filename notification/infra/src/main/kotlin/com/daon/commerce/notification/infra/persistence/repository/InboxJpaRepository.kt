@@ -32,8 +32,5 @@ interface InboxJpaRepository : JpaRepository<InboxEntity, String> {
             LIMIT :limit
         """,
     )
-    fun purge(
-        before: Instant,
-        limit: Int,
-    ): Int
+    fun purge(before: Instant, limit: Int): Int
 }

@@ -53,11 +53,7 @@ interface FirstComeEntryJpaRepository : JpaRepository<FirstComeEntryEntity, Firs
         WHERE template_id = :templateId AND user_id = :userId AND status = 'ACCEPTED'
         """,
     )
-    fun pushBackRepublish(
-        templateId: Long,
-        userId: Long,
-        republishedAt: Instant,
-    ): Int
+    fun pushBackRepublish(templateId: Long, userId: Long, republishedAt: Instant): Int
 
     @Query(
         """
@@ -65,10 +61,7 @@ interface FirstComeEntryJpaRepository : JpaRepository<FirstComeEntryEntity, Firs
         where entry.templateId = :templateId and entry.userId = :userId
         """,
     )
-    fun findRepublishCount(
-        templateId: Long,
-        userId: Long,
-    ): Int?
+    fun findRepublishCount(templateId: Long, userId: Long): Int?
 
     fun findAllByStatusAndNextAttemptAtLessThanEqualOrderByNextAttemptAt(
         status: FirstComeEntryStatus,
@@ -82,8 +75,5 @@ interface FirstComeEntryJpaRepository : JpaRepository<FirstComeEntryEntity, Firs
         where entry.templateId = :templateId and entry.status in :statuses
         """,
     )
-    fun findUserIds(
-        templateId: Long,
-        statuses: List<FirstComeEntryStatus>,
-    ): List<Long>
+    fun findUserIds(templateId: Long, statuses: List<FirstComeEntryStatus>): List<Long>
 }

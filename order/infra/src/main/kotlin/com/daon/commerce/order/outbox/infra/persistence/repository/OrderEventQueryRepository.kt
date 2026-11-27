@@ -10,10 +10,7 @@ import java.time.Instant
 class OrderEventQueryRepository(private val queryFactory: JPAQueryFactory) {
     private val event = QOrderEventEntity.orderEventEntity
 
-    fun markPublished(
-        id: Long,
-        token: String,
-    ) {
+    fun markPublished(id: Long, token: String) {
         queryFactory
             .update(event)
             .set(event.status, OrderEventStatus.PUBLISHED)
@@ -23,11 +20,7 @@ class OrderEventQueryRepository(private val queryFactory: JPAQueryFactory) {
             .execute()
     }
 
-    fun retry(
-        id: Long,
-        token: String,
-        nextAttemptAt: Instant,
-    ) {
+    fun retry(id: Long, token: String, nextAttemptAt: Instant) {
         queryFactory
             .update(event)
             .set(event.status, OrderEventStatus.PENDING)

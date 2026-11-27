@@ -325,11 +325,7 @@ class RankingRebuildIT : AbstractRankingTest() {
         }
     }
 
-    private fun order(
-        attemptId: String,
-        hoursAgo: Long,
-        vararg items: Pair<Long, Long>,
-    ) {
+    private fun order(attemptId: String, hoursAgo: Long, vararg items: Pair<Long, Long>) {
         val approvedAt = TestClock.instant().minus(Duration.ofHours(hoursAgo)).minusSeconds(ORDER_SECONDS_BEFORE)
         orderStub.orders += StubOrder(
             attemptId = attemptId,

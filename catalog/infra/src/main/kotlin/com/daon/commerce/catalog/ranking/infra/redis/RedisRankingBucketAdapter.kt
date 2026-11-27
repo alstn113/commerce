@@ -61,10 +61,7 @@ class RedisRankingBucketAdapter(
         }
     }
 
-    override fun topCandidates(
-        buckets: List<Long>,
-        limit: Int,
-    ): List<RankedProduct> {
+    override fun topCandidates(buckets: List<Long>, limit: Int): List<RankedProduct> {
         val keys = listOf(RankingKeys.union(UUID.randomUUID().toString())) + buckets.map { RankingKeys.bucket(it) }
         val reply = stringRedisTemplate.execute(LuaScripts.buildTop, keys, limit.toString()) ?: return emptyList()
         return reply

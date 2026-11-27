@@ -60,10 +60,7 @@ class PopularSnapshotRefreshHandlerTest :
             }
         }
 
-        fun status(
-            productId: Long,
-            status: ProductStatus = ProductStatus.ON_SALE,
-        ): ProductStatusSnapshot {
+        fun status(productId: Long, status: ProductStatus = ProductStatus.ON_SALE): ProductStatusSnapshot {
             return ProductStatusSnapshot(productId = productId, status = status, name = "p$productId", price = 1_000)
         }
 

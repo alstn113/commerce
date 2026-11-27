@@ -38,10 +38,7 @@ class OrderProductClient(
         }
     }
 
-    fun scan(
-        afterId: Long,
-        size: Int,
-    ): OrderProductScanResponse {
+    fun scan(afterId: Long, size: Int): OrderProductScanResponse {
         return get(OrderProductScanResponse::class.java) { builder ->
             builder
                 .path("/internal/products/scan")
@@ -77,10 +74,7 @@ class OrderProductClient(
         }
     }
 
-    private fun <T : Any> get(
-        type: Class<T>,
-        uri: (UriBuilder) -> URI,
-    ): T {
+    private fun <T : Any> get(type: Class<T>, uri: (UriBuilder) -> URI): T {
         try {
             return restClient
                 .get()

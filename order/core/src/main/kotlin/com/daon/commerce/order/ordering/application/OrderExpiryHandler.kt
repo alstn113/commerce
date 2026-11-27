@@ -12,11 +12,7 @@ class OrderExpiryHandler(
     private val unpaidAttemptReleasePort: UnpaidAttemptReleasePort,
     private val orderEventRecorder: OrderEventRecorder,
 ) {
-    fun expire(
-        orderId: Long,
-        now: Instant,
-        superseded: Boolean = false,
-    ): Boolean {
+    fun expire(orderId: Long, now: Instant, superseded: Boolean = false): Boolean {
         val moved = if (superseded) {
             orderRepository.supersede(orderId)
         } else {

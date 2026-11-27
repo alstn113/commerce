@@ -12,10 +12,7 @@ import java.time.Duration
 import java.util.Base64
 
 class OrderControllerApiTest : AbstractApiTest() {
-    private fun withSubject(
-        accessToken: String,
-        subject: String,
-    ): String {
+    private fun withSubject(accessToken: String, subject: String): String {
         val (header, payload, signature) = accessToken.split('.')
         val claims = String(Base64.getUrlDecoder().decode(payload))
         val forgedClaims = claims.replace(Regex("\"sub\":\"\\d+\""), "\"sub\":\"$subject\"")

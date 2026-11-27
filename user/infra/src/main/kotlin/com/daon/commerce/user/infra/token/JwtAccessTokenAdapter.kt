@@ -16,11 +16,7 @@ class JwtAccessTokenAdapter(
     private val issuer: String,
     private val timeToLive: Duration,
 ) : AccessTokenPort {
-    override fun issue(
-        userId: Long,
-        role: UserRole,
-        issuedAt: Instant,
-    ): AccessTokenResult {
+    override fun issue(userId: Long, role: UserRole, issuedAt: Instant): AccessTokenResult {
         val claims = JwtClaimsSet
             .builder()
             .issuer(issuer)

@@ -53,20 +53,14 @@ class ReconcileTransactionsService(
         )
     }
 
-    private fun catchUpFrom(
-        lastFinishedTo: Instant?,
-        normalFrom: Instant,
-    ): Instant {
+    private fun catchUpFrom(lastFinishedTo: Instant?, normalFrom: Instant): Instant {
         if (lastFinishedTo != null && lastFinishedTo.isBefore(normalFrom)) {
             return lastFinishedTo.minus(OVERLAP)
         }
         return normalFrom
     }
 
-    private fun run(
-        from: Instant,
-        to: Instant,
-    ): TransactionReconciliationResult {
+    private fun run(from: Instant, to: Instant): TransactionReconciliationResult {
         val runId = reconciliationRepository.startRun(
             kind = ReconciliationKind.TRANSACTION,
             from = from,
@@ -135,10 +129,7 @@ class ReconcileTransactionsService(
         )
     }
 
-    private fun checkOne(
-        runId: Long,
-        attemptId: String,
-    ): ReconciliationIssue? {
+    private fun checkOne(runId: Long, attemptId: String): ReconciliationIssue? {
         val pgPayment = paymentGatewayPort.snapshot(attemptId)
         val internalPayment = paymentAttemptRepository.ledger(attemptId)
         val issue = Reconciliation.compare(
@@ -188,10 +179,7 @@ class ReconcileTransactionsService(
         return MANUAL_REVIEW_ACTION
     }
 
-    private fun netCancel(
-        attemptId: String,
-        pgPayment: PgPayment,
-    ) {
+    private fun netCancel(attemptId: String, pgPayment: PgPayment) {
         val balance = pgPayment.totalAmount - pgPayment.canceledAmount
         if (balance > 0) {
             val orderId = checkNotNull(paymentAttemptRepository.find(attemptId)).orderId
@@ -216,11 +204,7 @@ class ReconcileTransactionsService(
         log.error("ALERT net-cancel {} {}원: order already closed when PG approval was found", attemptId, balance)
     }
 
-    private fun recordVoid(
-        attemptId: String,
-        pgPayment: PgPayment,
-        balance: Long,
-    ): PgCancelRequest {
+    private fun recordVoid(attemptId: String, pgPayment: PgPayment, balance: Long): PgCancelRequest {
         return pgCancelHandler.record(
             key = "void:$attemptId",
             attemptId = attemptId,

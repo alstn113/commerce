@@ -33,11 +33,7 @@ class CartController(
     }
 
     @PostMapping("/cart/items/{productId}")
-    fun add(
-        @CurrentUserId userId: Long,
-        @PathVariable productId: Long,
-        @RequestBody request: AddCartItemRequest,
-    ) {
+    fun add(@CurrentUserId userId: Long, @PathVariable productId: Long, @RequestBody request: AddCartItemRequest) {
         addCartItemService(
             request.toCommand(
                 userId = userId,
@@ -61,10 +57,7 @@ class CartController(
     }
 
     @DeleteMapping("/cart/items/{productId}")
-    fun remove(
-        @CurrentUserId userId: Long,
-        @PathVariable productId: Long,
-    ) {
+    fun remove(@CurrentUserId userId: Long, @PathVariable productId: Long) {
         removeCartItemService(
             RemoveCartItemCommand(
                 userId = userId,

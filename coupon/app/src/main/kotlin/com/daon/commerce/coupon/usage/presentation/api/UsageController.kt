@@ -41,28 +41,19 @@ class UsageController(
     }
 
     @PostMapping("/internal/usages/{usageId}/confirm")
-    fun confirm(
-        @PathVariable usageId: String,
-        @RequestBody request: ConfirmUsageRequest,
-    ): ResponseEntity<UsageReply> {
+    fun confirm(@PathVariable usageId: String, @RequestBody request: ConfirmUsageRequest): ResponseEntity<UsageReply> {
         val command = request.toCommand(usageId)
         return respond { confirmUsageService(command) }
     }
 
     @PostMapping("/internal/usages/{usageId}/release")
-    fun release(
-        @PathVariable usageId: String,
-        @RequestBody request: ReleaseUsageRequest,
-    ): ResponseEntity<UsageReply> {
+    fun release(@PathVariable usageId: String, @RequestBody request: ReleaseUsageRequest): ResponseEntity<UsageReply> {
         val command = request.toCommand(usageId)
         return respond { releaseUsageService(command) }
     }
 
     @PostMapping("/internal/usages/{usageId}/restore")
-    fun restore(
-        @PathVariable usageId: String,
-        @RequestBody request: RestoreUsageRequest,
-    ): ResponseEntity<UsageReply> {
+    fun restore(@PathVariable usageId: String, @RequestBody request: RestoreUsageRequest): ResponseEntity<UsageReply> {
         val command = request.toCommand(usageId)
         return respond { restoreUsageService(command) }
     }

@@ -139,10 +139,7 @@ object Env {
         }
     }
 
-    fun awaitAssignedPartitions(
-        registry: KafkaListenerEndpointRegistry,
-        expectedPartitions: Int,
-    ) {
+    fun awaitAssignedPartitions(registry: KafkaListenerEndpointRegistry, expectedPartitions: Int) {
         val deadline = System.nanoTime() + partitionWaitTimeout.toNanos()
         while (assignedPartitionCount(registry) < expectedPartitions && System.nanoTime() < deadline) {
             Thread.sleep(PARTITION_WAIT_MILLIS)

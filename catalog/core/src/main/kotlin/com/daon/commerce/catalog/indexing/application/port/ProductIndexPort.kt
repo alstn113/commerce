@@ -7,10 +7,7 @@ import com.daon.commerce.catalog.indexing.domain.ProductIndexOutcome
 interface ProductIndexPort {
     fun index(documents: List<ProductDocument>): ProductIndexOutcome
 
-    fun indexInto(
-        indexName: String,
-        documents: List<ProductDocument>,
-    ): ProductIndexOutcome
+    fun indexInto(indexName: String, documents: List<ProductDocument>): ProductIndexOutcome
 
     fun liveIndexName(): String?
 

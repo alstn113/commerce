@@ -12,11 +12,7 @@ interface ReconciliationRepository {
         now: Instant,
     ): Long
 
-    fun addItem(
-        runId: Long,
-        item: ReconciliationItem,
-        now: Instant,
-    )
+    fun addItem(runId: Long, item: ReconciliationItem, now: Instant)
 
     fun finishRun(
         runId: Long,
@@ -28,8 +24,5 @@ interface ReconciliationRepository {
 
     fun lastFinishedTo(kind: ReconciliationKind): Instant?
 
-    fun finishedWindowsFrom(
-        kind: ReconciliationKind,
-        from: Instant,
-    ): List<Instant>
+    fun finishedWindowsFrom(kind: ReconciliationKind, from: Instant): List<Instant>
 }

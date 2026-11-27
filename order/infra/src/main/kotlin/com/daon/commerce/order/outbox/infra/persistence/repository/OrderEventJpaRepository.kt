@@ -21,10 +21,7 @@ interface OrderEventJpaRepository : JpaRepository<OrderEventEntity, Long> {
         FOR UPDATE SKIP LOCKED
         """,
     )
-    fun pickExpiredLeases(
-        now: Instant,
-        limit: Int,
-    ): List<OrderEventEntity>
+    fun pickExpiredLeases(now: Instant, limit: Int): List<OrderEventEntity>
 
     @NativeQuery(
         """
@@ -39,10 +36,7 @@ interface OrderEventJpaRepository : JpaRepository<OrderEventEntity, Long> {
         FOR UPDATE SKIP LOCKED
         """,
     )
-    fun pickDue(
-        now: Instant,
-        limit: Int,
-    ): List<OrderEventEntity>
+    fun pickDue(now: Instant, limit: Int): List<OrderEventEntity>
 
     @Modifying
     @Query(
@@ -54,11 +48,7 @@ interface OrderEventJpaRepository : JpaRepository<OrderEventEntity, Long> {
         where orderEvent.id in :ids
         """,
     )
-    fun lease(
-        ids: List<Long>,
-        token: String,
-        until: Instant,
-    ): Int
+    fun lease(ids: List<Long>, token: String, until: Instant): Int
 
     @Modifying
     @NativeQuery(
@@ -68,8 +58,5 @@ interface OrderEventJpaRepository : JpaRepository<OrderEventEntity, Long> {
         LIMIT :limit
         """,
     )
-    fun purgePublished(
-        before: Instant,
-        limit: Int,
-    ): Int
+    fun purgePublished(before: Instant, limit: Int): Int
 }

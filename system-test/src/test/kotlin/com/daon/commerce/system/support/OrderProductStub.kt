@@ -82,10 +82,7 @@ class OrderProductStub : AutoCloseable {
         server.stop(0)
     }
 
-    private fun handle(
-        exchange: HttpExchange,
-        respond: () -> Unit,
-    ) {
+    private fun handle(exchange: HttpExchange, respond: () -> Unit) {
         try {
             val token = exchange.requestHeaders.getFirst("X-Internal-Service-Token")
             if (token != Env.internalServiceToken) {
@@ -185,11 +182,7 @@ class OrderProductStub : AutoCloseable {
             }
     }
 
-    private fun send(
-        exchange: HttpExchange,
-        status: Int,
-        body: String,
-    ) {
+    private fun send(exchange: HttpExchange, status: Int, body: String) {
         val bytes = body.toByteArray(Charsets.UTF_8)
         exchange.responseHeaders.add("Content-Type", "application/json")
         exchange.sendResponseHeaders(status, bytes.size.toLong())

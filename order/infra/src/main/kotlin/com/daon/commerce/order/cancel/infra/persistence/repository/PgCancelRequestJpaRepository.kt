@@ -33,8 +33,5 @@ interface PgCancelRequestJpaRepository : JpaRepository<PgCancelRequestEntity, St
         where request.idempotencyKey = :key
         """,
     )
-    fun markDone(
-        key: String,
-        now: Instant,
-    ): Int
+    fun markDone(key: String, now: Instant): Int
 }

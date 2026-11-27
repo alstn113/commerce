@@ -307,10 +307,7 @@ class CancelOrderServiceIT : AbstractIntegrationTest() {
         pool.shutdown()
     }
 
-    private fun cancelAll(
-        orderId: Long,
-        fault: CancelFault,
-    ): Long {
+    private fun cancelAll(orderId: Long, fault: CancelFault): Long {
         return cancelOrderService(
             CancelOrderCommand(
                 orderId = orderId,

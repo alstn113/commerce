@@ -20,11 +20,7 @@ class OrderSteps(private val acceptanceTest: AbstractAcceptanceTest) {
         return find(orderId).status
     }
 
-    fun cancel(
-        orderId: Long,
-        userId: Long,
-        quantities: Map<Long, Int>? = null,
-    ): Long {
+    fun cancel(orderId: Long, userId: Long, quantities: Map<Long, Int>? = null): Long {
         val response = acceptanceTest.orderApi.asUser(userId).post(
             path = "/orders/$orderId/cancel",
             body = mapOf("quantities" to quantities),

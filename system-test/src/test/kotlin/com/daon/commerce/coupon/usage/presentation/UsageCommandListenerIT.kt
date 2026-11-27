@@ -22,10 +22,7 @@ import java.util.concurrent.atomic.AtomicLong
 class UsageCommandListenerIT : AbstractIntegrationTest() {
     private val objectMapper = jacksonObjectMapper()
 
-    private data class Reserved(
-        val userCouponId: Long,
-        val usageId: String,
-    )
+    private data class Reserved(val userCouponId: Long, val usageId: String)
 
     @Test
     fun `CONFIRM 명령을 소비하면 쿠폰을 사용 확정하고 DONE 결과를 발행한다`() {
@@ -298,11 +295,7 @@ class UsageCommandListenerIT : AbstractIntegrationTest() {
         return Reserved(userCouponId = userCouponId, usageId = response.map["usageId"] as String)
     }
 
-    private fun send(
-        orderId: Long,
-        body: String,
-        signature: String? = signatureOf(orderId, body),
-    ) {
+    private fun send(orderId: Long, body: String, signature: String? = signatureOf(orderId, body)) {
         val record = ProducerRecord(COMMANDS_TOPIC, orderId.toString(), body)
         if (signature != null) {
             record.headers().add(MessageSignature.HEADER, signature.toByteArray(Charsets.UTF_8))
@@ -310,11 +303,7 @@ class UsageCommandListenerIT : AbstractIntegrationTest() {
         rawProducer().use { producer -> producer.send(record).get() }
     }
 
-    private fun signatureOf(
-        orderId: Long,
-        body: String,
-        secret: String = Env.internalServiceToken,
-    ): String {
+    private fun signatureOf(orderId: Long, body: String, secret: String = Env.internalServiceToken): String {
         return MessageSignature.of(secret = secret, topic = COMMANDS_TOPIC, key = orderId.toString(), value = body)
     }
 
@@ -338,19 +327,11 @@ class UsageCommandListenerIT : AbstractIntegrationTest() {
         commandLogCount(reserved.usageId, CommandSequence.FINISH) shouldBe 0
     }
 
-    private fun commandOf(
-        fixture: String,
-        orderId: Long,
-        reserved: Reserved,
-    ): String {
+    private fun commandOf(fixture: String, orderId: Long, reserved: Reserved): String {
         return fixtureOf("coupon-usage-commands/v1/$fixture", orderId, reserved)
     }
 
-    private fun confirmOf(
-        orderId: Long,
-        reserved: Reserved,
-        discountAmount: Long,
-    ): String {
+    private fun confirmOf(orderId: Long, reserved: Reserved, discountAmount: Long): String {
         return commandOf("CONFIRM", orderId, reserved)
             .replace("\"discountAmount\":$FIXTURE_DISCOUNT_AMOUNT", "\"discountAmount\":$discountAmount")
     }
@@ -370,11 +351,7 @@ class UsageCommandListenerIT : AbstractIntegrationTest() {
         return objectMapper.readTree(text)
     }
 
-    private fun fixtureOf(
-        path: String,
-        orderId: Long,
-        reserved: Reserved,
-    ): String {
+    private fun fixtureOf(path: String, orderId: Long, reserved: Reserved): String {
         return checkNotNull(javaClass.getResource("/contracts/$path.json"))
             .readText()
             .replace("\"orderId\":$FIXTURE_ORDER_ID", "\"orderId\":$orderId")
@@ -389,10 +366,7 @@ class UsageCommandListenerIT : AbstractIntegrationTest() {
             .single()
     }
 
-    private fun commandLogCount(
-        usageId: String,
-        sequence: Int,
-    ): Int {
+    private fun commandLogCount(usageId: String, sequence: Int): Int {
         return Env.couponDatabase
             .sql("SELECT COUNT(*) FROM coupon_usage_commands WHERE usage_id = ? AND seq = ?")
             .params(usageId, sequence)

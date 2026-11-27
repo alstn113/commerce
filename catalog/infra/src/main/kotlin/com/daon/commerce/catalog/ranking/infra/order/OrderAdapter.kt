@@ -61,10 +61,7 @@ class OrderAdapter(
             }
     }
 
-    private fun <T> guarded(
-        slots: Semaphore,
-        call: () -> T,
-    ): T {
+    private fun <T> guarded(slots: Semaphore, call: () -> T): T {
         if (!slots.tryAcquire()) {
             throw OrderUnavailableException("too many concurrent order calls")
         }

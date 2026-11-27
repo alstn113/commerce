@@ -208,10 +208,7 @@ abstract class AbstractIntegrationTest {
         )
     }
 
-    fun orderOf(
-        userId: Long,
-        vararg lines: Pair<Long, Int>,
-    ): Long {
+    fun orderOf(userId: Long, vararg lines: Pair<Long, Int>): Long {
         lines.forEach { (productId, quantity) ->
             addCartItemService(
                 AddCartItemCommand(
@@ -251,17 +248,11 @@ abstract class AbstractIntegrationTest {
         return (response.map["templateId"] as Number).toLong()
     }
 
-    fun issue(
-        templateId: Long,
-        userId: Long,
-    ): HttpResult {
+    fun issue(templateId: Long, userId: Long): HttpResult {
         return couponApi.asUser(userId).post("/coupon-templates/$templateId/issue")
     }
 
-    fun issued(
-        templateId: Long,
-        userId: Long,
-    ): Long {
+    fun issued(templateId: Long, userId: Long): Long {
         return (issue(templateId = templateId, userId = userId).map["userCouponId"] as Number).toLong()
     }
 
@@ -301,11 +292,7 @@ abstract class AbstractIntegrationTest {
         )
     }
 
-    fun pay(
-        orderId: Long,
-        userId: Long,
-        userCouponId: Long? = null,
-    ): PayResult {
+    fun pay(orderId: Long, userId: Long, userCouponId: Long? = null): PayResult {
         val prepared = preparePaymentService(
             PreparePaymentCommand(
                 orderId = orderId,
@@ -394,11 +381,7 @@ abstract class AbstractIntegrationTest {
         )
     }
 
-    fun sendUsageResult(
-        orderId: Long,
-        body: String,
-        signature: String? = usageResultSignature(orderId, body),
-    ) {
+    fun sendUsageResult(orderId: Long, body: String, signature: String? = usageResultSignature(orderId, body)) {
         val record = ProducerRecord(UsageKafkaConfig.USAGE_RESULTS_TOPIC, orderId.toString(), body)
         if (signature != null) {
             record.headers().add(MessageSignature.HEADER, signature.toByteArray(Charsets.UTF_8))
@@ -406,11 +389,7 @@ abstract class AbstractIntegrationTest {
         rawProducer().use { producer -> producer.send(record).get() }
     }
 
-    fun usageResultSignature(
-        orderId: Long,
-        body: String,
-        secret: String = Env.internalServiceToken,
-    ): String {
+    fun usageResultSignature(orderId: Long, body: String, secret: String = Env.internalServiceToken): String {
         return MessageSignature.of(
             secret = secret,
             topic = UsageKafkaConfig.USAGE_RESULTS_TOPIC,
@@ -476,11 +455,7 @@ abstract class AbstractIntegrationTest {
         }
     }
 
-    private fun <T> whileStopped(
-        registry: KafkaListenerEndpointRegistry,
-        groupId: String,
-        block: () -> T,
-    ): T {
+    private fun <T> whileStopped(registry: KafkaListenerEndpointRegistry, groupId: String, block: () -> T): T {
         val containers = registry.listenerContainers.filter { container -> container.groupId == groupId }
         containers.forEach { container -> container.stop() }
         try {
@@ -539,10 +514,7 @@ abstract class AbstractIntegrationTest {
         }
     }
 
-    fun eventually(
-        timeoutMs: Long = 15_000,
-        block: () -> Unit,
-    ) {
+    fun eventually(timeoutMs: Long = 15_000, block: () -> Unit) {
         val deadline = System.nanoTime() + Duration.ofMillis(timeoutMs).toNanos()
         while (true) {
             try {
@@ -556,10 +528,7 @@ abstract class AbstractIntegrationTest {
         }
     }
 
-    fun consistently(
-        durationMs: Long,
-        block: () -> Unit,
-    ) {
+    fun consistently(durationMs: Long, block: () -> Unit) {
         val deadline = System.nanoTime() + Duration.ofMillis(durationMs).toNanos()
         while (System.nanoTime() < deadline) {
             block()
@@ -583,10 +552,7 @@ abstract class AbstractIntegrationTest {
             .list()
     }
 
-    fun <T> concurrently(
-        threadCount: Int,
-        task: (Int) -> T,
-    ): List<T> {
+    fun <T> concurrently(threadCount: Int, task: (Int) -> T): List<T> {
         val start = CountDownLatch(1)
         val pool = Executors.newFixedThreadPool(threadCount)
         val futures = (0 until threadCount).map { index ->
@@ -654,10 +620,7 @@ abstract class AbstractIntegrationTest {
         return getOrderService(OrderQuery(orderId = orderId)).units
     }
 
-    fun paidOrder(
-        userCouponId: Long?,
-        vararg lines: Pair<Long, Int>,
-    ): Pair<Long, String> {
+    fun paidOrder(userCouponId: Long?, vararg lines: Pair<Long, Int>): Pair<Long, String> {
         val orderId = orderOf(1, *lines)
         val payResult = pay(
             orderId = orderId,
@@ -677,10 +640,7 @@ abstract class AbstractIntegrationTest {
             .single()
     }
 
-    fun orderEventData(
-        orderId: Long,
-        type: String,
-    ): List<JsonNode> {
+    fun orderEventData(orderId: Long, type: String): List<JsonNode> {
         return orderDatabase
             .sql("SELECT payload FROM order_events WHERE order_id = ? AND type = ? ORDER BY id")
             .params(orderId, type)

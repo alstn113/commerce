@@ -15,17 +15,11 @@ interface PaymentAttemptJpaRepository : JpaRepository<PaymentAttemptEntity, Stri
     @Query("select attempt from PaymentAttemptEntity attempt where attempt.id = :id")
     fun findForUpdate(id: String): PaymentAttemptEntity?
 
-    fun findAllByOrderIdAndStatusNot(
-        orderId: Long,
-        status: AttemptStatus,
-    ): List<PaymentAttemptEntity>
+    fun findAllByOrderIdAndStatusNot(orderId: Long, status: AttemptStatus): List<PaymentAttemptEntity>
 
     fun findAllByOrderIdOrderByCreatedAt(orderId: Long): List<PaymentAttemptEntity>
 
-    fun findAllByOrderIdAndStatusIn(
-        orderId: Long,
-        statuses: Collection<AttemptStatus>,
-    ): List<PaymentAttemptEntity>
+    fun findAllByOrderIdAndStatusIn(orderId: Long, statuses: Collection<AttemptStatus>): List<PaymentAttemptEntity>
 
     fun findAllByStatusInAndUpdatedAtLessThanEqualOrderByUpdatedAt(
         statuses: Collection<AttemptStatus>,
@@ -39,10 +33,7 @@ interface PaymentAttemptJpaRepository : JpaRepository<PaymentAttemptEntity, Stri
         where attempt.approvedAt >= :from and attempt.approvedAt < :to
         """,
     )
-    fun findApprovedBetween(
-        from: Instant,
-        to: Instant,
-    ): List<String>
+    fun findApprovedBetween(from: Instant, to: Instant): List<String>
 
     @Modifying
     @Query(
@@ -54,11 +45,7 @@ interface PaymentAttemptJpaRepository : JpaRepository<PaymentAttemptEntity, Stri
         where attempt.id = :id
         """,
     )
-    fun startPaying(
-        id: String,
-        paymentKey: String,
-        now: Instant,
-    ): Int
+    fun startPaying(id: String, paymentKey: String, now: Instant): Int
 
     @Modifying
     @Query(
@@ -69,9 +56,5 @@ interface PaymentAttemptJpaRepository : JpaRepository<PaymentAttemptEntity, Stri
           and attempt.status in :statuses
         """,
     )
-    fun touch(
-        id: String,
-        statuses: Collection<AttemptStatus>,
-        now: Instant,
-    ): Int
+    fun touch(id: String, statuses: Collection<AttemptStatus>, now: Instant): Int
 }

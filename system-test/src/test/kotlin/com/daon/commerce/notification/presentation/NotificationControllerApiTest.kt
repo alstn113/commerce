@@ -6,10 +6,7 @@ import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 
 class NotificationControllerApiTest : AbstractApiTest() {
-    private fun insertNotification(
-        userId: Long,
-        orderId: Long,
-    ) {
+    private fun insertNotification(userId: Long, orderId: Long) {
         Env.notificationDatabase
             .sql(
                 """

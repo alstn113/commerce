@@ -25,10 +25,7 @@ class CommandLogPersistenceAdapter(
     private val entityManager: EntityManager,
     private val objectMapper: ObjectMapper,
 ) : CommandLogRepository {
-    override fun find(
-        usageId: String,
-        sequence: Int,
-    ): LoggedCommand? {
+    override fun find(usageId: String, sequence: Int): LoggedCommand? {
         val commandId = CouponUsageCommandId(usageId = usageId, sequence = sequence)
         val command = couponUsageCommandJpaRepository.findByIdOrNull(commandId) ?: return null
         val reply = objectMapper.readValue(command.responseBody, UsageReply::class.java)
@@ -67,10 +64,7 @@ class CommandLogPersistenceAdapter(
         }
     }
 
-    override fun purgeClosed(
-        before: Instant,
-        limit: Int,
-    ): Int {
+    override fun purgeClosed(before: Instant, limit: Int): Int {
         val usageIds = couponUsageQueryRepository.findClosedWithCommands(before = before, limit = limit)
         if (usageIds.isEmpty()) {
             return 0

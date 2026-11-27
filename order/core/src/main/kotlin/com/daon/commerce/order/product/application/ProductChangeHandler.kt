@@ -16,11 +16,7 @@ class ProductChangeHandler(
     private val productEventRepository: ProductEventRepository,
     private val clock: Clock,
 ) {
-    fun change(
-        productId: Long,
-        expectedVersion: Long?,
-        change: ProductChange,
-    ): Product {
+    fun change(productId: Long, expectedVersion: Long?, change: ProductChange): Product {
         val current = productRepository.lock(productId)
         if (current == null || current.isDeleted) {
             throw ProductNotFoundException()

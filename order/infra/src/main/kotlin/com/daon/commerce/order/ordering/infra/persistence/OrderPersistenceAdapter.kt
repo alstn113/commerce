@@ -60,10 +60,7 @@ class OrderPersistenceAdapter(
         return orderId
     }
 
-    private fun insertItem(
-        orderId: Long,
-        line: CartLine,
-    ) {
+    private fun insertItem(orderId: Long, line: CartLine) {
         val item = OrderItemEntity(
             orderId = orderId,
             productId = line.productId,
@@ -85,10 +82,7 @@ class OrderPersistenceAdapter(
         }
     }
 
-    override fun lock(
-        orderId: Long,
-        userId: Long?,
-    ): Order? {
+    override fun lock(orderId: Long, userId: Long?): Order? {
         val ownerCondition = userId?.let { owner -> order.userId.eq(owner) }
         return orderQueryRepository
             .lockWhere(order.id.eq(orderId), ownerCondition)
@@ -114,30 +108,21 @@ class OrderPersistenceAdapter(
         )
     }
 
-    override fun expire(
-        orderId: Long,
-        now: Instant,
-    ): Boolean {
+    override fun expire(orderId: Long, now: Instant): Boolean {
         return orderQueryRepository.expire(
             orderId = orderId,
             now = now,
         )
     }
 
-    override fun markPaid(
-        orderId: Long,
-        attemptId: String,
-    ): Boolean {
+    override fun markPaid(orderId: Long, attemptId: String): Boolean {
         return orderQueryRepository.markPaid(
             orderId = orderId,
             attemptId = attemptId,
         )
     }
 
-    override fun revertToPending(
-        orderId: Long,
-        attemptId: String,
-    ): Boolean {
+    override fun revertToPending(orderId: Long, attemptId: String): Boolean {
         val reverted = orderQueryRepository.revertToPending(
             orderId = orderId,
             attemptId = attemptId,
@@ -152,11 +137,7 @@ class OrderPersistenceAdapter(
         return orderQueryRepository.hold(orderId)
     }
 
-    override fun markCanceled(
-        orderId: Long,
-        completedAt: Instant,
-        fault: CancelFault?,
-    ) {
+    override fun markCanceled(orderId: Long, completedAt: Instant, fault: CancelFault?) {
         orderJpaRepository.markCanceled(
             id = orderId,
             completedAt = completedAt,
@@ -164,20 +145,14 @@ class OrderPersistenceAdapter(
         )
     }
 
-    override fun updateCouponResult(
-        orderId: Long,
-        result: String?,
-    ) {
+    override fun updateCouponResult(orderId: Long, result: String?) {
         orderJpaRepository.updateCouponResult(
             id = orderId,
             result = result,
         )
     }
 
-    override fun findExpiredPendingIds(
-        now: Instant,
-        limit: Int,
-    ): List<Long> {
+    override fun findExpiredPendingIds(now: Instant, limit: Int): List<Long> {
         return orderJpaRepository.findExpiredPendingIds(
             now = now,
             limit = Limit.of(limit),
@@ -200,10 +175,7 @@ class OrderPersistenceAdapter(
         return orderJpaRepository.findHeldIds()
     }
 
-    override fun lockPaid(
-        orderId: Long,
-        userId: Long,
-    ): PaidOrder? {
+    override fun lockPaid(orderId: Long, userId: Long): PaidOrder? {
         val locked = lockWhere(
             orderId = orderId,
             status = OrderStatus.PAID,
@@ -234,11 +206,7 @@ class OrderPersistenceAdapter(
         )
     }
 
-    private fun lockWhere(
-        orderId: Long,
-        status: OrderStatus,
-        userId: Long? = null,
-    ): OrderEntity? {
+    private fun lockWhere(orderId: Long, status: OrderStatus, userId: Long? = null): OrderEntity? {
         val ownerCondition = userId?.let { owner -> order.userId.eq(owner) }
         return orderQueryRepository
             .lockWhere(order.id.eq(orderId), order.status.eq(status), ownerCondition)
@@ -268,10 +236,7 @@ class OrderPersistenceAdapter(
         }
     }
 
-    override fun cancelUnits(
-        unitIds: List<Long>,
-        now: Instant,
-    ) {
+    override fun cancelUnits(unitIds: List<Long>, now: Instant) {
         if (unitIds.isEmpty()) {
             return
         }

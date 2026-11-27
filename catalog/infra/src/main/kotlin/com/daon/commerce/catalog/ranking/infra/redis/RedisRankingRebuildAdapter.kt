@@ -20,10 +20,7 @@ class RedisRankingRebuildAdapter(
         return Instant.ofEpochMilli(readyAt.toLong())
     }
 
-    override fun begin(
-        runId: String,
-        lockToken: String,
-    ): Boolean {
+    override fun begin(runId: String, lockToken: String): Boolean {
         val keys = listOf(RankingKeys.lock(RankingLockName.REBUILD), RankingKeys.REBUILDING)
         val reply = stringRedisTemplate.execute(
             LuaScripts.rebuildBegin,
@@ -35,11 +32,7 @@ class RedisRankingRebuildAdapter(
         return reply == 1L
     }
 
-    override fun addPage(
-        runId: String,
-        bucket: Long,
-        items: List<SoldItem>,
-    ): Boolean {
+    override fun addPage(runId: String, bucket: Long, items: List<SoldItem>): Boolean {
         val arguments = mutableListOf(runId, rankingPolicy.rebuildLease.toMillis().toString())
         items.forEach { item ->
             arguments += RankingKeys.member(item.productId)
@@ -71,10 +64,7 @@ class RedisRankingRebuildAdapter(
         return PublishOutcome.valueOf(checkNotNull(reply))
     }
 
-    override fun discard(
-        runId: String,
-        buckets: List<Long>,
-    ) {
+    override fun discard(runId: String, buckets: List<Long>) {
         val keys = listOf(RankingKeys.REBUILDING) + buckets.map { bucket -> RankingKeys.temporary(runId, bucket) }
         stringRedisTemplate.execute(LuaScripts.rebuildDiscard, keys, runId)
     }

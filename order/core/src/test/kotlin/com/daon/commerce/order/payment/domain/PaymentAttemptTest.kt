@@ -6,11 +6,7 @@ import io.kotest.matchers.shouldBe
 
 class PaymentAttemptTest :
     DescribeSpec({
-        fun attempt(
-            status: AttemptStatus,
-            userCouponId: Long? = 9,
-            amount: Long? = 17_000,
-        ): PaymentAttempt {
+        fun attempt(status: AttemptStatus, userCouponId: Long? = 9, amount: Long? = 17_000): PaymentAttempt {
             return PaymentAttempt(
                 id = "a",
                 orderId = 1,

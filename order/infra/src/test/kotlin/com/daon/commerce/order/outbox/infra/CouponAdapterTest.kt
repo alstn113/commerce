@@ -20,10 +20,7 @@ class CouponAdapterTest :
             circuitBreakerRegistry = CircuitBreakerRegistry.ofDefaults(),
         )
 
-        fun respond(
-            status: Int,
-            body: CouponUsageResponse,
-        ) {
+        fun respond(status: Int, body: CouponUsageResponse) {
             every { couponClient.post(any(), any()) } returns ResponseEntity.status(status).body(body)
         }
 

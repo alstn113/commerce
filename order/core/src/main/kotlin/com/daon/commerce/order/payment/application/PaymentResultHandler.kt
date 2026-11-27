@@ -29,11 +29,7 @@ class PaymentResultHandler(
     private val clock: Clock,
     private val transactionTemplate: TransactionTemplate,
 ) {
-    fun apply(
-        orderId: Long,
-        attemptId: String,
-        outcome: PaymentOutcome,
-    ) {
+    fun apply(orderId: Long, attemptId: String, outcome: PaymentOutcome) {
         if (outcome == PaymentOutcome.UNKNOWN) {
             return
         }
@@ -57,11 +53,7 @@ class PaymentResultHandler(
         }
     }
 
-    fun notSent(
-        orderId: Long,
-        attemptId: String,
-        startedAt: Instant,
-    ) {
+    fun notSent(orderId: Long, attemptId: String, startedAt: Instant) {
         transactionTemplate.execute {
             orderRepository.lock(orderId)
             val reverted = paymentAttemptRepository.revertUnsent(
@@ -78,10 +70,7 @@ class PaymentResultHandler(
         }
     }
 
-    private fun approve(
-        order: Order,
-        attempt: PaymentAttempt,
-    ) {
+    private fun approve(order: Order, attempt: PaymentAttempt) {
         val now = clock.instant()
         paymentAttemptRepository.approve(
             id = attempt.id,
@@ -123,10 +112,7 @@ class PaymentResultHandler(
         )
     }
 
-    private fun decline(
-        order: Order,
-        attempt: PaymentAttempt,
-    ) {
+    private fun decline(order: Order, attempt: PaymentAttempt) {
         val reverted = orderRepository.revertToPending(
             orderId = order.id,
             attemptId = attempt.id,

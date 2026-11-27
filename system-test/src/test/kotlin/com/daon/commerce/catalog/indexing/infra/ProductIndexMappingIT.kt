@@ -70,10 +70,7 @@ class ProductIndexMappingIT : AbstractCatalogIntegrationTest() {
             .shouldContainExactly(live)
     }
 
-    private fun tokens(
-        analyzer: String,
-        text: String,
-    ): List<String> {
+    private fun tokens(analyzer: String, text: String): List<String> {
         return openSearchClient
             .indices()
             .analyze { request -> request.index("products").analyzer(analyzer).text(text) }
@@ -81,10 +78,7 @@ class ProductIndexMappingIT : AbstractCatalogIntegrationTest() {
             .map { token -> token.token() }
     }
 
-    private fun search(
-        alias: String,
-        matchName: String? = null,
-    ): List<String> {
+    private fun search(alias: String, matchName: String? = null): List<String> {
         return openSearchClient
             .search(
                 { request ->
@@ -102,11 +96,7 @@ class ProductIndexMappingIT : AbstractCatalogIntegrationTest() {
             .map { hit -> hit.id()!! }
     }
 
-    private fun termHits(
-        alias: String,
-        field: String,
-        value: String,
-    ): Long {
+    private fun termHits(alias: String, field: String, value: String): Long {
         return openSearchClient
             .search(
                 { request ->

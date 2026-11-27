@@ -17,10 +17,7 @@ interface OutboxJpaRepository : JpaRepository<OutboxEntity, Long> {
         FOR UPDATE SKIP LOCKED
         """,
     )
-    fun pickExpiredLeases(
-        now: Instant,
-        limit: Int,
-    ): List<Long>
+    fun pickExpiredLeases(now: Instant, limit: Int): List<Long>
 
     @NativeQuery(
         """
@@ -31,10 +28,7 @@ interface OutboxJpaRepository : JpaRepository<OutboxEntity, Long> {
         FOR UPDATE SKIP LOCKED
         """,
     )
-    fun pickDue(
-        now: Instant,
-        limit: Int,
-    ): List<Long>
+    fun pickDue(now: Instant, limit: Int): List<Long>
 
     @Modifying
     @Query(
@@ -46,9 +40,5 @@ interface OutboxJpaRepository : JpaRepository<OutboxEntity, Long> {
         where entry.id in :ids
         """,
     )
-    fun lease(
-        ids: List<Long>,
-        token: String,
-        until: Instant,
-    ): Int
+    fun lease(ids: List<Long>, token: String, until: Instant): Int
 }

@@ -36,10 +36,7 @@ class CatalogSearchEndToEndTest {
         eventually(timeoutMs = SEARCH_TIMEOUT_MILLIS) { search(keyword) shouldBe emptyList() }
     }
 
-    private fun search(
-        keyword: String,
-        extra: String = "",
-    ): List<Long> {
+    private fun search(keyword: String, extra: String = ""): List<Long> {
         val response = gateway.get("/catalog/search?q=${URLEncoder.encode(keyword, Charsets.UTF_8)}&$extra")
         response.status shouldBe 200
         return (response.map["items"] as List<*>).map { item -> ((item as Map<*, *>)["productId"] as Number).toLong() }

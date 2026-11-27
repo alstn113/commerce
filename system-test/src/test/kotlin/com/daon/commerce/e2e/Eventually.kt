@@ -4,10 +4,7 @@ import java.time.Duration
 
 private const val POLL_INTERVAL_MILLIS = 200L
 
-fun eventually(
-    timeoutMs: Long = 30_000,
-    check: () -> Unit,
-) {
+fun eventually(timeoutMs: Long = 30_000, check: () -> Unit) {
     val deadline = System.nanoTime() + Duration.ofMillis(timeoutMs).toNanos()
     while (true) {
         try {

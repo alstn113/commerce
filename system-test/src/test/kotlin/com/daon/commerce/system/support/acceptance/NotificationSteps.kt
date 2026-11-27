@@ -12,10 +12,7 @@ class NotificationSteps(private val acceptanceTest: AbstractAcceptanceTest) {
             .body as List<Map<String, Any?>>
     }
 
-    fun dispatchUntilReceived(
-        orderId: Long,
-        count: Int,
-    ) {
+    fun dispatchUntilReceived(orderId: Long, count: Int) {
         acceptanceTest.eventually { acceptanceTest.inbox(orderId).size shouldBe count }
         acceptanceTest.dispatchNotificationsService() shouldBe count
     }

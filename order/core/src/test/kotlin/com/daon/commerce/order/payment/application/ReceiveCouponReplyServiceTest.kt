@@ -35,10 +35,7 @@ class ReceiveCouponReplyServiceTest :
             clock = Clock.fixed(now, ZoneOffset.UTC),
         )
 
-        fun commandOf(
-            type: CouponCommandType,
-            reply: CouponReply,
-        ): ReceiveCouponReplyCommand {
+        fun commandOf(type: CouponCommandType, reply: CouponReply): ReceiveCouponReplyCommand {
             return ReceiveCouponReplyCommand(
                 commandId = 5,
                 orderId = 7,
@@ -48,11 +45,7 @@ class ReceiveCouponReplyServiceTest :
             )
         }
 
-        fun stubFinish(
-            done: Boolean,
-            finished: Boolean,
-            type: CouponCommandType,
-        ) {
+        fun stubFinish(done: Boolean, finished: Boolean, type: CouponCommandType) {
             every {
                 couponOutboxRepository.finish(
                     id = 5,

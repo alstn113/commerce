@@ -6,10 +6,7 @@ import org.springframework.context.annotation.ConditionContext
 import org.springframework.core.type.AnnotatedTypeMetadata
 
 class RoleCondition : Condition {
-    override fun matches(
-        context: ConditionContext,
-        metadata: AnnotatedTypeMetadata,
-    ): Boolean {
+    override fun matches(context: ConditionContext, metadata: AnnotatedTypeMetadata): Boolean {
         val role = Binder
             .get(context.environment)
             .bind("commerce.role", CommerceRole::class.java)

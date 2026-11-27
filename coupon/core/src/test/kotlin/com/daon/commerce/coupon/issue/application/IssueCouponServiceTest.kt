@@ -22,10 +22,7 @@ class IssueCouponServiceTest :
         val template = CouponTemplate(id = 1, discountPolicy = discountPolicy, maxIssueCount = 2, validDays = 7)
         val command = IssueCouponCommand(templateId = 1, userId = 7)
 
-        fun templateRepositoryOf(
-            issuingTemplate: CouponTemplate,
-            issueCount: Int,
-        ): TemplateRepository {
+        fun templateRepositoryOf(issuingTemplate: CouponTemplate, issueCount: Int): TemplateRepository {
             return mockk {
                 every { find(1) } returns issuingTemplate
                 every { findIssueCount(1) } returns issueCount

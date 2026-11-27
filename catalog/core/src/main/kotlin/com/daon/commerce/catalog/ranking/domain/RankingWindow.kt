@@ -3,10 +3,7 @@ package com.daon.commerce.catalog.ranking.domain
 import java.time.Duration
 import java.time.Instant
 
-data class RankingWindow(
-    val bucketDuration: Duration,
-    val bucketCount: Int,
-) {
+data class RankingWindow(val bucketDuration: Duration, val bucketCount: Int) {
     val bucketMillis: Long = bucketDuration.toMillis()
 
     init {

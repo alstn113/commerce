@@ -45,10 +45,7 @@ class OrderQueryRepository(private val queryFactory: JPAQueryFactory) {
         return updated == 1L
     }
 
-    fun expire(
-        orderId: Long,
-        now: Instant,
-    ): Boolean {
+    fun expire(orderId: Long, now: Instant): Boolean {
         return move(
             orderId = orderId,
             from = OrderStatus.PENDING,
@@ -65,10 +62,7 @@ class OrderQueryRepository(private val queryFactory: JPAQueryFactory) {
         )
     }
 
-    fun markPaid(
-        orderId: Long,
-        attemptId: String,
-    ): Boolean {
+    fun markPaid(orderId: Long, attemptId: String): Boolean {
         return move(
             orderId = orderId,
             from = OrderStatus.PAYING,
@@ -85,10 +79,7 @@ class OrderQueryRepository(private val queryFactory: JPAQueryFactory) {
         )
     }
 
-    fun revertToPending(
-        orderId: Long,
-        attemptId: String,
-    ): Boolean {
+    fun revertToPending(orderId: Long, attemptId: String): Boolean {
         val updated = queryFactory
             .update(order)
             .set(order.status, OrderStatus.PENDING)

@@ -8,10 +8,7 @@ data class CouponUsage(
     val discount: Long?,
 )
 
-fun usageIdOf(
-    paymentAttemptId: String,
-    userCouponId: Long,
-): String {
+fun usageIdOf(paymentAttemptId: String, userCouponId: Long): String {
     return "${paymentAttemptId}_$userCouponId"
 }
 

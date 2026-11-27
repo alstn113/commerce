@@ -59,11 +59,7 @@ class EnterFirstComeService(
         }
     }
 
-    private fun resumeAccept(
-        templateId: Long,
-        userId: Long,
-        now: Instant,
-    ) {
+    private fun resumeAccept(templateId: Long, userId: Long, now: Instant) {
         val existing =
             try {
                 firstComeEntryRepository.find(templateId = templateId, userId = userId)
@@ -77,11 +73,7 @@ class EnterFirstComeService(
         accept(templateId = templateId, userId = userId, now = now)
     }
 
-    private fun accept(
-        templateId: Long,
-        userId: Long,
-        now: Instant,
-    ) {
+    private fun accept(templateId: Long, userId: Long, now: Instant) {
         try {
             firstComeEntryRepository.accept(templateId = templateId, userId = userId, acceptedAt = now)
         } catch (exception: Exception) {

@@ -66,10 +66,7 @@ class RelayProductEventsService(
         return futures
     }
 
-    private fun acknowledged(
-        claimed: ClaimedProductEvent,
-        future: CompletableFuture<*>?,
-    ): Boolean {
+    private fun acknowledged(claimed: ClaimedProductEvent, future: CompletableFuture<*>?): Boolean {
         if (future == null) {
             return false
         }
@@ -85,10 +82,7 @@ class RelayProductEventsService(
         }
     }
 
-    private fun recordPublished(
-        published: List<ClaimedProductEvent>,
-        token: String,
-    ) {
+    private fun recordPublished(published: List<ClaimedProductEvent>, token: String) {
         if (published.isEmpty()) {
             return
         }
@@ -104,10 +98,7 @@ class RelayProductEventsService(
         }
     }
 
-    private fun recordFailure(
-        claimed: ClaimedProductEvent,
-        token: String,
-    ) {
+    private fun recordFailure(claimed: ClaimedProductEvent, token: String) {
         if (claimed.attempts + 1 >= ALERT_AFTER) {
             log.error(
                 "ALERT product event {} product={} version={} failed {} times; later versions are waiting",

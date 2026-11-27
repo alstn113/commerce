@@ -23,10 +23,7 @@ interface TossPaymentsClient {
         idempotencyKey: String,
     ): PaymentLookupResponse
 
-    fun transactions(
-        from: Instant,
-        to: Instant,
-    ): List<TransactionResponse>
+    fun transactions(from: Instant, to: Instant): List<TransactionResponse>
 
     fun settlements(soldDate: LocalDate): List<SettlementResponse>
 }

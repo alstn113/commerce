@@ -7,16 +7,9 @@ import java.time.Instant
 interface RankingRebuildRepository {
     fun readyAt(): Instant?
 
-    fun begin(
-        runId: String,
-        lockToken: String,
-    ): Boolean
+    fun begin(runId: String, lockToken: String): Boolean
 
-    fun addPage(
-        runId: String,
-        bucket: Long,
-        items: List<SoldItem>,
-    ): Boolean
+    fun addPage(runId: String, bucket: Long, items: List<SoldItem>): Boolean
 
     fun publish(
         runId: String,
@@ -25,8 +18,5 @@ interface RankingRebuildRepository {
         now: Instant,
     ): PublishOutcome
 
-    fun discard(
-        runId: String,
-        buckets: List<Long>,
-    )
+    fun discard(runId: String, buckets: List<Long>)
 }

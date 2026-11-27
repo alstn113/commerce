@@ -36,10 +36,7 @@ class SearchProductsServiceTest :
         val searchPolicy = SearchPolicy(candidateMultiplier = 1.5)
         val searchCursorCodec = SearchCursorCodec(FakeCursorSigner("service-secret"))
 
-        fun candidate(
-            productId: Long,
-            price: Long = 10_000,
-        ): SearchCandidate {
+        fun candidate(productId: Long, price: Long = 10_000): SearchCandidate {
             return SearchCandidate(
                 productId = productId,
                 name = "색인 이름 $productId",

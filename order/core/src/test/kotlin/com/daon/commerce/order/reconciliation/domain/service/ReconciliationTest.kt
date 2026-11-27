@@ -33,11 +33,7 @@ class ReconciliationTest :
             )
         }
 
-        fun pg(
-            outcome: PaymentOutcome?,
-            total: Long = 17_000,
-            canceled: Long = 0,
-        ): PgPayment {
+        fun pg(outcome: PaymentOutcome?, total: Long = 17_000, canceled: Long = 0): PgPayment {
             return PgPayment(
                 paymentKey = "pk",
                 outcome = outcome,
@@ -46,21 +42,14 @@ class ReconciliationTest :
             )
         }
 
-        fun compare(
-            internalPayment: InternalPayment?,
-            pg: PgPayment?,
-        ): ReconciliationIssue? {
+        fun compare(internalPayment: InternalPayment?, pg: PgPayment?): ReconciliationIssue? {
             return Reconciliation.compare(
                 internalPayment = internalPayment,
                 pg = pg,
             )
         }
 
-        fun needsDetail(
-            internalPayment: InternalPayment?,
-            pgApprovedAmount: Long?,
-            hadCancel: Boolean,
-        ): Boolean {
+        fun needsDetail(internalPayment: InternalPayment?, pgApprovedAmount: Long?, hadCancel: Boolean): Boolean {
             return Reconciliation.needsDetail(
                 internalPayment = internalPayment,
                 pgApprovedAmount = pgApprovedAmount,

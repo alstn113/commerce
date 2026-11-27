@@ -25,10 +25,7 @@ class PgCancelRequestPersistenceAdapter(private val pgCancelRequestJpaRepository
         return checkNotNull(stored) { "pg cancel request ${request.key}" }.toRequest()
     }
 
-    override fun markDone(
-        key: String,
-        now: Instant,
-    ) {
+    override fun markDone(key: String, now: Instant) {
         pgCancelRequestJpaRepository.markDone(
             key = key,
             now = now,

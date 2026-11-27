@@ -33,10 +33,7 @@ class UserConfig {
     }
 
     @Bean
-    fun accessTokenPort(
-        jwtEncoder: JwtEncoder,
-        userProperties: UserProperties,
-    ): AccessTokenPort {
+    fun accessTokenPort(jwtEncoder: JwtEncoder, userProperties: UserProperties): AccessTokenPort {
         return JwtAccessTokenAdapter(
             jwtEncoder = jwtEncoder,
             issuer = userProperties.tokenIssuer,

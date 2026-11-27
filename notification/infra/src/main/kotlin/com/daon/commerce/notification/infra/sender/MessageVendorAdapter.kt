@@ -13,11 +13,7 @@ class MessageVendorAdapter(
 ) : MessageSenderPort {
     private val circuitBreaker = circuitBreakerRegistry.circuitBreaker(CIRCUIT_BREAKER)
 
-    override fun send(
-        userId: Long,
-        message: String,
-        idempotencyKey: String,
-    ) {
+    override fun send(userId: Long, message: String, idempotencyKey: String) {
         try {
             circuitBreaker.executeRunnable {
                 messageVendorClient.send(

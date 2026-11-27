@@ -33,10 +33,7 @@ class ProductEventListener(
         concurrency = "3",
         autoStartup = "\${catalog.indexing.auto-startup:true}",
     )
-    fun on(
-        records: List<ConsumerRecord<String, String>>,
-        acknowledgment: Acknowledgment,
-    ) {
+    fun on(records: List<ConsumerRecord<String, String>>, acknowledgment: Acknowledgment) {
         val accepted = mutableListOf<ProductEventRecord>()
         val rejected = mutableListOf<RejectedProductEvent>()
         records.forEach { record ->

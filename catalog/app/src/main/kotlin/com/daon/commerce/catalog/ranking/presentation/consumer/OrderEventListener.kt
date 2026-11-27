@@ -23,10 +23,7 @@ class OrderEventListener(
         concurrency = "3",
         properties = ["auto.offset.reset=latest"],
     )
-    fun on(
-        record: ConsumerRecord<String, String>,
-        acknowledgment: Acknowledgment,
-    ) {
+    fun on(record: ConsumerRecord<String, String>, acknowledgment: Acknowledgment) {
         val message = objectMapper.readValue(record.value(), OrderSaleMessage::class.java)
         message.toCommand()?.let { command -> applyOrderEventService(command) }
         acknowledgment.acknowledge()

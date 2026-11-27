@@ -18,19 +18,13 @@ class CommerceEndToEndTest {
     private val accessTokens = ConcurrentHashMap<Long, String>()
     private val operatorId by lazy { newAdmin() }
 
-    private data class ReadyPayment(
-        val attemptId: String,
-        val amount: Long,
-    )
+    private data class ReadyPayment(val attemptId: String, val amount: Long)
 
     private fun clientOf(userId: Long): Http {
         return gateway.withToken(accessTokens.getValue(userId))
     }
 
-    private fun product(
-        price: Long,
-        stock: Int,
-    ): Long {
+    private fun product(price: Long, stock: Int): Long {
         val response = clientOf(operatorId).post(
             path = "/products",
             body = mapOf("name" to "$stock", "price" to price, "stock" to stock),
@@ -38,10 +32,7 @@ class CommerceEndToEndTest {
         return (response.map["productId"] as Number).toLong()
     }
 
-    private fun couponFor(
-        userId: Long,
-        discount: Long = 3_000,
-    ): Long {
+    private fun couponFor(userId: Long, discount: Long = 3_000): Long {
         val templateResponse = clientOf(operatorId).post(
             path = "/coupon-templates",
             body = mapOf(
@@ -60,21 +51,14 @@ class CommerceEndToEndTest {
     }
 
     @Suppress("UNCHECKED_CAST")
-    private fun couponStatus(
-        userId: Long,
-        userCouponId: Long,
-    ): Any? {
+    private fun couponStatus(userId: Long, userCouponId: Long): Any? {
         val response = clientOf(userId).get("/users/me/coupons")
         response.status shouldBe 200
         val coupons = response.body as List<Map<String, Any?>>
         return coupons.single { coupon -> (coupon["userCouponId"] as Number).toLong() == userCouponId }["status"]
     }
 
-    private fun placeOrder(
-        userId: Long,
-        productId: Long,
-        quantity: Int,
-    ): HttpResult {
+    private fun placeOrder(userId: Long, productId: Long, quantity: Int): HttpResult {
         val cartResponse = clientOf(userId).post(
             path = "/cart/items/$productId",
             body = mapOf("quantity" to quantity),
@@ -83,11 +67,7 @@ class CommerceEndToEndTest {
         return clientOf(userId).post("/orders")
     }
 
-    private fun prepare(
-        userId: Long,
-        orderId: Long,
-        userCouponId: Long? = null,
-    ): ReadyPayment {
+    private fun prepare(userId: Long, orderId: Long, userCouponId: Long? = null): ReadyPayment {
         val response = clientOf(userId).post(
             path = "/orders/$orderId/payments/prepare",
             body = mapOf("userCouponId" to userCouponId),
@@ -99,11 +79,7 @@ class CommerceEndToEndTest {
         )
     }
 
-    private fun confirm(
-        userId: Long,
-        orderId: Long,
-        ready: ReadyPayment,
-    ): HttpResult {
+    private fun confirm(userId: Long, orderId: Long, ready: ReadyPayment): HttpResult {
         val paymentKey = devClient
             .post(
                 path = "/dev/toss/authenticate",
@@ -119,10 +95,7 @@ class CommerceEndToEndTest {
         )
     }
 
-    private fun orderView(
-        userId: Long,
-        orderId: Long,
-    ): Map<String, Any?> {
+    private fun orderView(userId: Long, orderId: Long): Map<String, Any?> {
         return clientOf(userId).get("/orders/$orderId").map
     }
 

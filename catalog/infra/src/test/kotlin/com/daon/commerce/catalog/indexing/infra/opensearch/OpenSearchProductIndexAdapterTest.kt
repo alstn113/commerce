@@ -24,10 +24,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 
 class OpenSearchProductIndexAdapterTest :
     DescribeSpec({
-        data class Reply(
-            val status: Int,
-            val body: String,
-        )
+        data class Reply(val status: Int, val body: String)
 
         val requestBodies = CopyOnWriteArrayList<String>()
         val replies = ConcurrentLinkedQueue<Reply>()
@@ -73,10 +70,7 @@ class OpenSearchProductIndexAdapterTest :
             )
         }
 
-        fun item(
-            productId: Long,
-            status: Int,
-        ): String {
+        fun item(productId: Long, status: Int): String {
             val error = if (status >= 400) {
                 ""","error":{"type":"es_rejected_execution_exception","reason":"queue full"}"""
             } else {

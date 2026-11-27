@@ -155,10 +155,7 @@ class CouponPaymentAcceptanceTest : AbstractAcceptanceTest() {
         )
     }
 
-    private fun confirm(
-        orderId: Long,
-        preparation: PaymentPreparation,
-    ): HttpResult {
+    private fun confirm(orderId: Long, preparation: PaymentPreparation): HttpResult {
         return paymentSteps.confirm(
             orderId = orderId,
             userId = customerId,

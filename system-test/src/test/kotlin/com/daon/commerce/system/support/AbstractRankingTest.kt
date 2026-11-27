@@ -106,10 +106,7 @@ abstract class AbstractRankingTest {
         return line.substringAfter("calls=").substringBefore(",").toLong()
     }
 
-    fun <T> concurrently(
-        threadCount: Int,
-        task: (Int) -> T,
-    ): List<T> {
+    fun <T> concurrently(threadCount: Int, task: (Int) -> T): List<T> {
         val start = CountDownLatch(1)
         val pool = Executors.newFixedThreadPool(threadCount)
         val futures = (0 until threadCount).map { index ->
@@ -124,10 +121,7 @@ abstract class AbstractRankingTest {
         return results
     }
 
-    fun eventually(
-        timeout: Duration = Duration.ofSeconds(EVENTUAL_TIMEOUT_SECONDS),
-        block: () -> Unit,
-    ) {
+    fun eventually(timeout: Duration = Duration.ofSeconds(EVENTUAL_TIMEOUT_SECONDS), block: () -> Unit) {
         val deadline = System.nanoTime() + timeout.toNanos()
         while (true) {
             try {

@@ -7,21 +7,14 @@ import com.daon.commerce.order.payment.domain.PgPayment
 import com.daon.commerce.order.reconciliation.domain.ReconciliationIssue
 
 object Reconciliation {
-    fun needsDetail(
-        internalPayment: InternalPayment?,
-        pgApprovedAmount: Long?,
-        hadCancel: Boolean,
-    ): Boolean {
+    fun needsDetail(internalPayment: InternalPayment?, pgApprovedAmount: Long?, hadCancel: Boolean): Boolean {
         if (hadCancel || pgApprovedAmount == null || internalPayment == null || !approvedInternally(internalPayment)) {
             return true
         }
         return internalPayment.amount != pgApprovedAmount
     }
 
-    fun compare(
-        internalPayment: InternalPayment?,
-        pg: PgPayment?,
-    ): ReconciliationIssue? {
+    fun compare(internalPayment: InternalPayment?, pg: PgPayment?): ReconciliationIssue? {
         if (pg == null || pg.outcome != PaymentOutcome.APPROVED) {
             if (internalPayment != null && approvedInternally(internalPayment)) {
                 return ReconciliationIssue.MISSING_AT_PG
@@ -40,10 +33,7 @@ object Reconciliation {
         return null
     }
 
-    private fun comparePgOnlyApproval(
-        internalPayment: InternalPayment?,
-        pg: PgPayment,
-    ): ReconciliationIssue? {
+    private fun comparePgOnlyApproval(internalPayment: InternalPayment?, pg: PgPayment): ReconciliationIssue? {
         if (pg.canceledAmount >= pg.totalAmount) {
             return null
         }

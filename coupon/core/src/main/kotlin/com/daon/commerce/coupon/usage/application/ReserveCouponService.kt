@@ -77,11 +77,7 @@ class ReserveCouponService(
         )
     }
 
-    private fun answerLostReservation(
-        usageId: String,
-        userCouponId: Long,
-        hash: String,
-    ): UsageCommandResult {
+    private fun answerLostReservation(usageId: String, userCouponId: Long, hash: String): UsageCommandResult {
         val committedUsage = usageRepository.lock(usageId)
         if (committedUsage != null) {
             return replayReserve(usage = committedUsage, hash = hash)
@@ -93,10 +89,7 @@ class ReserveCouponService(
         return UsageCommandResult(UsageOutcome.COUPON_HELD, holderAttemptId = coupon.holderAttemptId)
     }
 
-    private fun replayReserve(
-        usage: CouponUsage,
-        hash: String,
-    ): UsageCommandResult {
+    private fun replayReserve(usage: CouponUsage, hash: String): UsageCommandResult {
         if (usage.status.closed) {
             return UsageCommandResult(UsageOutcome.USAGE_CLOSED, usageStatus = usage.status)
         }

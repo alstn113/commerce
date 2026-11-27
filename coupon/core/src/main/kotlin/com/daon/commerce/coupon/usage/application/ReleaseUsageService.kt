@@ -45,10 +45,7 @@ class ReleaseUsageService(
         }
     }
 
-    private fun recordTombstone(
-        usageId: String,
-        hash: String,
-    ): UsageCommandResult {
+    private fun recordTombstone(usageId: String, hash: String): UsageCommandResult {
         val (attemptId, couponId) = parseUsageId(usageId) ?: return UsageCommandResult(UsageOutcome.BAD_USAGE_ID)
         usageRepository.insert(
             usageId = usageId,

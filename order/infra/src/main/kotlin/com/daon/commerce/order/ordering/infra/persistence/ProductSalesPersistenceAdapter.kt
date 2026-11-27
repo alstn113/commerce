@@ -37,11 +37,7 @@ class ProductSalesPersistenceAdapter(private val productSalesQueryRepository: Pr
         )
     }
 
-    override fun findTopSales(
-        from: Instant,
-        to: Instant,
-        limit: Int,
-    ): List<ProductSaleResult> {
+    override fun findTopSales(from: Instant, to: Instant, limit: Int): List<ProductSaleResult> {
         return productSalesQueryRepository.findTopActiveUnits(
             from = from,
             to = to,

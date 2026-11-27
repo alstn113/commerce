@@ -14,10 +14,7 @@ class KafkaProductEventPublisher(
     private val kafkaTemplate: KafkaTemplate<String, String>,
     private val messageSignerPort: MessageSignerPort,
 ) : ProductEventPublishPort {
-    override fun publish(
-        key: String,
-        value: String,
-    ): CompletableFuture<*> {
+    override fun publish(key: String, value: String): CompletableFuture<*> {
         val signature = messageSignerPort.sign(
             topic = PRODUCT_EVENTS_TOPIC,
             key = key,

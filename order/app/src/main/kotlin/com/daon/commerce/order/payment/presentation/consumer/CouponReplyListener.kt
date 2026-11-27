@@ -24,10 +24,7 @@ class CouponReplyListener(
         groupId = UsageKafkaConfig.USAGE_RESULTS_GROUP,
         concurrency = "3",
     )
-    fun on(
-        record: ConsumerRecord<String, String>,
-        acknowledgment: Acknowledgment,
-    ) {
+    fun on(record: ConsumerRecord<String, String>, acknowledgment: Acknowledgment) {
         verifySignature(record)
         val message = objectMapper.readValue(record.value(), UsageResultMessage::class.java)
         receiveCouponReplyService(message.toCommand())

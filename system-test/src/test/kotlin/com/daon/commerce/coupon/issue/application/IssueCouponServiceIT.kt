@@ -12,10 +12,7 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 
 class IssueCouponServiceIT : AbstractIntegrationTest() {
-    private fun lockStatsRow(
-        connection: Connection,
-        templateId: Long,
-    ) {
+    private fun lockStatsRow(connection: Connection, templateId: Long) {
         connection.autoCommit = false
         connection
             .createStatement()

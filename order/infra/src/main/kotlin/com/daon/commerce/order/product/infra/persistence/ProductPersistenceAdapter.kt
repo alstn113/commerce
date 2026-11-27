@@ -46,10 +46,7 @@ class ProductPersistenceAdapter(
         return productQueryRepository.find(productId)
     }
 
-    override fun update(
-        product: Product,
-        now: Instant,
-    ): Product {
+    override fun update(product: Product, now: Instant): Product {
         productQueryRepository.update(
             changed = product,
             now = now,
@@ -71,11 +68,7 @@ class ProductPersistenceAdapter(
     }
 
     @Transactional(readOnly = true)
-    override fun findOnSale(
-        category: String?,
-        before: Long?,
-        limit: Int,
-    ): List<Product> {
+    override fun findOnSale(category: String?, before: Long?, limit: Int): List<Product> {
         return productQueryRepository.findOnSale(
             category = category,
             before = before,
@@ -84,10 +77,7 @@ class ProductPersistenceAdapter(
     }
 
     @Transactional(readOnly = true)
-    override fun scan(
-        afterId: Long,
-        limit: Int,
-    ): List<Product> {
+    override fun scan(afterId: Long, limit: Int): List<Product> {
         return productQueryRepository.scan(
             afterId = afterId,
             limit = limit,
@@ -102,10 +92,7 @@ class ProductPersistenceAdapter(
         }
     }
 
-    override fun decreaseStock(
-        productId: Long,
-        quantity: Int,
-    ): Boolean {
+    override fun decreaseStock(productId: Long, quantity: Int): Boolean {
         return productQueryRepository.decreaseStock(
             productId = productId,
             quantity = quantity,
@@ -133,10 +120,7 @@ class ProductPersistenceAdapter(
         productJpaRepository.findAllForUpdate(productIds)
     }
 
-    override fun increaseStock(
-        productId: Long,
-        quantity: Int,
-    ) {
+    override fun increaseStock(productId: Long, quantity: Int) {
         productJpaRepository.increaseStock(
             id = productId,
             quantity = quantity,

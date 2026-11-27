@@ -5,9 +5,5 @@ import com.daon.commerce.user.domain.UserRole
 import java.time.Instant
 
 interface AccessTokenPort {
-    fun issue(
-        userId: Long,
-        role: UserRole,
-        issuedAt: Instant,
-    ): AccessTokenResult
+    fun issue(userId: Long, role: UserRole, issuedAt: Instant): AccessTokenResult
 }

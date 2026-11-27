@@ -14,10 +14,7 @@ import org.springframework.stereotype.Component
 class WaitingRoomPositionHandler(private val waitingRoomPolicy: WaitingRoomPolicy) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    fun answer(
-        templateId: Long,
-        readPosition: () -> WaitingRoomPort.Position,
-    ): WaitingRoomResult {
+    fun answer(templateId: Long, readPosition: () -> WaitingRoomPort.Position): WaitingRoomResult {
         val position =
             try {
                 readPosition()
@@ -28,10 +25,7 @@ class WaitingRoomPositionHandler(private val waitingRoomPolicy: WaitingRoomPolic
         return toResult(templateId = templateId, position = position)
     }
 
-    private fun toResult(
-        templateId: Long,
-        position: WaitingRoomPort.Position,
-    ): WaitingRoomResult {
+    private fun toResult(templateId: Long, position: WaitingRoomPort.Position): WaitingRoomResult {
         return when (position) {
             is WaitingRoomPort.Position.Waiting -> {
                 val etaSeconds = waitingRoomPolicy.etaSeconds(position.rank)

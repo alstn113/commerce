@@ -8,11 +8,7 @@ import java.time.Instant
 import java.time.LocalDate
 
 interface PaymentGatewayPort {
-    fun confirm(
-        paymentKey: String,
-        attemptId: String,
-        amount: Long,
-    ): PaymentOutcome
+    fun confirm(paymentKey: String, attemptId: String, amount: Long): PaymentOutcome
 
     fun outcomeOf(attemptId: String): PaymentOutcome?
 
@@ -25,10 +21,7 @@ interface PaymentGatewayPort {
 
     fun snapshot(attemptId: String): PgPayment?
 
-    fun transactions(
-        from: Instant,
-        to: Instant,
-    ): List<PgTransaction>
+    fun transactions(from: Instant, to: Instant): List<PgTransaction>
 
     fun settlements(soldDate: LocalDate): List<PgSettlement>
 }

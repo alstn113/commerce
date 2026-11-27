@@ -15,8 +15,5 @@ interface RankingBucketRepository {
         items: List<SoldItem>,
     ): ApplyOutcome
 
-    fun topCandidates(
-        buckets: List<Long>,
-        limit: Int,
-    ): List<RankedProduct>
+    fun topCandidates(buckets: List<Long>, limit: Int): List<RankedProduct>
 }

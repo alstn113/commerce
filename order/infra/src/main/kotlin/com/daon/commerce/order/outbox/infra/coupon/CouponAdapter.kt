@@ -11,10 +11,8 @@ import org.springframework.http.ResponseEntity
 import org.springframework.stereotype.Component
 
 @Component
-class CouponAdapter(
-    private val couponClient: CouponClient,
-    circuitBreakerRegistry: CircuitBreakerRegistry,
-) : CouponPort {
+class CouponAdapter(private val couponClient: CouponClient, circuitBreakerRegistry: CircuitBreakerRegistry) :
+    CouponPort {
     private val circuitBreaker = circuitBreakerRegistry.circuitBreaker(CIRCUIT_BREAKER)
 
     override fun reserve(
@@ -55,10 +53,7 @@ class CouponAdapter(
         )
     }
 
-    private fun post(
-        path: String,
-        body: Any,
-    ): ResponseEntity<CouponUsageResponse> {
+    private fun post(path: String, body: Any): ResponseEntity<CouponUsageResponse> {
         return circuitBreaker.executeSupplier { couponClient.post(path, body) }
     }
 

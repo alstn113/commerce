@@ -6,11 +6,7 @@ import io.kotest.matchers.shouldBe
 
 class SearchParamsTest :
     DescribeSpec({
-        fun params(
-            q: String? = null,
-            sort: SearchSort? = null,
-            size: Int? = null,
-        ): SearchParams {
+        fun params(q: String? = null, sort: SearchSort? = null, size: Int? = null): SearchParams {
             return SearchParams(
                 keyword = q,
                 category = null,

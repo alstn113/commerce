@@ -86,11 +86,7 @@ class CouponOutboxPersistenceAdapter(
         }
     }
 
-    override fun awaitResult(
-        id: Long,
-        token: String,
-        resultDeadline: Instant,
-    ): Boolean {
+    override fun awaitResult(id: Long, token: String, resultDeadline: Instant): Boolean {
         return outboxQueryRepository.awaitResult(
             id = id,
             token = token,
@@ -112,11 +108,7 @@ class CouponOutboxPersistenceAdapter(
         )
     }
 
-    override fun fail(
-        id: Long,
-        token: String,
-        result: String,
-    ): Boolean {
+    override fun fail(id: Long, token: String, result: String): Boolean {
         return outboxQueryRepository.fail(
             id = id,
             token = token,

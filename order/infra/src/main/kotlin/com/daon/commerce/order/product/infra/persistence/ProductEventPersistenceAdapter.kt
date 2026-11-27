@@ -24,10 +24,7 @@ class ProductEventPersistenceAdapter(
     private val entityManager: EntityManager,
     private val objectMapper: ObjectMapper,
 ) : ProductEventRepository {
-    override fun record(
-        event: ProductEvent,
-        occurredAt: Instant,
-    ) {
+    override fun record(event: ProductEvent, occurredAt: Instant) {
         val message = ProductEventMessage.of(
             eventId = UUID.randomUUID().toString(),
             event = event,
@@ -75,21 +72,14 @@ class ProductEventPersistenceAdapter(
         return claimed
     }
 
-    override fun markPublished(
-        ids: Collection<Long>,
-        token: String,
-    ) {
+    override fun markPublished(ids: Collection<Long>, token: String) {
         productEventQueryRepository.markPublished(
             ids = ids,
             token = token,
         )
     }
 
-    override fun retry(
-        id: Long,
-        token: String,
-        nextAttemptAt: Instant,
-    ) {
+    override fun retry(id: Long, token: String, nextAttemptAt: Instant) {
         productEventQueryRepository.retry(
             id = id,
             token = token,

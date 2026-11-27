@@ -15,10 +15,7 @@ import org.springframework.web.bind.annotation.RestController
 @RestController
 @ApiOnly
 @Profile("local", "test")
-class DevController(
-    private val fakeTossPayments: FakeTossPayments,
-    private val jdbcClient: JdbcClient,
-) {
+class DevController(private val fakeTossPayments: FakeTossPayments, private val jdbcClient: JdbcClient) {
     @PostMapping("/dev/toss/authenticate")
     fun authenticate(@RequestBody request: DevAuthenticateRequest): DevPaymentKeyResponse {
         val paymentKey = fakeTossPayments.authenticate(

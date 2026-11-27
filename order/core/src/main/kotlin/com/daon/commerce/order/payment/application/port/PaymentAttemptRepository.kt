@@ -17,10 +17,7 @@ interface PaymentAttemptRepository {
 
     fun openAttempts(orderId: Long): List<PaymentAttempt>
 
-    fun attemptsOf(
-        orderId: Long,
-        statuses: Set<AttemptStatus>,
-    ): List<PaymentAttempt>
+    fun attemptsOf(orderId: Long, statuses: Set<AttemptStatus>): List<PaymentAttempt>
 
     fun lock(id: String): PaymentAttempt?
 
@@ -40,27 +37,13 @@ interface PaymentAttemptRepository {
         now: Instant,
     ): Boolean
 
-    fun startPaying(
-        id: String,
-        paymentKey: String,
-        now: Instant,
-    )
+    fun startPaying(id: String, paymentKey: String, now: Instant)
 
-    fun findStuck(
-        updatedBefore: Instant,
-        limit: Int,
-    ): List<StuckAttempt>
+    fun findStuck(updatedBefore: Instant, limit: Int): List<StuckAttempt>
 
-    fun touch(
-        id: String,
-        now: Instant,
-    ): Boolean
+    fun touch(id: String, now: Instant): Boolean
 
-    fun revertUnsent(
-        id: String,
-        untouchedBefore: Instant,
-        now: Instant,
-    ): Boolean
+    fun revertUnsent(id: String, untouchedBefore: Instant, now: Instant): Boolean
 
     fun moveByUsage(
         usageId: String,
@@ -69,29 +52,15 @@ interface PaymentAttemptRepository {
         now: Instant,
     )
 
-    fun approve(
-        id: String,
-        from: AttemptStatus,
-        now: Instant,
-    ): Boolean
+    fun approve(id: String, from: AttemptStatus, now: Instant): Boolean
 
     fun ledger(id: String): InternalPayment?
 
     fun ledgers(ids: Collection<String>): Map<String, InternalPayment>
 
-    fun findApprovedBetween(
-        from: Instant,
-        to: Instant,
-    ): List<String>
+    fun findApprovedBetween(from: Instant, to: Instant): List<String>
 
-    fun findCanceledBetween(
-        from: Instant,
-        to: Instant,
-    ): List<String>
+    fun findCanceledBetween(from: Instant, to: Instant): List<String>
 
-    fun netBetween(
-        id: String,
-        from: Instant,
-        to: Instant,
-    ): Long
+    fun netBetween(id: String, from: Instant, to: Instant): Long
 }

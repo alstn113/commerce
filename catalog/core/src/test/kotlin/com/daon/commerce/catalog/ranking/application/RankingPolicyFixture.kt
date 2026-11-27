@@ -4,11 +4,7 @@ import com.daon.commerce.catalog.ranking.domain.RankingWindow
 import java.time.Duration
 
 object RankingPolicyFixture {
-    fun standard(
-        candidates: Int = 200,
-        snapshotSize: Int = 100,
-        rebuildAttempts: Int = 3,
-    ): RankingPolicy {
+    fun standard(candidates: Int = 200, snapshotSize: Int = 100, rebuildAttempts: Int = 3): RankingPolicy {
         return RankingPolicy(
             window = RankingWindow(bucketDuration = Duration.ofHours(1), bucketCount = 24),
             futureTolerance = Duration.ofMinutes(5),

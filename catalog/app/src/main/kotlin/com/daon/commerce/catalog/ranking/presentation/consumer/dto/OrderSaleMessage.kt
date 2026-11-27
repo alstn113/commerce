@@ -51,32 +51,20 @@ data class OrderSaleMessage(
         val items: List<Item>?
     }
 
-    data class Paid(
-        override val paidAt: Instant?,
-        override val items: List<Item>?,
-    ) : Data {
+    data class Paid(override val paidAt: Instant?, override val items: List<Item>?) : Data {
         override val direction = SaleDirection.SOLD
     }
 
-    data class PartiallyCanceled(
-        override val paidAt: Instant?,
-        override val items: List<Item>?,
-    ) : Data {
+    data class PartiallyCanceled(override val paidAt: Instant?, override val items: List<Item>?) : Data {
         override val direction = SaleDirection.CANCELED
     }
 
-    data class Canceled(
-        override val paidAt: Instant?,
-        override val items: List<Item>?,
-    ) : Data {
+    data class Canceled(override val paidAt: Instant?, override val items: List<Item>?) : Data {
         override val direction = SaleDirection.CANCELED
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    data class Item(
-        val productId: Long,
-        val quantity: Long,
-    ) {
+    data class Item(val productId: Long, val quantity: Long) {
         fun toSoldItem(eventId: String): SoldItem {
             if (productId < 1 || quantity !in 1..QUANTITY_MAX) {
                 throw InvalidOrderSaleException("event $eventId has an item outside the accepted range")

@@ -250,10 +250,7 @@ class CouponCommandDeliveryIT : AbstractIntegrationTest() {
         compensatedEvents(restoredOrderId) shouldBe 0
     }
 
-    private fun cancelAll(
-        orderId: Long,
-        fault: CancelFault,
-    ) {
+    private fun cancelAll(orderId: Long, fault: CancelFault) {
         cancelOrderService(
             CancelOrderCommand(
                 orderId = orderId,
@@ -264,10 +261,7 @@ class CouponCommandDeliveryIT : AbstractIntegrationTest() {
         )
     }
 
-    private fun usageIdOf(
-        attemptId: String,
-        userCouponId: Long,
-    ): String {
+    private fun usageIdOf(attemptId: String, userCouponId: Long): String {
         return "${attemptId}_$userCouponId"
     }
 
@@ -327,10 +321,7 @@ class CouponCommandDeliveryIT : AbstractIntegrationTest() {
             .single()
     }
 
-    private fun commandLogCount(
-        usageId: String,
-        sequence: Int,
-    ): Int {
+    private fun commandLogCount(usageId: String, sequence: Int): Int {
         return Env.couponDatabase
             .sql("SELECT COUNT(*) FROM coupon_usage_commands WHERE usage_id = ? AND seq = ?")
             .params(usageId, sequence)

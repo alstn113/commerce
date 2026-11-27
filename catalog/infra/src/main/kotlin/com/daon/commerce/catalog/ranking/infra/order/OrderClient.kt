@@ -53,10 +53,7 @@ class OrderClient(orderClientProperties: OrderClientProperties) {
         }
     }
 
-    private fun <T : Any> get(
-        type: Class<T>,
-        uri: (UriBuilder) -> URI,
-    ): T {
+    private fun <T : Any> get(type: Class<T>, uri: (UriBuilder) -> URI): T {
         try {
             return restClient
                 .get()

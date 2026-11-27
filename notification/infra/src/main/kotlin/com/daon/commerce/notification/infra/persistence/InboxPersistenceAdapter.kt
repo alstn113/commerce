@@ -10,10 +10,7 @@ import java.time.Instant
 @Component
 class InboxPersistenceAdapter(private val inboxJpaRepository: InboxJpaRepository) : InboxRepository {
     @Transactional
-    override fun add(
-        event: OrderEvent,
-        receivedAt: Instant,
-    ): Boolean {
+    override fun add(event: OrderEvent, receivedAt: Instant): Boolean {
         val inserted = inboxJpaRepository.insertIgnore(
             eventId = event.eventId,
             orderId = event.orderId,
@@ -25,10 +22,7 @@ class InboxPersistenceAdapter(private val inboxJpaRepository: InboxJpaRepository
     }
 
     @Transactional
-    override fun purge(
-        before: Instant,
-        limit: Int,
-    ): Int {
+    override fun purge(before: Instant, limit: Int): Int {
         return inboxJpaRepository.purge(before, limit)
     }
 }

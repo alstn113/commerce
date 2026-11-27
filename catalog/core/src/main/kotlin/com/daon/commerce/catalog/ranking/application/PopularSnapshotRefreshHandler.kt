@@ -79,10 +79,7 @@ class PopularSnapshotRefreshHandler(
         }
     }
 
-    private fun build(
-        requireStale: Boolean,
-        token: String,
-    ): RefreshPopularSnapshotResult {
+    private fun build(requireStale: Boolean, token: String): RefreshPopularSnapshotResult {
         val now = clock.instant()
         if (requireStale && popularSnapshotRepository.find()?.isFreshAt(now) == true) {
             return RefreshPopularSnapshotResult.STILL_FRESH

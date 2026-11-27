@@ -86,10 +86,7 @@ abstract class AbstractCatalogIntegrationTest {
         openSearchClient.indices().refresh { request -> request.index("products").ignoreUnavailable(true) }
     }
 
-    fun eventually(
-        timeout: Duration = Duration.ofSeconds(EVENTUAL_TIMEOUT_SECONDS),
-        block: () -> Unit,
-    ) {
+    fun eventually(timeout: Duration = Duration.ofSeconds(EVENTUAL_TIMEOUT_SECONDS), block: () -> Unit) {
         val deadline = System.nanoTime() + timeout.toNanos()
         while (true) {
             try {

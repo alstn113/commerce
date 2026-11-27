@@ -15,37 +15,21 @@ interface ProductRepository {
 
     fun lock(productId: Long): Product?
 
-    fun update(
-        product: Product,
-        now: Instant,
-    ): Product
+    fun update(product: Product, now: Instant): Product
 
     fun find(productId: Long): Product?
 
     fun findAll(productIds: Collection<Long>): List<Product>
 
-    fun findOnSale(
-        category: String?,
-        before: Long?,
-        limit: Int,
-    ): List<Product>
+    fun findOnSale(category: String?, before: Long?, limit: Int): List<Product>
 
-    fun scan(
-        afterId: Long,
-        limit: Int,
-    ): List<Product>
+    fun scan(afterId: Long, limit: Int): List<Product>
 
     fun searchOnSale(condition: ProductSearchCondition): List<Product>
 
-    fun decreaseStock(
-        productId: Long,
-        quantity: Int,
-    ): Boolean
+    fun decreaseStock(productId: Long, quantity: Int): Boolean
 
-    fun increaseStock(
-        productId: Long,
-        quantity: Int,
-    )
+    fun increaseStock(productId: Long, quantity: Int)
 
     fun lockAll(productIds: Collection<Long>)
 

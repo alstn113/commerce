@@ -10,11 +10,7 @@ import java.time.Instant
 class OutboxQueryRepository(private val queryFactory: JPAQueryFactory) {
     private val entry = QOutboxEntity.outboxEntity
 
-    fun awaitResult(
-        id: Long,
-        token: String,
-        resultDeadline: Instant,
-    ): Boolean {
+    fun awaitResult(id: Long, token: String, resultDeadline: Instant): Boolean {
         val updated = queryFactory
             .update(entry)
             .set(entry.attempts, entry.attempts.add(1))
@@ -42,11 +38,7 @@ class OutboxQueryRepository(private val queryFactory: JPAQueryFactory) {
         return updated == 1L
     }
 
-    fun fail(
-        id: Long,
-        token: String,
-        result: String,
-    ): Boolean {
+    fun fail(id: Long, token: String, result: String): Boolean {
         val updated = queryFactory
             .update(entry)
             .set(entry.status, OutboxStatus.FAILED)

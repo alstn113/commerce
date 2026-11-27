@@ -13,10 +13,7 @@ class BCryptPasswordHashAdapter : PasswordHashPort {
         return checkNotNull(passwordEncoder.encode(rawPassword)) { "password not encoded" }
     }
 
-    override fun matches(
-        rawPassword: String,
-        passwordHash: String?,
-    ): Boolean {
+    override fun matches(rawPassword: String, passwordHash: String?): Boolean {
         val matched = passwordEncoder.matches(rawPassword, passwordHash ?: unknownUserHash)
         return matched && passwordHash != null
     }

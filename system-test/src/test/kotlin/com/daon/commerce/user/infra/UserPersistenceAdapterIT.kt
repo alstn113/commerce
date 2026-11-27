@@ -16,10 +16,7 @@ class UserPersistenceAdapterIT : AbstractIntegrationTest() {
             return Env.userApp.getBean(UserRepository::class.java)
         }
 
-    private fun insert(
-        email: String,
-        name: String = "구매자",
-    ): Long {
+    private fun insert(email: String, name: String = "구매자"): Long {
         return userRepository.insert(
             email = Email.of(email),
             passwordHash = "hashed",

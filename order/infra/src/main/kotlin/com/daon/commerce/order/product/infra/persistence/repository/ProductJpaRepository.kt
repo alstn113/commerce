@@ -30,8 +30,5 @@ interface ProductJpaRepository : JpaRepository<ProductEntity, Long> {
         where product.id = :id
         """,
     )
-    fun increaseStock(
-        id: Long,
-        quantity: Int,
-    ): Int
+    fun increaseStock(id: Long, quantity: Int): Int
 }

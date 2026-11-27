@@ -29,10 +29,7 @@ class RankingRedisGuard(
         }
     }
 
-    private fun isSameEndpoint(
-        rankingHost: String,
-        rankingPort: Int,
-    ): Boolean {
+    private fun isSameEndpoint(rankingHost: String, rankingPort: Int): Boolean {
         return rankingPort == rankingRedisProperties.couponPort &&
             canonical(rankingHost) == canonical(rankingRedisProperties.couponHost)
     }

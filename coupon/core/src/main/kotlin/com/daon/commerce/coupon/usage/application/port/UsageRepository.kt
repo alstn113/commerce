@@ -17,14 +17,7 @@ interface UsageRepository {
         now: Instant,
     )
 
-    fun setStatus(
-        usageId: String,
-        status: UsageStatus,
-        now: Instant,
-    )
+    fun setStatus(usageId: String, status: UsageStatus, now: Instant)
 
-    fun findByUsageOrAttempt(
-        usageId: String?,
-        attemptId: String?,
-    ): List<CouponUsage>
+    fun findByUsageOrAttempt(usageId: String?, attemptId: String?): List<CouponUsage>
 }

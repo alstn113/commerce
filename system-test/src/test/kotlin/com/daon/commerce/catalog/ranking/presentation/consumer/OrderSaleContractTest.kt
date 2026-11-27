@@ -14,10 +14,7 @@ import java.time.Instant
 class OrderSaleContractTest {
     @ParameterizedTest(name = "{0}")
     @MethodSource("fixtures")
-    fun `order-events v1 fixture는 랭킹 명령으로 읽거나 건너뛴다`(
-        fixture: String,
-        expected: ApplyOrderEventCommand?,
-    ) {
+    fun `order-events v1 fixture는 랭킹 명령으로 읽거나 건너뛴다`(fixture: String, expected: ApplyOrderEventCommand?) {
         val json = checkNotNull(javaClass.getResource("/contracts/order-events/v1/$fixture.json")).readText()
 
         val command = jacksonObjectMapper().readValue(json, OrderSaleMessage::class.java).toCommand()

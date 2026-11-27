@@ -43,18 +43,11 @@ class UsagePersistenceAdapter(
         entityManager.flush()
     }
 
-    override fun setStatus(
-        usageId: String,
-        status: UsageStatus,
-        now: Instant,
-    ) {
+    override fun setStatus(usageId: String, status: UsageStatus, now: Instant) {
         couponUsageJpaRepository.updateStatus(usageId = usageId, status = status, now = now)
     }
 
-    override fun findByUsageOrAttempt(
-        usageId: String?,
-        attemptId: String?,
-    ): List<CouponUsage> {
+    override fun findByUsageOrAttempt(usageId: String?, attemptId: String?): List<CouponUsage> {
         return couponUsageJpaRepository
             .findByUsageOrAttempt(usageId = usageId, attemptId = attemptId)
             .map { usage -> usage.toDomain() }

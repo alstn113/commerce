@@ -13,11 +13,7 @@ class CartPersistenceAdapter(
     private val cartItemJpaRepository: CartItemJpaRepository,
     private val cartItemQueryRepository: CartItemQueryRepository,
 ) : CartRepository {
-    override fun add(
-        userId: Long,
-        productId: Long,
-        quantity: Int,
-    ) {
+    override fun add(userId: Long, productId: Long, quantity: Int) {
         cartItemJpaRepository.addQuantity(
             userId = userId,
             productId = productId,
@@ -25,11 +21,7 @@ class CartPersistenceAdapter(
         )
     }
 
-    override fun setQuantity(
-        userId: Long,
-        productId: Long,
-        quantity: Int,
-    ) {
+    override fun setQuantity(userId: Long, productId: Long, quantity: Int) {
         cartItemJpaRepository.updateQuantity(
             userId = userId,
             productId = productId,
@@ -37,10 +29,7 @@ class CartPersistenceAdapter(
         )
     }
 
-    override fun remove(
-        userId: Long,
-        productId: Long,
-    ) {
+    override fun remove(userId: Long, productId: Long) {
         cartItemJpaRepository.deleteLine(
             userId = userId,
             productId = productId,
@@ -60,10 +49,7 @@ class CartPersistenceAdapter(
         cartItemJpaRepository.deleteAllOfUser(userId)
     }
 
-    override fun removePurchased(
-        userId: Long,
-        quantities: Map<Long, Int>,
-    ) {
+    override fun removePurchased(userId: Long, quantities: Map<Long, Int>) {
         quantities.toSortedMap().forEach { (productId, quantity) ->
             cartItemJpaRepository.subtractQuantity(
                 userId = userId,

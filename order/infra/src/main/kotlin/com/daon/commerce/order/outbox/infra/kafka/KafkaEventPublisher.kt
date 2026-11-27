@@ -9,10 +9,7 @@ const val ORDER_EVENTS_TOPIC = "order-events"
 
 @Component
 class KafkaEventPublisher(private val kafkaTemplate: KafkaTemplate<String, String>) : EventPublishPort {
-    override fun publish(
-        key: String,
-        value: String,
-    ): CompletableFuture<*> {
+    override fun publish(key: String, value: String): CompletableFuture<*> {
         return kafkaTemplate.send(ORDER_EVENTS_TOPIC, key, value)
     }
 }

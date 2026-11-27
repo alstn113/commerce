@@ -6,10 +6,7 @@ import java.time.Clock
 import java.time.Duration
 
 @Service
-class PurgeProductEventsService(
-    private val productEventRepository: ProductEventRepository,
-    private val clock: Clock,
-) {
+class PurgeProductEventsService(private val productEventRepository: ProductEventRepository, private val clock: Clock) {
     operator fun invoke(): Int {
         return productEventRepository.purgePublished(clock.instant().minus(RETENTION))
     }

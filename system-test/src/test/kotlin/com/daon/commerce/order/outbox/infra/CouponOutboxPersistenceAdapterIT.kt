@@ -137,11 +137,7 @@ class CouponOutboxPersistenceAdapterIT : AbstractIntegrationTest() {
         statusOf(sendingId) shouldBe "PENDING"
     }
 
-    private fun row(
-        status: String,
-        attempts: Int = 0,
-        token: String? = null,
-    ): Long {
+    private fun row(status: String, attempts: Int = 0, token: String? = null): Long {
         val now = TestClock.instant()
         couponOutboxRepository.enqueue(
             orderId = ORDER_ID,
@@ -178,10 +174,7 @@ class CouponOutboxPersistenceAdapterIT : AbstractIntegrationTest() {
         )
     }
 
-    private fun postpone(
-        id: Long,
-        usageId: String = USAGE_ID,
-    ): Boolean {
+    private fun postpone(id: Long, usageId: String = USAGE_ID): Boolean {
         return couponOutboxRepository.postpone(
             id = id,
             orderId = ORDER_ID,

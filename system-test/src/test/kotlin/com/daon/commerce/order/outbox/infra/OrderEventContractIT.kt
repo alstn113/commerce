@@ -18,10 +18,7 @@ class OrderEventContractIT : AbstractIntegrationTest() {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("events")
-    fun `주문 사건 JSON은 v1 fixture와 같다`(
-        fixture: String,
-        event: OrderEvent,
-    ) {
+    fun `주문 사건 JSON은 v1 fixture와 같다`(fixture: String, event: OrderEvent) {
         orderEventRepository.record(
             orderId = 1,
             userId = 7,

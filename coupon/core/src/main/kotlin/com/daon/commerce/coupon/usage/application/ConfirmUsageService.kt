@@ -56,11 +56,7 @@ class ConfirmUsageService(
         return record(usageId = usageId, hash = hash, result = UsageCommandResult(UsageOutcome.CONFIRMED))
     }
 
-    private fun record(
-        usageId: String,
-        hash: String,
-        result: UsageCommandResult,
-    ): UsageCommandResult {
+    private fun record(usageId: String, hash: String, result: UsageCommandResult): UsageCommandResult {
         return usageCommandHandler.record(
             usageId = usageId,
             sequence = CommandSequence.CONFIRM,

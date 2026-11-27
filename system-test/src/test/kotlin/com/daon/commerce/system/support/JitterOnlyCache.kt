@@ -11,10 +11,7 @@ class JitterOnlyCache<T : Any>(
     private val jitter: Duration,
     private val loader: () -> T,
 ) {
-    private class Entry<T>(
-        val value: T,
-        val expiresAtMillis: Long,
-    )
+    private class Entry<T>(val value: T, val expiresAtMillis: Long)
 
     private val entry = AtomicReference<Entry<T>?>()
 

@@ -19,10 +19,7 @@ class RetryPolicy(private val maxAttempts: Int) {
             return Duration.ofSeconds(1L shl minOf(attemptsSoFar, MAX_BACKOFF_EXPONENT))
         }
 
-        fun isExpired(
-            occurredAt: Instant?,
-            now: Instant,
-        ): Boolean {
+        fun isExpired(occurredAt: Instant?, now: Instant): Boolean {
             if (occurredAt == null) {
                 return false
             }

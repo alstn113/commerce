@@ -8,20 +8,13 @@ import java.security.MessageDigest
 import java.time.Clock
 
 @Component
-class UsageCommandHandler(
-    private val commandLogRepository: CommandLogRepository,
-    private val clock: Clock,
-) {
+class UsageCommandHandler(private val commandLogRepository: CommandLogRepository, private val clock: Clock) {
     fun hash(vararg parts: Any?): String {
         val digest = MessageDigest.getInstance("SHA-256").digest(parts.joinToString("|").toByteArray())
         return digest.joinToString("") { byte -> "%02x".format(byte) }
     }
 
-    fun replay(
-        usageId: String,
-        sequence: Int,
-        hash: String,
-    ): UsageCommandResult? {
+    fun replay(usageId: String, sequence: Int, hash: String): UsageCommandResult? {
         val stored = commandLogRepository.find(usageId = usageId, sequence = sequence) ?: return null
         if (stored.requestHash != hash) {
             return UsageCommandResult(UsageOutcome.IDEMPOTENCY_MISMATCH)

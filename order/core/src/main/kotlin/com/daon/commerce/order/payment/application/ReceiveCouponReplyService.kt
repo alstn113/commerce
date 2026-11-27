@@ -36,10 +36,7 @@ class ReceiveCouponReplyService(
         }
     }
 
-    private fun recordDone(
-        command: ReceiveCouponReplyCommand,
-        reply: CouponReply.Done,
-    ) {
+    private fun recordDone(command: ReceiveCouponReplyCommand, reply: CouponReply.Done) {
         val finished = couponOutboxRepository.finish(
             id = command.commandId,
             orderId = command.orderId,
@@ -66,10 +63,7 @@ class ReceiveCouponReplyService(
         }
     }
 
-    private fun recordRestored(
-        command: ReceiveCouponReplyCommand,
-        reply: CouponReply.Done,
-    ) {
+    private fun recordRestored(command: ReceiveCouponReplyCommand, reply: CouponReply.Done) {
         orderRepository.updateCouponResult(
             orderId = command.orderId,
             result = reply.result,
@@ -97,10 +91,7 @@ class ReceiveCouponReplyService(
         )
     }
 
-    private fun recordRejected(
-        command: ReceiveCouponReplyCommand,
-        reply: CouponReply.Rejected,
-    ) {
+    private fun recordRejected(command: ReceiveCouponReplyCommand, reply: CouponReply.Rejected) {
         val finished = couponOutboxRepository.finish(
             id = command.commandId,
             orderId = command.orderId,
@@ -134,10 +125,7 @@ class ReceiveCouponReplyService(
         )
     }
 
-    private fun postpone(
-        command: ReceiveCouponReplyCommand,
-        reply: CouponReply.RetryLater,
-    ) {
+    private fun postpone(command: ReceiveCouponReplyCommand, reply: CouponReply.RetryLater) {
         val attempts = couponOutboxRepository.attemptsOf(command.commandId) ?: 0
         val postponed = couponOutboxRepository.postpone(
             id = command.commandId,

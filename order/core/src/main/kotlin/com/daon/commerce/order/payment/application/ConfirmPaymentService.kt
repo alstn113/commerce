@@ -83,10 +83,7 @@ class ConfirmPaymentService(
         )
     }
 
-    private fun startPaying(
-        command: ConfirmPaymentCommand,
-        now: Instant,
-    ): PayResult? {
+    private fun startPaying(command: ConfirmPaymentCommand, now: Instant): PayResult? {
         orderRepository.lock(
             orderId = command.orderId,
             userId = command.userId,

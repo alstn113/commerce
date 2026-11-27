@@ -127,10 +127,7 @@ class RelayProductEventsServiceIT : AbstractIntegrationTest() {
         statuses(productId) shouldBe listOf("PUBLISHED")
     }
 
-    private fun lease(
-        eventId: Long,
-        until: Instant,
-    ) {
+    private fun lease(eventId: Long, until: Instant) {
         orderDatabase
             .sql("UPDATE product_events SET status = 'SENDING', lease_token = ?, lease_until = ? WHERE id = ?")
             .params(LEASE_TOKEN, until.toTimestamp(), eventId)

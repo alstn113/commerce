@@ -69,10 +69,7 @@ class CatalogRankingEndToEndTest {
         }
     }
 
-    private fun rankedAhead(
-        first: Long,
-        second: Long,
-    ) {
+    private fun rankedAhead(first: Long, second: Long) {
         val ids = popularIds()
         ids shouldContain first
         ids shouldContain second
@@ -119,11 +116,7 @@ class CatalogRankingEndToEndTest {
         return (response.map["productId"] as Number).toLong()
     }
 
-    private fun payOrder(
-        buyer: Http,
-        productId: Long,
-        quantity: Int,
-    ): Long {
+    private fun payOrder(buyer: Http, productId: Long, quantity: Int): Long {
         buyer.post(path = "/cart/items/$productId", body = mapOf("quantity" to quantity)).status shouldBe 200
         val orderId = (buyer.post("/orders").map["orderId"] as Number).toLong()
         val prepared = buyer.post(
@@ -144,11 +137,7 @@ class CatalogRankingEndToEndTest {
         return orderId
     }
 
-    private fun cancel(
-        buyer: Http,
-        orderId: Long,
-        quantities: Map<Long, Int>?,
-    ) {
+    private fun cancel(buyer: Http, orderId: Long, quantities: Map<Long, Int>?) {
         buyer.post(path = "/orders/$orderId/cancel", body = mapOf("quantities" to quantities)).status shouldBe 200
     }
 

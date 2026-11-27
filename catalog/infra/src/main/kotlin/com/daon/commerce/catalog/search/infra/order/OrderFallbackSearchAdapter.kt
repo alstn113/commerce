@@ -28,11 +28,7 @@ class OrderFallbackSearchAdapter(
         maxConcurrent = orderProductProperties.maxConcurrentFallbacks,
     )
 
-    override fun search(
-        criteria: SearchCriteria,
-        before: Long?,
-        size: Int,
-    ): FallbackPage {
+    override fun search(criteria: SearchCriteria, before: Long?, size: Int): FallbackPage {
         val response = guardedOrderCall.execute {
             orderProductClient.search(
                 keyword = checkNotNull(criteria.keyword) { "fallback search needs a keyword" },

@@ -1,10 +1,6 @@
 package com.daon.commerce.catalog.indexing.domain
 
-data class ProductIndexOutcome(
-    val indexed: Int,
-    val stale: Int,
-    val rejectedProductIds: List<Long>,
-) {
+data class ProductIndexOutcome(val indexed: Int, val stale: Int, val rejectedProductIds: List<Long>) {
     operator fun plus(other: ProductIndexOutcome): ProductIndexOutcome {
         return ProductIndexOutcome(
             indexed = indexed + other.indexed,

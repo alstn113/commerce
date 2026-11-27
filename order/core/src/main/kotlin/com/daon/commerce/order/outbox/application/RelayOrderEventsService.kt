@@ -61,10 +61,7 @@ class RelayOrderEventsService(
         return futures
     }
 
-    private fun acknowledged(
-        claimed: ClaimedOrderEvent,
-        future: CompletableFuture<*>?,
-    ): Boolean {
+    private fun acknowledged(claimed: ClaimedOrderEvent, future: CompletableFuture<*>?): Boolean {
         if (future == null) {
             return false
         }
@@ -80,11 +77,7 @@ class RelayOrderEventsService(
         }
     }
 
-    private fun recordPublish(
-        claimed: ClaimedOrderEvent,
-        acknowledged: Boolean,
-        token: String,
-    ) {
+    private fun recordPublish(claimed: ClaimedOrderEvent, acknowledged: Boolean, token: String) {
         if (!acknowledged && claimed.attempts + 1 >= ALERT_AFTER) {
             log.error(
                 "ALERT event {} order={} failed {} times; later events of this order are waiting",

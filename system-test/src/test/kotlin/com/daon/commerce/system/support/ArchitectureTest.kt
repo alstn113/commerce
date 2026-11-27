@@ -348,9 +348,6 @@ private fun importProductionClasses(): JavaClasses {
         .importPackages(SERVICES.map { service -> "com.daon.commerce.$service" })
 }
 
-private fun checkRule(
-    rule: ArchRule,
-    importedClasses: JavaClasses,
-) {
+private fun checkRule(rule: ArchRule, importedClasses: JavaClasses) {
     rule.check(importedClasses)
 }

@@ -30,10 +30,7 @@ class ExpireUnpaidOrdersService(
             }
     }
 
-    private fun expireOne(
-        orderId: Long,
-        now: Instant,
-    ): Boolean {
+    private fun expireOne(orderId: Long, now: Instant): Boolean {
         try {
             return checkNotNull(
                 transactionTemplate.execute {

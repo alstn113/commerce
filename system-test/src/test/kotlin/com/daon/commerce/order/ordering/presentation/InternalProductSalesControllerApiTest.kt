@@ -134,10 +134,7 @@ class InternalProductSalesControllerApiTest : AbstractApiTest() {
             400
     }
 
-    private fun payOrder(
-        userId: Long,
-        vararg lines: Pair<Long, Int>,
-    ) {
+    private fun payOrder(userId: Long, vararg lines: Pair<Long, Int>) {
         val orderId = orderOf(userId, *lines)
         pay(
             orderId = orderId,
@@ -150,19 +147,11 @@ class InternalProductSalesControllerApiTest : AbstractApiTest() {
         response.map["code"] shouldBe "INVALID_PRODUCT_SALES_QUERY"
     }
 
-    private fun salesPath(
-        from: Instant,
-        to: Instant,
-        extra: String = "",
-    ): String {
+    private fun salesPath(from: Instant, to: Instant, extra: String = ""): String {
         return "/internal/product-sales?from=$from&to=$to$extra"
     }
 
-    private fun topPath(
-        from: Instant,
-        to: Instant,
-        limit: Int,
-    ): String {
+    private fun topPath(from: Instant, to: Instant, limit: Int): String {
         return "/internal/product-sales/top?from=$from&to=$to&limit=$limit"
     }
 }

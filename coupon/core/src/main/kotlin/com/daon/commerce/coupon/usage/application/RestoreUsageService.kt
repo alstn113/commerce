@@ -55,11 +55,7 @@ class RestoreUsageService(
         }
     }
 
-    private fun restoreConfirmed(
-        usage: CouponUsage,
-        command: RestoreUsageCommand,
-        hash: String,
-    ): UsageCommandResult {
+    private fun restoreConfirmed(usage: CouponUsage, command: RestoreUsageCommand, hash: String): UsageCommandResult {
         val usageId = usage.usageId
         val coupon = userCouponRepository.lock(usage.userCouponId)
         val now = clock.instant()
@@ -103,11 +99,7 @@ class RestoreUsageService(
         )
     }
 
-    private fun record(
-        usageId: String,
-        hash: String,
-        result: UsageCommandResult,
-    ): UsageCommandResult {
+    private fun record(usageId: String, hash: String, result: UsageCommandResult): UsageCommandResult {
         return usageCommandHandler.record(
             usageId = usageId,
             sequence = CommandSequence.FINISH,

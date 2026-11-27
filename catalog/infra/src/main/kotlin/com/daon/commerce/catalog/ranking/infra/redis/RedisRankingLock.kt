@@ -9,19 +9,13 @@ import java.util.UUID
 
 @Component
 class RedisRankingLock(private val stringRedisTemplate: StringRedisTemplate) : RankingLockPort {
-    override fun acquire(
-        name: RankingLockName,
-        ttl: Duration,
-    ): String? {
+    override fun acquire(name: RankingLockName, ttl: Duration): String? {
         val token = UUID.randomUUID().toString()
         val acquired = stringRedisTemplate.opsForValue().setIfAbsent(RankingKeys.lock(name), token, ttl)
         return if (acquired == true) token else null
     }
 
-    override fun release(
-        name: RankingLockName,
-        token: String,
-    ) {
+    override fun release(name: RankingLockName, token: String) {
         stringRedisTemplate.execute(LuaScripts.releaseLock, listOf(RankingKeys.lock(name)), token)
     }
 }

@@ -53,11 +53,7 @@ class OpenSearchProductSearchAdapter(
     private val serverTimeoutMillis = (openSearchProperties.searchTimeout.toMillis() * SERVER_TIMEOUT_RATIO).toLong()
     private val circuitBreaker = circuitBreakerRegistry.circuitBreaker(CIRCUIT_BREAKER)
 
-    override fun search(
-        criteria: SearchCriteria,
-        after: SearchCursor?,
-        limit: Int,
-    ): List<SearchCandidate> {
+    override fun search(criteria: SearchCriteria, after: SearchCursor?, limit: Int): List<SearchCandidate> {
         val request = requestOf(criteria, after, limit)
         try {
             val response = circuitBreaker.executeSupplier { execute(request) }
@@ -105,11 +101,7 @@ class OpenSearchProductSearchAdapter(
         return if (isTimeout) FallbackReason.TIMEOUT else FallbackReason.ERROR
     }
 
-    private fun requestOf(
-        criteria: SearchCriteria,
-        after: SearchCursor?,
-        limit: Int,
-    ): SearchRequest {
+    private fun requestOf(criteria: SearchCriteria, after: SearchCursor?, limit: Int): SearchRequest {
         return SearchRequest.of { request ->
             request
                 .index(ProductIndexNames.VISIBLE_ALIAS)
@@ -175,17 +167,11 @@ class OpenSearchProductSearchAdapter(
         }
     }
 
-    private fun sortOn(
-        field: String,
-        order: SortOrder,
-    ): SortOptions {
+    private fun sortOn(field: String, order: SortOrder): SortOptions {
         return SortOptions.of { options -> options.field { fieldSort -> fieldSort.field(field).order(order) } }
     }
 
-    private fun searchAfterOf(
-        sort: SearchSort,
-        cursor: SearchCursor,
-    ): List<FieldValue> {
+    private fun searchAfterOf(sort: SearchSort, cursor: SearchCursor): List<FieldValue> {
         val productId = FieldValue.of(cursor.productId)
         if (sort == SearchSort.NEWEST) {
             return listOf(productId)
@@ -199,11 +185,7 @@ class OpenSearchProductSearchAdapter(
         return listOf(primaryValue, productId)
     }
 
-    private fun candidateOf(
-        sort: SearchSort,
-        source: ProductSource?,
-        sortValues: List<FieldValue>,
-    ): SearchCandidate {
+    private fun candidateOf(sort: SearchSort, source: ProductSource?, sortValues: List<FieldValue>): SearchCandidate {
         val product = checkNotNull(source) { "search hit has no source" }
         return SearchCandidate(
             productId = product.productId,

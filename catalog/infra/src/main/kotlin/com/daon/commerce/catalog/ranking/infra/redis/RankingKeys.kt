@@ -18,10 +18,7 @@ object RankingKeys {
         return "${PREFIX}applied:$eventId"
     }
 
-    fun temporary(
-        runId: String,
-        bucket: Long,
-    ): String {
+    fun temporary(runId: String, bucket: Long): String {
         return "$TEMPORARY_PREFIX$runId:$bucket"
     }
 

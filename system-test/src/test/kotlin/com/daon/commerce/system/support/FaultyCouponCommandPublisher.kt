@@ -5,9 +5,8 @@ import com.daon.commerce.order.outbox.domain.CouponCommand
 import com.daon.commerce.order.outbox.domain.CouponCommandType
 import java.util.concurrent.ConcurrentLinkedQueue
 
-class FaultyCouponCommandPublisher(
-    private val couponCommandPublishPort: CouponCommandPublishPort,
-) : CouponCommandPublishPort {
+class FaultyCouponCommandPublisher(private val couponCommandPublishPort: CouponCommandPublishPort) :
+    CouponCommandPublishPort {
     private val failures = ConcurrentLinkedQueue<CouponCommandType>()
 
     @Volatile var beforeOnce: Pair<CouponCommandType, () -> Unit>? = null

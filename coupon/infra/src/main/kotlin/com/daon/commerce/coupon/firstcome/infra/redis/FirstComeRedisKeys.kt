@@ -29,10 +29,7 @@ object FirstComeRedisKeys {
         return keyOf(templateId, "entries")
     }
 
-    private fun keyOf(
-        templateId: Long,
-        name: String,
-    ): String {
+    private fun keyOf(templateId: Long, name: String): String {
         return "fc:{$templateId}:$name"
     }
 }

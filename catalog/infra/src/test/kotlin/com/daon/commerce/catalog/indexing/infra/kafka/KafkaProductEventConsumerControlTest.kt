@@ -18,10 +18,7 @@ import java.util.concurrent.TimeUnit
 
 class KafkaProductEventConsumerControlTest :
     DescribeSpec({
-        fun containerOf(
-            group: String,
-            running: Boolean = true,
-        ): MessageListenerContainer {
+        fun containerOf(group: String, running: Boolean = true): MessageListenerContainer {
             val container = mockk<MessageListenerContainer>(relaxed = true)
             every { container.groupId } returns group
             every { container.isRunning } returns running

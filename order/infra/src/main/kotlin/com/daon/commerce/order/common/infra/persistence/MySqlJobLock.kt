@@ -7,10 +7,7 @@ import javax.sql.DataSource
 
 @Component
 class MySqlJobLock(private val dataSource: DataSource) : JobLockPort {
-    override fun runAlone(
-        name: String,
-        block: () -> Unit,
-    ): Boolean {
+    override fun runAlone(name: String, block: () -> Unit): Boolean {
         return dataSource.connection.use { connection ->
             if (!acquire(connection, name)) {
                 return false
@@ -24,20 +21,14 @@ class MySqlJobLock(private val dataSource: DataSource) : JobLockPort {
         }
     }
 
-    private fun acquire(
-        connection: Connection,
-        name: String,
-    ): Boolean {
+    private fun acquire(connection: Connection, name: String): Boolean {
         return connection.prepareStatement("SELECT GET_LOCK(?, 0)").use { statement ->
             statement.setString(1, name)
             statement.executeQuery().use { resultSet -> resultSet.next() && resultSet.getInt(1) == 1 }
         }
     }
 
-    private fun release(
-        connection: Connection,
-        name: String,
-    ) {
+    private fun release(connection: Connection, name: String) {
         connection.prepareStatement("SELECT RELEASE_LOCK(?)").use { statement ->
             statement.setString(1, name)
             statement.executeQuery().close()

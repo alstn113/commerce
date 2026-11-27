@@ -29,19 +29,11 @@ class TopicReader(topic: String) : AutoCloseable {
         partitions.forEach { partition -> consumer.position(partition) }
     }
 
-    fun valuesOf(
-        key: String,
-        count: Int,
-        timeout: Duration = DEFAULT_TIMEOUT,
-    ): List<String> {
+    fun valuesOf(key: String, count: Int, timeout: Duration = DEFAULT_TIMEOUT): List<String> {
         return recordsOf(key = key, count = count, timeout = timeout).map { record -> record.value() }
     }
 
-    fun recordsOf(
-        key: String,
-        count: Int,
-        timeout: Duration = DEFAULT_TIMEOUT,
-    ): List<ConsumerRecord<String, String>> {
+    fun recordsOf(key: String, count: Int, timeout: Duration = DEFAULT_TIMEOUT): List<ConsumerRecord<String, String>> {
         val matched = collect(key = key, count = count, timeout = timeout)
         check(matched.size >= count) {
             "expected $count records of key $key within $timeout but got ${matched.size}"
@@ -49,18 +41,11 @@ class TopicReader(topic: String) : AutoCloseable {
         return matched
     }
 
-    fun valuesWithin(
-        key: String,
-        timeout: Duration,
-    ): List<String> {
+    fun valuesWithin(key: String, timeout: Duration): List<String> {
         return collect(key = key, count = Int.MAX_VALUE, timeout = timeout).map { record -> record.value() }
     }
 
-    private fun collect(
-        key: String,
-        count: Int,
-        timeout: Duration,
-    ): List<ConsumerRecord<String, String>> {
+    private fun collect(key: String, count: Int, timeout: Duration): List<ConsumerRecord<String, String>> {
         val deadline = System.nanoTime() + timeout.toNanos()
         while (true) {
             consumer.poll(Duration.ofMillis(POLL_MILLIS)).forEach { record -> records += record }

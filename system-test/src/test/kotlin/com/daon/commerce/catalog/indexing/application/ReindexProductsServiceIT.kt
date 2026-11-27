@@ -186,10 +186,7 @@ class ReindexProductsServiceIT : AbstractCatalogIntegrationTest() {
         indexerContainers().all { container -> container.isRunning } shouldBe true
     }
 
-    private fun stubProducts(
-        count: Int,
-        nameOf: (Long) -> String = { id -> "상품 $id" },
-    ) {
+    private fun stubProducts(count: Int, nameOf: (Long) -> String = { id -> "상품 $id" }) {
         (1L..count.toLong()).forEach { id ->
             val status = when {
                 id <= SOLD_UNTIL -> "ON_SALE"
@@ -218,10 +215,7 @@ class ReindexProductsServiceIT : AbstractCatalogIntegrationTest() {
         return openSearchClient.count { request -> request.index(alias) }.count()
     }
 
-    private fun existsIn(
-        alias: String,
-        productId: Long,
-    ): Boolean {
+    private fun existsIn(alias: String, productId: Long): Boolean {
         return openSearchClient.exists { request -> request.index(alias).id(productId.toString()) }.value()
     }
 

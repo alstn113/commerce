@@ -13,9 +13,5 @@ interface ProductSalesRepository {
         pageOrders: Int,
     ): ProductSalesPageResult
 
-    fun findTopSales(
-        from: Instant,
-        to: Instant,
-        limit: Int,
-    ): List<ProductSaleResult>
+    fun findTopSales(from: Instant, to: Instant, limit: Int): List<ProductSaleResult>
 }

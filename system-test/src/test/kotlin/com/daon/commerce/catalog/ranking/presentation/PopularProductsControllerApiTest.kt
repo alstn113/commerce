@@ -139,20 +139,14 @@ class PopularProductsControllerApiTest : AbstractRankingTest() {
         clearLocalCache()
     }
 
-    private fun get(
-        path: String,
-        vararg headers: Pair<String, String>,
-    ): Response {
+    private fun get(path: String, vararg headers: Pair<String, String>): Response {
         val request = HttpRequest.newBuilder(URI.create(RankingEnv.url + path)).GET()
         headers.forEach { (name, value) -> request.header(name, value) }
         val response = httpClient.send(request.build(), HttpResponse.BodyHandlers.ofString())
         return Response(response, objectMapper)
     }
 
-    private class Response(
-        private val response: HttpResponse<String>,
-        private val objectMapper: ObjectMapper,
-    ) {
+    private class Response(private val response: HttpResponse<String>, private val objectMapper: ObjectMapper) {
         val status: Int = response.statusCode()
 
         val json: JsonNode

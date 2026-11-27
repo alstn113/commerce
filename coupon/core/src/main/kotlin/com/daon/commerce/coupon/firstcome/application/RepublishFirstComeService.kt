@@ -43,10 +43,7 @@ class RepublishFirstComeService(
         return sentCount
     }
 
-    private fun rebuildBrokenGate(
-        event: FirstComeEvent,
-        now: Instant,
-    ) {
+    private fun rebuildBrokenGate(event: FirstComeEvent, now: Instant) {
         val templateId = event.templateId
         if (isOpen(templateId)) {
             brokenSinceByTemplateId.remove(templateId)
@@ -81,10 +78,7 @@ class RepublishFirstComeService(
         }
     }
 
-    private fun republish(
-        command: IssueFirstComeCommand,
-        now: Instant,
-    ): Boolean {
+    private fun republish(command: IssueFirstComeCommand, now: Instant): Boolean {
         val sent = publish(command)
         val attemptCount = markRepublished(command = command, now = now)
         if (attemptCount == ALERT_AFTER_ATTEMPTS) {
@@ -108,10 +102,7 @@ class RepublishFirstComeService(
         }
     }
 
-    private fun markRepublished(
-        command: IssueFirstComeCommand,
-        now: Instant,
-    ): Int {
+    private fun markRepublished(command: IssueFirstComeCommand, now: Instant): Int {
         try {
             return firstComeEntryRepository.markRepublished(
                 templateId = command.templateId,

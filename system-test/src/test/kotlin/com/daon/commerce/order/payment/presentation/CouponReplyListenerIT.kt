@@ -23,11 +23,7 @@ class CouponReplyListenerIT : AbstractIntegrationTest() {
         val leaseToken: String?,
     )
 
-    private data class Target(
-        val orderId: Long,
-        val usageId: String,
-        val rowId: Long,
-    )
+    private data class Target(val orderId: Long, val usageId: String, val rowId: Long)
 
     @Test
     fun `다시 보내라는 결과는 보낸 행을 대기로 돌리고 그 뒤의 최종 결과는 대기 행도 닫는다`() {
@@ -296,11 +292,7 @@ class CouponReplyListenerIT : AbstractIntegrationTest() {
         )
     }
 
-    private fun releaseRowId(
-        orderId: Long,
-        usageId: String,
-        attemptId: String,
-    ): Long {
+    private fun releaseRowId(orderId: Long, usageId: String, attemptId: String): Long {
         orderDatabase
             .sql("UPDATE payment_attempts SET status = 'RELEASING' WHERE id = ?")
             .param(attemptId)
@@ -340,10 +332,7 @@ class CouponReplyListenerIT : AbstractIntegrationTest() {
         )
     }
 
-    private fun fixtureResult(
-        fixture: String,
-        target: Target,
-    ): String {
+    private fun fixtureResult(fixture: String, target: Target): String {
         val node = objectMapper.readTree(
             checkNotNull(javaClass.getResource("/contracts/coupon-usage-results/v1/$fixture.json")).readText(),
         ) as ObjectNode
@@ -367,10 +356,7 @@ class CouponReplyListenerIT : AbstractIntegrationTest() {
             }.single()
     }
 
-    private fun outboxIdOf(
-        orderId: Long,
-        command: String,
-    ): Long {
+    private fun outboxIdOf(orderId: Long, command: String): Long {
         return orderDatabase
             .sql("SELECT id FROM outbox WHERE order_id = ? AND command = ?")
             .params(orderId, command)

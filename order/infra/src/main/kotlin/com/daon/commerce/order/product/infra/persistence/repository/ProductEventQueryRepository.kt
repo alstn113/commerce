@@ -10,10 +10,7 @@ import java.time.Instant
 class ProductEventQueryRepository(private val queryFactory: JPAQueryFactory) {
     private val event = QProductEventEntity.productEventEntity
 
-    fun markPublished(
-        ids: Collection<Long>,
-        token: String,
-    ) {
+    fun markPublished(ids: Collection<Long>, token: String) {
         queryFactory
             .update(event)
             .set(event.status, ProductEventStatus.PUBLISHED)
@@ -23,11 +20,7 @@ class ProductEventQueryRepository(private val queryFactory: JPAQueryFactory) {
             .execute()
     }
 
-    fun retry(
-        id: Long,
-        token: String,
-        nextAttemptAt: Instant,
-    ) {
+    fun retry(id: Long, token: String, nextAttemptAt: Instant) {
         queryFactory
             .update(event)
             .set(event.status, ProductEventStatus.PENDING)

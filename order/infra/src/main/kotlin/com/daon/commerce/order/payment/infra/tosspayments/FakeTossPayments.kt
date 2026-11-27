@@ -13,10 +13,8 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 
-open class FakeTossPayments(
-    private val clock: Clock,
-    private val latency: Duration = Duration.ZERO,
-) : TossPaymentsClient {
+open class FakeTossPayments(private val clock: Clock, private val latency: Duration = Duration.ZERO) :
+    TossPaymentsClient {
     protected class Payment(
         val paymentKey: String,
         val orderId: String,
@@ -43,10 +41,7 @@ open class FakeTossPayments(
     private val firstResponses = ConcurrentHashMap<String, Result<PaymentLookupResponse>>()
     val confirmCalls = AtomicInteger()
 
-    fun authenticate(
-        orderId: String,
-        amount: Long,
-    ): String {
+    fun authenticate(orderId: String, amount: Long): String {
         val paymentKey = "tpk_" + UUID.randomUUID().toString().replace("-", "")
         paymentsByOrderId[orderId] = Payment(
             paymentKey = paymentKey,
@@ -101,11 +96,7 @@ open class FakeTossPayments(
         }
     }
 
-    protected fun approve(
-        paymentKey: String,
-        orderId: String,
-        amount: Long,
-    ): PaymentLookupResponse {
+    protected fun approve(paymentKey: String, orderId: String, amount: Long): PaymentLookupResponse {
         val payment = paymentsByOrderId[orderId]?.takeIf { found -> found.paymentKey == paymentKey }
             ?: throw TossPaymentsApiException(404, "NOT_FOUND_PAYMENT_SESSION")
         expire(payment)
@@ -154,11 +145,7 @@ open class FakeTossPayments(
         }
     }
 
-    private fun cancelPayment(
-        paymentKey: String,
-        cancelReason: String,
-        cancelAmount: Long,
-    ): PaymentLookupResponse {
+    private fun cancelPayment(paymentKey: String, cancelReason: String, cancelAmount: Long): PaymentLookupResponse {
         require(cancelReason.isNotBlank())
         val payment = paymentsByOrderId.values.firstOrNull { found -> found.paymentKey == paymentKey }
             ?: throw TossPaymentsApiException(404, "NOT_FOUND_PAYMENT")
@@ -185,10 +172,7 @@ open class FakeTossPayments(
         return payment.toResponse()
     }
 
-    override fun transactions(
-        from: Instant,
-        to: Instant,
-    ): List<TransactionResponse> {
+    override fun transactions(from: Instant, to: Instant): List<TransactionResponse> {
         return recordedTransactions
             .filter { transaction ->
                 !transaction.transactionAt.isBefore(from) && transaction.transactionAt.isBefore(to)
@@ -212,10 +196,7 @@ open class FakeTossPayments(
         confirmCalls.set(0)
     }
 
-    private fun settlementOf(
-        transaction: TransactionResponse,
-        soldDate: LocalDate,
-    ): SettlementResponse {
+    private fun settlementOf(transaction: TransactionResponse, soldDate: LocalDate): SettlementResponse {
         val sign = if (transaction.status == DONE) {
             1
         } else {
@@ -234,11 +215,7 @@ open class FakeTossPayments(
         )
     }
 
-    protected fun recordTransaction(
-        payment: Payment,
-        status: String,
-        amount: Long,
-    ) {
+    protected fun recordTransaction(payment: Payment, status: String, amount: Long) {
         recordedTransactions.add(
             TransactionResponse(
                 transactionKey = "tx_" + UUID.randomUUID().toString().take(TRANSACTION_KEY_LENGTH),
@@ -258,10 +235,7 @@ open class FakeTossPayments(
         }
     }
 
-    protected fun remember(
-        responseKey: String,
-        block: () -> PaymentLookupResponse,
-    ): PaymentLookupResponse {
+    protected fun remember(responseKey: String, block: () -> PaymentLookupResponse): PaymentLookupResponse {
         try {
             val response = block()
             firstResponses[responseKey] = Result.success(response)

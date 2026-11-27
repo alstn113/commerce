@@ -49,10 +49,7 @@ class FaultyTossPayments(clock: Clock) : FakeTossPayments(clock) {
     }
 
     @Synchronized
-    fun resolveCardCompany(
-        orderId: String,
-        approved: Boolean,
-    ) {
+    fun resolveCardCompany(orderId: String, approved: Boolean) {
         val payment = checkNotNull(paymentsByOrderId[orderId])
         check(payment.cardPending)
         payment.cardPending = false
@@ -141,10 +138,7 @@ class FaultyTossPayments(clock: Clock) : FakeTossPayments(clock) {
         return super.getByOrderId(orderId)
     }
 
-    override fun transactions(
-        from: Instant,
-        to: Instant,
-    ): List<TransactionResponse> {
+    override fun transactions(from: Instant, to: Instant): List<TransactionResponse> {
         if (down) {
             throw PgTimeoutException()
         }

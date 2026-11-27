@@ -21,10 +21,7 @@ class ProductQueryRepository(
 ) {
     private val product = QProductEntity.productEntity
 
-    fun decreaseStock(
-        productId: Long,
-        quantity: Int,
-    ): Boolean {
+    fun decreaseStock(productId: Long, quantity: Int): Boolean {
         val update =
             queryFactory
                 .update(product)
@@ -51,10 +48,7 @@ class ProductQueryRepository(
             .associate { tuple -> checkNotNull(tuple.get(product.id)) to checkNotNull(tuple.get(product.price)) }
     }
 
-    fun update(
-        changed: Product,
-        now: Instant,
-    ) {
+    fun update(changed: Product, now: Instant) {
         queryFactory
             .update(product)
             .set(product.name, changed.name)
@@ -83,11 +77,7 @@ class ProductQueryRepository(
             .map { tuple -> tuple.toProduct() }
     }
 
-    fun findOnSale(
-        category: String?,
-        before: Long?,
-        limit: Int,
-    ): List<Product> {
+    fun findOnSale(category: String?, before: Long?, limit: Int): List<Product> {
         return selectProducts()
             .where(
                 product.status.eq(ProductStatus.ON_SALE),
@@ -100,10 +90,7 @@ class ProductQueryRepository(
             .map { tuple -> tuple.toProduct() }
     }
 
-    fun scan(
-        afterId: Long,
-        limit: Int,
-    ): List<Product> {
+    fun scan(afterId: Long, limit: Int): List<Product> {
         return selectProducts()
             .where(product.id.gt(afterId))
             .orderBy(product.id.asc())

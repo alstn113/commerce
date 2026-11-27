@@ -23,10 +23,7 @@ class SearchCursorCodec(private val cursorSignerPort: CursorSignerPort) {
         return "${base64Of(payload)}$SIGNATURE_SEPARATOR${cursorSignerPort.sign(payload)}"
     }
 
-    fun decode(
-        text: String,
-        expectedHash: String,
-    ): SearchCursor {
+    fun decode(text: String, expectedHash: String): SearchCursor {
         val sections = text.split(SIGNATURE_SEPARATOR)
         if (sections.size != SECTION_COUNT) {
             throw InvalidCursorException("cursor has an unexpected shape")

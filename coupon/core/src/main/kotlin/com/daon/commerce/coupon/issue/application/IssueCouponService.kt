@@ -53,11 +53,7 @@ class IssueCouponService(
         return IssuedCouponResult(userCouponId = userCouponId, expiresAt = expiresAt)
     }
 
-    private fun rejectUnlessIssuable(
-        template: CouponTemplate,
-        issueCount: Int,
-        issueKey: String,
-    ) {
+    private fun rejectUnlessIssuable(template: CouponTemplate, issueCount: Int, issueKey: String) {
         val existingCouponId = userCouponRepository.findIdByIssueKey(issueKey)
         if (existingCouponId != null) {
             throw CouponAlreadyIssuedException(existingCouponId)

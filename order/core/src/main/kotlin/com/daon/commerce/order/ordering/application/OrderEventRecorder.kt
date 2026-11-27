@@ -8,17 +8,10 @@ import org.springframework.stereotype.Component
 import java.time.Clock
 
 @Component
-class OrderEventRecorder(
-    private val orderEventRepository: OrderEventRepository,
-    private val clock: Clock,
-) {
+class OrderEventRecorder(private val orderEventRepository: OrderEventRepository, private val clock: Clock) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    fun record(
-        orderId: Long,
-        userId: Long,
-        event: OrderEvent,
-    ) {
+    fun record(orderId: Long, userId: Long, event: OrderEvent) {
         orderEventRepository.record(
             orderId = orderId,
             userId = userId,
@@ -27,10 +20,7 @@ class OrderEventRecorder(
         )
     }
 
-    fun itemsOf(
-        orderId: Long,
-        quantities: Map<Long, Int>,
-    ): List<OrderEventItem>? {
+    fun itemsOf(orderId: Long, quantities: Map<Long, Int>): List<OrderEventItem>? {
         if (quantities.size > MAX_ITEMS) {
             log.warn("order event items omitted order={} products={}", orderId, quantities.size)
             return null

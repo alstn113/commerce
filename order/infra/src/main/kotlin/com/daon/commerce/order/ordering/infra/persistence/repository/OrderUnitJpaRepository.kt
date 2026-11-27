@@ -37,10 +37,7 @@ interface OrderUnitJpaRepository : JpaRepository<OrderUnitEntity, Long> {
         where orderUnit.id = :id
         """,
     )
-    fun applyDiscount(
-        id: Long,
-        discount: Long,
-    ): Int
+    fun applyDiscount(id: Long, discount: Long): Int
 
     @Modifying
     @Query(
@@ -50,8 +47,5 @@ interface OrderUnitJpaRepository : JpaRepository<OrderUnitEntity, Long> {
         where orderUnit.id in :ids
         """,
     )
-    fun cancel(
-        ids: List<Long>,
-        now: Instant,
-    ): Int
+    fun cancel(ids: List<Long>, now: Instant): Int
 }

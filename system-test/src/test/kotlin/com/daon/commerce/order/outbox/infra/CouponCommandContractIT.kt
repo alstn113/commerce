@@ -22,10 +22,7 @@ class CouponCommandContractIT : AbstractIntegrationTest() {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("commands")
-    fun `주문이 발행하는 명령은 v1 fixture와 같은 JSON이고 토픽과 키와 본문에 대한 서명 헤더를 싣는다`(
-        fixture: String,
-        command: CouponCommand,
-    ) {
+    fun `주문이 발행하는 명령은 v1 fixture와 같은 JSON이고 토픽과 키와 본문에 대한 서명 헤더를 싣는다`(fixture: String, command: CouponCommand) {
         val objectMapper = jacksonObjectMapper()
         val expected = checkNotNull(
             javaClass.getResource("/contracts/coupon-usage-commands/v1/$fixture.json"),

@@ -14,10 +14,7 @@ data class ProductIndexDocument(
     val indexedAt: Long,
 ) {
     companion object {
-        fun of(
-            document: ProductDocument,
-            indexedAt: Instant,
-        ): ProductIndexDocument {
+        fun of(document: ProductDocument, indexedAt: Instant): ProductIndexDocument {
             return ProductIndexDocument(
                 productId = document.productId,
                 name = document.name,

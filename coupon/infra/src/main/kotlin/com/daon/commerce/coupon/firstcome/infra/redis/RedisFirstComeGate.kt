@@ -97,11 +97,7 @@ class RedisFirstComeGate(private val stringRedisTemplate: StringRedisTemplate) :
         return takenCount == 0L || stringRedisTemplate.hasKey(FirstComeRedisKeys.entries(templateId)) == true
     }
 
-    override fun enter(
-        templateId: Long,
-        userId: Long,
-        now: Instant,
-    ): Entry {
+    override fun enter(templateId: Long, userId: Long, now: Instant): Entry {
         val reply =
             stringRedisTemplate.execute(
                 enterScript,

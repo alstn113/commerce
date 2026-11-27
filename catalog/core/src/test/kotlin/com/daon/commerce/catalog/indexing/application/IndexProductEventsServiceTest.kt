@@ -20,11 +20,7 @@ import java.time.Instant
 
 class IndexProductEventsServiceTest :
     DescribeSpec({
-        fun eventOf(
-            productId: Long,
-            version: Long,
-            offset: Long = version,
-        ): ProductEventRecord {
+        fun eventOf(productId: Long, version: Long, offset: Long = version): ProductEventRecord {
             return ProductEventRecord(
                 document = ProductDocument(
                     productId = productId,

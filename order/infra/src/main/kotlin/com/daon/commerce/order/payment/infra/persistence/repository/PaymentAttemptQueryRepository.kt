@@ -51,11 +51,7 @@ class PaymentAttemptQueryRepository(private val queryFactory: JPAQueryFactory) {
         return update.execute() == 1L
     }
 
-    fun revertUnsent(
-        id: String,
-        untouchedBefore: Instant,
-        now: Instant,
-    ): Boolean {
+    fun revertUnsent(id: String, untouchedBefore: Instant, now: Instant): Boolean {
         val update =
             queryFactory
                 .update(attempt)
@@ -69,11 +65,7 @@ class PaymentAttemptQueryRepository(private val queryFactory: JPAQueryFactory) {
         return update.execute() == 1L
     }
 
-    fun approve(
-        id: String,
-        from: AttemptStatus,
-        now: Instant,
-    ): Boolean {
+    fun approve(id: String, from: AttemptStatus, now: Instant): Boolean {
         val update =
             queryFactory
                 .update(attempt)
@@ -109,10 +101,7 @@ class PaymentAttemptQueryRepository(private val queryFactory: JPAQueryFactory) {
             .map { tuple -> tuple.toInternalPayment(canceledSum) }
     }
 
-    fun canceledBetween(
-        from: Instant,
-        to: Instant,
-    ): List<String> {
+    fun canceledBetween(from: Instant, to: Instant): List<String> {
         return queryFactory
             .select(order.activeAttemptId)
             .distinct()
@@ -124,11 +113,7 @@ class PaymentAttemptQueryRepository(private val queryFactory: JPAQueryFactory) {
             .filterNotNull()
     }
 
-    fun netBetween(
-        id: String,
-        from: Instant,
-        to: Instant,
-    ): Long {
+    fun netBetween(id: String, from: Instant, to: Instant): Long {
         val canceledSum = canceledPaid(unit.canceledAt.goe(from).and(unit.canceledAt.lt(to)))
         val tuple =
             queryFactory

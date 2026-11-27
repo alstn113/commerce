@@ -76,17 +76,11 @@ class OpenSearchClientSmokeIT : AbstractCatalogIntegrationTest() {
         openSearchClient.indices().create { request -> request.index(name).settings(settings).mappings(mappings) }
     }
 
-    private fun parserOf(
-        json: String,
-        mapper: JsonpMapper,
-    ): JsonParser {
+    private fun parserOf(json: String, mapper: JsonpMapper): JsonParser {
         return mapper.jsonProvider().createParser(StringReader(json))
     }
 
-    private fun indexDocument(
-        version: Long,
-        name: String,
-    ): BulkResponse {
+    private fun indexDocument(version: Long, name: String): BulkResponse {
         return openSearchClient.bulk { request ->
             request
                 .refresh(Refresh.True)

@@ -9,10 +9,7 @@ import org.springframework.web.client.RestClient
 import org.springframework.web.client.RestClientException
 import java.time.Duration
 
-class RestCouponClient(
-    baseUrl: String,
-    internalServiceToken: String,
-) : CouponClient {
+class RestCouponClient(baseUrl: String, internalServiceToken: String) : CouponClient {
     private val log = LoggerFactory.getLogger(javaClass)
     private val restClient = RestClient
         .builder()
@@ -25,10 +22,7 @@ class RestCouponClient(
             },
         ).build()
 
-    override fun post(
-        path: String,
-        body: Any,
-    ): ResponseEntity<CouponUsageResponse> {
+    override fun post(path: String, body: Any): ResponseEntity<CouponUsageResponse> {
         try {
             val response = restClient
                 .post()

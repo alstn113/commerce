@@ -1,6 +1,3 @@
 package com.daon.commerce.coupon.firstcome.application.dto
 
-data class EnterFirstComeCommand(
-    val templateId: Long,
-    val userId: Long,
-)
+data class EnterFirstComeCommand(val templateId: Long, val userId: Long)

@@ -286,10 +286,7 @@ private fun findBuildScripts(rootDirectory: File): List<SourceFile> {
         .toList()
 }
 
-private fun readSourceFile(
-    rootDirectory: File,
-    file: File,
-): SourceFile {
+private fun readSourceFile(rootDirectory: File, file: File): SourceFile {
     return SourceFile(
         path = file.relativeTo(rootDirectory).path,
         lines = blankRawStrings(file.readLines()),
@@ -344,10 +341,7 @@ private fun findExpressionBodyLines(lines: List<String>): List<Int> {
     }
 }
 
-private fun hasExpressionBody(
-    codeLines: List<String>,
-    startLineIndex: Int,
-): Boolean {
+private fun hasExpressionBody(codeLines: List<String>, startLineIndex: Int): Boolean {
     var depth = 0
     var opened = false
     for (lineIndex in startLineIndex until codeLines.size) {

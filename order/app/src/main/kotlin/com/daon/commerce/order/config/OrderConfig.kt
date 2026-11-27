@@ -79,10 +79,7 @@ class OrderConfig {
     @Bean
     @Profile("local", "test")
     @ConditionalOnMissingBean
-    fun tossPayments(
-        clock: Clock,
-        commerceProperties: CommerceProperties,
-    ): FakeTossPayments {
+    fun tossPayments(clock: Clock, commerceProperties: CommerceProperties): FakeTossPayments {
         return FakeTossPayments(
             clock = clock,
             latency = commerceProperties.fakePgLatency,

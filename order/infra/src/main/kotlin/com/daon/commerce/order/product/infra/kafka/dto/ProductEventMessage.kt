@@ -13,11 +13,7 @@ data class ProductEventMessage(
     val data: ProductSnapshotMessage,
 ) {
     companion object {
-        fun of(
-            eventId: String,
-            event: ProductEvent,
-            occurredAt: Instant,
-        ): ProductEventMessage {
+        fun of(eventId: String, event: ProductEvent, occurredAt: Instant): ProductEventMessage {
             return ProductEventMessage(
                 type = ProductEventType.of(event),
                 eventId = eventId,

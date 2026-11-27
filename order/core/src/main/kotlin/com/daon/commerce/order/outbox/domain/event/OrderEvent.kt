@@ -32,8 +32,5 @@ sealed class OrderEvent {
         val reason = "SUPERSEDED"
     }
 
-    data class CouponCompensated(
-        val couponId: Long,
-        val expiresAt: String,
-    ) : OrderEvent()
+    data class CouponCompensated(val couponId: Long, val expiresAt: String) : OrderEvent()
 }

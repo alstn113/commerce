@@ -24,11 +24,7 @@ class OrderRankingStub : AutoCloseable {
         val status: ProductStatus = ProductStatus.ON_SALE,
     )
 
-    data class StubOrder(
-        val attemptId: String,
-        val approvedAt: Instant,
-        val items: List<SoldItem>,
-    )
+    data class StubOrder(val attemptId: String, val approvedAt: Instant, val items: List<SoldItem>)
 
     data class SalesRequest(
         val from: Instant,
@@ -78,11 +74,7 @@ class OrderRankingStub : AutoCloseable {
         onSalesRequest = {}
     }
 
-    fun product(
-        productId: Long,
-        status: ProductStatus = ProductStatus.ON_SALE,
-        price: Long = DEFAULT_PRICE,
-    ) {
+    fun product(productId: Long, status: ProductStatus = ProductStatus.ON_SALE, price: Long = DEFAULT_PRICE) {
         products[productId] = StubProduct(productId = productId, name = "상품 $productId", price = price, status = status)
     }
 
@@ -90,10 +82,7 @@ class OrderRankingStub : AutoCloseable {
         server.stop(0)
     }
 
-    private fun handle(
-        exchange: HttpExchange,
-        respond: () -> Unit,
-    ) {
+    private fun handle(exchange: HttpExchange, respond: () -> Unit) {
         try {
             val token = exchange.requestHeaders.getFirst("X-Internal-Service-Token")
             if (token != Env.internalServiceToken) {
@@ -159,10 +148,7 @@ class OrderRankingStub : AutoCloseable {
         send(exchange, STATUS_OK, body)
     }
 
-    private fun isAfter(
-        order: StubOrder,
-        position: Pair<Instant, String>,
-    ): Boolean {
+    private fun isAfter(order: StubOrder, position: Pair<Instant, String>): Boolean {
         return order.approvedAt.isAfter(position.first) ||
             (order.approvedAt == position.first && order.attemptId > position.second)
     }
@@ -188,11 +174,7 @@ class OrderRankingStub : AutoCloseable {
             }
     }
 
-    private fun send(
-        exchange: HttpExchange,
-        status: Int,
-        body: String,
-    ) {
+    private fun send(exchange: HttpExchange, status: Int, body: String) {
         val bytes = body.toByteArray(Charsets.UTF_8)
         exchange.responseHeaders.add("Content-Type", "application/json")
         exchange.sendResponseHeaders(status, bytes.size.toLong())

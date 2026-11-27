@@ -24,10 +24,7 @@ class ProductReadLimitHandler(productReadPolicy: ProductReadPolicy) {
         return run(searchSlots, block)
     }
 
-    private fun <T> run(
-        slots: Semaphore,
-        block: () -> T,
-    ): T {
+    private fun <T> run(slots: Semaphore, block: () -> T): T {
         if (!slots.tryAcquire()) {
             throw ProductReadBusyException()
         }

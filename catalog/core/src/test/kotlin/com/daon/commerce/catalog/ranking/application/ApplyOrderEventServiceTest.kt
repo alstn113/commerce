@@ -23,10 +23,7 @@ class ApplyOrderEventServiceTest :
         val window = RankingPolicyFixture.standard().window
         val soldItems = listOf(SoldItem(productId = 101, quantity = 2))
 
-        fun commandOf(
-            paidAt: Instant?,
-            items: List<SoldItem>? = soldItems,
-        ): ApplyOrderEventCommand {
+        fun commandOf(paidAt: Instant?, items: List<SoldItem>? = soldItems): ApplyOrderEventCommand {
             return ApplyOrderEventCommand(
                 eventId = "event-1",
                 direction = SaleDirection.SOLD,

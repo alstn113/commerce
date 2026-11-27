@@ -6,8 +6,5 @@ import java.time.Instant
 interface PgCancelRequestRepository {
     fun record(request: PgCancelRequest): PgCancelRequest
 
-    fun markDone(
-        key: String,
-        now: Instant,
-    )
+    fun markDone(key: String, now: Instant)
 }
