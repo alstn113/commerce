@@ -2,18 +2,17 @@ package commerce.order.payment.application
 
 import commerce.order.order.application.exception.OrderNotFoundException
 import commerce.order.order.application.port.OrderRepository
-import commerce.order.order.domain.OrderStatus
 import commerce.order.outbox.application.port.CouponPort
 import commerce.order.outbox.domain.ReleaseReason
 import commerce.order.outbox.domain.ReserveResult
 import commerce.order.outbox.domain.usageIdOf
-import commerce.order.payment.application.dto.Attempt
 import commerce.order.payment.application.dto.PayResult
 import commerce.order.payment.application.exception.AttemptInProgressException
 import commerce.order.payment.application.exception.OrderExpiredException
 import commerce.order.payment.application.exception.OrderNotPayableException
 import commerce.order.payment.application.port.PaymentAttemptRepository
 import commerce.order.payment.domain.AttemptStatus
+import commerce.order.payment.domain.PaymentAttempt
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
@@ -34,7 +33,7 @@ class PreparePaymentService(
 ) {
     operator fun invoke(orderId: Long, userId: Long, userCouponId: Long?): PayResult {
         val (a, total) = openAttempt(orderId, userId, userCouponId)
-        if (a.status == AttemptStatus.READY) return PayResult(200, "READY", a.id, a.amount) // 결제창 재진입: 같은 시도
+        if (a.isReady) return PayResult(200, "READY", a.id, a.amount) // 결제창 재진입: 같은 시도
         var discount = 0L
         if (userCouponId != null) {
             when (val r = coupon.reserve(userCouponId, orderId, a.id, userId, total)) {
@@ -66,18 +65,18 @@ class PreparePaymentService(
      * 주문 행을 잠그고 "닫히지 않은 시도가 없을 때만" 새 시도를 엽니다(51 §2: 한 주문에 활성 시도 하나).
      * 같은 쿠폰의 READY 시도가 있으면 그것을 돌려줍니다.
      */
-    private fun openAttempt(orderId: Long, userId: Long, userCouponId: Long?): Pair<Attempt, Long> = tx.execute {
+    private fun openAttempt(orderId: Long, userId: Long, userCouponId: Long?): Pair<PaymentAttempt, Long> = tx.execute {
         val o = orders.lock(orderId, userId) ?: throw OrderNotFoundException()
         val now = clock.instant()
-        if (o.status != OrderStatus.PENDING) throw OrderNotPayableException()
-        if (!o.payDeadline.isAfter(now)) throw OrderExpiredException()
+        if (!o.isPayable) throw OrderNotPayableException()
+        if (o.isExpiredAt(now)) throw OrderExpiredException()
         attempts.openAttempts(orderId).firstOrNull()?.let {
-            if (it.status == AttemptStatus.READY && it.userCouponId == userCouponId) return@execute it to o.total
+            if (it.reusableFor(userCouponId)) return@execute it to o.total
             throw AttemptInProgressException()
         }
         val id = UUID.randomUUID().toString()
         val usageId = userCouponId?.let { usageIdOf(id, it) }
         attempts.create(id, orderId, userCouponId, usageId, now)
-        Attempt(id, orderId, AttemptStatus.RESERVING, userCouponId, usageId, 0, null) to o.total
+        PaymentAttempt(id, orderId, AttemptStatus.RESERVING, userCouponId, usageId, 0, null) to o.total
     }!!
 }

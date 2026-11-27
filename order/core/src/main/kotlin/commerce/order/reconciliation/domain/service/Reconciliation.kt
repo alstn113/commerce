@@ -1,8 +1,10 @@
-package commerce.order.reconciliation.domain
+package commerce.order.reconciliation.domain.service
 
 import commerce.order.payment.domain.AttemptStatus
 import commerce.order.payment.domain.PaymentOutcome
 import commerce.order.payment.domain.PgPayment
+import commerce.order.reconciliation.domain.OurPayment
+import commerce.order.reconciliation.domain.ReconIssue
 
 /** 거래 대사 판단. DB·PG를 모르는 순수 함수라 표를 단위 테스트로 확인합니다. null = 일치. */
 object Reconciliation {

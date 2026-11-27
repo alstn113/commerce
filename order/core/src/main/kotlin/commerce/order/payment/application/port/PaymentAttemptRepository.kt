@@ -1,7 +1,7 @@
 package commerce.order.payment.application.port
 
-import commerce.order.payment.application.dto.Attempt
 import commerce.order.payment.domain.AttemptStatus
+import commerce.order.payment.domain.PaymentAttempt
 import commerce.order.reconciliation.application.dto.StuckAttempt
 import commerce.order.reconciliation.domain.OurPayment
 import java.time.Instant
@@ -9,10 +9,10 @@ import java.time.Instant
 // 저장소 포트. 조건부 전이는 이름으로 드러내고 성공 여부(Boolean)를 돌려줍니다: 경쟁하면 한쪽만 true.
 interface PaymentAttemptRepository {
     fun create(id: String, orderId: Long, userCouponId: Long?, usageId: String?, now: Instant)
-    fun openAttempts(orderId: Long): List<Attempt>
-    fun attemptsOf(orderId: Long, statuses: Set<AttemptStatus>): List<Attempt>
-    fun lock(id: String): Attempt?
-    fun find(id: String): Attempt?
+    fun openAttempts(orderId: Long): List<PaymentAttempt>
+    fun attemptsOf(orderId: Long, statuses: Set<AttemptStatus>): List<PaymentAttempt>
+    fun lock(id: String): PaymentAttempt?
+    fun find(id: String): PaymentAttempt?
     /** from 상태일 때만 to로. 두 경로가 겹쳐도 한쪽만 true(해제를 두 번 쓰지 않게). */
     fun move(id: String, from: Set<AttemptStatus>, to: AttemptStatus, now: Instant): Boolean
     fun ready(id: String, discount: Long, amount: Long, now: Instant): Boolean

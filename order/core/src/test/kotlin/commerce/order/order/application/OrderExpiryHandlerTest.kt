@@ -19,6 +19,7 @@ import commerce.order.payment.application.dto.*
 import commerce.order.payment.application.exception.*
 import commerce.order.payment.application.port.*
 import commerce.order.payment.domain.AttemptStatus
+import commerce.order.payment.domain.PaymentAttempt
 import commerce.order.product.application.port.*
 import commerce.order.reconciliation.application.dto.*
 import commerce.order.reconciliation.application.port.*
@@ -39,7 +40,7 @@ class OrderExpiryHandlerTest : DescribeSpec({
             val outbox = mockk<CouponOutboxRepository>(relaxed = true)
             val attempts = mockk<PaymentAttemptRepository>(relaxed = true)
             // 만료 배치는 잠그지 않고 읽으므로 RESERVING을 봅니다. 그사이 결제 준비가 READY로 커밋했습니다.
-            every { attempts.attemptsOf(1, any()) } returns listOf(Attempt("a", 1, AttemptStatus.RESERVING, 9, "a_9", 0, null))
+            every { attempts.attemptsOf(1, any()) } returns listOf(PaymentAttempt("a", 1, AttemptStatus.RESERVING, 9, "a_9", 0, null))
             val from = slot<Set<AttemptStatus>>()
             every { attempts.move("a", capture(from), AttemptStatus.RELEASING, now) } answers { AttemptStatus.READY in from.captured }
 

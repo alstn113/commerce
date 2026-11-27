@@ -64,7 +64,7 @@ class ReconcileSettlementsService(
         }
         val runId = runs.startRun(KIND, from, to, clock.instant())
         var mismatched = 0
-        rows.filter { it.payOut != it.amount - it.fees }.forEach {
+        rows.filter { !it.payOutConsistent }.forEach {
             mismatched++
             runs.addItem(runId, ReconItem(it.attemptId, ReconIssue.PAYOUT_INCONSISTENT, "-", it.toString(), "사람 확인"), clock.instant())
         }

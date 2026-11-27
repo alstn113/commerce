@@ -5,8 +5,8 @@ import commerce.order.cart.application.dto.CartLine
 import commerce.order.common.infra.persistence.lastId
 import commerce.order.common.infra.persistence.ts
 import commerce.order.order.application.dto.HeldOrder
-import commerce.order.order.application.dto.LockedOrder
-import commerce.order.order.application.dto.OrderUnit
+import commerce.order.order.domain.Order
+import commerce.order.order.domain.OrderUnit
 import commerce.order.order.application.dto.OrderUnitView
 import commerce.order.order.application.dto.OrderView
 import commerce.order.order.application.dto.PaidOrder
@@ -36,10 +36,10 @@ class JdbcOrderRepository(private val db: JdbcClient) : OrderRepository {
         return orderId
     }
 
-    override fun lock(orderId: Long, userId: Long?): LockedOrder? =
+    override fun lock(orderId: Long, userId: Long?): Order? =
         db.sql("SELECT id, user_id, status, total_amount, pay_deadline FROM orders WHERE id = ? AND (? IS NULL OR user_id = ?) FOR UPDATE")
             .params(listOf(orderId, userId, userId)).query { rs, _ ->
-                LockedOrder(rs.getLong(1), rs.getLong(2), OrderStatus.valueOf(rs.getString(3)), rs.getLong(4), rs.getTimestamp(5).toInstant())
+                Order(rs.getLong(1), rs.getLong(2), OrderStatus.valueOf(rs.getString(3)), rs.getLong(4), rs.getTimestamp(5).toInstant())
             }.optional().orElse(null)
 
     override fun userIdOf(orderId: Long) = db.sql("SELECT user_id FROM orders WHERE id = ?").param(orderId).query(Long::class.java).single()

@@ -3,16 +3,16 @@ package commerce.order.order.application.port
 import commerce.order.cancel.domain.CancelFault
 import commerce.order.cart.application.dto.CartLine
 import commerce.order.order.application.dto.HeldOrder
-import commerce.order.order.application.dto.LockedOrder
-import commerce.order.order.application.dto.OrderUnit
 import commerce.order.order.application.dto.OrderView
 import commerce.order.order.application.dto.PaidOrder
+import commerce.order.order.domain.Order
+import commerce.order.order.domain.OrderUnit
 import java.time.Instant
 
 interface OrderRepository {
     fun insert(userId: Long, total: Long, payDeadline: Instant, lines: List<CartLine>, now: Instant): Long
     /** 주문 행 잠금. 잠금 순서는 어디서나 orders → payment_attempts. */
-    fun lock(orderId: Long, userId: Long? = null): LockedOrder?
+    fun lock(orderId: Long, userId: Long? = null): Order?
     fun userIdOf(orderId: Long): Long
     fun paidAmount(orderId: Long): Long
     fun view(orderId: Long): OrderView?

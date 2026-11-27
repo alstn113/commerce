@@ -17,8 +17,7 @@ import java.time.Clock
 class AttemptReleaseHandler(private val attempts: PaymentAttemptRepository, private val outbox: CouponOutboxRepository, private val clock: Clock) {
     fun release(orderId: Long, attemptId: String, usageId: String?, from: Set<AttemptStatus>, reason: ReleaseReason) {
         val now = clock.instant()
-        val to = if (usageId == null) AttemptStatus.CLOSED else AttemptStatus.RELEASING
-        if (attempts.move(attemptId, from, to, now) && usageId != null) {
+        if (attempts.move(attemptId, from, AttemptStatus.afterRelease(usageId), now) && usageId != null) {
             outbox.enqueue(orderId, usageId, CouponCommand.Release(reason), now)
         }
     }

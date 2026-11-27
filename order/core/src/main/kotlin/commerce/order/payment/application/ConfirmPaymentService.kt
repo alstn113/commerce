@@ -6,7 +6,7 @@ import commerce.order.payment.application.exception.AttemptNotFoundException
 import commerce.order.payment.application.port.PaymentAttemptRepository
 import commerce.order.payment.application.port.PaymentGatewayPort
 import commerce.order.payment.domain.AttemptStatus
-import commerce.order.payment.domain.DiscountAllocator
+import commerce.order.payment.domain.service.DiscountAllocator
 import commerce.order.payment.domain.PaymentOutcome
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionTemplate
@@ -40,9 +40,8 @@ class ConfirmPaymentService(
     private fun startPaying(orderId: Long, userId: Long, attemptId: String, paymentKey: String, amount: Long): PayResult? = tx.execute {
         orders.lock(orderId, userId) ?: throw AttemptNotFoundException() // 잠금 순서 orders → attempts
         val a = attempts.lock(attemptId)?.takeIf { it.orderId == orderId } ?: throw AttemptNotFoundException()
-        if (a.status != AttemptStatus.READY) return@execute PayResult(409, "ATTEMPT_NOT_READY", attemptId)
-        // successUrl의 amount는 클라이언트가 바꿀 수 있으므로 서버가 저장한 금액과 대조합니다(토스 위젯 연동 가이드).
-        if (a.amount != amount) return@execute PayResult(400, "AMOUNT_TAMPERED", attemptId)
+        if (!a.isReady) return@execute PayResult(409, "ATTEMPT_NOT_READY", attemptId)
+        if (!a.amountMatches(amount)) return@execute PayResult(400, "AMOUNT_TAMPERED", attemptId)
         val now = clock.instant()
         if (!orders.startPaying(orderId, attemptId, a.discount, now)) return@execute PayResult(409, "ORDER_EXPIRED", attemptId) // 시도는 READY로 남고 배치가 해제
         attempts.startPaying(attemptId, paymentKey, now)

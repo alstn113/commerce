@@ -1,7 +1,7 @@
 package commerce.order.payment.infra.persistence
 
 import commerce.order.common.infra.persistence.ts
-import commerce.order.payment.application.dto.Attempt
+import commerce.order.payment.domain.PaymentAttempt
 import commerce.order.payment.application.port.PaymentAttemptRepository
 import commerce.order.payment.domain.AttemptStatus
 import commerce.order.reconciliation.application.dto.StuckAttempt
@@ -14,7 +14,7 @@ import java.time.Instant
 @Repository
 class JdbcPaymentAttemptRepository(private val db: JdbcClient) : PaymentAttemptRepository {
     private val cols = "id, order_id, status, user_coupon_id, usage_id, discount, amount"
-    private fun map(rs: ResultSet) = Attempt(
+    private fun map(rs: ResultSet) = PaymentAttempt(
         rs.getString(1), rs.getLong(2), AttemptStatus.valueOf(rs.getString(3)), rs.getObject(4)?.let { (it as Number).toLong() },
         rs.getString(5), rs.getLong(6), rs.getObject(7)?.let { (it as Number).toLong() },
     )

@@ -12,4 +12,9 @@ enum class AttemptStatus {
 
     /** PG 결론을 반영할 수 있는 상태(요청 스레드·대조·웹훅이 겹쳐도 한 번만 반영) */
     val awaitingPgResult get() = this in setOf(PAYING, UNKNOWN, MANUAL_REVIEW)
+
+    companion object {
+        /** 해제할 쿠폰이 있으면 해제 확인을 기다리고(RELEASING), 없으면 바로 닫습니다(CLOSED). */
+        fun afterRelease(usageId: String?) = if (usageId == null) CLOSED else RELEASING
+    }
 }

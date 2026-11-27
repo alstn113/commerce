@@ -1,8 +1,10 @@
-package commerce.order.reconciliation.domain
+package commerce.order.reconciliation.domain.service
 
 import commerce.order.payment.domain.AttemptStatus
 import commerce.order.payment.domain.PaymentOutcome
 import commerce.order.payment.domain.PgPayment
+import commerce.order.reconciliation.domain.OurPayment
+import commerce.order.reconciliation.domain.ReconIssue
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import java.time.Instant

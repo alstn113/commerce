@@ -11,7 +11,7 @@ import commerce.order.payment.domain.PgTransaction
 import commerce.order.reconciliation.application.dto.ReconItem
 import commerce.order.reconciliation.application.port.ReconciliationRepository
 import commerce.order.reconciliation.domain.ReconIssue
-import commerce.order.reconciliation.domain.Reconciliation
+import commerce.order.reconciliation.domain.service.Reconciliation
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import java.time.Clock

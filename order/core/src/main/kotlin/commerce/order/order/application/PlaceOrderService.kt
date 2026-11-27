@@ -4,6 +4,7 @@ import commerce.order.cart.application.port.CartRepository
 import commerce.order.order.application.exception.CartEmptyException
 import commerce.order.order.application.exception.OutOfStockException
 import commerce.order.order.application.port.OrderRepository
+import commerce.order.order.domain.service.StockAvailabilityPolicy
 import commerce.order.payment.application.PaymentPolicy
 import commerce.order.product.application.port.ProductRepository
 import org.springframework.stereotype.Service
@@ -39,7 +40,7 @@ class PlaceOrderService(
         // ① 잠그기 전 거르기: 잠금 없이 읽어 모자라면 바로 품절. 품절 뒤 몰린 요청이 잠금 줄에 서지 않습니다.
         //    (늦게 반영된 취소 때문에 드물게 "품절"이 일찍 나올 수 있지만, 팔면 안 되는 것을 파는 일은 없음: 판정은 ③)
         val stock = products.stockOf(lines.map { it.productId })
-        if (lines.any { (stock[it.productId] ?: 0) + (returning[it.productId] ?: 0) < it.quantity }) throw OutOfStockException()
+        if (!StockAvailabilityPolicy.canFulfill(lines.associate { it.productId to it.quantity }, stock, returning)) throw OutOfStockException()
         // ② 주문 행 쓰기(수량마다 한 행)는 잠그기 전에. 같은 트랜잭션이라 ③에서 품절이면 함께 롤백됩니다.
         val orderId = orders.insert(userId, lines.sumOf { it.price * it.quantity }, now.plus(policy.payLimit), lines, now)
         // ③ 이전 주문의 재고 반환과 새 주문의 차감이 건드릴 상품 전부를 ID 순서로 한 번에 잠그고 차감.

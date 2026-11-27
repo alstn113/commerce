@@ -4,6 +4,7 @@ import commerce.order.cancel.application.exception.BadCancelQuantityException
 import commerce.order.cancel.application.exception.NothingToCancelException
 import commerce.order.cancel.application.exception.OrderNotCancelableException
 import commerce.order.cancel.domain.CancelFault
+import commerce.order.cancel.domain.service.CancelUnitSelector
 import commerce.order.order.application.port.OrderRepository
 import commerce.order.outbox.application.OrderEventRecorder
 import commerce.order.outbox.application.port.CouponOutboxRepository
@@ -33,16 +34,12 @@ class CancelOrderService(
 ) {
     /** @param quantities itemId → 취소 수량. null이면 남은 전체. @return 환불액 */
     operator fun invoke(orderId: Long, userId: Long, quantities: Map<Long, Int>?, fault: CancelFault): Long {
-        val reason = if (fault == CancelFault.SELLER) "판매자 사정" else "고객 요청"
+        val reason = fault.pgReason
         // 1) 잠그고 고른 수량의 취소 요청을 기록한 뒤 커밋: 토스를 부르기 전에 "보낸다"가 남습니다.
         val plan = tx.execute {
             val paid = orders.lockPaid(orderId, userId) ?: throw OrderNotCancelableException()
             val active = orders.activeUnits(orderId)
-            val chosen = quantities?.flatMap { (itemId, qty) ->
-                val units = active.filter { it.itemId == itemId }
-                if (qty <= 0 || units.size < qty) throw BadCancelQuantityException()
-                units.takeLast(qty) // 뒤 수량부터(어느 수량이든 저장된 실결제액을 환불하므로 결과는 같음)
-            } ?: active
+            val chosen = CancelUnitSelector.select(active, quantities) ?: throw BadCancelQuantityException()
             if (chosen.isEmpty()) throw NothingToCancelException()
             // 취소 멱등키는 수량 하나마다 하나. 커밋이 실패한 뒤 다른 묶음으로 다시 취소해도 같은 수량은 한 번만 환불됩니다.
             chosen.filter { it.paid > 0 }.forEach { pgCancel.record("cancel:${it.id}", paid.attemptId, paid.paymentKey, it.paid, reason) }

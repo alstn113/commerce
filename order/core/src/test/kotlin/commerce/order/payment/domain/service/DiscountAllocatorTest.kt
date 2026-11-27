@@ -1,4 +1,4 @@
-package commerce.order.payment.domain
+package commerce.order.payment.domain.service
 
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
