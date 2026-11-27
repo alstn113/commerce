@@ -123,24 +123,24 @@ object E2eEnv {
         CatalogContainers.rankingRedis().also { container -> container.start() }
     }
 
-    val catalogUrl: String by lazy {
+    val catalogContext: ServletWebServerApplicationContext by lazy {
         val openSearchUrl = CatalogContainers.urlOf(catalogOpenSearch)
         val rankingRedisPort = catalogRankingRedis.getMappedPort(CatalogContainers.RANKING_REDIS_PORT)
-        baseUrlOf(
-            SpringApplicationBuilder(CatalogApplication::class.java)
-                .properties("spring.config.name=catalog")
-                .profiles(TEST_PROFILE)
-                .run(
-                    "--server.port=$catalogPort",
-                    "--catalog.opensearch.uri=$openSearchUrl",
-                    "--spring.kafka.bootstrap-servers=${kafka.bootstrapServers}",
-                    "--catalog.ranking.order.base-url=${orderUrls.first()}",
-                    "--catalog.order.base-url=${orderUrls.first()}",
-                    "--spring.data.redis.host=${catalogRankingRedis.host}",
-                    "--spring.data.redis.port=$rankingRedisPort",
-                ) as ServletWebServerApplicationContext,
-        )
+        SpringApplicationBuilder(CatalogApplication::class.java)
+            .properties("spring.config.name=catalog")
+            .profiles(TEST_PROFILE)
+            .run(
+                "--server.port=$catalogPort",
+                "--catalog.opensearch.uri=$openSearchUrl",
+                "--spring.kafka.bootstrap-servers=${kafka.bootstrapServers}",
+                "--catalog.ranking.order.base-url=${orderUrls.first()}",
+                "--catalog.order.base-url=${orderUrls.first()}",
+                "--spring.data.redis.host=${catalogRankingRedis.host}",
+                "--spring.data.redis.port=$rankingRedisPort",
+            ) as ServletWebServerApplicationContext
     }
+
+    val catalogUrl: String by lazy { baseUrlOf(catalogContext) }
 
     val gatewayUrl: String = startGateway(
         name = "gateway",
