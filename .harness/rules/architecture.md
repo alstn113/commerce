@@ -9,10 +9,11 @@
 | order | 상품·장바구니·주문, 결제·취소·대사, 쿠폰 명령과 주문 사건 릴레이 | MySQL `order_db`는 JPA + Querydsl을 사용합니다. 조건부 상태 전이는 Querydsl 벌크 갱신, 선점(`FOR UPDATE SKIP LOCKED`)·`INSERT IGNORE`는 네이티브 쿼리입니다. |
 | coupon | 쿠폰 발급·사용, 명령 기록, 선착순 응모·대기열 | MySQL `coupon_db`는 JPA + Querydsl을 사용합니다. 선착순 판정은 Redis Lua로 처리합니다. |
 | notification | 주문 사건 수신, 알림 발송·재시도 | MySQL `notification_db`는 JPA + Querydsl을 사용합니다. |
+| user | 가입·로그인, 액세스 토큰(JWT) 발급, 공개 키(JWKS) 제공 | MySQL `user_db`는 JPA를 사용합니다. 비밀번호는 BCrypt 해시만 저장합니다. |
 
 | 규칙 | 검사 방법 |
 |---|---|
-| 서비스는 각자의 DB를 소유합니다. 다른 서비스와는 HTTP·Kafka로 통신합니다. `system-test`에서 세 서비스를 조립합니다. | Gradle 모듈 설정 검토, 통합 테스트 |
+| 서비스는 각자의 DB를 소유합니다. 다른 서비스와는 HTTP·Kafka로 통신합니다. `system-test`에서 네 서비스를 조립합니다. | Gradle 모듈 설정 검토, 통합 테스트 |
 | `core`는 domain·application을 담습니다. domain은 Kotlin·Java와 자기 서비스의 domain에만 의존합니다. application은 domain·application과 Spring의 stereotype·transaction·dao, SLF4J를 사용합니다. | Gradle 컴파일, `LayerRuleTest` |
 | `infra`는 자기 서비스의 `core`에 의존합니다. `app`은 자기 서비스의 `core`·`infra`를 조립합니다. presentation과 infra 사이의 직접 참조는 금지합니다. | Gradle 컴파일, `LayerRuleTest` |
 | 폴더와 타입의 배치는 [DTO·폴더 배치표](dto.md)를 따릅니다. | `LayerRuleTest`의 모듈·계층 검사, 세부 배치는 리뷰 |
@@ -20,6 +21,17 @@
 | Service 하나는 유스케이스 하나를 맡고 공개 진입점은 `operator fun invoke` 하나입니다. Service·Handler에 다른 Service를 주입하는 대신 공유 조율을 Handler에 둡니다. | 현재 `LayerRuleTest`는 정규식으로 일부 선언과 import·정규명 참조를 검사합니다. `operator`와 선언 형태는 `CodeRuleTest`에 검사를 더해 보강합니다. |
 
 `LayerRuleTest`는 읽은 계층이 비어 있거나 해소된 예외가 허용 목록에 남아 있으면 실패합니다. 기존 위반 허용 목록은 줄여 갑니다. 구문 검사로 확인하기 어려운 실제 타입 의존까지 자동 검사할 필요가 생기면 컴파일 결과를 검사하는 도구 도입을 리뷰에서 판단합니다.
+
+## 인증
+
+| 규칙 | 검사 방법 |
+|---|---|
+| user가 `POST /auth/tokens`에서 RS256 JWT를 발급합니다. `sub` = 사용자 ID, `iss` = `user.token-issuer`, 만료는 `user.access-token-ttl`(기본 15분)입니다. refresh 토큰과 소셜 로그인은 없습니다. 로그인 실패는 이메일이 없어도 비밀번호가 틀려도 같은 401 `INVALID_CREDENTIALS`이고, 없는 이메일도 BCrypt 비교를 한 번 거칩니다. | `UserControllerApiTest`, `IssueAccessTokenServiceTest` |
+| 서명 키는 `user.signing-key`(PKCS#8 PEM, 운영은 비밀 저장소에서 주입)로 받습니다. 비어 있으면 기동 때 새로 만듭니다. 이 경우 재기동하면 이전 토큰이 모두 무효가 되고 인스턴스마다 키가 달라지므로 테스트·로컬에서만 씁니다. 키 ID는 공개 키 지문입니다. | `RsaSigningKeyTest`, 리뷰 |
+| order·coupon·notification은 Spring Security OAuth2 Resource Server로 토큰을 검증합니다. 키는 user의 `/.well-known/jwks.json`(`jwk-set-uri`)에서 받고 `issuer-uri`로 `iss`를 대조합니다. 컨트롤러는 `@CurrentUserId`(토큰 `sub`)로 사용자를 받고 `X-User-Id` 같은 헤더나 경로·본문의 사용자 ID를 믿지 않습니다(`/users/me/...`). | `OrderControllerApiTest`(위조 헤더·서명 변조·만료), `CouponControllerApiTest`, `NotificationControllerApiTest` |
+| 토큰 없이 받는 경로는 `/internal/**`(서비스 사이 호출), 토스페이먼츠 웹훅 `POST /webhooks/toss`, 개발용 `/dev/**`(`commerce.dev-endpoints`일 때만 존재), `/actuator/health/**`, `/error`와 user의 가입·로그인·JWKS뿐입니다. **서비스 사이 경로와 개발용 경로는 네트워크(게이트웨이·서비스 메시·보안 그룹)에서 외부 접근을 막는 것을 전제로 합니다.** 웹훅은 결제 상태를 PG에 다시 조회해 반영하므로 본문을 믿지 않습니다. | 각 서비스 `SecurityConfig` 리뷰 |
+| 인증 실패는 401이고 본문은 각 서비스 `ErrorType.UNAUTHORIZED`(`{"code":"UNAUTHORIZED"}`)입니다. 권한(관리자 역할)은 아직 없어서 상품 등록·쿠폰 템플릿 생성도 로그인한 사용자면 부를 수 있습니다. | API 테스트, 리뷰 |
+| 서비스끼리 모듈을 공유하지 않으므로 보안 설정·`CurrentUserId`·`UnauthorizedEntryPoint`는 서비스마다 둡니다. | `ArchitectureTest`의 서비스 경계 |
 
 ## 현재 전송 계약
 

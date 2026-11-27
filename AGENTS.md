@@ -2,7 +2,7 @@
 
 # commerce 작업 규칙
 
-장바구니에서 쿠폰 결제·취소까지 다루는 주문·쿠폰·알림 서비스입니다. 결제에는 토스페이먼츠 승인 API 모양의 가짜 PG를 사용합니다. Kotlin 2.3, JDK 25, Spring Boot 4.1, MySQL 8.4, Kafka, Redis 7.4를 쓰는 Gradle 멀티 모듈입니다.
+장바구니에서 쿠폰 결제·취소까지 다루는 주문·쿠폰·알림 서비스와, 가입·로그인으로 JWT를 발급하는 사용자 서비스입니다. 결제에는 토스페이먼츠 승인 API 모양의 가짜 PG를 사용합니다. Kotlin 2.3, JDK 25, Spring Boot 4.1, MySQL 8.4, Kafka, Redis 7.4를 쓰는 Gradle 멀티 모듈입니다.
 
 이 파일과 [`.harness/rules/`](.harness/rules/)가 규칙 원본입니다. `CLAUDE.md`는 이 파일을 가리킵니다. `.claude/rules`와 `.agents/rules`는 `.harness/rules/`를 가리킵니다. 규칙을 고칠 때는 원본을 수정합니다.
 
