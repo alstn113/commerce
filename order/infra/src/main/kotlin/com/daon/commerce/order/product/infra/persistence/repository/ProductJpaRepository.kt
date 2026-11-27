@@ -5,6 +5,7 @@ import jakarta.persistence.LockModeType
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Lock
 import org.springframework.data.jpa.repository.Modifying
+import org.springframework.data.jpa.repository.NativeQuery
 import org.springframework.data.jpa.repository.Query
 
 interface ProductJpaRepository : JpaRepository<ProductEntity, Long> {
@@ -18,18 +19,8 @@ interface ProductJpaRepository : JpaRepository<ProductEntity, Long> {
     )
     fun findAllForUpdate(ids: Collection<Long>): List<ProductEntity>
 
-    @Modifying
-    @Query(
-        """
-        update ProductEntity product
-        set product.price = :price
-        where product.id = :id
-        """,
-    )
-    fun updatePrice(
-        id: Long,
-        price: Long,
-    ): Int
+    @NativeQuery("SELECT id FROM products WHERE id = :id FOR UPDATE")
+    fun lockById(id: Long): Long?
 
     @Modifying
     @Query(

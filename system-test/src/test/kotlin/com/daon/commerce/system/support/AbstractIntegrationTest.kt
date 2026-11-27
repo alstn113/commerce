@@ -26,8 +26,9 @@ import com.daon.commerce.order.payment.application.dto.ConfirmPaymentCommand
 import com.daon.commerce.order.payment.application.dto.PayOutcome
 import com.daon.commerce.order.payment.application.dto.PayResult
 import com.daon.commerce.order.payment.application.dto.PreparePaymentCommand
-import com.daon.commerce.order.product.application.ChangeProductPriceService
+import com.daon.commerce.order.product.application.ChangeProductService
 import com.daon.commerce.order.product.application.CreateProductService
+import com.daon.commerce.order.product.application.RelayProductEventsService
 import com.daon.commerce.order.product.application.dto.CreateProductCommand
 import com.daon.commerce.order.reconciliation.application.ReconcilePaymentsService
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
@@ -71,7 +72,7 @@ abstract class AbstractIntegrationTest {
 
     @Autowired lateinit var createProductService: CreateProductService
 
-    @Autowired lateinit var changeProductPriceService: ChangeProductPriceService
+    @Autowired lateinit var changeProductService: ChangeProductService
 
     @Autowired lateinit var addCartItemService: AddCartItemService
 
@@ -99,6 +100,8 @@ abstract class AbstractIntegrationTest {
 
     @Autowired lateinit var relayOrderEventsService: RelayOrderEventsService
 
+    @Autowired lateinit var relayProductEventsService: RelayProductEventsService
+
     @Autowired lateinit var faultyCouponClient: FaultyCouponClient
 
     @Autowired lateinit var faultyCouponCommandPublisher: FaultyCouponCommandPublisher
@@ -108,6 +111,8 @@ abstract class AbstractIntegrationTest {
     @Autowired lateinit var fakeTossPayments: FaultyTossPayments
 
     @Autowired lateinit var faultyEventPublisher: FaultyEventPublisher
+
+    @Autowired lateinit var faultyProductEventPublisher: FaultyProductEventPublisher
 
     @Autowired lateinit var circuitBreakerRegistry: CircuitBreakerRegistry
 
@@ -181,6 +186,7 @@ abstract class AbstractIntegrationTest {
         faultyUsageResultPublisher.reset()
         fakeTossPayments.reset()
         faultyEventPublisher.failNext.set(0)
+        faultyProductEventPublisher.failNext.set(0)
         fakeMessageVendorClient.reset()
         circuitBreakerRegistry.allCircuitBreakers.forEach { circuitBreaker -> circuitBreaker.reset() }
         notificationCircuitBreakerRegistry.allCircuitBreakers.forEach { circuitBreaker -> circuitBreaker.reset() }
@@ -189,12 +195,15 @@ abstract class AbstractIntegrationTest {
     fun product(
         price: Long,
         stock: Int = 100,
+        name: String = "p$price",
+        category: String = "uncategorized",
     ): Long {
         return createProductService(
             CreateProductCommand(
-                name = "p$price",
+                name = name,
                 price = price,
                 stock = stock,
+                category = category,
             ),
         )
     }
@@ -622,6 +631,23 @@ abstract class AbstractIntegrationTest {
             .param(productId)
             .query(Int::class.java)
             .single()
+    }
+
+    fun productVersion(productId: Long): Long {
+        return orderDatabase
+            .sql("SELECT version FROM products WHERE id = ?")
+            .param(productId)
+            .query(Long::class.java)
+            .single()
+    }
+
+    fun productEvents(productId: Long): List<JsonNode> {
+        return orderDatabase
+            .sql("SELECT payload FROM product_events WHERE product_id = ? ORDER BY id")
+            .param(productId)
+            .query(String::class.java)
+            .list()
+            .map { payload -> jacksonObjectMapper().readTree(payload) }
     }
 
     fun units(orderId: Long): List<OrderUnitResult> {

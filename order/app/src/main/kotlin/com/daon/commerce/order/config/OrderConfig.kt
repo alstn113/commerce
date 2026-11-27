@@ -6,6 +6,7 @@ import com.daon.commerce.order.outbox.infra.coupon.CouponClient
 import com.daon.commerce.order.outbox.infra.coupon.RestCouponClient
 import com.daon.commerce.order.outbox.infra.kafka.ORDER_EVENTS_TOPIC
 import com.daon.commerce.order.payment.infra.tosspayments.FakeTossPayments
+import com.daon.commerce.order.product.application.ProductReadPolicy
 import org.apache.kafka.clients.admin.NewTopic
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.context.properties.EnableConfigurationProperties
@@ -16,7 +17,11 @@ import org.springframework.kafka.config.TopicBuilder
 import java.time.Clock
 
 @Configuration
-@EnableConfigurationProperties(CommerceProperties::class, ProductSalesProperties::class)
+@EnableConfigurationProperties(
+    CommerceProperties::class,
+    ProductSalesProperties::class,
+    ProductReadProperties::class,
+)
 class OrderConfig {
     @Bean
     @ConditionalOnMissingBean
@@ -43,6 +48,16 @@ class OrderConfig {
             pageConcurrency = productSalesProperties.pageConcurrency,
             topConcurrency = productSalesProperties.topConcurrency,
             queryTimeout = productSalesProperties.queryTimeout,
+        )
+    }
+
+    @Bean
+    fun productReadPolicy(productReadProperties: ProductReadProperties): ProductReadPolicy {
+        return ProductReadPolicy(
+            lookupConcurrency = productReadProperties.lookupConcurrency,
+            scanConcurrency = productReadProperties.scanConcurrency,
+            searchConcurrency = productReadProperties.searchConcurrency,
+            queryTimeout = productReadProperties.queryTimeout,
         )
     }
 

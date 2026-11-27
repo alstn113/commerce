@@ -14,6 +14,9 @@ class HmacMessageSignerTest :
             File(rootDirectory, "system-test/src/test/resources/contracts/usage-signature/v1/vector.json"),
         )
         val signer = HmacMessageSigner(vector["secret"].asString())
+        val productVector = jacksonObjectMapper().readTree(
+            File(rootDirectory, "system-test/src/test/resources/contracts/product-events/v1/signature-vector.json"),
+        )
 
         describe("메시지 서명") {
             it("쿠폰과 공용인 테스트 벡터와 같은 서명을 만든다") {
@@ -24,6 +27,14 @@ class HmacMessageSignerTest :
                 )
 
                 signature shouldBe vector["signature"].asString()
+            }
+
+            it("상품 사건 토픽의 테스트 벡터와 같은 서명을 만든다") {
+                HmacMessageSigner(productVector["secret"].asString()).sign(
+                    topic = productVector["topic"].asString(),
+                    key = productVector["key"].asString(),
+                    value = productVector["value"].asString(),
+                ) shouldBe productVector["signature"].asString()
             }
 
             it("토픽이나 키나 본문이 하나라도 다르면 서명이 달라진다") {

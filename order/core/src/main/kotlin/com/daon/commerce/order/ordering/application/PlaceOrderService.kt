@@ -34,7 +34,8 @@ class PlaceOrderService(
             .flatMap { pendingOrderId -> orderRepository.activeUnits(pendingOrderId) }
             .groupingBy { unit -> unit.productId }
             .eachCount()
-        val stock = productRepository.stockOf(cartLines.map { line -> line.productId })
+        val productIds = cartLines.map { line -> line.productId }
+        val stock = productRepository.stockOf(productIds)
         val requestedQuantities = cartLines.associate { line -> line.productId to line.quantity }
         val fulfillable = StockAvailabilityPolicy.canFulfill(
             requested = requestedQuantities,
@@ -44,14 +45,16 @@ class PlaceOrderService(
         if (!fulfillable) {
             throw OutOfStockException()
         }
+        productRepository.lockAll((returningQuantities.keys + productIds).toSortedSet())
+        val prices = productRepository.priceOf(productIds)
+        val pricedLines = cartLines.map { line -> line.copy(price = prices.getValue(line.productId)) }
         val orderId = orderRepository.insert(
             userId = userId,
-            total = cartLines.sumOf { line -> line.price * line.quantity },
+            total = pricedLines.sumOf { line -> line.price * line.quantity },
             payDeadline = now.plus(paymentPolicy.payLimit),
-            lines = cartLines,
+            lines = pricedLines,
             now = now,
         )
-        productRepository.lockAll((returningQuantities.keys + cartLines.map { line -> line.productId }).toSortedSet())
         pendingOrderIds.forEach { pendingOrderId ->
             orderExpiryHandler.expire(
                 orderId = pendingOrderId,

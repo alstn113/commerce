@@ -10,7 +10,8 @@ import com.daon.commerce.order.ordering.application.dto.PlaceOrderCommand
 import com.daon.commerce.order.ordering.application.exception.CartEmptyException
 import com.daon.commerce.order.ordering.application.exception.OutOfStockException
 import com.daon.commerce.order.ordering.application.port.OrderRepository
-import com.daon.commerce.order.product.application.dto.ChangeProductPriceCommand
+import com.daon.commerce.order.product.application.dto.ChangeProductCommand
+import com.daon.commerce.order.product.domain.ProductStatus
 import com.daon.commerce.system.support.AbstractIntegrationTest
 import com.daon.commerce.system.support.FaultyTossPayments.Fault
 import com.daon.commerce.system.support.TestClock
@@ -55,8 +56,8 @@ class PlaceOrderServiceIT : AbstractIntegrationTest() {
                 quantity = 2,
             ),
         )
-        changeProductPriceService(
-            ChangeProductPriceCommand(
+        changeProductService(
+            ChangeProductCommand(
                 productId = productId,
                 price = 12_000,
             ),
@@ -334,6 +335,123 @@ class PlaceOrderServiceIT : AbstractIntegrationTest() {
         pool.shutdown()
         listOfNotNull(placingFailure, payingFailure) shouldBe emptyList()
         orderStatus(payingOrderId) shouldBe "PAYING"
+    }
+
+    @Test
+    fun `판매중지된 상품은 주문할 수 없고 재고는 그대로다`() {
+        val productId = product(10_000, stock = 5)
+        addCartItemService(
+            AddCartItemCommand(
+                userId = 1,
+                productId = productId,
+                quantity = 1,
+            ),
+        )
+        changeProductService(
+            ChangeProductCommand(
+                productId = productId,
+                status = ProductStatus.SUSPENDED,
+            ),
+        )
+
+        shouldThrow<OutOfStockException> { placeOrderService(PlaceOrderCommand(userId = 1)) }
+
+        stock(productId) shouldBe 5
+    }
+
+    @Test
+    fun `삭제된 상품은 주문할 수 없다`() {
+        val productId = product(10_000)
+        addCartItemService(
+            AddCartItemCommand(
+                userId = 1,
+                productId = productId,
+                quantity = 1,
+            ),
+        )
+        changeProductService(
+            ChangeProductCommand(
+                productId = productId,
+                status = ProductStatus.DELETED,
+            ),
+        )
+
+        shouldThrow<OutOfStockException> { placeOrderService(PlaceOrderCommand(userId = 1)) }
+    }
+
+    @Test
+    fun `판매가 다시 열린 상품은 다시 주문할 수 있다`() {
+        val productId = product(10_000)
+        changeProductService(
+            ChangeProductCommand(
+                productId = productId,
+                status = ProductStatus.SUSPENDED,
+            ),
+        )
+        changeProductService(
+            ChangeProductCommand(
+                productId = productId,
+                status = ProductStatus.ON_SALE,
+            ),
+        )
+
+        orderOf(1, productId to 1)
+
+        stock(productId) shouldBe 99
+    }
+
+    @Test
+    fun `이미 예약된 주문은 그 뒤에 판매중지해도 승인 시점에 판매 상태를 다시 확인하지 않고 결제된다`() {
+        val productId = product(10_000)
+        val orderId = orderOf(1, productId to 1)
+        changeProductService(
+            ChangeProductCommand(
+                productId = productId,
+                status = ProductStatus.SUSPENDED,
+            ),
+        )
+
+        pay(
+            orderId = orderId,
+            userId = 1,
+        ).code shouldBe "PAID"
+    }
+
+    @Test
+    fun `주문 가격은 상품 잠금을 잡은 뒤 읽으므로 잠금을 기다리는 동안 커밋된 가격 변경을 따른다`() {
+        val productId = product(10_000)
+        addCartItemService(
+            AddCartItemCommand(
+                userId = 1,
+                productId = productId,
+                quantity = 2,
+            ),
+        )
+        val changing = CountDownLatch(1)
+        val commit = CountDownLatch(1)
+        val pool = Executors.newFixedThreadPool(2)
+        val changed = pool.submit<Unit> {
+            transactionTemplate.execute {
+                changeProductService(
+                    ChangeProductCommand(
+                        productId = productId,
+                        price = 15_000,
+                    ),
+                )
+                changing.countDown()
+                commit.await()
+            }
+        }
+        changing.await()
+        val placing = pool.submit<Long> { placeOrderService(PlaceOrderCommand(userId = 1)) }
+        eventually(10_000) { (lockWaiters("products") > 0) shouldBe true }
+        commit.countDown()
+
+        changed.get(30, TimeUnit.SECONDS)
+        val orderId = placing.get(30, TimeUnit.SECONDS)
+        pool.shutdown()
+
+        getOrderService(OrderQuery(orderId = orderId)).totalAmount shouldBe 30_000L
     }
 
     private fun cartQuantities(): List<Pair<Long, Int>> {

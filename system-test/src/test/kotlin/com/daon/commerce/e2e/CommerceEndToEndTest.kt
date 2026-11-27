@@ -226,6 +226,22 @@ class CommerceEndToEndTest {
     }
 
     @Test
+    fun `앞문으로 상품은 누구나 조회하고 관리자만 바꾸거나 지우며 삭제된 상품은 조회되지 않는다`() {
+        val userId = newUser()
+        val productId = product(price = 20_000, stock = 3)
+        val path = "/products/$productId"
+
+        gateway.get(path).map["price"] shouldBe 20_000
+        gateway.get("/products?size=5").status shouldBe 200
+        clientOf(userId).patch(path, mapOf("price" to 1_000)).status shouldBe 403
+        clientOf(operatorId).patch(path, mapOf("price" to 25_000)).status shouldBe 200
+        gateway.get(path).map["price"] shouldBe 25_000
+        clientOf(operatorId).delete(path).status shouldBe 204
+        gateway.get(path).status shouldBe 404
+        gateway.get("/internal/products?ids=$productId").status shouldBe 404
+    }
+
+    @Test
     fun `결제한 주문을 취소하면 환불·재고·쿠폰 복원·취소 알림까지 끝난다`() {
         val userId = newUser()
         val productId = product(price = 20_000, stock = 3)

@@ -49,7 +49,7 @@
 | `coupon:infra` | `kotlin-infra-jpa-kafka-redis` |
 | `notification:infra` | `kotlin-infra-jpa-resilience` |
 | `user:infra` | `kotlin-infra-jpa-security` |
-| `order:app` | `kotlin-app-jdbc-kafka-security` |
+| `order:app` | `kotlin-app-jdbc-kafka-security-validation` |
 | `coupon:app`, `notification:app` | `kotlin-app-kafka-security` |
 | `user:app` | `kotlin-app-security-validation` |
 | `catalog:infra` | `kotlin-infra-kafka-redis-resilience-restclient-opensearch` |

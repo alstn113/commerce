@@ -59,6 +59,13 @@ class Http(
         return call(method = HttpMethod.PUT, path = path, body = body)
     }
 
+    fun patch(
+        path: String,
+        body: Any?,
+    ): HttpResult {
+        return call(method = HttpMethod.PATCH, path = path, body = body)
+    }
+
     fun delete(path: String): HttpResult {
         return call(method = HttpMethod.DELETE, path = path, body = null)
     }

@@ -113,7 +113,7 @@ class GatewayEndToEndTest {
         gateway.get("/nothing").status shouldBe 404
         gateway.get("/").status shouldBe 404
         gateway.delete("/users").status shouldBe 404
-        gateway.get("/products").status shouldBe 404
+        gateway.delete("/products").status shouldBe 404
     }
 
     @Test

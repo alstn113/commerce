@@ -16,6 +16,10 @@ import com.daon.commerce.order.payment.application.exception.AttemptNotFoundExce
 import com.daon.commerce.order.payment.application.exception.OrderExpiredException
 import com.daon.commerce.order.payment.application.exception.OrderNotPayableException
 import com.daon.commerce.order.payment.application.exception.PgUnavailableException
+import com.daon.commerce.order.product.application.exception.ProductNotFoundException
+import com.daon.commerce.order.product.application.exception.ProductReadBusyException
+import com.daon.commerce.order.product.application.exception.ProductReadTimeoutException
+import com.daon.commerce.order.product.application.exception.ProductVersionConflictException
 
 fun errorTypeOf(exception: BaseException): ErrorType {
     when (exception) {
@@ -34,6 +38,10 @@ fun errorTypeOf(exception: BaseException): ErrorType {
         is InvalidProductSalesQueryException -> return ErrorType.INVALID_PRODUCT_SALES_QUERY
         is ProductSalesBusyException -> return ErrorType.PRODUCT_SALES_BUSY
         is ProductSalesTimeoutException -> return ErrorType.PRODUCT_SALES_TIMEOUT
+        is ProductNotFoundException -> return ErrorType.PRODUCT_NOT_FOUND
+        is ProductVersionConflictException -> return ErrorType.PRODUCT_VERSION_CONFLICT
+        is ProductReadBusyException -> return ErrorType.PRODUCT_READ_BUSY
+        is ProductReadTimeoutException -> return ErrorType.PRODUCT_READ_TIMEOUT
     }
     return ErrorType.INTERNAL_SERVER_ERROR
 }

@@ -45,7 +45,11 @@ class SecurityConfig {
             authorizeHttpRequests {
                 authorize("/internal/**", internalServiceAuthorizationManager)
                 authorize(HttpMethod.POST, "/webhooks/toss", permitAll)
+                authorize(HttpMethod.GET, "/products", permitAll)
+                authorize(HttpMethod.GET, "/products/*", permitAll)
                 authorize(HttpMethod.POST, "/products", hasRole(ADMIN_ROLE))
+                authorize(HttpMethod.PATCH, "/products/*", hasRole(ADMIN_ROLE))
+                authorize(HttpMethod.DELETE, "/products/*", hasRole(ADMIN_ROLE))
                 authorize("/dev/**", permitAll)
                 authorize("/actuator/health/**", permitAll)
                 authorize("/error", permitAll)

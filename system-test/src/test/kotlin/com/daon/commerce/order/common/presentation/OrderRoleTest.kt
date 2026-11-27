@@ -7,6 +7,9 @@ import com.daon.commerce.order.ordering.presentation.scheduler.ExpireUnpaidOrder
 import com.daon.commerce.order.payment.presentation.api.DevController
 import com.daon.commerce.order.payment.presentation.api.PaymentController
 import com.daon.commerce.order.payment.presentation.consumer.CouponReplyListener
+import com.daon.commerce.order.product.presentation.api.InternalProductController
+import com.daon.commerce.order.product.presentation.api.ProductController
+import com.daon.commerce.order.product.presentation.scheduler.RelayProductEventsScheduler
 import com.daon.commerce.system.support.backgroundTypes
 import com.daon.commerce.system.support.causes
 import com.daon.commerce.system.support.controllerTypes
@@ -28,9 +31,12 @@ class OrderRoleTest {
                 OrderController::class.java,
                 PaymentController::class.java,
                 DevController::class.java,
+                ProductController::class.java,
+                InternalProductController::class.java,
             )
             context.backgroundTypes() shouldContainAll listOf(
                 ExpireUnpaidOrdersScheduler::class.java,
+                RelayProductEventsScheduler::class.java,
                 SchedulingConfig::class.java,
                 CouponReplyListener::class.java,
             )
@@ -50,6 +56,7 @@ class OrderRoleTest {
         runOrder("--commerce.role=worker").use { context ->
             context.backgroundTypes() shouldContainAll listOf(
                 ExpireUnpaidOrdersScheduler::class.java,
+                RelayProductEventsScheduler::class.java,
                 SchedulingConfig::class.java,
                 CouponReplyListener::class.java,
             )

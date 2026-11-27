@@ -2,3 +2,5 @@ commerce:
   internal-service-token: test-internal-service-token
   product-sales:
     query-timeout: 2s
+  product-read:
+    query-timeout: 2s
