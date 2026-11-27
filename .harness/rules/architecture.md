@@ -1,127 +1,64 @@
+같이 성공해야 하는 작업은 한 트랜잭션에서 직접 호출하고, 외부 호출과 재시도의 경계는 흐름마다 명시합니다.
+
 # 아키텍처
 
-## 세 서비스
+## 서비스와 모듈
 
-```
-사용자 ──HTTP──▶ order-service ──HTTP(명령: reserve·confirm·release·restore)──▶ coupon-service
-                    │  coupon_outbox(명령) · order_events(사건)                   ▲ Redis(선착순 판정·대기열)
-                    │                                                             │ Kafka coupon-issue-requests
-                    └──Kafka order-events(사건, 키 = orderId)──▶ notification-service ──▶ 문자·푸시 업체(가짜)
-```
-
-| 서비스 | 하는 일 | 저장소 |
+| 서비스 | 맡는 일 | 현재 영속성 |
 |---|---|---|
-| order | 상품·장바구니·주문, 결제 사가(prepare → 토스 confirm), 취소, 대사, 쿠폰 명령·사건 릴레이 | MySQL `order_db` |
-| coupon | 쿠폰 발급, 사용(reserve·confirm·release·restore)과 명령 기록, 선착순 응모·대기열 | MySQL `coupon_db`, Redis |
-| notification | 주문 사건 받기(inbox 중복 제거), 발송(재시도·DEAD) | MySQL `notification_db` |
+| order | 상품·장바구니·주문, 결제·취소·대사, 쿠폰 명령과 주문 사건 릴레이 | MySQL `order_db`. JPA + Querydsl 전환 중이며 현재 저장 어댑터는 JDBC를 사용합니다. |
+| coupon | 쿠폰 발급·사용, 명령 기록, 선착순 응모·대기열 | MySQL `coupon_db`는 JPA + Querydsl을 사용합니다. 선착순 판정은 Redis Lua로 처리합니다. |
+| notification | 주문 사건 수신, 알림 발송·재시도 | MySQL `notification_db`는 JPA + Querydsl을 사용합니다. |
 
-- **명령은 HTTP, 사건은 Kafka입니다.** 쿠폰 명령은 응답(425·422)이 사가의 다음 단계를 바꾸므로 답을 기다립니다. 결제됨·취소됨 같은 사건은 받는 곳이 여럿일 수 있고 답이 필요 없습니다.
-- 명령과 사건은 상태 변경과 같은 트랜잭션에 기록하고(outbox), 릴레이가 임대로 집어 보냅니다.
-- 선착순 쿠폰은 Redis Lua가 판정하고, 당첨자만 DB에 접수를 기록한 뒤 Kafka에 넣고 202로 답합니다. 소비자가 DB에서 최종 발급합니다.
-- 대사·만료·정리 배치는 MySQL `GET_LOCK`으로 한 인스턴스에서만 돕니다.
-
-## 모듈
-
-서비스마다 `core` `infra` `app` 세 모듈이고, 테스트 전용 `system-test`가 있습니다. 모듈 선언은 `settings.gradle.kts`의 `includeWithFlags`이고, 루트 `build.gradle.kts`가 `projectsWithFlags`로 플래그별 설정을 붙입니다(LINE gradle-scripts 방식).
-
-| 플래그 | 붙는 것 |
+| 규칙 | 검사 방법 |
 |---|---|
-| `kotlin` | Kotlin·Spring 플러그인, JDK 25, ktlint, 공통 테스트 의존 |
-| `core` | `spring-context`·`spring-tx`·`slf4j`만 |
-| `infra` | 자기 서비스 `core`, JDBC, Flyway, Jackson |
-| `app` | 자기 서비스 `core`·`infra`, Web MVC, Spring Boot 실행 jar |
-| `jpa` | Spring Data JPA, Querydsl(KSP 코드 생성), 엔티티 allopen·no-arg |
-| `kafka` · `redis` | Kafka·Redis 스타터 |
-| `system-test` | 세 서비스 전부와 Testcontainers |
+| 서비스는 각자의 DB를 소유합니다. 다른 서비스와는 HTTP·Kafka로 통신합니다. `system-test`에서 세 서비스를 조립합니다. | Gradle 모듈 설정 검토, 통합 테스트 |
+| `core`는 domain·application을 담습니다. domain은 Kotlin·Java와 자기 서비스의 domain에만 의존합니다. application은 domain·application과 Spring의 stereotype·transaction·dao, SLF4J를 사용합니다. | Gradle 컴파일, `LayerRuleTest` |
+| `infra`는 자기 서비스의 `core`에 의존합니다. `app`은 자기 서비스의 `core`·`infra`를 조립합니다. presentation과 infra 사이의 직접 참조는 금지합니다. | Gradle 컴파일, `LayerRuleTest` |
+| 폴더와 타입의 배치는 [DTO·폴더 배치표](dto.md)를 따릅니다. | `LayerRuleTest`의 모듈·계층 검사, 세부 배치는 리뷰 |
+| 입력 포트를 두지 않습니다. HTTP·스케줄러·Kafka 진입점은 구체 Service를 호출합니다. application 포트 인터페이스는 저장소·PG·메시지 발행 등 나가는 경계에만 둡니다. 외부 클라이언트 등 어댑터 내부 인터페이스의 필요성은 리뷰에서 판단합니다. | 리뷰. 포트 위치는 `LayerRuleTest`가 계층으로 확인합니다. |
+| Service 하나는 유스케이스 하나를 맡고 공개 진입점은 `operator fun invoke` 하나입니다. Service·Handler에 다른 Service를 주입하는 대신 공유 조율을 Handler에 둡니다. | 현재 `LayerRuleTest`는 정규식으로 일부 선언과 import·정규명 참조를 검사합니다. `operator`와 선언 형태는 `CodeRuleTest`에 검사를 더해 보강합니다. |
 
-| 모듈 | 의존하는 것 | 의존하면 안 되는 것 |
+`LayerRuleTest`는 읽은 계층이 비어 있거나 해소된 예외가 허용 목록에 남아 있으면 실패합니다. 기존 위반 허용 목록은 줄여 갑니다. 구문 검사로 확인하기 어려운 실제 타입 의존까지 자동 검사할 필요가 생기면 컴파일 결과를 검사하는 도구 도입을 리뷰에서 판단합니다.
+
+## 현재 전송 계약
+
+| 흐름 | 전달과 복구 | 검사 방법 |
 |---|---|---|
-| `core` | 없음 | `infra`·`app`, JDBC·웹·Kafka·Redis·Jackson |
-| `infra` | 자기 `core` | 자기 `app`, 다른 서비스 |
-| `app` | 자기 `core`·`infra` | 다른 서비스 |
+| 쿠폰 사용 | `reserve`는 동기 HTTP입니다. `confirm`·`release`·`restore`는 주문 상태 변경과 같은 트랜잭션에서 outbox에 기록하고 릴레이가 HTTP로 보냅니다. 쿠폰 명령 릴레이는 앞 명령 완료를 기다리는 조건 없이 행을 집습니다. `restore`가 확정 결과보다 먼저 도착하면 쿠폰은 그 응답을 명령 기록에 저장하지 않고 425를 반환합니다. 릴레이는 같은 명령을 재시도합니다. 확정이 422로 거절되면 주문을 보류하고 승인 취소 흐름으로 넘깁니다. | `RelayCouponCommandsServiceIT`, `CancelHeldOrdersServiceIT` |
+| 주문 사건 | 주문 상태와 직렬화한 사건을 함께 커밋합니다. 릴레이는 주문별 앞 사건이 발행되기를 기다리고, `orderId`를 키로 `order-events`에 발행합니다. 알림은 `eventId`로 중복을 제거하고 inbox와 알림을 함께 커밋한 뒤 ack합니다. 발행 성공 후 완료 기록에 실패하면 원래 사건을 재전송합니다. | `RelayOrderEventsServiceIT`, `OrderEventListenerIT` |
+| 선착순 발급 | 202는 DB 접수 완료를 뜻합니다. 접수 뒤 `templateId`를 키로 `coupon-issue-requests`에 발행을 시도합니다. 발행에 실패하거나 발급 결과가 없으면 배치가 접수 행을 다시 발행합니다. Redis 당첨 뒤 DB 기록에 실패하면 같은 사용자의 재요청이 접수를 이어받습니다. 소비자는 템플릿·사용자 조합으로 중복 발급을 막고 처리 커밋 뒤 ack합니다. | `EnterFirstComeServiceTest`, `FirstComeCouponIT` |
+| Kafka 소비 실패 | 두 토픽 모두 일시 장애는 재시도하고, 읽을 수 없는 메시지는 각 토픽의 DLT로 보냅니다. 소비 서비스가 원인을 확인하고 재처리합니다. 재처리 식별자와 호환성은 [메시지 계약](dto.md#메시지-계약)을 따릅니다. | 소비자 통합 테스트, 리뷰 |
 
-어긴 import는 컴파일 오류이고, 같은 모듈 안 계층 규칙은 `LayerRuleTest`가 지킵니다.
+쿠폰 명령의 Kafka 전환은 후속 단계입니다. 주문별 발행 순서를 보장하거나 수신 측에서 선행 상태를 검사하는 방법을 먼저 정합니다. 중복 처리 기준과 결과 메시지 계약을 정하고, 주문이 결과를 기다리거나 거절을 받아 보류할 때의 상태 전이를 정의합니다. 전환 전에 역순 도착과 소비 커밋 직후 재전송을 실DB·Kafka 테스트로 확인합니다.
 
-## 패키지
+## 트랜잭션과 영속성
 
-패키지는 `commerce.<서비스>.<도메인>.<계층>`입니다. 서비스가 작아 도메인이 하나뿐이면 `commerce.<서비스>.<계층>`으로 둡니다(notification).
-
-### 폴더 크기
-
-| 기준 | 값 | 이유 |
-|---|---|---|
-| 한 폴더의 `.kt` 파일 | 3~15개 | 한 화면(약 15줄)에 목록이 다 보여야 훑을 수 있습니다. heymoa-server는 폴더 215개 중앙값 4개, 상위 10%가 23개 이상인데 그 폴더들이 찾기 어렵습니다 |
-| 15개를 넘으면 | 하위 도메인으로 나눕니다 | 기술(`jdbc`, `util`)이 아니라 같이 바뀌는 업무 단위로 나눕니다 |
-| 1~2개뿐인 폴더 | 계층 폴더(`presentation/api` 등)만 허용 | 도메인 폴더를 파일 하나 때문에 만들지 않습니다. 비슷한 도메인에 합칩니다 |
-| 깊이 | `commerce` 아래 5단계까지 | `commerce.order.payment.application.port`가 가장 깊은 곳입니다 |
-
-### 도메인
-
-| 서비스 | 도메인 |
+| 규칙 | 검사 방법 |
 |---|---|
-| order | `product`(상품·재고) · `cart` · `order`(주문·만료) · `payment`(prepare·confirm·포기·웹훅·결과 반영) · `cancel`(전체·부분 취소, PG 취소) · `reconciliation`(결제·거래·정산 대사) · `outbox`(쿠폰 명령·주문 사건 릴레이) · `common`(작업 잠금 등 여러 도메인이 쓰는 것) |
-| coupon | `issue`(템플릿·일반 발급) · `usage`(reserve·confirm·release·restore·명령 기록) · `firstcome`(선착순 응모·대기열·발급 소비) · `common` |
-| notification | 하나(나누지 않음) |
+| 단일 DB 작업은 Spring 프록시를 거쳐 호출되는 `@Transactional` 진입점에서 시작합니다. 같은 객체 안에서 메서드를 직접 호출해도 프록시 경계가 생기지 않습니다. | 리뷰, 롤백 통합 테스트 |
+| 중간 커밋이 필요한 결제 승인·릴레이는 `TransactionTemplate`으로 의도 기록 또는 임대 → 외부 호출 → 결과 기록을 나눕니다. 외부 호출은 DB 트랜잭션 사이에서 실행합니다. 기본 `REQUIRED`는 바깥 트랜잭션에 참여하므로 흐름 전체를 감싸면 중간 커밋이 사라집니다. 흐름마다 경계 소유자, 전파, 격리 수준 전제, 롤백·재시도 단위를 명시합니다. | PG 호출 전 의도 커밋, 발송 중 DB 작업 종료, 결과 기록 실패 후 재시도를 통합 테스트로 확인합니다. |
+| Handler는 호출자의 트랜잭션에 참여하는지 직접 여는지 선언합니다. `OrderExpiryHandler`·`AttemptReleaseHandler`는 호출자 경계에 참여합니다. `PaymentResultHandler`는 결과 반영에 `TransactionTemplate`을 사용합니다. | 리뷰, 롤백 통합 테스트 |
+| PG 취소는 명시적 예외입니다. 먼저 취소 의도를 커밋합니다. 다음 트랜잭션에서 주문 행을 다시 잠그고 PG 호출과 결과 반영을 직렬화합니다. `PgCancelHandler`는 최초에 저장한 키·금액·사유로 보내며 최초 전송 시각에서 14일을 넘기면 재전송을 중단합니다. 잠금 밖으로 옮기려면 결제별 진행 상태와 복구 경로를 먼저 마련하고 동시 부분 취소와 PG 성공 후 DB 커밋 실패를 검증합니다. | `CancelOrderServiceIT`, 변경 시 해당 실패 경로의 실DB 테스트와 리뷰 |
+| JPA 어댑터의 클래스 단위 `@Transactional`은 메서드 전체에 적용되고 기본 전파로 호출자의 트랜잭션에 참여합니다. 어댑터 밖으로 나온 무결성 예외를 호출자가 잡아도 이미 rollback-only일 수 있습니다. 같은 트랜잭션에서 다시 쓰면 커밋 때 `UnexpectedRollbackException`이 날 수 있습니다. 중복 키 경합은 원자적으로 처리하거나 실패한 경계가 롤백된 뒤 새 트랜잭션에서 재시도합니다. 쿠폰 HTTP의 현행 재시도는 Service 호출 바깥에 있습니다. | 중복 삽입 경합 및 재시도 통합 테스트, 리뷰 |
+| 도메인 모델에 자기 상태의 규칙을 둡니다. 여러 도메인 값이 필요한 할인 안분·사용 판정은 상태와 외부 의존이 없는 도메인 서비스에 둡니다. application이 값을 조회해 전달하고 처리 순서를 조율합니다. | 단위 테스트, `LayerRuleTest`, 리뷰 |
+| 경합의 승자를 가리는 상태 전이와 재고 차감은 포트의 조건부 UPDATE나 비관 잠금으로 처리합니다. application은 갱신 성공 여부를 분기합니다. 주문의 `startPaying`·`expire`처럼 경쟁하는 전이를 단순 조회 후 저장으로 바꾸면 승자 보장이 달라집니다. | 실DB 경합 테스트로 승자 수와 패자의 부수 효과를 확인합니다. |
+| 도메인 모델과 JPA 엔티티는 분리합니다. 어댑터의 영속성 경계 안에서 `toDomain()`·`from(...)` 등으로 변환하고, 도메인 변경은 포트 호출로 명시적으로 저장합니다. 일반 저장은 Spring Data JPA, 동적·조건부 쿼리는 Querydsl을 사용합니다. `SKIP LOCKED`·`GET_LOCK` 등 MySQL 기능이 필요하면 네이티브 쿼리를 사용합니다. Flyway가 스키마를 관리하고 JPA는 `ddl-auto: validate`로 검증합니다. | `LayerRuleTest`, DB 통합 테스트, 리뷰 |
+| 같은 행의 관리 엔티티 변경과 벌크·JDBC 갱신은 가급적 한 작업에서 섞지 않습니다. 섞으면 관리 엔티티의 변경을 먼저 `flush`하고 벌크 갱신 뒤 `clear` 후 재조회하거나 해당 엔티티를 `refresh`합니다. 갱신 전 스냅샷만 필요하면 알림 임대처럼 먼저 값으로 변환하고 기존 관리 엔티티를 다시 사용하지 않습니다. 신규 행의 중복 충돌을 그 작업에서 드러내야 하면 `persist` 후 `flush`합니다. | 쓴 뒤 다시 읽는 통합 테스트, 중복 삽입 경합 테스트, 리뷰 |
 
-`common`에는 둘 이상의 도메인이 쓰는 것만 둡니다. 한 도메인만 쓰면 그 도메인으로 옮깁니다.
+## 도메인 이벤트와 잠금 순서
 
-### 계층 폴더
+재고 복구와 outbox 기록처럼 같이 성공해야 하는 작업은 호출 순서와 잠금 순서가 보이는 직접 호출을 기본으로 합니다. 이벤트를 쓰려면 실행 시점과 트랜잭션 참여를 명시합니다. 동기 `@EventListener`는 발행 시점에 실행합니다. `BEFORE_COMMIT`은 활성 트랜잭션이 보장되는 발행점에서 커밋 직전에 실행합니다. 전달 유실을 허용할 수 없는 후속 작업은 같은 트랜잭션에 outbox를 기록합니다. application에서 `ApplicationEventPublisher`를 쓰려면 먼저 `LayerRuleTest`의 application 허용 타입에 명시해야 합니다.
 
-```
-<서비스>/core/src/main/kotlin/commerce/<서비스>/<도메인>/
-  domain/                      도메인 모델·규칙. JPA·Spring을 모릅니다
-  domain/service/              도메인 서비스(여러 domain 객체가 함께 필요한 규칙)
-  domain/event/                도메인 이벤트(과거형 + Event)
-  application/                 Service(유스케이스 하나) · Handler(여러 Service가 함께 쓰는 조율)
-  application/port/            밖으로 나가는 인터페이스(저장소·PG·쿠폰 HTTP·발행·잠금)
-  application/dto/             Command · Query · Result
-  application/exception/       그 도메인의 예외(BaseException은 common/application/exception/)
-<서비스>/infra/src/main/kotlin/commerce/<서비스>/<도메인>/infra/
-  persistence/                 port 구현(XxxPersistenceAdapter)
-  persistence/entity/          JPA 엔티티(XxxEntity)
-  persistence/repository/      Spring Data(XxxJpaRepository) · Querydsl(XxxQueryRepository)
-  kafka/ · redis/ · toss/ · coupon/   외부 연동. 폴더 이름은 연동 대상
-  <연동>/dto/                   외부와 주고받는 Message · 외부 API Request·Response
-<서비스>/app/src/main/kotlin/commerce/<서비스>/
-  <서비스>Application.kt
-  config/                      @Configuration · @ConfigurationProperties
-<서비스>/app/src/main/kotlin/commerce/<서비스>/<도메인>/
-  presentation/api/            @RestController
-  presentation/api/dto/        Request · Params · Response
-  presentation/api/exception/  common에만: ErrorType · errorTypeOf · ApiExceptionHandler
-  presentation/scheduler/      @Scheduled
-  presentation/consumer/       @KafkaListener
-  presentation/consumer/dto/   받는 Message
-  presentation/event/          다른 도메인 이벤트 리스너
-```
+아래 화살표는 현재 코드에서 잠금이나 쓰기가 일어나는 순서를 나타냅니다. 잠금을 잡지 않는 조회는 표에서 생략합니다.
 
-- **`presentation`은 바깥이 우리를 부르는 자리이고, `infra`는 우리가 바깥을 부르는 자리입니다.** 시계(`@Scheduled`)와 큐(`@KafkaListener`)가 부르는 것도 `presentation`입니다. 실제 처리는 `application`이 합니다.
-- **들어오는 쪽 포트(port/in, UseCase 인터페이스)는 두지 않습니다.** Service는 구체 클래스이고 presentation이 그대로 주입받습니다. 구현이 하나뿐인 인터페이스는 읽을 곳만 늘립니다.
-- **나가는 쪽 포트만 `application/port/`의 인터페이스입니다.** 이름은 하는 일로 짓습니다(`OrderRepository`, `PaymentGateway`, `CouponCommandSender`). 구현은 `infra`에 두고 이름에 기술을 붙입니다(`JdbcOrderRepository`, `TossPaymentAdapter`).
+| 흐름 | 현재 잠금·쓰기 순서 | 검사 방법 |
+|---|---|---|
+| `PlaceOrderService` | 사용자 장바구니 행 → 기존 PENDING 주문 행 → 새 주문과 품목 삽입 → 복구·차감 대상 상품 행을 ID 순으로 잠금 → 이전 주문 만료 처리 → 재고 조건부 차감. `READ COMMITTED`에서 기존 주문이 없을 때도 장바구니 행이 같은 사용자의 요청을 직렬화합니다. | `PlaceOrderServiceIT`, SQL과 격리 설정 리뷰 |
+| `OrderExpiryHandler` | 주문 조건부 전이 → 상품 재고 복구(ID 순) → 주문 사건 기록 → 결제 시도 조건부 갱신 → 해당 시도의 쿠폰 해제 outbox 기록. 주문 대체 흐름에서는 주문과 상품 잠금을 앞 단계에서 확보합니다. | 만료와 승인 시작의 실DB 경합 테스트, 롤백 리뷰 |
+| `ConfirmPaymentService`·`PaymentResultHandler` | 승인 시작은 주문 → 결제 시도 → 주문 수량별 할인 갱신입니다. 승인 결과는 주문 → 결제 시도 → 상태·쿠폰 outbox·주문 사건 기록 → 장바구니 갱신 순입니다. 거절 결과는 주문을 PENDING으로 되돌리고 시도 해제와 사건을 기록합니다. | `ConfirmPaymentServiceIT`, 주문 생성과 결제 반영의 동시 실행 검증 |
+| `CancelOrderService` | 첫 트랜잭션은 주문 → PG 취소 의도 기록입니다. 둘째는 주문을 다시 잠금 → 취소 기록 조회·PG 호출·완료 기록 → 주문 수량 갱신 → 상품 재고 복구(ID 순) → 마지막 수량이면 결제 시도·쿠폰 복원 outbox 갱신 → 주문 사건 기록 순입니다. | `CancelOrderServiceIT`, 실패 후 재시도와 동시 실행 검증 |
 
-## Service와 Handler
+보류 주문 승인 취소와 거래 대사의 망취소도 PG 취소 예외에 해당합니다. 두 경로 모두 먼저 취소 의도를 커밋하고, 다시 주문을 잠근 뒤 PG를 호출합니다.
 
-- Service 하나는 유스케이스 하나입니다. 이름은 `동사 + 대상 + Service`(`PlaceOrderService`)이고, 공개 함수는 `operator fun invoke` 하나입니다.
-- 여러 Service가 같은 조율을 쓰면 Handler로 뺍니다(`PaymentResultHandler`). Handler는 트랜잭션 경계를 갖지 않고 부르는 Service의 트랜잭션 안에서 돕니다.
-- 트랜잭션은 Service의 `@Transactional`이 정합니다. 외부 호출(PG·쿠폰 HTTP)은 잠금을 쥔 트랜잭션 안에서 하지 않습니다.
-- 도메인 규칙(상태 전이, 금액 계산, 판정)은 `domain`의 객체가 갖고, Service는 불러서 조립만 합니다.
-
-## domain과 entity, 도메인 서비스
-
-- **domain 모델과 JPA 엔티티는 다른 클래스입니다.** domain 모델(`Order`, `PaymentAttempt`)은 `domain/`에 두고 JPA·Spring을 모릅니다. 엔티티(`OrderEntity`)는 `infra/persistence/entity/`에 두고, `toDomain()`과 `OrderEntity.from(order)`로 옮깁니다. application은 엔티티를 모르고 port로 domain 모델만 주고받습니다.
-- **domain 모델이 자기 규칙을 갖습니다.** 상태 전이(`order.startPaying()`), 금액 계산, 한 객체 안에서 끝나는 판정은 그 객체의 메서드입니다.
-- **한 객체가 혼자 정할 수 없는 규칙은 도메인 서비스로 뺍니다.** 여러 domain 객체가 함께 필요한 규칙(주문 품목별 할인 안분, 재고와 반환 수량으로 주문 가능 판정, 쿠폰 사용 확정·해제 판단, 재시도 간격 계산)입니다. 이름은 하는 일로 짓고(`DiscountAllocator`, `StockAvailabilityPolicy`, `UsageTransitionPolicy`) `domain/service/`에 둡니다.
-- 도메인 서비스는 상태가 없고 port·저장소·Spring을 모릅니다. 값을 받아 값을 돌려줍니다. 저장소를 읽어야 하면 application Service가 읽어서 넘깁니다.
-- application Service에는 「읽고 → domain에 묻고 → 저장하고 → 내보내는」 순서만 남깁니다. Service 안에 `if`로 업무 규칙을 판단하고 있으면 domain 객체나 도메인 서비스로 옮길 자리입니다.
-
-## 도메인 사이는 이벤트로
-
-같은 서비스 안에서도 한 도메인이 다른 도메인의 Service·port를 직접 부르면 둘이 같이 바뀝니다. 나눌 수 있으면 도메인 이벤트로 나눕니다.
-
-- 도메인 이벤트는 일어난 일을 과거형 + `Event`로 이름 짓습니다(`PaymentApprovedEvent`, `OrderCanceledEvent`, `OrderExpiredEvent`). 보내는 도메인의 `domain/event/`에 두고, 필요한 값(ID·금액·시각)만 담습니다. 엔티티나 domain 객체를 통째로 싣지 않습니다.
-- application Service가 `ApplicationEventPublisher`로 발행하고, 받는 도메인의 `presentation/event/`의 리스너가 자기 Service를 부릅니다(받는 쪽에서 보면 바깥이 우리를 부르는 자리).
-- **같은 트랜잭션에서 함께 성공해야 하면** `@TransactionalEventListener(phase = BEFORE_COMMIT)`(또는 `@EventListener`)입니다. 예: 결제 승인과 그 주문의 쿠폰 확정 명령 outbox 기록, 주문 만료와 재고 복구. 받는 쪽이 실패하면 보낸 쪽도 롤백됩니다.
-- **나중에 따로 해도 되면** outbox에 기록하고 릴레이가 보냅니다. `AFTER_COMMIT` 리스너는 서버가 그 사이에 죽으면 잃으므로, 잃으면 안 되는 일에 쓰지 않습니다.
-- **서비스 사이도 같은 기준입니다.** 사용자가 응답을 기다리는 호출만 HTTP입니다(쿠폰 `reserve`: 결제창 전에 할인을 확정해야 함, 토스 PG). 나중에 해도 되는 명령은 Kafka 명령 토픽으로 보내고, 받는 서비스가 결과를 사건으로 돌려줍니다(쿠폰 `confirm`·`release`·`restore` → 결과 `CouponUsageConfirmedMessage`·`CouponUsageRejectedMessage` 등). 키를 주문으로 잡아 순서를 지키면 「너무 이름(425) → 재시도」가 필요 없어집니다.
-- 명령·사건 토픽 메시지는 보내는 쪽 outbox에 같은 트랜잭션으로 기록하고 릴레이가 보냅니다. 받는 쪽은 메시지 ID로 중복을 거릅니다(inbox).
-- 잠금 순서가 정해진 흐름(재고 → 주문 → 결제 시도)은 이벤트로 나눠도 같은 순서로 잠기는지 테스트로 확인합니다. 순서를 지킬 수 없으면 나누지 않고 직접 부릅니다.
+잠금·이벤트 경계를 바꾸면 같은 행을 만지는 두 흐름을 함께 실행해 결과와 롤백을 확인합니다. 주문 서비스의 대사·만료·보류 취소·사건 정리 배치는 MySQL `GET_LOCK`을 사용합니다. 릴레이는 여러 인스턴스가 임대로 작업을 나눕니다.

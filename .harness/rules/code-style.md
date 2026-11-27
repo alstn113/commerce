@@ -1,63 +1,32 @@
+Kotlin 코드는 파일당 최상위 타입 하나와 블록 본문을 기준으로 읽기 쉽게 작성합니다.
+
 # 코드 작성 규칙
 
-[Kotlin 코딩 컨벤션](https://kotlinlang.org/docs/coding-conventions.html)을 따르고, ktlint(`./gradlew spotlessApply`)가 모양을 맞춥니다. 아래는 ktlint가 못 잡는 것입니다.
+| 규칙 | 검사 방법 |
+|---|---|
+| 파일당 최상위 타입은 최대 하나입니다. 타입이 있으면 파일 이름을 타입과 맞춥니다. 역할이 분명한 함수 전용 파일, sealed 부모에 중첩한 하위 타입, 파일 내부용 `private` 함수는 허용합니다. | ktlint `standard:filename`, 타입 수는 `CodeRuleTest` |
+| 직접 작성하는 main·test·빌드 코드에 주석이나 KDoc을 쓰지 않습니다. 라이선스 고지와 도구가 요구하는 지시만 허용합니다. 기존 주석의 잠금·재시도·외부 계약에 관한 근거는 규칙·테스트·문서로 먼저 옮긴 뒤 지웁니다. 기존 위반은 변경하는 파일부터 줄입니다. | `CodeRuleTest`에서 Kotlin 주석 토큰으로 신규 위반을 확인합니다. 의미가 보존됐는지는 리뷰에서 확인합니다. |
+| 본문이 있는 함수와 계산 getter는 블록으로 쓰고, 반환값은 `return`으로 명시합니다. `Unit` 함수, 본문 없는 선언, 람다의 마지막 값과 프로퍼티 초기화는 각 문법을 따릅니다. | 컴파일, `CodeRuleTest` |
+| 한 줄에 문장 하나를 둡니다. 제어문과 여러 문장을 실행하는 람다는 블록을 펼칩니다. 인자가 셋 이상이거나 같은 타입의 인자가 둘 이상인 Kotlin 호출은 명명 인자를 한 줄에 하나씩 씁니다. Java API 호출은 위치 인자를 씁니다. 긴 SQL·JPQL은 여러 줄 문자열에서 절마다 나눕니다. | ktlint `standard:no-semi`, 나머지는 리뷰 |
+| 한 줄은 120자까지 씁니다. | ktlint `standard:max-line-length` |
+| 패키지 세그먼트는 모두 소문자로 쓰고 소스 경로와 일치시킵니다. `@Configuration` 클래스는 `XxxConfig`, `@ConfigurationProperties` 클래스는 `XxxProperties`로 짓습니다. 위치는 [배치표](dto.md)를 따릅니다. | ktlint `standard:package-name`, 전체 소문자·경로·설정 접미사는 `CodeRuleTest` |
+| 이름을 줄이지 않습니다. 타입·함수·변수·파라미터·람다 인자·상수·파일 이름 모두 해당합니다. 한두 글자 이름(`r`·`o`·`a`·`u`·`c`·`e`·`rs`)과 줄임말(`req`·`res`·`ts`·`seq`·`qty`·`cnt`·`msg`·`tpl`·`idem`·`repo`·`svc`·`cfg`) 대신 `request`·`resultSet`·`timestamp`·`sequence`·`quantity` 등 역할을 드러내는 이름을 씁니다. `id`처럼 굳은 약어만 허용합니다. 람다의 `it`은 한 줄짜리 짧은 람다에서만 쓰고, 그 밖에는 인자에 이름을 붙입니다. 함수는 책임이 달라지는 지점에서 나눕니다. | `CodeRuleTest`(한두 글자 이름), 줄임말은 리뷰 |
+| 주입받는 의존성의 필드·파라미터 이름은 타입 이름을 끝까지 camelCase로 씁니다. `getOrderService: GetOrderService`, `templateRepository: TemplateRepository`처럼 쓰고 호출도 `getOrderService(query)`입니다. `getOrder`·`templates`·`log`처럼 줄이지 않습니다. 테스트의 `@Autowired lateinit var`도 같습니다. | `CodeRuleTest`(Service·Repository·Handler·Port·Gateway·Publisher·Adapter·Policy·Sender·Lock 접미어 타입) |
+| 값과 컬렉션은 불변을 기본으로 합니다. 정해진 값은 `enum`, 닫힌 결과 계층은 `sealed`를 사용합니다. 생성자로 의존성을 주입합니다. 테스트 기반 클래스에서는 필드 주입을 허용합니다. main은 null 가능성을 타입과 분기로 처리합니다. | 컴파일, 리뷰 |
 
-## 한 파일에 한 타입
+**기존 코드 모양을 따라 쓰지 않습니다.** 고치기 전 코드에는 규칙 위반이 남아 있을 수 있습니다. 새 코드는 이 규칙을 기준으로 쓰고, `CodeRuleTest`(`system-test/src/test/kotlin/commerce/system/support/`)가 주석·표현식 본문·한두 글자 이름·의존성 이름·금지 접미어·파일당 타입 수를 막습니다.
 
-- 파일 하나에 최상위 타입(class·interface·object·enum·typealias) 하나입니다. 파일 이름은 그 타입 이름입니다.
-- 예외는 둘입니다. sealed 계층의 하위 타입은 부모 안에 중첩합니다. 그 파일에서만 쓰는 `private` 확장 함수는 같은 파일에 둡니다.
-- 「`*Ports.kt`」「`*Services.kt`」「`Support.kt`」처럼 여러 타입을 모은 파일을 만들지 않습니다.
+Spotless는 현재 Kotlin 플래그가 있는 하위 프로젝트에 적용됩니다. 루트 Gradle 스크립트도 검사 대상에 포함해야 합니다. 저장소 `.editorconfig`의 Kotlin 설정에 이미 있는 아래 두 항목을 유지합니다. `standard:function-expression-body`를 끄면 포매터가 블록을 표현식 본문으로 바꾸는 일을 피할 수 있습니다. 블록 본문 사용 자체는 위 소스 검사에서 확인합니다.
 
-## 주석 금지
+```ini
+ktlint_standard_function-expression-body = disabled
+max_line_length = 120
+```
 
-- 코드(main·test·빌드 스크립트)에 주석을 쓰지 않습니다. KDoc도 쓰지 않습니다.
-- 설명이 필요하면 이름을 바꾸거나, 함수로 뽑거나, 타입으로 막습니다. 그래도 남는 이유는 커밋 메시지와 문서(`굿폰-재설계/`)에 씁니다.
-- 테스트 이름은 한국어 문장(`` `재고가 없으면 주문을 거절한다`() ``)으로 써서 설명을 대신합니다.
+## ID와 상수
 
-## 줄여 쓰지 않기
-
-- 이름을 줄이지 않습니다. `o`·`a`·`u`·`c`·`r`·`rs`·`req`·`res`·`cnt`·`tmp` 대신 `order`·`attempt`·`usage`·`command`·`resultSet`·`request`·`response`·`count`를 씁니다.
-- 람다의 `it`은 한 줄짜리 짧은 람다에서만 씁니다. 람다가 두 줄 이상이거나 중첩되면 이름을 붙입니다.
-- 매직 넘버·문자열은 이름 있는 상수나 enum으로 둡니다.
-- 설정 클래스 이름은 `XxxConfig`(`@Configuration`), 설정 값 묶음은 `XxxProperties`(`@ConfigurationProperties`)입니다. `XxxConfiguration`·`XxxProps`·`XxxConf`·`XxxSettings`를 쓰지 않습니다.
-
-## 블록을 펼친다
-
-- 한 줄에 문장 하나입니다. `;`로 문장을 잇지 않습니다.
-- `if`·`when`·`for`·람다의 본문이 문장이면 `{ }`로 감싸고 줄을 바꿉니다. `if (x) { a(); b() }`를 한 줄에 쓰지 않습니다.
-- **함수는 표현식 본문(`fun f() = ...`)을 쓰지 않고 블록 본문 + `return`으로 씁니다.** 한 줄짜리도 같습니다. 무엇을 돌려주는지 `return`을 보고 바로 찾게 하려는 것입니다.
-
-  ```kotlin
-  // 쓰지 않음
-  fun total(): Long = lines.sumOf { it.amount }
-
-  // 씀
-  fun total(): Long {
-      return lines.sumOf { line -> line.amount }
-  }
-  ```
-
-- 프로퍼티 getter(`val total get() = ...`)도 같습니다. 계산이면 블록 getter나 함수로 씁니다.
-- 인자가 셋 이상이거나 같은 타입이 둘 이상이면 이름 붙인 인자로, 한 줄에 하나씩 씁니다.
-- 긴 SQL·JPQL은 `"""` 블록으로 절마다 줄을 바꿉니다.
-- 한 줄은 120자 안입니다.
-
-## 객체지향
-
-- 상태와 그 상태를 바꾸는 규칙은 같은 객체에 둡니다. Service가 필드를 꺼내 판단하지 않고 도메인 객체에 묻습니다(`order.cancel(now)`).
-- 기본은 불변입니다. `val`, `data class`, 읽기 전용 컬렉션을 쓰고, 바꿀 때는 새 값을 돌려줍니다. JPA 엔티티만 예외입니다.
-- 변형이 정해진 결과는 `sealed interface`, 정해진 값은 `enum`으로 둡니다. 문자열·`Map<String, Any?>`로 결과를 나르지 않습니다.
-- 의존은 생성자 주입입니다. `lateinit`·필드 주입은 테스트 기반 클래스에서만 씁니다.
-- 함수 하나는 일 하나입니다. 줄 수로 자르지 않고 일로 자릅니다.
-- 구현이 하나뿐인 인터페이스·팩토리·래퍼를 만들지 않습니다. 나가는 포트(`application/port/`)만 예외입니다.
-- main에서 `!!`를 쓰지 않습니다. null이 될 수 없으면 타입으로 막고, 될 수 있으면 처리합니다.
-- `require`·`check`는 프로그래밍 오류에만 씁니다([`exception`](exception.md)).
-
-## 영속성(JPA + Querydsl)
-
-- 엔티티는 `infra/persistence/entity/`의 `XxxEntity`이고 domain 모델과 따로 둡니다. 변환은 엔티티의 `toDomain()`과 `XxxEntity.from(domain)`입니다.
-- Spring Data 인터페이스는 `infra/persistence/repository/XxxJpaRepository`, 동적·조건부 쿼리는 Querydsl(`JPAQueryFactory`)로 같은 폴더의 `XxxQueryRepository`에 씁니다.
-- port 구현은 `infra/persistence/XxxPersistenceAdapter`이고 port 하나에 하나입니다.
-- 동시성이 걸린 갱신(재고 차감, 발급 수 증가)은 조건부 UPDATE(`update ... where stock >= :n`)나 비관 잠금(`@Lock(PESSIMISTIC_WRITE)`)으로 씁니다. 읽고 고쳐 쓰는(read-modify-write) 코드로 바꾸지 않습니다.
-- MySQL 전용 문법(`ON DUPLICATE KEY`, `SKIP LOCKED`, `GET_LOCK`)이 꼭 필요할 때만 네이티브 쿼리를 씁니다.
-- 스키마는 Flyway가 만들고 Hibernate는 검증만 합니다(`ddl-auto: validate`).
+| 규칙 | 검사 방법 |
+|---|---|
+| 저장소의 자동 증가 행 ID는 DB가 발급합니다. 외부에서 같은 작업을 식별하는 명령 ID·멱등키는 의도를 최초 기록할 때 만들거나 업무 식별자에서 파생합니다. PG 재시도에는 저장한 키와 요청의 의미를 그대로 사용합니다. 메시지 재전송은 [메시지 계약](dto.md#메시지-계약)을 따릅니다. | 재시도 통합 테스트, 리뷰 |
+| 임대 토큰은 작업을 집을 때마다 새로 발급합니다. 처리 결과는 현재 토큰이 일치할 때 기록합니다. | 임대 만료 후 이전 작업자의 결과를 무시하는 통합 테스트 |
+| 업무 상수와 enum은 소유 타입 가까이에 둡니다. 조정할 값은 `XxxProperties`에 둡니다. 토픽 이름은 생산·소비 경계의 설정이나 상수에서 관리하고 계약 테스트로 양쪽 이름을 대조합니다. 별도 공유 모듈이나 래퍼가 필요한지는 리뷰에서 판단합니다. | 컴파일, 토픽 계약 테스트, 리뷰 |
