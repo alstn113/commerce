@@ -10,6 +10,7 @@ import commerce.order.cart.presentation.api.dto.AddCartItemRequest
 import commerce.order.cart.presentation.api.dto.CartLineResponse
 import commerce.order.cart.presentation.api.dto.ChangeCartItemQuantityRequest
 import commerce.order.common.presentation.api.CurrentUserId
+import commerce.order.config.ApiOnly
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -19,6 +20,7 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RestController
 
 @RestController
+@ApiOnly
 class CartController(
     private val getCartService: GetCartService,
     private val addCartItemService: AddCartItemService,

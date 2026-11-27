@@ -1,6 +1,7 @@
 package commerce.order.order.presentation.api
 
 import commerce.order.common.presentation.api.CurrentUserId
+import commerce.order.config.ApiOnly
 import commerce.order.order.application.GetOrderService
 import commerce.order.order.application.PlaceOrderService
 import commerce.order.order.application.dto.OrderQuery
@@ -13,6 +14,7 @@ import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RestController
 
 @RestController
+@ApiOnly
 class OrderController(
     private val placeOrderService: PlaceOrderService,
     private val getOrderService: GetOrderService,

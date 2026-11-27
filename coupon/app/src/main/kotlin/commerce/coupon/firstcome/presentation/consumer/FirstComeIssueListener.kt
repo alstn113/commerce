@@ -1,5 +1,6 @@
 package commerce.coupon.firstcome.presentation.consumer
 
+import commerce.coupon.config.WorkerOnly
 import commerce.coupon.firstcome.application.IssueFirstComeService
 import commerce.coupon.firstcome.application.dto.IssueFirstComeCommand
 import org.apache.kafka.clients.consumer.ConsumerRecord
@@ -10,6 +11,7 @@ import tools.jackson.databind.ObjectMapper
 import java.time.Instant
 
 @Component
+@WorkerOnly
 class FirstComeIssueListener(
     private val issueFirstComeService: IssueFirstComeService,
     private val objectMapper: ObjectMapper,

@@ -1,6 +1,7 @@
 package commerce.coupon.usage.presentation.api
 
 import commerce.coupon.common.presentation.api.retryOnDuplicateKey
+import commerce.coupon.config.ApiOnly
 import commerce.coupon.usage.application.ConfirmUsageService
 import commerce.coupon.usage.application.FindUsagesService
 import commerce.coupon.usage.application.ReleaseUsageService
@@ -22,6 +23,7 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RestController
 
 @RestController
+@ApiOnly
 class UsageController(
     private val reserveCouponService: ReserveCouponService,
     private val confirmUsageService: ConfirmUsageService,

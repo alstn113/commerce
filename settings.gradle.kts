@@ -16,4 +16,6 @@ include(":user:core")
 include(":user:infra")
 include(":user:app")
 
+include(":gateway:app")
+
 include(":system-test")

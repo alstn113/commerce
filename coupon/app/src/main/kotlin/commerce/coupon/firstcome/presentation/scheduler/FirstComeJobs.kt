@@ -1,5 +1,6 @@
 package commerce.coupon.firstcome.presentation.scheduler
 
+import commerce.coupon.config.WorkerOnly
 import commerce.coupon.firstcome.application.AdmitWaitingRoomService
 import commerce.coupon.firstcome.application.RepublishFirstComeService
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
@@ -8,6 +9,7 @@ import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
 
 @Component
+@WorkerOnly
 @EnableScheduling
 @ConditionalOnProperty("coupon.jobs-enabled", havingValue = "true")
 class FirstComeJobs(

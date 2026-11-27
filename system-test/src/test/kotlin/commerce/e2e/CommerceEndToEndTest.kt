@@ -6,7 +6,6 @@ import commerce.system.support.HttpResult
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import java.sql.DriverManager
-import java.time.Duration
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -14,9 +13,8 @@ import java.util.concurrent.atomic.AtomicLong
 
 class CommerceEndToEndTest {
     private val environment = E2eEnv
-    private val userClient = Http { environment.userUrl }
-    private val couponClient = Http { environment.couponUrl }
-    private val notificationClient = Http { environment.notificationUrl }
+    private val gateway = Http { environment.gatewayUrl }
+    private val devClient = Http { environment.orderUrls[1] }
     private val accessTokens = ConcurrentHashMap<Long, String>()
     private val operatorId by lazy { newAdmin() }
 
@@ -25,18 +23,15 @@ class CommerceEndToEndTest {
         val amount: Long,
     )
 
-    private fun orderClient(
-        server: Int,
-        userId: Long,
-    ): Http {
-        return Http(accessToken = accessTokens.getValue(userId)) { environment.orderUrls[server] }
+    private fun clientOf(userId: Long): Http {
+        return gateway.withToken(accessTokens.getValue(userId))
     }
 
     private fun product(
         price: Long,
         stock: Int,
     ): Long {
-        val response = orderClient(server = 0, userId = operatorId).post(
+        val response = clientOf(operatorId).post(
             path = "/products",
             body = mapOf("name" to "$stock", "price" to price, "stock" to stock),
         )
@@ -47,7 +42,7 @@ class CommerceEndToEndTest {
         userId: Long,
         discount: Long = 3_000,
     ): Long {
-        val templateResponse = couponClient.withToken(accessTokens.getValue(operatorId)).post(
+        val templateResponse = clientOf(operatorId).post(
             path = "/coupon-templates",
             body = mapOf(
                 "name" to "e2e",
@@ -59,9 +54,7 @@ class CommerceEndToEndTest {
             ),
         )
         val templateId = (templateResponse.map["templateId"] as Number).toLong()
-        val issueResponse = couponClient
-            .withToken(accessTokens.getValue(userId))
-            .post("/coupon-templates/$templateId/issue")
+        val issueResponse = clientOf(userId).post("/coupon-templates/$templateId/issue")
         issueResponse.status shouldBe 200
         return (issueResponse.map["userCouponId"] as Number).toLong()
     }
@@ -71,34 +64,29 @@ class CommerceEndToEndTest {
         userId: Long,
         userCouponId: Long,
     ): Any? {
-        val coupons = couponClient
-            .withToken(accessTokens.getValue(userId))
-            .get("/users/me/coupons")
-            .body as List<Map<String, Any?>>
+        val coupons = clientOf(userId).get("/users/me/coupons").body as List<Map<String, Any?>>
         return coupons.single { coupon -> (coupon["userCouponId"] as Number).toLong() == userCouponId }["status"]
     }
 
     private fun placeOrder(
-        server: Int,
         userId: Long,
         productId: Long,
         quantity: Int,
     ): HttpResult {
-        val cartResponse = orderClient(server = server, userId = userId).post(
+        val cartResponse = clientOf(userId).post(
             path = "/cart/items/$productId",
             body = mapOf("quantity" to quantity),
         )
         cartResponse.status shouldBe 200
-        return orderClient(server = server, userId = userId).post("/orders")
+        return clientOf(userId).post("/orders")
     }
 
     private fun prepare(
-        server: Int,
         userId: Long,
         orderId: Long,
         userCouponId: Long? = null,
     ): ReadyPayment {
-        val response = orderClient(server = server, userId = userId).post(
+        val response = clientOf(userId).post(
             path = "/orders/$orderId/payments/prepare",
             body = mapOf("userCouponId" to userCouponId),
         )
@@ -110,18 +98,16 @@ class CommerceEndToEndTest {
     }
 
     private fun confirm(
-        server: Int,
         userId: Long,
         orderId: Long,
         ready: ReadyPayment,
     ): HttpResult {
-        val client = orderClient(server = server, userId = userId)
-        val paymentKey = client
+        val paymentKey = devClient
             .post(
                 path = "/dev/toss/authenticate",
                 body = mapOf("orderId" to ready.attemptId, "amount" to ready.amount),
             ).map["paymentKey"]
-        return client.post(
+        return clientOf(userId).post(
             path = "/orders/$orderId/payments/confirm",
             body = mapOf(
                 "paymentKey" to paymentKey,
@@ -135,15 +121,12 @@ class CommerceEndToEndTest {
         userId: Long,
         orderId: Long,
     ): Map<String, Any?> {
-        return orderClient(server = 0, userId = userId).get("/orders/$orderId").map
+        return clientOf(userId).get("/orders/$orderId").map
     }
 
     @Suppress("UNCHECKED_CAST")
     private fun notifications(userId: Long): List<Map<String, Any?>> {
-        return notificationClient
-            .withToken(accessTokens.getValue(userId))
-            .get("/users/me/notifications")
-            .body as List<Map<String, Any?>>
+        return clientOf(userId).get("/users/me/notifications").body as List<Map<String, Any?>>
     }
 
     private fun stock(productId: Long): Int {
@@ -158,26 +141,9 @@ class CommerceEndToEndTest {
         }
     }
 
-    private fun eventually(
-        timeoutMs: Long = 30_000,
-        check: () -> Unit,
-    ) {
-        val deadline = System.nanoTime() + Duration.ofMillis(timeoutMs).toNanos()
-        while (true) {
-            try {
-                return check()
-            } catch (error: AssertionError) {
-                if (System.nanoTime() > deadline) {
-                    throw error
-                }
-            }
-            Thread.sleep(POLL_INTERVAL_MILLIS)
-        }
-    }
-
     private fun consistent() {
         eventually {
-            val consistency = Http { environment.orderUrls[1] }.get("/dev/consistency").map
+            val consistency = devClient.get("/dev/consistency").map
             consistency["stockMismatch"] shouldBe 0
             consistency["paidWithoutApproval"] shouldBe 0
             consistency["outboxFailed"] shouldBe 0
@@ -205,7 +171,7 @@ class CommerceEndToEndTest {
     }
 
     private fun register(email: String): Long {
-        val registered = userClient.post(
+        val registered = gateway.post(
             path = "/users",
             body = mapOf(
                 "email" to email,
@@ -218,7 +184,7 @@ class CommerceEndToEndTest {
     }
 
     private fun login(email: String): String {
-        val login = userClient.post(
+        val login = gateway.post(
             path = "/auth/tokens",
             body = mapOf(
                 "email" to email,
@@ -238,12 +204,12 @@ class CommerceEndToEndTest {
         val userId = newUser()
         val productId = product(price = 20_000, stock = 10)
         val userCouponId = couponFor(userId)
-        val orderId = orderIdOf(placeOrder(server = 0, userId = userId, productId = productId, quantity = 1))
+        val orderId = orderIdOf(placeOrder(userId = userId, productId = productId, quantity = 1))
 
-        val ready = prepare(server = 0, userId = userId, orderId = orderId, userCouponId = userCouponId)
+        val ready = prepare(userId = userId, orderId = orderId, userCouponId = userCouponId)
         ready.amount shouldBe 17_000L
         couponStatus(userId = userId, userCouponId = userCouponId) shouldBe "RESERVED"
-        confirm(server = 1, userId = userId, orderId = orderId, ready = ready).status shouldBe 200
+        confirm(userId = userId, orderId = orderId, ready = ready).status shouldBe 200
 
         eventually {
             orderView(userId = userId, orderId = orderId)["status"] shouldBe "PAID"
@@ -260,12 +226,12 @@ class CommerceEndToEndTest {
         val userId = newUser()
         val productId = product(price = 20_000, stock = 3)
         val userCouponId = couponFor(userId)
-        val orderId = orderIdOf(placeOrder(server = 1, userId = userId, productId = productId, quantity = 1))
-        val ready = prepare(server = 1, userId = userId, orderId = orderId, userCouponId = userCouponId)
-        confirm(server = 0, userId = userId, orderId = orderId, ready = ready).status shouldBe 200
+        val orderId = orderIdOf(placeOrder(userId = userId, productId = productId, quantity = 1))
+        val ready = prepare(userId = userId, orderId = orderId, userCouponId = userCouponId)
+        confirm(userId = userId, orderId = orderId, ready = ready).status shouldBe 200
         eventually { couponStatus(userId = userId, userCouponId = userCouponId) shouldBe "USED" }
 
-        val cancelResponse = orderClient(server = 0, userId = userId).post(
+        val cancelResponse = clientOf(userId).post(
             path = "/orders/$orderId/cancel",
             body = mapOf<String, Any?>(),
         )
@@ -290,10 +256,10 @@ class CommerceEndToEndTest {
         val buyers = (1..20).map { newUser() }
         val start = CountDownLatch(1)
         val pool = Executors.newFixedThreadPool(buyers.size)
-        val futures = buyers.mapIndexed { index, userId ->
+        val futures = buyers.map { userId ->
             pool.submit<Pair<Long, HttpResult>> {
                 start.await()
-                userId to placeOrder(server = index % 2, userId = userId, productId = productId, quantity = 1)
+                userId to placeOrder(userId = userId, productId = productId, quantity = 1)
             }
         }
         start.countDown()
@@ -307,10 +273,10 @@ class CommerceEndToEndTest {
             .map { (_, response) -> response.map["code"] }
             .toSet() shouldBe setOf("OUT_OF_STOCK")
 
-        winners.forEachIndexed { index, (userId, response) ->
+        winners.forEach { (userId, response) ->
             val orderId = orderIdOf(response)
-            val ready = prepare(server = index % 2, userId = userId, orderId = orderId)
-            confirm(server = (index + 1) % 2, userId = userId, orderId = orderId, ready = ready).status shouldBe 200
+            val ready = prepare(userId = userId, orderId = orderId)
+            confirm(userId = userId, orderId = orderId, ready = ready).status shouldBe 200
         }
         eventually {
             winners.forEach { (userId, response) ->
@@ -326,11 +292,11 @@ class CommerceEndToEndTest {
         val userId = newUser()
         val productId = product(price = 20_000, stock = 10)
         val userCouponId = couponFor(userId)
-        val orderId = orderIdOf(placeOrder(server = 0, userId = userId, productId = productId, quantity = 1))
-        val ready = prepare(server = 0, userId = userId, orderId = orderId, userCouponId = userCouponId)
+        val orderId = orderIdOf(placeOrder(userId = userId, productId = productId, quantity = 1))
+        val ready = prepare(userId = userId, orderId = orderId, userCouponId = userCouponId)
 
         environment.fakeTossPayments.inject(Fault.TIMEOUT_AFTER_APPROVE)
-        confirm(server = 1, userId = userId, orderId = orderId, ready = ready).status shouldBe 202
+        confirm(userId = userId, orderId = orderId, ready = ready).status shouldBe 202
         environment.fakeTossPayments.pendingFaults() shouldBe 0
         couponStatus(userId = userId, userCouponId = userCouponId) shouldBe "RESERVED"
 
@@ -348,8 +314,8 @@ class CommerceEndToEndTest {
         val userId = newUser()
         val productId = product(price = 20_000, stock = 2)
         val userCouponId = couponFor(userId)
-        val orderId = orderIdOf(placeOrder(server = 1, userId = userId, productId = productId, quantity = 2))
-        prepare(server = 1, userId = userId, orderId = orderId, userCouponId = userCouponId)
+        val orderId = orderIdOf(placeOrder(userId = userId, productId = productId, quantity = 2))
+        prepare(userId = userId, orderId = orderId, userCouponId = userCouponId)
         stock(productId) shouldBe 0
         couponStatus(userId = userId, userCouponId = userCouponId) shouldBe "RESERVED"
 
@@ -366,7 +332,6 @@ class CommerceEndToEndTest {
     }
 
     companion object {
-        private const val POLL_INTERVAL_MILLIS = 200L
         private const val PASSWORD = "password-1234"
 
         private val users = AtomicLong(System.currentTimeMillis() % 1_000_000 * 1_000)

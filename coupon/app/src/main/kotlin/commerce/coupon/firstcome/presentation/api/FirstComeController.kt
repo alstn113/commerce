@@ -2,6 +2,7 @@ package commerce.coupon.firstcome.presentation.api
 
 import commerce.coupon.common.presentation.api.CurrentUserId
 import commerce.coupon.common.presentation.api.retryOnDuplicateKey
+import commerce.coupon.config.ApiOnly
 import commerce.coupon.firstcome.application.EnterFirstComeService
 import commerce.coupon.firstcome.application.GetFirstComeEntryService
 import commerce.coupon.firstcome.application.GetWaitingRoomPositionService
@@ -21,6 +22,7 @@ import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RestController
 
 @RestController
+@ApiOnly
 class FirstComeController(
     private val enterFirstComeService: EnterFirstComeService,
     private val getFirstComeEntryService: GetFirstComeEntryService,

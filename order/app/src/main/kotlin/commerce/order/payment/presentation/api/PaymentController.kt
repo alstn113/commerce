@@ -1,6 +1,7 @@
 package commerce.order.payment.presentation.api
 
 import commerce.order.common.presentation.api.CurrentUserId
+import commerce.order.config.ApiOnly
 import commerce.order.payment.application.AbandonPaymentService
 import commerce.order.payment.application.ConfirmPaymentService
 import commerce.order.payment.application.PreparePaymentService
@@ -16,6 +17,7 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RestController
 
 @RestController
+@ApiOnly
 class PaymentController(
     private val preparePaymentService: PreparePaymentService,
     private val confirmPaymentService: ConfirmPaymentService,

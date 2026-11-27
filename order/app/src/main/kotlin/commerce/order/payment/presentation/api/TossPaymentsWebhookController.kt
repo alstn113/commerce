@@ -1,5 +1,6 @@
 package commerce.order.payment.presentation.api
 
+import commerce.order.config.ApiOnly
 import commerce.order.payment.application.HandlePaymentWebhookService
 import commerce.order.payment.application.dto.HandlePaymentWebhookCommand
 import commerce.order.payment.presentation.api.dto.TossPaymentsWebhookRequest
@@ -9,6 +10,7 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RestController
 
 @RestController
+@ApiOnly
 class TossPaymentsWebhookController(private val handlePaymentWebhookService: HandlePaymentWebhookService) {
     @PostMapping("/webhooks/toss")
     fun tossWebhook(@RequestBody request: TossPaymentsWebhookRequest): ResponseEntity<Unit> {

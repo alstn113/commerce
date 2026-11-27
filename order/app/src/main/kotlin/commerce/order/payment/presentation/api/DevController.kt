@@ -1,5 +1,6 @@
 package commerce.order.payment.presentation.api
 
+import commerce.order.config.ApiOnly
 import commerce.order.payment.infra.tosspayments.FakeTossPayments
 import commerce.order.payment.presentation.api.dto.DevAuthenticateRequest
 import commerce.order.payment.presentation.api.dto.DevConsistencyResponse
@@ -12,6 +13,7 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RestController
 
 @RestController
+@ApiOnly
 @Profile("local", "test")
 class DevController(
     private val fakeTossPayments: FakeTossPayments,

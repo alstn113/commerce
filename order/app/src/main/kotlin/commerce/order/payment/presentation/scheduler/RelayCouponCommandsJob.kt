@@ -1,6 +1,7 @@
 package commerce.order.payment.presentation.scheduler
 
 import commerce.order.config.CommerceProperties
+import commerce.order.config.WorkerOnly
 import commerce.order.payment.application.RelayCouponCommandsService
 import org.springframework.beans.factory.DisposableBean
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
@@ -9,6 +10,7 @@ import org.springframework.stereotype.Component
 import java.util.concurrent.Executors
 
 @Component
+@WorkerOnly
 @ConditionalOnProperty("commerce.jobs-enabled", havingValue = "true")
 class RelayCouponCommandsJob(
     private val relayCouponCommandsService: RelayCouponCommandsService,

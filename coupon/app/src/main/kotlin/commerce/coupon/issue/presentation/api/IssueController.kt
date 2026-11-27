@@ -2,6 +2,7 @@ package commerce.coupon.issue.presentation.api
 
 import commerce.coupon.common.presentation.api.CurrentUserId
 import commerce.coupon.common.presentation.api.retryOnDuplicateKey
+import commerce.coupon.config.ApiOnly
 import commerce.coupon.issue.application.CreateTemplateService
 import commerce.coupon.issue.application.GetUserCouponsService
 import commerce.coupon.issue.application.IssueCouponService
@@ -18,6 +19,7 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RestController
 
 @RestController
+@ApiOnly
 class IssueController(
     private val createTemplateService: CreateTemplateService,
     private val issueCouponService: IssueCouponService,

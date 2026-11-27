@@ -115,6 +115,26 @@ configureByTypeHaving("app") {
     }
 }
 
+configureByTypeHaving("gateway") {
+    apply(plugin = "org.springframework.boot")
+
+    extensions.configure<DependencyManagementExtension> {
+        imports {
+            mavenBom(catalog.spring.cloud.bom.get().toString())
+        }
+    }
+
+    dependencies {
+        "implementation"(catalog.spring.cloud.starter.gateway.server.webflux)
+        "implementation"(catalog.spring.cloud.starter.loadbalancer)
+        "implementation"(catalog.spring.boot.starter.data.redis.reactive)
+    }
+
+    tasks.named<BootJar>("bootJar") {
+        archiveFileName.set("${parent!!.name}-service.jar")
+    }
+}
+
 configureByTypeHaving("jpa") {
     apply(plugin = "org.jetbrains.kotlin.plugin.jpa")
     apply(plugin = "org.jetbrains.kotlin.plugin.allopen")
@@ -195,6 +215,7 @@ configureByTypeHaving("systemtest") {
     }
 
     val testSourceSet = the<SourceSetContainer>()["test"]
+    val gatewayJar = project(":gateway:app").tasks.named<BootJar>("bootJar")
 
     tasks.named<Test>("test") {
         exclude("commerce/e2e/**")
@@ -203,12 +224,15 @@ configureByTypeHaving("systemtest") {
 
     val e2e =
         tasks.register<Test>("e2eTest") {
-            description = "주문 2대·쿠폰·알림·사용자 서비스를 띄워 HTTP로만 흐름을 확인"
+            description = "gateway와 주문 2대·쿠폰·알림·사용자 서비스를 띄워 gateway 앞문으로만 흐름을 확인"
             group = "verification"
             testClassesDirs = testSourceSet.output.classesDirs
             classpath = testSourceSet.runtimeClasspath
             include("commerce/e2e/**")
             maxHeapSize = "1g"
+            dependsOn(gatewayJar)
+            inputs.file(gatewayJar.flatMap { jar -> jar.archiveFile })
+            systemProperty("gateway.jar", gatewayJar.get().archiveFile.get().asFile.path)
             shouldRunAfter("test")
         }
 

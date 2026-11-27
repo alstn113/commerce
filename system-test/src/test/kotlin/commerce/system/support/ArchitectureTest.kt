@@ -233,6 +233,41 @@ class ArchitectureTest :
             }
         }
 
+        describe("역할") {
+            ROLE_SERVICES.forEach { service ->
+                it("${service}의 스케줄러와 Kafka 소비자는 WorkerOnly를 단다") {
+                    checkRule(
+                        rule = classes()
+                            .that()
+                            .resideInAnyPackage(
+                                "commerce.$service..presentation.scheduler..",
+                                "commerce.$service..presentation.consumer..",
+                            )
+                            .and()
+                            .areTopLevelClasses()
+                            .and()
+                            .resideOutsideOfPackage("..dto..")
+                            .should()
+                            .beAnnotatedWith("commerce.$service.config.WorkerOnly"),
+                        importedClasses = importedClasses,
+                    )
+                }
+
+                it("${service}의 Controller는 ApiOnly를 단다") {
+                    checkRule(
+                        rule = classes()
+                            .that()
+                            .resideInAPackage("commerce.$service..")
+                            .and()
+                            .areAnnotatedWith(org.springframework.web.bind.annotation.RestController::class.java)
+                            .should()
+                            .beAnnotatedWith("commerce.$service.config.ApiOnly"),
+                        importedClasses = importedClasses,
+                    )
+                }
+            }
+        }
+
         describe("설정 이름") {
             it("@Configuration 클래스는 Config로 끝난다") {
                 checkRule(
@@ -263,6 +298,8 @@ class ArchitectureTest :
 private val SERVICES = listOf("order", "coupon", "notification", "user")
 
 private val SERVICES_WITH_COMMON = listOf("order", "coupon")
+
+private val ROLE_SERVICES = listOf("order", "coupon")
 
 private val ORDER_DOMAIN_DIRECTION = listOf("reconciliation", "cancel", "payment", "order", "outbox")
 

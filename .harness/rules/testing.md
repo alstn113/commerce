@@ -9,7 +9,7 @@
 | API | `system-test/src/test/kotlin/commerce/<서비스>/presentation/`, `AbstractApiTest` | HTTP 상태, 공개 오류 코드, 응답 JSON을 대조합니다. |
 | 인수 | `system-test/src/test/kotlin/commerce/<서비스>/acceptance/`, `system/support/acceptance/`의 공용 단계 | 사용자 흐름을 여러 단계에 걸쳐 확인합니다. |
 | 경계 규칙 | `system-test/src/test/kotlin/commerce/system/support/`, `src/test/resources/boundary/` | `LayerRuleTest`로 계층과 기존 위반 허용 목록을 확인합니다. 보강 계획은 각 규칙의 검사 방법을 따릅니다. |
-| E2E | `system-test/src/test/kotlin/commerce/e2e/`, `./gradlew e2eTest` | 주문 서버 두 대와 쿠폰·알림·사용자 서버를 띄우고 가입 → 로그인 → 토큰으로 HTTP만 써서 확인합니다. |
+| E2E | `system-test/src/test/kotlin/commerce/e2e/`, `./gradlew e2eTest` | gateway(bootJar를 별도 프로세스로 세 대: 일반, 제한이 엄격한 앞문, Redis에 닿지 않는 앞문)와 주문 서버 두 대·쿠폰·알림·사용자 서버를 띄우고 가입 → 로그인 → 주문 → 결제 → 쿠폰 → 알림을 gateway 앞문으로 HTTP만 써서 확인합니다(가짜 PG 인증·정합성 조회 `/dev`와 SQL fixture는 직접 호출). 429, `/internal` 404, 경로 우회 400은 `GatewayEndToEndTest`가 봅니다. 서비스 간 내부 호출과 JWKS는 직접 주소입니다. |
 
 ## 시간·경합·공유 상태
 
