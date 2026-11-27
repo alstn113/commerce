@@ -37,6 +37,7 @@ object RankingEnv {
                     CatalogContainers.RANKING_REDIS_PORT,
                 )}",
                 "--catalog.ranking.consumer-group=$consumerGroup",
+                "--catalog.indexing.auto-startup=false",
                 "--catalog.ranking.order.base-url=${orderStub.url}",
                 "--catalog.ranking.refresh-lock-ttl=$REFRESH_LOCK_TTL",
                 "--catalog.ranking.refresh-attempt-gap=$REFRESH_ATTEMPT_GAP",

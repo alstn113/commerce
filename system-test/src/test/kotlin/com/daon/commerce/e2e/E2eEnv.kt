@@ -135,6 +135,7 @@ object E2eEnv {
                     "--catalog.opensearch.uri=$openSearchUrl",
                     "--spring.kafka.bootstrap-servers=${kafka.bootstrapServers}",
                     "--catalog.ranking.order.base-url=${orderUrls.first()}",
+                    "--catalog.order.base-url=${orderUrls.first()}",
                     "--spring.data.redis.host=${catalogRankingRedis.host}",
                     "--spring.data.redis.port=$rankingRedisPort",
                 ) as ServletWebServerApplicationContext,

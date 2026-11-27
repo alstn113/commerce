@@ -3,3 +3,16 @@ spring:
     exclude: org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration
 commerce:
   internal-service-token: test-internal-service-token
+catalog:
+  opensearch:
+    replicas: 0
+    response-timeout: 3s
+    bulk-retry-initial-backoff: 10ms
+    bulk-retry-max-backoff: 50ms
+  indexing:
+    scan-page-size: 100
+resilience4j:
+  circuitbreaker:
+    instances:
+      opensearch-search:
+        wait-duration-in-open-state: 1s
