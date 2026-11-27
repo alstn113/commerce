@@ -1,6 +1,6 @@
 package commerce.order.payment.infra.tosspayments.dto
 
-data class TossPaymentsPayment(
+data class PaymentLookupResponse(
     val paymentKey: String,
     val orderId: String,
     val status: String,

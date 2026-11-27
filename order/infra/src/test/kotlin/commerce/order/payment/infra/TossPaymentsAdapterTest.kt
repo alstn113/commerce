@@ -5,7 +5,7 @@ import commerce.order.payment.infra.tosspayments.PgTimeoutException
 import commerce.order.payment.infra.tosspayments.TossPaymentsAdapter
 import commerce.order.payment.infra.tosspayments.TossPaymentsApiException
 import commerce.order.payment.infra.tosspayments.TossPaymentsClient
-import commerce.order.payment.infra.tosspayments.dto.TossPaymentsPayment
+import commerce.order.payment.infra.tosspayments.dto.PaymentLookupResponse
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
@@ -21,8 +21,8 @@ class TossPaymentsAdapterTest :
             circuitBreakerRegistry = CircuitBreakerRegistry.ofDefaults(),
         )
 
-        fun payment(status: String): TossPaymentsPayment {
-            return TossPaymentsPayment(
+        fun payment(status: String): PaymentLookupResponse {
+            return PaymentLookupResponse(
                 paymentKey = "pk",
                 orderId = "a1",
                 status = status,

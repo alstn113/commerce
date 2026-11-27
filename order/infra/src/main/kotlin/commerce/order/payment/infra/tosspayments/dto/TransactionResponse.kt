@@ -2,7 +2,7 @@ package commerce.order.payment.infra.tosspayments.dto
 
 import java.time.Instant
 
-data class TossPaymentsTransaction(
+data class TransactionResponse(
     val transactionKey: String,
     val paymentKey: String,
     val orderId: String,

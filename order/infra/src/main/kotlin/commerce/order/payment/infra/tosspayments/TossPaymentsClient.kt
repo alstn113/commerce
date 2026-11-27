@@ -1,8 +1,8 @@
 package commerce.order.payment.infra.tosspayments
 
-import commerce.order.payment.infra.tosspayments.dto.TossPaymentsPayment
-import commerce.order.payment.infra.tosspayments.dto.TossPaymentsSettlement
-import commerce.order.payment.infra.tosspayments.dto.TossPaymentsTransaction
+import commerce.order.payment.infra.tosspayments.dto.PaymentLookupResponse
+import commerce.order.payment.infra.tosspayments.dto.SettlementResponse
+import commerce.order.payment.infra.tosspayments.dto.TransactionResponse
 import java.time.Instant
 import java.time.LocalDate
 
@@ -12,21 +12,21 @@ interface TossPaymentsClient {
         orderId: String,
         amount: Long,
         idempotencyKey: String,
-    ): TossPaymentsPayment
+    ): PaymentLookupResponse
 
-    fun getByOrderId(orderId: String): TossPaymentsPayment?
+    fun getByOrderId(orderId: String): PaymentLookupResponse?
 
     fun cancel(
         paymentKey: String,
         cancelReason: String,
         cancelAmount: Long,
         idempotencyKey: String,
-    ): TossPaymentsPayment
+    ): PaymentLookupResponse
 
     fun transactions(
         from: Instant,
         to: Instant,
-    ): List<TossPaymentsTransaction>
+    ): List<TransactionResponse>
 
-    fun settlements(soldDate: LocalDate): List<TossPaymentsSettlement>
+    fun settlements(soldDate: LocalDate): List<SettlementResponse>
 }
