@@ -71,7 +71,7 @@
 <서비스>/core/src/main/kotlin/commerce/<서비스>/<도메인>/
   domain/                      도메인 모델·규칙. JPA·Spring을 모릅니다
   domain/service/              도메인 서비스(여러 domain 객체가 함께 필요한 규칙)
-  domain/event/                도메인 이벤트(과거형 이름)
+  domain/event/                도메인 이벤트(과거형 + Event)
   application/                 Service(유스케이스 하나) · Handler(여러 Service가 함께 쓰는 조율)
   application/port/            밖으로 나가는 인터페이스(저장소·PG·쿠폰 HTTP·발행·잠금)
   application/dto/             Command · Query · Result
@@ -118,10 +118,10 @@
 
 같은 서비스 안에서도 한 도메인이 다른 도메인의 Service·port를 직접 부르면 둘이 같이 바뀝니다. 나눌 수 있으면 도메인 이벤트로 나눕니다.
 
-- 도메인 이벤트는 일어난 일을 과거형으로 이름 짓습니다(`PaymentApproved`, `OrderCanceled`, `OrderExpired`). 보내는 도메인의 `domain/event/`에 두고, 필요한 값(ID·금액·시각)만 담습니다. 엔티티나 domain 객체를 통째로 싣지 않습니다.
+- 도메인 이벤트는 일어난 일을 과거형 + `Event`로 이름 짓습니다(`PaymentApprovedEvent`, `OrderCanceledEvent`, `OrderExpiredEvent`). 보내는 도메인의 `domain/event/`에 두고, 필요한 값(ID·금액·시각)만 담습니다. 엔티티나 domain 객체를 통째로 싣지 않습니다.
 - application Service가 `ApplicationEventPublisher`로 발행하고, 받는 도메인의 `presentation/event/`의 리스너가 자기 Service를 부릅니다(받는 쪽에서 보면 바깥이 우리를 부르는 자리).
 - **같은 트랜잭션에서 함께 성공해야 하면** `@TransactionalEventListener(phase = BEFORE_COMMIT)`(또는 `@EventListener`)입니다. 예: 결제 승인과 그 주문의 쿠폰 확정 명령 outbox 기록, 주문 만료와 재고 복구. 받는 쪽이 실패하면 보낸 쪽도 롤백됩니다.
 - **나중에 따로 해도 되면** outbox에 기록하고 릴레이가 보냅니다. `AFTER_COMMIT` 리스너는 서버가 그 사이에 죽으면 잃으므로, 잃으면 안 되는 일에 쓰지 않습니다.
-- **서비스 사이도 같은 기준입니다.** 사용자가 응답을 기다리는 호출만 HTTP입니다(쿠폰 `reserve`: 결제창 전에 할인을 확정해야 함, 토스 PG). 나중에 해도 되는 명령은 Kafka 명령 토픽으로 보내고, 받는 서비스가 결과를 사건으로 돌려줍니다(쿠폰 `confirm`·`release`·`restore` → `CouponUsageConfirmed`·`CouponUsageRejected` 등). 키를 주문으로 잡아 순서를 지키면 「너무 이름(425) → 재시도」가 필요 없어집니다.
+- **서비스 사이도 같은 기준입니다.** 사용자가 응답을 기다리는 호출만 HTTP입니다(쿠폰 `reserve`: 결제창 전에 할인을 확정해야 함, 토스 PG). 나중에 해도 되는 명령은 Kafka 명령 토픽으로 보내고, 받는 서비스가 결과를 사건으로 돌려줍니다(쿠폰 `confirm`·`release`·`restore` → 결과 `CouponUsageConfirmedMessage`·`CouponUsageRejectedMessage` 등). 키를 주문으로 잡아 순서를 지키면 「너무 이름(425) → 재시도」가 필요 없어집니다.
 - 명령·사건 토픽 메시지는 보내는 쪽 outbox에 같은 트랜잭션으로 기록하고 릴레이가 보냅니다. 받는 쪽은 메시지 ID로 중복을 거릅니다(inbox).
 - 잠금 순서가 정해진 흐름(재고 → 주문 → 결제 시도)은 이벤트로 나눠도 같은 순서로 잠기는지 테스트로 확인합니다. 순서를 지킬 수 없으면 나누지 않고 직접 부릅니다.
