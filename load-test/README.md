@@ -16,14 +16,16 @@
 ## 실행
 
 ```bash
-load-test/run.sh up                    # MySQL + 두 앱(dev 엔드포인트, 가짜 토스 지연 300ms)
+load-test/run.sh up                    # MySQL·Kafka + 앱 네 개(local 프로필: dev 엔드포인트, 서명 키 생성, 내부 토큰), 관리자 계정을 DB에서 만듦
+load-test/run.sh smoke                 # 정상 결제 1회만. k6 명령도 측정 전에 이것부터 돌리고 실패하면 멈춤
 load-test/run.sh k6 200 0              # 초당 200회 흐름, 상품 20개에 분산
 load-test/run.sh k6 400 1              # 초당 400회, 상품 하나에 집중(선착순 핫로우)
 RELAY_WORKERS=4 load-test/run.sh restart
 load-test/run.sh down
 ```
 
-한 회 = 쿠폰 발급 → 장바구니 → 주문 → `prepare`(쿠폰 예약) → 결제창 인증(가짜) → `confirm`(승인). 회마다 HTTP 6번.
+한 회 = (VU마다 처음 한 번 가입·로그인) 쿠폰 발급 → 장바구니 → 주문 → `prepare`(쿠폰 예약) → 결제창 인증(가짜) → `confirm`(승인). 회마다 HTTP 6번.
+토큰은 setup()에서 관리자로 로그인해 상품·템플릿을 만들고, VU마다 사용자를 가입·로그인해 재사용합니다(템플릿 수 `TEMPLATES`만큼 돌면 새 사용자). 앱은 JDK 25, 루프백(127.0.0.1)에만 바인딩합니다.
 측정 뒤 `/dev/consistency`와 쿠폰 DB 집계로 정합성을 봅니다. 결과는 `load-test/out/`(git 제외)에 남습니다.
 
 ## 결과

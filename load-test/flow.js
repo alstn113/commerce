@@ -1,20 +1,30 @@
-// 장바구니 → 주문 → 쿠폰 예약(prepare) → 결제창 인증(가짜) → 승인(confirm) 한 바퀴를 초당 RATE번.
+// 쿠폰 발급 → 장바구니 → 주문 → 쿠폰 예약(prepare) → 결제창 인증(가짜) → 승인(confirm) 한 바퀴를 초당 RATE번.
 // 단계별 지연을 따로 재서 어느 단계가 먼저 무너지는지 봅니다. 노트북 측정값이라 운영 처리량이 아닙니다.
+// 토큰: setup()에서 관리자로 로그인해 상품·템플릿을 만들고, VU마다 처음 쓰는 사용자를 가입·로그인해 토큰을 재사용합니다.
+// SMOKE=1이면 결제 1회만 돌리고, 결제가 안 되면 실패로 끝납니다(측정 전에 먼저 돌림).
 import http from 'k6/http';
-import { check } from 'k6';
+import { check, fail as abort } from 'k6';
 import { Trend, Counter } from 'k6/metrics';
 
 const O = __ENV.ORDER || 'http://localhost:8080';
 const C = __ENV.COUPON || 'http://localhost:8081';
+const U = __ENV.USER || 'http://localhost:8083';
 const HOT = __ENV.HOT === '1'; // 1이면 모든 주문이 상품 하나에 몰림(선착순 핫로우)
+const SMOKE = __ENV.SMOKE === '1';
+const TEMPLATES = +(__ENV.TEMPLATES || 100); // 사용자 한 명이 템플릿마다 한 장씩 받으므로, 이 수만큼 돌면 새 사용자로 바꿈
+const PASSWORD = 'load-test-1234';
 
 export const options = {
-  scenarios: {
-    flow: {
-      executor: 'constant-arrival-rate', rate: +(__ENV.RATE || 50), timeUnit: '1s',
-      duration: __ENV.DUR || '30s', preAllocatedVUs: 200, maxVUs: 2000,
-    },
-  },
+  scenarios: SMOKE
+    ? { flow: { executor: 'shared-iterations', vus: 1, iterations: 1 } }
+    : {
+        flow: {
+          executor: 'constant-arrival-rate', rate: +(__ENV.RATE || 50), timeUnit: '1s',
+          duration: __ENV.DUR || '30s', preAllocatedVUs: 200, maxVUs: 2000,
+        },
+      },
+  thresholds: SMOKE ? { paid: ['count==1'], step_fail: ['count==0'] } : {},
+  setupTimeout: '120s',
   summaryTrendStats: ['avg', 'p(95)', 'p(99)', 'max'],
 };
 
@@ -27,43 +37,74 @@ const fail = new Counter('step_fail');
 const paid = new Counter('paid');
 const J = { headers: { 'Content-Type': 'application/json' }, timeout: '35s' };
 
+function auth(token) {
+  return { headers: { ...J.headers, Authorization: `Bearer ${token}` }, timeout: J.timeout };
+}
+
+function login(email) {
+  const r = http.post(`${U}/auth/tokens`, JSON.stringify({ email, password: PASSWORD }), J);
+  return r.status === 200 ? r.json('accessToken') : null;
+}
+
 export function setup() {
+  const admin = login(__ENV.ADMIN_EMAIL || 'admin@load.test');
+  if (!admin) abort('관리자 로그인 실패: run.sh up이 관리자 계정을 만들었는지 확인하세요');
+  const A = auth(admin);
   const products = [], templates = [];
   for (let i = 0; i < 20; i++) {
     // 상품 이름에 처음 재고를 적어 두면 /dev/consistency가 재고 대조에 씁니다.
     const stock = +(__ENV.STOCK || 1000000); // 적은 재고 + HOT이면 "선착순 한정 재고"
-    products.push(http.post(`${O}/products`, JSON.stringify({ name: `${stock}`, price: 10000, stock }), J).json('productId'));
-    templates.push(http.post(`${C}/coupon-templates`, JSON.stringify({
+    const r = http.post(`${O}/products`, JSON.stringify({ name: `${stock}`, price: 10000, stock }), A);
+    if (r.status !== 200) abort(`상품 생성 실패 ${r.status}`);
+    products.push(r.json('productId'));
+  }
+  for (let i = 0; i < TEMPLATES; i++) {
+    const r = http.post(`${C}/coupon-templates`, JSON.stringify({
       name: 'load', discountType: 'FIXED', discountValue: 1000, minOrderAmount: 0, maxIssueCount: 10000000, validDays: 30,
-    }), J).json('templateId'));
+    }), A);
+    if (r.status !== 200) abort(`템플릿 생성 실패 ${r.status}`);
+    templates.push(r.json('templateId'));
   }
   return { products, templates };
 }
 
-export default function (d) {
-  const user = __VU * 1000000 + __ITER + (+(__ENV.SALT || 0)) * 1e9;
-  const p = HOT ? d.products[0] : d.products[user % d.products.length];
-  const t = d.templates[user % d.templates.length];
+const tokens = {}; // VU 안에서만 씀(사용자 칸 → 토큰)
 
-  let r = http.post(`${C}/coupon-templates/${t}/issue`, JSON.stringify({ userId: user }), J);
+function userToken(slot) {
+  if (tokens[slot]) return tokens[slot];
+  const email = `vu${__VU}-${slot}-${__ENV.SALT || 0}@load.test`;
+  const r = http.post(`${U}/users`, JSON.stringify({ email, password: PASSWORD, name: 'load' }), J);
+  if (r.status !== 201) return null;
+  tokens[slot] = login(email);
+  return tokens[slot];
+}
+
+export default function (d) {
+  const slot = Math.floor(__ITER / d.templates.length);
+  const token = userToken(slot);
+  if (!token) return fail.add(1, { step: 'user', status: 'register-or-login' });
+  const T = auth(token);
+  const p = HOT ? d.products[0] : d.products[(__VU + __ITER) % d.products.length];
+  const t = d.templates[__ITER % d.templates.length];
+
+  let r = http.post(`${C}/coupon-templates/${t}/issue`, null, T);
   if (r.status !== 200) return fail.add(1, { step: 'issue', status: `${r.status}` });
   const couponId = r.json('userCouponId');
 
-  const U = { headers: { ...J.headers, 'X-User-Id': `${user}` }, timeout: J.timeout }; // 게이트웨이가 붙이는 사용자 헤더
-  http.post(`${O}/cart/items/${p}`, JSON.stringify({ quantity: 1 }), U);
-  r = http.post(`${O}/orders`, null, U);
+  http.post(`${O}/cart/items/${p}`, JSON.stringify({ quantity: 1 }), T);
+  r = http.post(`${O}/orders`, null, T);
   step.order.add(r.timings.duration);
   if (r.status !== 200) return fail.add(1, { step: 'order', status: `${r.status}` }); // 품절(409)도 여기
   const orderId = r.json('orderId');
 
-  r = http.post(`${O}/orders/${orderId}/payments/prepare`, JSON.stringify({ userCouponId: couponId }), U);
+  r = http.post(`${O}/orders/${orderId}/payments/prepare`, JSON.stringify({ userCouponId: couponId }), T);
   step.prepare.add(r.timings.duration);
   if (r.status !== 200) return fail.add(1, { step: 'prepare', status: `${r.status}` });
   const attemptId = r.json('attemptId'), amount = r.json('amount');
 
   const pk = http.post(`${O}/dev/toss/authenticate`, JSON.stringify({ orderId: attemptId, amount }), J).json('paymentKey');
   r = http.post(`${O}/orders/${orderId}/payments/confirm`,
-    JSON.stringify({ paymentKey: pk, paymentAttemptId: attemptId, amount }), U);
+    JSON.stringify({ paymentKey: pk, paymentAttemptId: attemptId, amount }), T);
   step.confirm.add(r.timings.duration);
   if (!check(r, { paid: (x) => x.status === 200 })) return fail.add(1, { step: 'confirm', status: `${r.status}` });
   paid.add(1);
