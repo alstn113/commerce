@@ -2,7 +2,7 @@
 
 # commerce 작업 규칙
 
-장바구니에서 쿠폰 결제·취소까지 다루는 주문·쿠폰·알림 서비스와, 가입·로그인으로 JWT를 발급하는 사용자 서비스입니다. 결제에는 토스페이먼츠 승인 API 모양의 가짜 PG를 사용합니다. MySQL·Kafka·Redis를 쓰는 Kotlin Gradle 멀티 모듈이고 버전은 `gradle/libs.versions.toml`에 있습니다.
+장바구니에서 쿠폰 결제·취소까지 다루는 주문·쿠폰·알림 서비스, 가입·로그인으로 JWT를 발급하는 사용자 서비스, 상품 검색·인기 순위를 읽기 전용으로 내는 catalog 서비스입니다. 결제에는 토스페이먼츠 승인 API 모양의 가짜 PG를 사용합니다. MySQL·Kafka·Redis·OpenSearch를 쓰는 Kotlin Gradle 멀티 모듈이고 버전은 `gradle/libs.versions.toml`에 있습니다.
 
 ## 먼저 지킬 것
 
@@ -17,9 +17,9 @@
 | 규칙 | 언제 읽나 | 검사 방법 |
 |---|---|---|
 | [아키텍처](.harness/rules/architecture.md) | 서비스·모듈 의존, 포트, 트랜잭션, 잠금, 영속성, 외부 호출 장애 처리를 바꿀 때 | Gradle 컴파일, `LayerRuleTest`, `ArchitectureTest`, 실DB 통합 테스트, 리뷰 |
-| [메시징·전송 계약](.harness/rules/architecture-messaging.md) | Kafka·outbox(서비스가 outbox에 기록하는 변경 포함)·릴레이·쿠폰 명령·메시지 계약을 바꿀 때 | 소비자·릴레이·계약 통합 테스트, 리뷰 |
+| [메시징·전송 계약](.harness/rules/architecture-messaging.md) | Kafka·outbox(서비스가 outbox에 기록하는 변경 포함)·릴레이·쿠폰 명령·메시지 계약, catalog의 색인·랭킹·검색 폴백을 바꿀 때 | 소비자·릴레이·계약 통합 테스트, 리뷰 |
 | [빌드 type](.harness/rules/architecture-build.md) | 새 모듈을 만들거나 `gradle.properties`·의존성 버전을 바꿀 때 | Gradle 빌드, `CodeRuleTest`(좌표 문자열) |
-| [인증·gateway·서버 분리](.harness/rules/architecture-edge.md) | 인증·JWT·`@CurrentUserId`·보안 설정·gateway·`/internal`·api/worker 역할·서비스 설정 파일을 바꿀 때 | API·E2E 테스트, 설정 리뷰 |
+| [인증·gateway·서버 분리](.harness/rules/architecture-edge.md) | 인증·JWT·`@CurrentUserId`·보안 설정·gateway·`/internal`·catalog 공개 경로·api/worker 역할·서비스 설정 파일을 바꿀 때 | API·E2E 테스트, 설정 리뷰 |
 | [코드 작성](.harness/rules/code-style.md) | Kotlin 코드의 본문·파일·이름·주석을 다루거나 ID·상수를 만들 때 | Spotless·ktlint, detekt, `CodeRuleTest`, `ArchitectureTest`(설정 접미사·주입·불변), 리뷰 |
 | [DTO·폴더 배치](.harness/rules/dto.md) | 타입이나 패키지를 배치하거나 HTTP·메시지 계약을 바꿀 때 | `ArchitectureTest`·`LayerRuleTest`(배치), `CodeRuleTest`(접미어), API·계약 테스트, 리뷰 |
 | [예외와 오류 응답](.harness/rules/exception.md) | 입력 검증, 예외 번역, 오류 응답 또는 로그를 바꿀 때 | 예외 매핑·API·어댑터 테스트, 리뷰 |

@@ -7,8 +7,9 @@ paths:
   - "**/*Relay*.kt"
   - "**/*ProductEvent*.kt"
   - "**/ProductChangeHandler.kt"
-  - "catalog/**/indexing/**"
-  - "catalog/**/ranking/**"
+  - "**/catalog/**/indexing/**"
+  - "**/catalog/**/ranking/**"
+  - "**/catalog/**/search/**"
   - "**/config/*Kafka*.kt"
   - "system-test/src/test/resources/contracts/**"
 ---
