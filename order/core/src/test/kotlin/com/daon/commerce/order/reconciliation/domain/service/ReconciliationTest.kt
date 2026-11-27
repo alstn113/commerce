@@ -42,10 +42,10 @@ class ReconciliationTest :
             )
         }
 
-        fun compare(internalPayment: InternalPayment?, pg: PgPayment?): ReconciliationIssue? {
+        fun compare(internalPayment: InternalPayment?, pgPayment: PgPayment?): ReconciliationIssue? {
             return Reconciliation.compare(
                 internalPayment = internalPayment,
-                pg = pg,
+                pgPayment = pgPayment,
             )
         }
 

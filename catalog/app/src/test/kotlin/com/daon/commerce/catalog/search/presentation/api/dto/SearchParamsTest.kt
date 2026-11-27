@@ -6,9 +6,9 @@ import io.kotest.matchers.shouldBe
 
 class SearchParamsTest :
     DescribeSpec({
-        fun params(q: String? = null, sort: SearchSort? = null, size: Int? = null): SearchParams {
+        fun params(keyword: String? = null, sort: SearchSort? = null, size: Int? = null): SearchParams {
             return SearchParams(
-                keyword = q,
+                keyword = keyword,
                 category = null,
                 minPrice = null,
                 maxPrice = null,
@@ -20,9 +20,9 @@ class SearchParamsTest :
 
         describe("검색 요청 변환") {
             it("검색어 앞뒤 공백을 지우고 공백뿐이면 검색어 없음으로 본다") {
-                params(q = "  노트북  ").toQuery().keyword shouldBe "노트북"
-                params(q = "   ").toQuery().keyword shouldBe null
-                params(q = null).toQuery().keyword shouldBe null
+                params(keyword = "  노트북  ").toQuery().keyword shouldBe "노트북"
+                params(keyword = "   ").toQuery().keyword shouldBe null
+                params(keyword = null).toQuery().keyword shouldBe null
             }
 
             it("정렬과 size를 주지 않으면 관련도순 20개다") {

@@ -134,7 +134,7 @@ class ReconcileTransactionsService(
         val internalPayment = paymentAttemptRepository.ledger(attemptId)
         val issue = Reconciliation.compare(
             internalPayment = internalPayment,
-            pg = pgPayment,
+            pgPayment = pgPayment,
         ) ?: return null
         val action = actOn(
             issue = issue,

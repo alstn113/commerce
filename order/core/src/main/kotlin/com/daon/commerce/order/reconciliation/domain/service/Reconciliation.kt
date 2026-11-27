@@ -14,27 +14,27 @@ object Reconciliation {
         return internalPayment.amount != pgApprovedAmount
     }
 
-    fun compare(internalPayment: InternalPayment?, pg: PgPayment?): ReconciliationIssue? {
-        if (pg == null || pg.outcome != PaymentOutcome.APPROVED) {
+    fun compare(internalPayment: InternalPayment?, pgPayment: PgPayment?): ReconciliationIssue? {
+        if (pgPayment == null || pgPayment.outcome != PaymentOutcome.APPROVED) {
             if (internalPayment != null && approvedInternally(internalPayment)) {
                 return ReconciliationIssue.MISSING_AT_PG
             }
             return null
         }
         if (internalPayment == null || !approvedInternally(internalPayment)) {
-            return comparePgOnlyApproval(internalPayment, pg)
+            return comparePgOnlyApproval(internalPayment, pgPayment)
         }
-        if (internalPayment.amount != pg.totalAmount) {
+        if (internalPayment.amount != pgPayment.totalAmount) {
             return ReconciliationIssue.AMOUNT_MISMATCH
         }
-        if (internalPayment.canceledAmount != pg.canceledAmount) {
+        if (internalPayment.canceledAmount != pgPayment.canceledAmount) {
             return ReconciliationIssue.CANCEL_MISMATCH
         }
         return null
     }
 
-    private fun comparePgOnlyApproval(internalPayment: InternalPayment?, pg: PgPayment): ReconciliationIssue? {
-        if (pg.canceledAmount >= pg.totalAmount) {
+    private fun comparePgOnlyApproval(internalPayment: InternalPayment?, pgPayment: PgPayment): ReconciliationIssue? {
+        if (pgPayment.canceledAmount >= pgPayment.totalAmount) {
             return null
         }
         if (internalPayment == null) {

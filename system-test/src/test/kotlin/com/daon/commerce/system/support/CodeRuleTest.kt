@@ -153,6 +153,12 @@ class CodeRuleTest :
                 findExpressionBodyLines(lines).shouldBeEmpty()
             }
 
+            it("여러 줄 선언에서 줄 맨 앞에 온 한두 글자 파라미터 이름도 찾는다") {
+                findShortNames("    pg: PgPayment?,") shouldBe listOf("pg")
+                findShortNames("    private val q: String,") shouldBe listOf("q")
+                findShortNames("    id: Long,").shouldBeEmpty()
+            }
+
             it("한 줄 생성자에 몰린 의존성의 이름도 검사한다") {
                 val line = "class Placement(private val orderRepo: OrderRepository, private val clock: Clock) {"
                 findShortenedDependencyNames(line) shouldBe listOf("orderRepo: OrderRepository")
@@ -244,6 +250,11 @@ private val SHORT_NAME_PATTERNS =
         Regex("[({,]\\s*([a-z][a-zA-Z0-9]?)\\s*:\\s*[A-Z]"),
         Regex("\\{\\s*([a-z][a-zA-Z0-9]?)\\s*(?:,\\s*[a-z_][a-zA-Z0-9_]*\\s*)*->"),
         Regex("\\{\\s*[a-z_][a-zA-Z0-9_]*\\s*,\\s*([a-z][a-zA-Z0-9]?)\\s*->"),
+        Regex(
+            "^\\s*(?:@[\\w.:]+(?:\\([^)]*\\))?\\s+|" +
+                "(?:private|protected|internal|public|override|open|vararg|val|var|noinline|crossinline)\\s+)*" +
+                "([a-z][a-zA-Z0-9]?)\\s*:\\s*[A-Z]",
+        ),
     )
 
 private val DEPENDENCY_PATTERN =
@@ -371,6 +382,7 @@ private fun findShortNames(line: String): List<String> {
     return SHORT_NAME_PATTERNS
         .flatMap { pattern -> pattern.findAll(code).map { match -> match.groupValues[1] }.toList() }
         .filter { name -> name !in ALLOWED_SHORT_NAMES }
+        .distinct()
 }
 
 private fun findDependencies(line: String): List<Pair<String, String>> {
