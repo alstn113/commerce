@@ -2,8 +2,8 @@ package com.daon.commerce.order.common.presentation
 
 import com.daon.commerce.order.OrderApplication
 import com.daon.commerce.order.config.SchedulingConfig
-import com.daon.commerce.order.order.presentation.api.OrderController
-import com.daon.commerce.order.order.presentation.scheduler.ExpireUnpaidOrdersJob
+import com.daon.commerce.order.ordering.presentation.api.OrderController
+import com.daon.commerce.order.ordering.presentation.scheduler.ExpireUnpaidOrdersJob
 import com.daon.commerce.order.payment.presentation.api.DevController
 import com.daon.commerce.order.payment.presentation.api.PaymentController
 import com.daon.commerce.order.payment.presentation.consumer.CouponReplyListener

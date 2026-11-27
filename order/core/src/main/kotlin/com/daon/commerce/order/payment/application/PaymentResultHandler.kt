@@ -2,9 +2,9 @@ package com.daon.commerce.order.payment.application
 
 import com.daon.commerce.order.cart.application.port.CartRepository
 import com.daon.commerce.order.common.application.PaymentPolicy
-import com.daon.commerce.order.order.application.OrderEventRecorder
-import com.daon.commerce.order.order.application.port.OrderRepository
-import com.daon.commerce.order.order.domain.Order
+import com.daon.commerce.order.ordering.application.OrderEventRecorder
+import com.daon.commerce.order.ordering.application.port.OrderRepository
+import com.daon.commerce.order.ordering.domain.Order
 import com.daon.commerce.order.outbox.application.port.CouponOutboxRepository
 import com.daon.commerce.order.outbox.domain.CouponCommand
 import com.daon.commerce.order.outbox.domain.ReleaseReason

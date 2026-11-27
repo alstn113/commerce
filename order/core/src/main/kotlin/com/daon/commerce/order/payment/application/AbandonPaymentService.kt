@@ -1,6 +1,6 @@
 package com.daon.commerce.order.payment.application
 
-import com.daon.commerce.order.order.application.port.OrderRepository
+import com.daon.commerce.order.ordering.application.port.OrderRepository
 import com.daon.commerce.order.outbox.domain.ReleaseReason
 import com.daon.commerce.order.payment.application.dto.AbandonPaymentCommand
 import com.daon.commerce.order.payment.application.exception.AttemptNotFoundException

@@ -1,6 +1,6 @@
 package com.daon.commerce.order.payment.application
 
-import com.daon.commerce.order.order.application.port.OrderRepository
+import com.daon.commerce.order.ordering.application.port.OrderRepository
 import com.daon.commerce.order.payment.application.dto.ConfirmPaymentCommand
 import com.daon.commerce.order.payment.application.dto.PayOutcome
 import com.daon.commerce.order.payment.application.dto.PayResult

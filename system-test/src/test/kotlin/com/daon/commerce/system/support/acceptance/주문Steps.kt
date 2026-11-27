@@ -1,7 +1,7 @@
 package com.daon.commerce.system.support.acceptance
 
-import com.daon.commerce.order.order.application.dto.OrderQuery
-import com.daon.commerce.order.order.application.dto.OrderResult
+import com.daon.commerce.order.ordering.application.dto.OrderQuery
+import com.daon.commerce.order.ordering.application.dto.OrderResult
 import com.daon.commerce.system.support.AbstractAcceptanceTest
 import io.kotest.matchers.shouldBe
 

@@ -59,7 +59,7 @@ java -jar gateway-service.jar   # 업스트림은 spring.cloud.discovery.client.
 | `order/core/.../payment/application/PaymentResultHandler.kt`, `order/core/.../reconciliation/application/ReconcilePaymentsService.kt` | PG 결과 반영과 대사 |
 | `order/core/.../payment/application/RelayCouponCommandsService.kt`, `outbox/application/RelayOrderEventsService.kt` | 쿠폰 명령의 Kafka 발행(결과 기한·재발행)과 주문 사건의 주문별 Kafka 발행 |
 | `order/core/.../cancel/application/CancelOrderService.kt`, `PgCancelHandler.kt` | 취소 의도 커밋, 주문 잠금 아래 PG 취소와 결과 반영, 마지막 수량에서 restore |
-| `order/core/.../order/domain/Order.kt`, `order/core/.../payment/domain/service/DiscountAllocator.kt` | 주문 상태 판정과 할인 안분 |
+| `order/core/.../ordering/domain/Order.kt`, `order/core/.../payment/domain/service/DiscountAllocator.kt` | 주문 상태 판정과 할인 안분 |
 | `order/infra/.../payment/infra/tosspayments/TossPaymentsAdapter.kt` | 토스 오류 코드·조회 상태를 승인·최종 실패·결과 불명으로 변환 |
 | `order/infra/.../outbox/infra/coupon/HttpCouponAdapter.kt` | 쿠폰 `reserve` HTTP 상태를 예약·거절·결과 불명으로 변환 |
 | `order/core/.../payment/application/ReceiveCouponReplyService.kt`, `order/app/.../payment/presentation/consumer/CouponReplyListener.kt` | 쿠폰 결과를 outbox 행에 조건부로 반영하고 후속 처리(해제 완료·보상 사건·보류) |

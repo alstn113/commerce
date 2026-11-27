@@ -1,7 +1,7 @@
 package com.daon.commerce.order.payment.application
 
-import com.daon.commerce.order.order.application.exception.OrderNotFoundException
-import com.daon.commerce.order.order.application.port.OrderRepository
+import com.daon.commerce.order.ordering.application.exception.OrderNotFoundException
+import com.daon.commerce.order.ordering.application.port.OrderRepository
 import com.daon.commerce.order.outbox.application.port.CouponPort
 import com.daon.commerce.order.outbox.domain.ReleaseReason
 import com.daon.commerce.order.outbox.domain.ReserveResult

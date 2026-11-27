@@ -305,7 +305,7 @@ private val SERVICES_WITH_COMMON = listOf("order", "coupon")
 
 private val ROLE_SERVICES = listOf("order", "coupon")
 
-private val ORDER_DOMAIN_DIRECTION = listOf("reconciliation", "cancel", "payment", "order", "outbox")
+private val ORDER_DOMAIN_DIRECTION = listOf("reconciliation", "cancel", "payment", "ordering", "outbox")
 
 private const val DOMAIN_LAYER = "domain"
 private const val APPLICATION_LAYER = "application"

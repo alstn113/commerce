@@ -3,7 +3,7 @@ package com.daon.commerce.order.payment.infra
 import com.daon.commerce.order.cancel.application.dto.CancelOrderCommand
 import com.daon.commerce.order.common.application.PaymentPolicy
 import com.daon.commerce.order.common.domain.CancelFault
-import com.daon.commerce.order.order.application.port.OrderRepository
+import com.daon.commerce.order.ordering.application.port.OrderRepository
 import com.daon.commerce.order.payment.application.ConfirmPaymentService
 import com.daon.commerce.order.payment.application.PaymentResultHandler
 import com.daon.commerce.order.payment.application.dto.ConfirmPaymentCommand

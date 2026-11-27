@@ -2,7 +2,7 @@ package com.daon.commerce.order.reconciliation.application
 
 import com.daon.commerce.order.cancel.application.PgCancelHandler
 import com.daon.commerce.order.cancel.application.dto.PgCancelRequest
-import com.daon.commerce.order.order.application.port.OrderRepository
+import com.daon.commerce.order.ordering.application.port.OrderRepository
 import com.daon.commerce.order.payment.application.PaymentResultHandler
 import com.daon.commerce.order.payment.application.port.PaymentAttemptRepository
 import com.daon.commerce.order.payment.application.port.PaymentGatewayPort

@@ -1,6 +1,6 @@
 package com.daon.commerce.order.payment.application
 
-import com.daon.commerce.order.order.application.port.UnpaidAttemptReleasePort
+import com.daon.commerce.order.ordering.application.port.UnpaidAttemptReleasePort
 import com.daon.commerce.order.outbox.application.port.CouponOutboxRepository
 import com.daon.commerce.order.outbox.domain.CouponCommand
 import com.daon.commerce.order.outbox.domain.ReleaseReason

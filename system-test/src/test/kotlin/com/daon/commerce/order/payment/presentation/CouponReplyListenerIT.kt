@@ -2,7 +2,7 @@ package com.daon.commerce.order.payment.presentation
 
 import com.daon.commerce.order.cancel.application.dto.CancelOrderCommand
 import com.daon.commerce.order.common.domain.CancelFault
-import com.daon.commerce.order.order.application.dto.OrderQuery
+import com.daon.commerce.order.ordering.application.dto.OrderQuery
 import com.daon.commerce.system.support.AbstractIntegrationTest
 import com.daon.commerce.system.support.TopicReader
 import io.kotest.matchers.shouldBe

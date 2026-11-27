@@ -1,6 +1,6 @@
 package com.daon.commerce.order.cancel.domain.service
 
-import com.daon.commerce.order.order.domain.OrderUnit
+import com.daon.commerce.order.ordering.domain.OrderUnit
 
 object CancelUnitSelector {
     fun select(

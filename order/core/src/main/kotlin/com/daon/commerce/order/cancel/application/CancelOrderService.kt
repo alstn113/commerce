@@ -6,10 +6,10 @@ import com.daon.commerce.order.cancel.application.exception.BadCancelQuantityExc
 import com.daon.commerce.order.cancel.application.exception.NothingToCancelException
 import com.daon.commerce.order.cancel.application.exception.OrderNotCancelableException
 import com.daon.commerce.order.cancel.domain.service.CancelUnitSelector
-import com.daon.commerce.order.order.application.OrderEventRecorder
-import com.daon.commerce.order.order.application.dto.PaidOrder
-import com.daon.commerce.order.order.application.port.OrderRepository
-import com.daon.commerce.order.order.domain.OrderUnit
+import com.daon.commerce.order.ordering.application.OrderEventRecorder
+import com.daon.commerce.order.ordering.application.dto.PaidOrder
+import com.daon.commerce.order.ordering.application.port.OrderRepository
+import com.daon.commerce.order.ordering.domain.OrderUnit
 import com.daon.commerce.order.outbox.application.port.CouponOutboxRepository
 import com.daon.commerce.order.outbox.domain.CouponCommand
 import com.daon.commerce.order.outbox.domain.event.OrderEvent

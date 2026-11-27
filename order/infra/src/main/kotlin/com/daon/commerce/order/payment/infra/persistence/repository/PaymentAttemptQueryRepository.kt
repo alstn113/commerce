@@ -1,7 +1,7 @@
 package com.daon.commerce.order.payment.infra.persistence.repository
 
-import com.daon.commerce.order.order.infra.persistence.entity.QOrderEntity
-import com.daon.commerce.order.order.infra.persistence.entity.QOrderUnitEntity
+import com.daon.commerce.order.ordering.infra.persistence.entity.QOrderEntity
+import com.daon.commerce.order.ordering.infra.persistence.entity.QOrderUnitEntity
 import com.daon.commerce.order.payment.domain.AttemptStatus
 import com.daon.commerce.order.payment.domain.OurPayment
 import com.daon.commerce.order.payment.infra.persistence.entity.QPaymentAttemptEntity

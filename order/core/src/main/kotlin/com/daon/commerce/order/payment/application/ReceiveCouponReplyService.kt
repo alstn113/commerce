@@ -1,7 +1,7 @@
 package com.daon.commerce.order.payment.application
 
-import com.daon.commerce.order.order.application.OrderEventRecorder
-import com.daon.commerce.order.order.application.port.OrderRepository
+import com.daon.commerce.order.ordering.application.OrderEventRecorder
+import com.daon.commerce.order.ordering.application.port.OrderRepository
 import com.daon.commerce.order.outbox.application.port.CouponOutboxRepository
 import com.daon.commerce.order.outbox.domain.CouponCommandType
 import com.daon.commerce.order.outbox.domain.CouponReply
