@@ -74,7 +74,7 @@
   domain/event/                도메인 이벤트(과거형 이름)
   application/                 Service(유스케이스 하나) · Handler(여러 Service가 함께 쓰는 조율)
   application/port/            밖으로 나가는 인터페이스(저장소·PG·쿠폰 HTTP·발행·잠금)
-  application/dto/             Command · Result
+  application/dto/             Command · Query · Result
   application/exception/       그 도메인의 예외(BaseException은 common/application/exception/)
 <서비스>/infra/src/main/kotlin/commerce/<서비스>/<도메인>/infra/
   persistence/                 port 구현(XxxPersistenceAdapter)
@@ -87,7 +87,7 @@
   config/                      @Configuration · @ConfigurationProperties
 <서비스>/app/src/main/kotlin/commerce/<서비스>/<도메인>/
   presentation/api/            @RestController
-  presentation/api/dto/        Request · Response
+  presentation/api/dto/        Request · Params · Response
   presentation/api/exception/  common에만: ErrorType · errorTypeOf · ApiExceptionHandler
   presentation/scheduler/      @Scheduled
   presentation/consumer/       @KafkaListener
