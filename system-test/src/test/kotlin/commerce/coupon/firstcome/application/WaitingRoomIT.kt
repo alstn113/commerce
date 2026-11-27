@@ -4,7 +4,7 @@ import commerce.coupon.config.FixedWindowLimiter
 import commerce.system.support.AbstractIntegrationTest
 import commerce.system.support.Env
 import commerce.system.support.Http
-import commerce.system.support.Res
+import commerce.system.support.HttpResult
 import commerce.system.support.TestClock
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
@@ -22,21 +22,21 @@ class WaitingRoomIT : AbstractIntegrationTest() {
     private fun join(
         templateId: Long,
         userId: Long,
-    ): Res {
+    ): HttpResult {
         return apiAs(userId).post("/coupon-templates/$templateId/queue")
     }
 
     private fun myPosition(
         templateId: Long,
         userId: Long,
-    ): Res {
+    ): HttpResult {
         return apiAs(userId).get("/coupon-templates/$templateId/queue/me")
     }
 
     private fun enter(
         templateId: Long,
         userId: Long,
-    ): Res {
+    ): HttpResult {
         return apiAs(userId).post("/coupon-templates/$templateId/entries")
     }
 

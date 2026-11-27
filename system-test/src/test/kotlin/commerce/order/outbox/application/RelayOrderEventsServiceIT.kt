@@ -1,41 +1,11 @@
 package commerce.order.outbox.application
 
-import commerce.order.cancel.application.*
-import commerce.order.cancel.application.dto.*
-import commerce.order.cancel.application.exception.*
-import commerce.order.cancel.application.port.*
-import commerce.order.cancel.domain.*
-import commerce.order.cart.application.*
-import commerce.order.cart.application.dto.*
-import commerce.order.cart.application.port.*
-import commerce.order.common.application.exception.*
-import commerce.order.common.application.port.*
-import commerce.order.order.application.*
-import commerce.order.order.application.dto.*
-import commerce.order.order.application.exception.*
-import commerce.order.order.application.port.*
-import commerce.order.order.domain.*
-import commerce.order.outbox.application.dto.*
-import commerce.order.outbox.application.port.*
-import commerce.order.outbox.domain.*
-import commerce.order.outbox.infra.coupon.*
-import commerce.order.outbox.infra.coupon.dto.*
-import commerce.order.payment.application.*
-import commerce.order.payment.application.dto.*
-import commerce.order.payment.application.exception.*
-import commerce.order.payment.application.port.*
-import commerce.order.payment.domain.*
-import commerce.order.payment.infra.toss.*
+import commerce.order.cancel.application.dto.CancelOrderCommand
+import commerce.order.cancel.domain.CancelFault
 import commerce.order.payment.infra.toss.FakeTossPayments.Fault
-import commerce.order.payment.infra.toss.dto.*
-import commerce.order.product.application.*
-import commerce.order.product.application.port.*
-import commerce.order.reconciliation.application.*
-import commerce.order.reconciliation.application.dto.*
-import commerce.order.reconciliation.application.port.*
-import commerce.order.reconciliation.domain.*
-import commerce.system.support.*
+import commerce.system.support.AbstractIntegrationTest
 import commerce.system.support.FaultyCouponHttp.Mode
+import commerce.system.support.TestClock
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
@@ -65,11 +35,13 @@ class RelayOrderEventsServiceIT : AbstractIntegrationTest() {
             orderId = firstOrderId,
             userId = 1,
         )
-        cancelOrder(
-            orderId = firstOrderId,
-            userId = 1,
-            quantities = null,
-            fault = "CUSTOMER",
+        cancelOrderService(
+            CancelOrderCommand(
+                orderId = firstOrderId,
+                userId = 1,
+                quantities = null,
+                fault = CancelFault.CUSTOMER,
+            ),
         )
         pay(
             orderId = secondOrderId,
@@ -77,13 +49,13 @@ class RelayOrderEventsServiceIT : AbstractIntegrationTest() {
         )
         faultyEventPublisher.failNext.set(1)
 
-        relayOrderEvents() shouldBe 2
+        relayOrderEventsService() shouldBe 2
         eventually { inbox(secondOrderId) shouldContainExactly listOf("ORDER_PAID") }
         inbox(firstOrderId) shouldBe emptyList()
 
         TestClock.advance(Duration.ofSeconds(2))
-        relayOrderEvents() shouldBe 1
-        relayOrderEvents() shouldBe 1
+        relayOrderEventsService() shouldBe 1
+        relayOrderEventsService() shouldBe 1
         eventually { inbox(firstOrderId) shouldContainExactly listOf("ORDER_PAID", "ORDER_CANCELED") }
     }
 }

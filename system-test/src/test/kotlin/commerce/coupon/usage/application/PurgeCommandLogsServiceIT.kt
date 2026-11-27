@@ -1,5 +1,6 @@
 package commerce.coupon.usage.application
 
+import commerce.order.payment.application.dto.PreparePaymentCommand
 import commerce.system.support.AbstractIntegrationTest
 import commerce.system.support.Env
 import commerce.system.support.TestClock
@@ -13,19 +14,19 @@ class PurgeCommandLogsServiceIT : AbstractIntegrationTest() {
     }
 
     private fun commandCount(): Int {
-        return Env.couponDb.sql("SELECT COUNT(*) FROM coupon_usage_commands").query(Int::class.java).single()
+        return Env.couponDatabase.sql("SELECT COUNT(*) FROM coupon_usage_commands").query(Int::class.java).single()
     }
 
     private fun usageCount(): Int {
-        return Env.couponDb.sql("SELECT COUNT(*) FROM coupon_usages").query(Int::class.java).single()
+        return Env.couponDatabase.sql("SELECT COUNT(*) FROM coupon_usages").query(Int::class.java).single()
     }
 
     private fun releaseUnpaidUsage(userId: Long) {
         val userCouponId = issued(template(), userId)
         val orderId = orderOf(userId, product(20_000) to 1)
-        preparePayment(orderId, userId, userCouponId)
+        preparePaymentService(PreparePaymentCommand(orderId, userId, userCouponId))
         TestClock.advance(Duration.ofMinutes(16))
-        expireUnpaidOrders()
+        expireUnpaidOrdersService()
         relayAll()
     }
 

@@ -1,29 +1,17 @@
 package commerce.order.reconciliation.application
 
-import commerce.order.cancel.application.dto.*
-import commerce.order.cancel.application.exception.*
-import commerce.order.cancel.application.port.*
-import commerce.order.cart.application.dto.*
-import commerce.order.cart.application.port.*
-import commerce.order.common.application.exception.*
-import commerce.order.common.application.port.*
-import commerce.order.order.application.dto.*
-import commerce.order.order.application.exception.*
-import commerce.order.order.application.port.*
-import commerce.order.outbox.application.dto.*
-import commerce.order.outbox.application.port.*
-import commerce.order.payment.application.dto.*
-import commerce.order.payment.application.exception.*
-import commerce.order.payment.application.port.*
+import commerce.order.cancel.application.dto.CancelOrderCommand
+import commerce.order.cancel.domain.CancelFault
+import commerce.order.payment.application.dto.PreparePaymentCommand
 import commerce.order.payment.infra.toss.FakeTossPayments.Fault
-import commerce.order.product.application.port.*
-import commerce.order.reconciliation.application.dto.*
-import commerce.order.reconciliation.application.port.*
+import commerce.order.reconciliation.application.dto.ReconcileTransactionsCommand
+import commerce.order.reconciliation.application.dto.TransactionReconciliationResult
 import commerce.order.reconciliation.domain.ReconciliationIssue
-import commerce.system.support.*
+import commerce.system.support.AbstractIntegrationTest
+import commerce.system.support.TestClock
+import commerce.system.support.toTimestamp
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
-import commerce.order.reconciliation.application.dto.ReconcileTransactionsCommand
 import org.springframework.beans.factory.annotation.Autowired
 import java.time.Duration
 import java.time.LocalDate
@@ -42,7 +30,7 @@ class ReconcileTransactionsServiceIT : AbstractIntegrationTest() {
     }
 
     private fun items(): List<String?> {
-        return db
+        return orderDatabase
             .sql("SELECT issue FROM reconciliation_items ORDER BY id")
             .query(String::class.java)
             .list()
@@ -55,11 +43,13 @@ class ReconcileTransactionsServiceIT : AbstractIntegrationTest() {
             orderId = orderId,
             userId = 1,
         )
-        cancelOrder(
-            orderId = orderId,
-            userId = 1,
-            quantities = mapOf(units(orderId).first().itemId to 1),
-            fault = "CUSTOMER",
+        cancelOrderService(
+            CancelOrderCommand(
+                orderId = orderId,
+                userId = 1,
+                quantities = mapOf(units(orderId).first().itemId to 1),
+                fault = CancelFault.CUSTOMER,
+            ),
         )
         val result = reconcile()
         result.checked shouldBe 1
@@ -70,41 +60,45 @@ class ReconcileTransactionsServiceIT : AbstractIntegrationTest() {
     @Test
     fun `우리가 포기한 주문에 PG 승인이 있으면 망취소하고 다시 돌려도 한 번만 취소한다`() {
         val orderId = orderOf(1, product(20_000) to 1)
-        val prepared = preparePayment(
-            orderId = orderId,
-            userId = 1,
-            userCouponId = null,
+        val prepared = preparePaymentService(
+            PreparePaymentCommand(
+                orderId = orderId,
+                userId = 1,
+                userCouponId = null,
+            ),
         )
         widget(prepared)
         TestClock.advance(Duration.ofMinutes(16))
-        expireUnpaidOrders()
-        pg.forceApprove(prepared.attemptId!!)
+        expireUnpaidOrdersService()
+        fakeTossPayments.forceApprove(prepared.attemptId!!)
 
         reconcile().issues shouldBe mapOf(ReconciliationIssue.NET_CANCEL to 1)
-        pg.canceledAmount(prepared.attemptId!!) shouldBe 20_000L
+        fakeTossPayments.canceledAmount(prepared.attemptId!!) shouldBe 20_000L
         reconcile()
-        pg.canceledAmount(prepared.attemptId!!) shouldBe 20_000L
+        fakeTossPayments.canceledAmount(prepared.attemptId!!) shouldBe 20_000L
         orderStatus(orderId) shouldBe "EXPIRED"
     }
 
     @Test
     fun `우리만 승인으로 기록한 결제는 사람 확인으로 남긴다`() {
         val orderId = orderOf(1, product(20_000) to 1)
-        val prepared = preparePayment(
-            orderId = orderId,
-            userId = 1,
-            userCouponId = null,
+        val prepared = preparePaymentService(
+            PreparePaymentCommand(
+                orderId = orderId,
+                userId = 1,
+                userCouponId = null,
+            ),
         )
-        db
+        orderDatabase
             .sql(
                 """
                 UPDATE payment_attempts SET status = 'APPROVED', approved_at = ?, amount = 20000
                 WHERE id = ?
                 """,
-            ).params(TestClock.instant().ts(), prepared.attemptId!!)
+            ).params(TestClock.instant().toTimestamp(), prepared.attemptId!!)
             .update()
         reconcile().issues shouldBe mapOf(ReconciliationIssue.MISSING_AT_PG to 1)
-        db
+        orderDatabase
             .sql("SELECT action FROM reconciliation_items")
             .query(String::class.java)
             .single() shouldBe "사람 확인"
@@ -117,7 +111,7 @@ class ReconcileTransactionsServiceIT : AbstractIntegrationTest() {
             orderId = orderId,
             userId = 1,
         )
-        pg.cancel(
+        fakeTossPayments.cancel(
             paymentKey = paymentKey(paid.attemptId!!),
             cancelReason = "고객 요청",
             cancelAmount = 10_000,
@@ -133,32 +127,36 @@ class ReconcileTransactionsServiceIT : AbstractIntegrationTest() {
             orderId = orderId,
             userId = 1,
         )
-        db
+        orderDatabase
             .sql("UPDATE payment_attempts SET approved_at = NULL WHERE id = ?")
             .param(paid.attemptId)
             .update()
-        cancelOrder(
-            orderId = orderId,
-            userId = 1,
-            quantities = mapOf(units(orderId).first().itemId to 1),
-            fault = "CUSTOMER",
+        cancelOrderService(
+            CancelOrderCommand(
+                orderId = orderId,
+                userId = 1,
+                quantities = mapOf(units(orderId).first().itemId to 1),
+                fault = CancelFault.CUSTOMER,
+            ),
         )
         reconcile().issues shouldBe emptyMap()
-        pg.canceledAmount(paid.attemptId!!) shouldBe 10_000L
+        fakeTossPayments.canceledAmount(paid.attemptId!!) shouldBe 10_000L
     }
 
     @Test
     fun `망취소한 결제는 다음 회차에 다시 경보하지 않는다`() {
         val orderId = orderOf(1, product(20_000) to 1)
-        val prepared = preparePayment(
-            orderId = orderId,
-            userId = 1,
-            userCouponId = null,
+        val prepared = preparePaymentService(
+            PreparePaymentCommand(
+                orderId = orderId,
+                userId = 1,
+                userCouponId = null,
+            ),
         )
         widget(prepared)
         TestClock.advance(Duration.ofMinutes(16))
-        expireUnpaidOrders()
-        pg.forceApprove(prepared.attemptId!!)
+        expireUnpaidOrdersService()
+        fakeTossPayments.forceApprove(prepared.attemptId!!)
         reconcile().issues shouldBe mapOf(ReconciliationIssue.NET_CANCEL to 1)
         reconcile().issues shouldBe emptyMap()
         items().size shouldBe 1
@@ -172,24 +170,29 @@ class ReconcileTransactionsServiceIT : AbstractIntegrationTest() {
                 userId = 1,
             )
         }
-        pg.lookups.set(0)
+        fakeTossPayments.lookups.set(0)
         reconcile().issues shouldBe emptyMap()
-        pg.lookups.get() shouldBe 0
+        fakeTossPayments.lookups.get() shouldBe 0
     }
 
     @Test
     fun `앞 회차가 밀려 오래전에 끝났으면 그 끝보다 2시간 앞부터 이어서 본다`() {
         val stale = TestClock.instant().minus(Duration.ofHours(5))
-        db
+        orderDatabase
             .sql(
                 """
                 INSERT INTO reconciliation_runs(kind, window_from, window_to, started_at, finished_at)
                 VALUES ('TRANSACTION', ?, ?, ?, ?)
                 """,
-            ).params(stale.minus(Duration.ofHours(2)).ts(), stale.ts(), stale.ts(), stale.ts())
+            ).params(
+                stale.minus(Duration.ofHours(2)).toTimestamp(),
+                stale.toTimestamp(),
+                stale.toTimestamp(),
+                stale.toTimestamp(),
+            )
             .update()
         reconcileTransactionsService()
-        db
+        orderDatabase
             .sql("SELECT window_from FROM reconciliation_runs ORDER BY id DESC LIMIT 1")
             .query { resultSet, _ -> resultSet.getTimestamp(1).toInstant() }
             .single() shouldBe stale.minus(Duration.ofHours(2))
@@ -198,20 +201,22 @@ class ReconcileTransactionsServiceIT : AbstractIntegrationTest() {
     @Test
     fun `건별 조회가 실패한 회차는 끝난 것으로 적지 않아 다음 따라잡기가 다시 본다`() {
         val orderId = orderOf(1, product(10_000) to 1)
-        val prepared = preparePayment(
-            orderId = orderId,
-            userId = 1,
-            userCouponId = null,
+        val prepared = preparePaymentService(
+            PreparePaymentCommand(
+                orderId = orderId,
+                userId = 1,
+                userCouponId = null,
+            ),
         )
         widget(prepared)
         TestClock.advance(Duration.ofMinutes(16))
-        expireUnpaidOrders()
-        pg.forceApprove(prepared.attemptId!!)
+        expireUnpaidOrdersService()
+        fakeTossPayments.forceApprove(prepared.attemptId!!)
         TestClock.advance(Duration.ofSeconds(1))
-        pg.lookupDown = true
+        fakeTossPayments.lookupDown = true
         reconcileTransactionsService().checked shouldBe 1
-        pg.lookupDown = false
-        db
+        fakeTossPayments.lookupDown = false
+        orderDatabase
             .sql("SELECT COUNT(*) FROM reconciliation_runs WHERE finished_at IS NOT NULL")
             .query(Int::class.java)
             .single() shouldBe 0
@@ -220,7 +225,7 @@ class ReconcileTransactionsServiceIT : AbstractIntegrationTest() {
     @Test
     fun `밀리지 않았으면 최근 2시간을 본다`() {
         reconcileTransactionsService()
-        db
+        orderDatabase
             .sql("SELECT window_from FROM reconciliation_runs ORDER BY id DESC LIMIT 1")
             .query { resultSet, _ -> resultSet.getTimestamp(1).toInstant() }
             .single() shouldBe TestClock.instant().minus(Duration.ofHours(2))

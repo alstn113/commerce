@@ -24,7 +24,7 @@ class OrderEventListenerIT : AbstractIntegrationTest() {
     fun `같은 사건이 여러 번 와도 알림은 하나만 만든다`() {
         val orderId = orderOf(1, product(20_000) to 1)
         pay(orderId, 1)
-        val payload = db.sql("SELECT payload FROM order_events WHERE order_id = ?")
+        val payload = orderDatabase.sql("SELECT payload FROM order_events WHERE order_id = ?")
             .param(orderId)
             .query(String::class.java)
             .single()
@@ -47,7 +47,7 @@ class OrderEventListenerIT : AbstractIntegrationTest() {
         try {
             val orderId = orderOf(1, product(20_000) to 1)
             pay(orderId, 1)
-            relayOrderEvents()
+            relayOrderEventsService()
             Thread.sleep(1_000)
             inbox(orderId) shouldBe emptyList()
             registry.start()
@@ -69,7 +69,7 @@ class OrderEventListenerIT : AbstractIntegrationTest() {
         rawProducer().use { producer ->
             producer.send(ProducerRecord("order-events", orderId.toString(), brokenJson)).get()
         }
-        relayOrderEvents()
+        relayOrderEventsService()
         eventually {
             inbox(orderId) shouldContainExactly listOf("ORDER_PAID")
         }
@@ -99,13 +99,13 @@ class OrderEventListenerIT : AbstractIntegrationTest() {
     fun `알림 DB가 잠깐 안 되면 사건을 버리지 않고 복구 뒤 처리한다`() {
         val orderId = orderOf(1, product(20_000) to 1)
         pay(orderId, 1)
-        Env.notificationDb.sql("RENAME TABLE inbox TO inbox_down").update()
+        Env.notificationDatabase.sql("RENAME TABLE inbox TO inbox_down").update()
         try {
-            relayOrderEvents()
+            relayOrderEventsService()
             Thread.sleep(3_000)
             consumerLag() shouldBeGreaterThan 0L
         } finally {
-            Env.notificationDb.sql("RENAME TABLE inbox_down TO inbox").update()
+            Env.notificationDatabase.sql("RENAME TABLE inbox_down TO inbox").update()
         }
         eventually(40_000) {
             inbox(orderId) shouldContainExactly listOf("ORDER_PAID")

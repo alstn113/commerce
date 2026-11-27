@@ -27,7 +27,7 @@ class PaymentUnknownAcceptanceTest : AbstractAcceptanceTest() {
             쿠폰ID = 쿠폰ID,
         )
 
-        pg.inject(Fault.TIMEOUT_AFTER_APPROVE)
+        fakeTossPayments.inject(Fault.TIMEOUT_AFTER_APPROVE)
         결제.승인한다(
             주문ID = 주문ID,
             사용자 = 고객,

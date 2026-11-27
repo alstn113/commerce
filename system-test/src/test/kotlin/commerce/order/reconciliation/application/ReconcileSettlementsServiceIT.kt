@@ -1,28 +1,13 @@
 package commerce.order.reconciliation.application
 
-import commerce.order.cancel.application.dto.*
-import commerce.order.cancel.application.exception.*
-import commerce.order.cancel.application.port.*
-import commerce.order.cart.application.dto.*
-import commerce.order.cart.application.port.*
-import commerce.order.common.application.exception.*
-import commerce.order.common.application.port.*
-import commerce.order.order.application.dto.*
-import commerce.order.order.application.exception.*
-import commerce.order.order.application.port.*
-import commerce.order.outbox.application.dto.*
-import commerce.order.outbox.application.port.*
-import commerce.order.payment.application.dto.*
-import commerce.order.payment.application.exception.*
-import commerce.order.payment.application.port.*
+import commerce.order.cancel.application.dto.CancelOrderCommand
+import commerce.order.cancel.domain.CancelFault
 import commerce.order.payment.infra.toss.FakeTossPayments.Fault
-import commerce.order.product.application.port.*
-import commerce.order.reconciliation.application.dto.*
-import commerce.order.reconciliation.application.port.*
-import commerce.system.support.*
+import commerce.order.reconciliation.application.dto.ReconcileSettlementsCommand
+import commerce.system.support.AbstractIntegrationTest
+import commerce.system.support.TestClock
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
-import commerce.order.reconciliation.application.dto.ReconcileSettlementsCommand
 import org.springframework.beans.factory.annotation.Autowired
 import java.time.Duration
 import java.time.LocalDate
@@ -44,11 +29,13 @@ class ReconcileSettlementsServiceIT : AbstractIntegrationTest() {
             orderId = orderId,
             userId = 1,
         )
-        cancelOrder(
-            orderId = orderId,
-            userId = 1,
-            quantities = mapOf(units(orderId).first().itemId to 1),
-            fault = "CUSTOMER",
+        cancelOrderService(
+            CancelOrderCommand(
+                orderId = orderId,
+                userId = 1,
+                quantities = mapOf(units(orderId).first().itemId to 1),
+                fault = CancelFault.CUSTOMER,
+            ),
         )
         TestClock.advance(Duration.ofDays(1))
         val result = reconcileSettlementsService(ReconcileSettlementsCommand(day)).single()
@@ -65,7 +52,7 @@ class ReconcileSettlementsServiceIT : AbstractIntegrationTest() {
             orderId = orderId,
             userId = 1,
         )
-        pg.cancel(
+        fakeTossPayments.cancel(
             paymentKey = paymentKey(paid.attemptId!!),
             cancelReason = "고객 요청",
             cancelAmount = 10_000,
@@ -73,7 +60,7 @@ class ReconcileSettlementsServiceIT : AbstractIntegrationTest() {
         )
         TestClock.advance(Duration.ofDays(1))
         reconcileSettlementsService(ReconcileSettlementsCommand(day)).single().mismatched shouldBe 1
-        db
+        orderDatabase
             .sql("SELECT issue FROM reconciliation_items")
             .query(String::class.java)
             .single() shouldBe "SETTLEMENT_MISMATCH"
@@ -95,7 +82,7 @@ class ReconcileSettlementsServiceIT : AbstractIntegrationTest() {
         )
         val result = reconcileSettlementsService(ReconcileSettlementsCommand(today)).single()
         result.finished shouldBe false
-        db
+        orderDatabase
             .sql("SELECT COUNT(*) FROM reconciliation_runs WHERE kind = 'SETTLEMENT'")
             .query(Int::class.java)
             .single() shouldBe 0
@@ -110,14 +97,16 @@ class ReconcileSettlementsServiceIT : AbstractIntegrationTest() {
             orderId = orderId,
             userId = 1,
         )
-        cancelOrder(
-            orderId = orderId,
-            userId = 1,
-            quantities = null,
-            fault = "CUSTOMER",
+        cancelOrderService(
+            CancelOrderCommand(
+                orderId = orderId,
+                userId = 1,
+                quantities = null,
+                fault = CancelFault.CUSTOMER,
+            ),
         )
         reconcileSettlementsService(ReconcileSettlementsCommand(today)).single().finished shouldBe false
-        db
+        orderDatabase
             .sql("SELECT COUNT(*) FROM reconciliation_runs WHERE kind = 'SETTLEMENT'")
             .query(Int::class.java)
             .single() shouldBe 0

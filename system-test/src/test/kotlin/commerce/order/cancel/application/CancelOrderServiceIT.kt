@@ -1,10 +1,13 @@
 package commerce.order.cancel.application
 
+import commerce.order.cancel.application.dto.CancelOrderCommand
 import commerce.order.cancel.application.exception.CancelNeedsReviewException
+import commerce.order.cancel.domain.CancelFault
+import commerce.order.order.application.dto.OrderQuery
 import commerce.system.support.AbstractIntegrationTest
 import commerce.system.support.Env
 import commerce.system.support.TestClock
-import commerce.system.support.ts
+import commerce.system.support.toTimestamp
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
@@ -25,10 +28,10 @@ class CancelOrderServiceIT : AbstractIntegrationTest() {
             userId = 1,
         )
         val (orderId, _) = paidOrder(userCouponId, product(20_000) to 1)
-        cancelAll(orderId = orderId, fault = "CUSTOMER") shouldBe 17_000L
+        cancelAll(orderId = orderId, fault = CancelFault.CUSTOMER) shouldBe 17_000L
         relayAll()
         couponStatus(userCouponId) shouldBe "ISSUED"
-        getOrder(orderId).couponResult shouldBe "RESTORED"
+        getOrderService(OrderQuery(orderId = orderId)).couponResult shouldBe "RESTORED"
     }
 
     @Test
@@ -39,10 +42,10 @@ class CancelOrderServiceIT : AbstractIntegrationTest() {
         )
         val (orderId, _) = paidOrder(userCouponId, product(20_000) to 1)
         TestClock.advance(Duration.ofHours(23).plusMinutes(59))
-        cancelAll(orderId = orderId, fault = "CUSTOMER")
+        cancelAll(orderId = orderId, fault = CancelFault.CUSTOMER)
         TestClock.advance(Duration.ofMinutes(2))
         relayAll()
-        getOrder(orderId).couponResult shouldBe "RESTORED"
+        getOrderService(OrderQuery(orderId = orderId)).couponResult shouldBe "RESTORED"
         couponStatus(userCouponId) shouldBe "EXPIRED"
     }
 
@@ -54,9 +57,9 @@ class CancelOrderServiceIT : AbstractIntegrationTest() {
         )
         val (orderId, _) = paidOrder(userCouponId, product(20_000) to 1)
         TestClock.advance(Duration.ofDays(2))
-        cancelAll(orderId = orderId, fault = "CUSTOMER")
+        cancelAll(orderId = orderId, fault = CancelFault.CUSTOMER)
         relayAll()
-        getOrder(orderId).couponResult shouldBe "NOT_RESTORED"
+        getOrderService(OrderQuery(orderId = orderId)).couponResult shouldBe "NOT_RESTORED"
         couponStatus(userCouponId) shouldBe "USED"
     }
 
@@ -68,11 +71,11 @@ class CancelOrderServiceIT : AbstractIntegrationTest() {
         )
         val (orderId, usageId) = paidOrder(userCouponId, product(20_000) to 1)
         TestClock.advance(Duration.ofDays(2))
-        cancelAll(orderId = orderId, fault = "SELLER")
+        cancelAll(orderId = orderId, fault = CancelFault.SELLER)
         relayAll()
-        getOrder(orderId).couponResult shouldBe "COMPENSATED"
+        getOrderService(OrderQuery(orderId = orderId)).couponResult shouldBe "COMPENSATED"
 
-        val payload = db
+        val payload = orderDatabase
             .sql("SELECT payload FROM outbox WHERE command = 'restore'")
             .query(String::class.java)
             .single()
@@ -81,7 +84,7 @@ class CancelOrderServiceIT : AbstractIntegrationTest() {
         val body = jacksonObjectMapper().readValue(payload, Map::class.java) as Map<String, Any?>
         val again = coupon.post("/internal/usages/$usageId/restore", body)
         again.body["replayed"] shouldBe true
-        val compensations = Env.couponDb
+        val compensations = Env.couponDatabase
             .sql("SELECT id FROM user_coupons WHERE source = 'COMPENSATION'")
             .query(Long::class.java)
             .list()
@@ -99,35 +102,39 @@ class CancelOrderServiceIT : AbstractIntegrationTest() {
         )
         val (orderId, _) = paidOrder(userCouponId, bigProductId to 3, smallProductId to 1)
 
-        val orderUnits = getOrder(orderId).units
+        val orderUnits = getOrderService(OrderQuery(orderId = orderId)).units
         orderUnits.map { unit -> unit.discount } shouldBe listOf(51L, 51L, 50L, 0L)
         orderUnits.sumOf { unit -> unit.paid } shouldBe 152L
 
         val bigItemId = orderUnits.first().itemId
         val smallItemId = orderUnits.last().itemId
-        cancelOrder(
-            orderId = orderId,
-            userId = 1,
-            quantities = mapOf(bigItemId to 1),
-            fault = "CUSTOMER",
+        cancelOrderService(
+            CancelOrderCommand(
+                orderId = orderId,
+                userId = 1,
+                quantities = mapOf(bigItemId to 1),
+                fault = CancelFault.CUSTOMER,
+            ),
         ) shouldBe 51L
         relayAll()
         orderStatus(orderId) shouldBe "PAID"
         couponStatus(userCouponId) shouldBe "USED"
         outboxRows().count { row -> row.first == "restore" } shouldBe 0
 
-        cancelOrder(
-            orderId = orderId,
-            userId = 1,
-            quantities = mapOf(bigItemId to 2, smallItemId to 1),
-            fault = "CUSTOMER",
+        cancelOrderService(
+            CancelOrderCommand(
+                orderId = orderId,
+                userId = 1,
+                quantities = mapOf(bigItemId to 2, smallItemId to 1),
+                fault = CancelFault.CUSTOMER,
+            ),
         ) shouldBe 101L
         relayAll()
         orderStatus(orderId) shouldBe "CANCELED"
         outboxRows().count { row -> row.first == "restore" } shouldBe 1
         couponStatus(userCouponId) shouldBe "ISSUED"
         val attemptId = attempts(orderId).single().attemptId
-        pg.canceledAmount(attemptId) shouldBe 152L
+        fakeTossPayments.canceledAmount(attemptId) shouldBe 152L
     }
 
     @Test
@@ -137,16 +144,18 @@ class CancelOrderServiceIT : AbstractIntegrationTest() {
             orderId = orderId,
             userId = 1,
         ).attemptId!!
-        val itemId = getOrder(orderId).units.first().itemId
-        cancelOrder(
-            orderId = orderId,
-            userId = 1,
-            quantities = mapOf(itemId to 1),
-            fault = "CUSTOMER",
+        val itemId = getOrderService(OrderQuery(orderId = orderId)).units.first().itemId
+        cancelOrderService(
+            CancelOrderCommand(
+                orderId = orderId,
+                userId = 1,
+                quantities = mapOf(itemId to 1),
+                fault = CancelFault.CUSTOMER,
+            ),
         )
-        pg.getByOrderId(attemptId)!!.status shouldBe "PARTIAL_CANCELED"
-        cancelAll(orderId = orderId, fault = "CUSTOMER")
-        val payment = pg.getByOrderId(attemptId)!!
+        fakeTossPayments.getByOrderId(attemptId)!!.status shouldBe "PARTIAL_CANCELED"
+        cancelAll(orderId = orderId, fault = CancelFault.CUSTOMER)
+        val payment = fakeTossPayments.getByOrderId(attemptId)!!
         payment.status shouldBe "CANCELED"
         payment.balanceAmount shouldBe 0L
     }
@@ -159,15 +168,15 @@ class CancelOrderServiceIT : AbstractIntegrationTest() {
             userId = 1,
         ).attemptId!!
         val firstUnit = units(orderId).last()
-        pg.cancel(
+        fakeTossPayments.cancel(
             paymentKey = paymentKey(attemptId),
             cancelReason = "고객 요청",
             cancelAmount = firstUnit.paid,
             idempotencyKey = "cancel:${firstUnit.unitId}",
         )
 
-        cancelAll(orderId = orderId, fault = "CUSTOMER") shouldBe 3_000L
-        pg.canceledAmount(attemptId) shouldBe 3_000L
+        cancelAll(orderId = orderId, fault = CancelFault.CUSTOMER) shouldBe 3_000L
+        fakeTossPayments.canceledAmount(attemptId) shouldBe 3_000L
     }
 
     @Test
@@ -194,8 +203,8 @@ class CancelOrderServiceIT : AbstractIntegrationTest() {
             reason = "다른 사유",
         )
         pgCancelHandler.send(changed)
-        pg.canceledAmount(attemptId) shouldBe 10_000L
-        db
+        fakeTossPayments.canceledAmount(attemptId) shouldBe 10_000L
+        orderDatabase
             .sql("SELECT amount FROM pg_cancel_requests WHERE idempotency_key = 'cancel:test'")
             .query(Long::class.java)
             .single() shouldBe 10_000L
@@ -209,7 +218,7 @@ class CancelOrderServiceIT : AbstractIntegrationTest() {
             userId = 1,
         ).attemptId!!
         val unitId = units(orderId).single().unitId
-        db
+        orderDatabase
             .sql(
                 """
                 INSERT INTO pg_cancel_requests(idempotency_key, attempt_id, payment_key, amount, reason, first_sent_at)
@@ -219,12 +228,12 @@ class CancelOrderServiceIT : AbstractIntegrationTest() {
                 "cancel:$unitId",
                 attemptId,
                 paymentKey(attemptId),
-                TestClock.instant().minus(Duration.ofDays(15)).ts(),
+                TestClock.instant().minus(Duration.ofDays(15)).toTimestamp(),
             ).update()
         shouldThrow<CancelNeedsReviewException> {
-            cancelAll(orderId = orderId, fault = "CUSTOMER")
+            cancelAll(orderId = orderId, fault = CancelFault.CUSTOMER)
         }
-        pg.canceledAmount(attemptId) shouldBe 0L
+        fakeTossPayments.canceledAmount(attemptId) shouldBe 0L
         orderStatus(orderId) shouldBe "PAID"
     }
 
@@ -235,8 +244,8 @@ class CancelOrderServiceIT : AbstractIntegrationTest() {
             orderId = orderId,
             userId = 1,
         )
-        cancelAll(orderId = orderId, fault = "CUSTOMER")
-        db
+        cancelAll(orderId = orderId, fault = CancelFault.CUSTOMER)
+        orderDatabase
             .sql("SELECT COUNT(*) FROM pg_cancel_requests WHERE completed_at IS NOT NULL")
             .query(Int::class.java)
             .single() shouldBe 1
@@ -257,7 +266,7 @@ class CancelOrderServiceIT : AbstractIntegrationTest() {
         val jobs = orderIds.map { orderId ->
             pool.submit<Any> {
                 start.await()
-                runCatching { cancelAll(orderId = orderId, fault = "CUSTOMER") }
+                runCatching { cancelAll(orderId = orderId, fault = CancelFault.CUSTOMER) }
                     .getOrElse { exception -> exception.toString() }
             }
         }
@@ -268,13 +277,15 @@ class CancelOrderServiceIT : AbstractIntegrationTest() {
 
     private fun cancelAll(
         orderId: Long,
-        fault: String,
+        fault: CancelFault,
     ): Long {
-        return cancelOrder(
-            orderId = orderId,
-            userId = 1,
-            quantities = null,
-            fault = fault,
+        return cancelOrderService(
+            CancelOrderCommand(
+                orderId = orderId,
+                userId = 1,
+                quantities = null,
+                fault = fault,
+            ),
         )
     }
 }

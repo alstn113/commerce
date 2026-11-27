@@ -1,5 +1,7 @@
 package commerce.order.cancel.application
 
+import commerce.order.cancel.application.dto.CancelOrderCommand
+import commerce.order.cancel.domain.CancelFault
 import commerce.system.support.AbstractIntegrationTest
 import commerce.system.support.FaultyCouponHttp.Mode
 import commerce.system.support.TestClock
@@ -26,9 +28,9 @@ class CancelHeldOrdersServiceIT : AbstractIntegrationTest() {
         orderStatus(orderId) shouldBe "HOLD"
         usageStatus("${attemptId}_$userCouponId") shouldBe "CONFIRM_REJECTED"
 
-        cancelHeldOrders()
+        cancelHeldOrdersService()
         orderStatus(orderId) shouldBe "CANCELED"
-        pg.canceledAmount(attemptId) shouldBe 17_000L
+        fakeTossPayments.canceledAmount(attemptId) shouldBe 17_000L
         relayAll()
         usageStatus("${attemptId}_$userCouponId") shouldBe "RELEASED"
         couponStatus(userCouponId) shouldBe "ISSUED"
@@ -42,7 +44,7 @@ class CancelHeldOrdersServiceIT : AbstractIntegrationTest() {
             userId = 1,
         )
         val orderId = orderOf(1, product(10_000) to 2)
-        couponFaults.fail("/confirm", Mode.FAIL_BEFORE)
+        faultyCouponHttp.fail("/confirm", Mode.FAIL_BEFORE)
         val attemptId = pay(
             orderId = orderId,
             userId = 1,
@@ -50,20 +52,22 @@ class CancelHeldOrdersServiceIT : AbstractIntegrationTest() {
         ).attemptId!!
         relayAll()
         val itemId = units(orderId).first().itemId
-        val refunded = cancelOrder(
-            orderId = orderId,
-            userId = 1,
-            quantities = mapOf(itemId to 1),
-            fault = "CUSTOMER",
+        val refunded = cancelOrderService(
+            CancelOrderCommand(
+                orderId = orderId,
+                userId = 1,
+                quantities = mapOf(itemId to 1),
+                fault = CancelFault.CUSTOMER,
+            ),
         )
         replaceConfirmDiscount(1)
         TestClock.advance(Duration.ofMinutes(1))
         relayAll()
         orderStatus(orderId) shouldBe "HOLD"
 
-        cancelHeldOrders()
+        cancelHeldOrdersService()
         orderStatus(orderId) shouldBe "CANCELED"
-        pg.canceledAmount(attemptId) shouldBe 17_000L
+        fakeTossPayments.canceledAmount(attemptId) shouldBe 17_000L
         refunded shouldBe 8_500L
     }
 
@@ -82,19 +86,19 @@ class CancelHeldOrdersServiceIT : AbstractIntegrationTest() {
         replaceConfirmDiscount(1)
         relayAll()
         orderStatus(orderId) shouldBe "HOLD"
-        pg.cancel(
+        fakeTossPayments.cancel(
             paymentKey = paymentKey(attemptId),
             cancelReason = "운영자 수동 취소",
             cancelAmount = 17_000,
             idempotencyKey = "manual:1",
         )
-        cancelHeldOrders()
+        cancelHeldOrdersService()
         orderStatus(orderId) shouldBe "CANCELED"
-        pg.canceledAmount(attemptId) shouldBe 17_000L
+        fakeTossPayments.canceledAmount(attemptId) shouldBe 17_000L
     }
 
     private fun replaceConfirmDiscount(discountAmount: Long) {
-        db
+        orderDatabase
             .sql("UPDATE outbox SET payload = ? WHERE command = 'confirm'")
             .param("{\"discountAmount\":$discountAmount,\"seq\":2}")
             .update()

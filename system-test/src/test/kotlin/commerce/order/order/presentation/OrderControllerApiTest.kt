@@ -1,5 +1,6 @@
 package commerce.order.order.presentation
 
+import commerce.order.order.application.dto.OrderQuery
 import commerce.system.support.AbstractApiTest
 import commerce.system.support.TestClock
 import io.kotest.matchers.shouldBe
@@ -31,7 +32,7 @@ class OrderControllerApiTest : AbstractApiTest() {
         )
         response.status shouldBe 400
         response.map["code"] shouldBe "AMOUNT_TAMPERED"
-        pg.confirmCalls.get() shouldBe 0
+        fakeTossPayments.confirmCalls.get() shouldBe 0
     }
 
     @Test
@@ -58,6 +59,6 @@ class OrderControllerApiTest : AbstractApiTest() {
         TestClock.advance(Duration.ofDays(2))
         orderApi.asUser(1).post("/orders/$orderId/cancel", mapOf("fault" to "SELLER")).status shouldBe 200
         relayAll()
-        getOrder(orderId).couponResult shouldBe "NOT_RESTORED"
+        getOrderService(OrderQuery(orderId = orderId)).couponResult shouldBe "NOT_RESTORED"
     }
 }

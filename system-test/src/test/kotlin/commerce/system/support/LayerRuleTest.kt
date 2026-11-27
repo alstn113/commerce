@@ -5,101 +5,217 @@ import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.ints.shouldBeGreaterThan
 import java.io.File
 
-/**
- * 헥사고날 의존 방향을 소스에서 읽어 지킵니다(heymoa의 BoundaryRuleTest·ModuleBoundaryRuleTest 방식, ArchUnit 없이).
- * - 읽을 모듈은 settings.gradle.kts의 include에서 얻고, 계층마다 소스가 하나도 없으면 실패합니다(입력이 줄어든 채 통과하지 않게).
- * - 알려진 예외는 boundary/layer-allowlist.txt에만 두고, 이미 없어진 예외가 남아 있으면 실패합니다(목록은 줄이기만).
- */
-private val LAYERS = listOf("domain", "application", "presentation", "infra")
-
-class LayerRuleTest : DescribeSpec({
-    val root = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "settings.gradle.kts").exists() }
-    val modules = Regex("includeWithFlags\\(\":([a-z:-]+)\"").findAll(File(root, "settings.gradle.kts").readText()).map { it.groupValues[1].replace(':', '/') }.toList()
-
-    data class Src(val module: String, val rel: String, val layer: String, val imports: List<String>, val text: String)
-
-    val sources = modules.flatMap { m ->
-        val base = File(root, "$m/src/main/kotlin")
-        base.walkTopDown().filter { it.extension == "kt" }.map { f ->
-            val text = f.readText()
-            val pkg = Regex("^package ([\\w.]+)", RegexOption.MULTILINE).find(text)!!.groupValues[1]
-            val layer = LAYERS.firstOrNull { pkg.split('.').contains(it) } ?: "config"
-            // commerce/<서비스>/ 아래 경로: 도메인 폴더가 있으면 남겨 같은 이름의 파일을 가립니다.
-            val rel = f.relativeTo(base).path.split('/').drop(2).joinToString("/")
-            Src(m, rel, layer, Regex("^import ([\\w.]+)", RegexOption.MULTILINE).findAll(text).map { it.groupValues[1] }.toList(), text)
-        }.toList()
-    }
-    val allow = File(root, "system-test/src/test/resources/boundary/layer-allowlist.txt").readLines()
-        .filter { it.isNotBlank() && !it.startsWith("#") }.toSet()
-
-    /** 서비스 이름(commerce.<svc>.…) */
-    fun svc(s: Src) = Regex("^package commerce\\.(\\w+)", RegexOption.MULTILINE).find(s.text)!!.groupValues[1]
-
-    /**
-     * domain·application은 허용 목록(이것만 됨), presentation·infra는 금지 목록(이것만 안 됨). 문서 59 §10.
-     * application의 Spring은 공급자 중립 추상화(stereotype·transaction·dao)만.
-     */
-    fun forbidden(s: Src, ref: String): Boolean {
-        val own = "commerce.${svc(s)}."
-        val std = ref.startsWith("java.") || ref.startsWith("kotlin.")
-        // 같은 서비스 안 참조의 계층: commerce.<서비스>.[<도메인>.]<계층>.…
-        val to = if (ref.startsWith(own)) ref.removePrefix(own).split('.').firstOrNull { it in LAYERS } else null
-        return when (s.layer) {
-            "domain" -> !(std || to == "domain")
-            "application" -> !(std || to == "domain" || to == "application" ||
-                listOf("org.springframework.stereotype.", "org.springframework.transaction.", "org.springframework.dao.", "org.slf4j.").any { ref.startsWith(it) })
-            "presentation" -> to == "infra"
-            "infra" -> to == "presentation"
-            else -> false
+class LayerRuleTest :
+    DescribeSpec({
+        val rootDirectory = generateSequence(File("").absoluteFile) { directory -> directory.parentFile }
+            .first { directory -> File(directory, "settings.gradle.kts").exists() }
+        val modules = Regex("includeWithFlags\\(\":([a-z:-]+)\"")
+            .findAll(File(rootDirectory, "settings.gradle.kts").readText())
+            .map { match -> match.groupValues[1].replace(':', '/') }
+            .toList()
+        val sources = modules.flatMap { module -> readLayerSources(rootDirectory, module) }
+        val allowlist = File(rootDirectory, "system-test/src/test/resources/boundary/layer-allowlist.txt")
+            .readLines()
+            .filter { line -> line.isNotBlank() && !line.startsWith("#") }
+            .toSet()
+        val violations = sources.flatMap { source ->
+            referencesOf(source)
+                .filter { reference -> isForbidden(source, reference) }
+                .distinct()
+                .map { reference -> "${source.module}/${source.relativePath} -> $reference" }
         }
-    }
 
-    /** import 줄 + 본문에 패키지 이름을 통째로 쓴 참조(예: @org.springframework.web.bind…) */
-    fun refs(s: Src): List<String> {
-        val body = s.text.lines().filterNot { it.startsWith("import ") || it.startsWith("package ") || it.trimStart().startsWith("//") || it.trimStart().startsWith("*") }
-            .joinToString("\n")
-        val fqn = Regex("\\b((?:org|com|io|commerce)\\.[a-z][\\w]*(?:\\.[a-z][\\w]*)+\\.[A-Z]\\w*)").findAll(body).map { it.groupValues[1] }
-        return s.imports + fqn
-    }
-
-    val violations = sources.flatMap { s -> refs(s).filter { forbidden(s, it) }.distinct().map { "${s.module}/${s.rel} -> $it" } }
-
-    describe("계층 의존 방향") {
-        it("세 서비스 모두 계층마다 소스를 읽었다") {
-            modules.size shouldBeGreaterThan 9
-            listOf("order", "coupon", "notification").forEach { svc ->
-                listOf("domain", "application", "presentation", "infra").forEach { layer ->
-                    check(sources.any { svc(it) == svc && it.layer == layer }) { "$svc 의 $layer 소스를 하나도 못 읽음" }
+        describe("계층 의존 방향") {
+            it("세 서비스 모두 계층마다 소스를 읽었다") {
+                modules.size shouldBeGreaterThan 9
+                listOf("order", "coupon", "notification").forEach { service ->
+                    LAYERS.forEach { layer ->
+                        check(sources.any { source -> serviceOf(source) == service && source.layer == layer }) {
+                            "$service 의 $layer 소스를 하나도 못 읽음"
+                        }
+                    }
                 }
+            }
+
+            it("계층이 정해진 모듈에 산다(core = domain·application, infra = infra, app = presentation·조립)") {
+                sources
+                    .filter { source -> !isInExpectedModule(source) }
+                    .map { source -> "${source.module}/${source.relativePath} (${source.layer})" }
+                    .shouldBeEmpty()
+            }
+
+            it("허용 목록 밖의 금지 import가 없다") {
+                (violations.toSet() - allowlist).shouldBeEmpty()
+            }
+
+            it("허용 목록에 이미 고친 줄이 남아 있지 않다") {
+                (allowlist - violations.toSet()).shouldBeEmpty()
             }
         }
 
-        it("계층이 정해진 모듈에 산다(core = domain·application, infra = infra, app = presentation·조립)") {
-            sources.filter { s ->
-                val kind = s.module.substringAfterLast('/')
-                when (s.layer) { "domain", "application" -> kind != "core"; "infra" -> kind != "infra"; else -> kind != "app" }
-            }.map { "${it.module}/${it.rel} (${it.layer})" }.shouldBeEmpty()
-        }
-        it("허용 목록 밖의 금지 import가 없다") { (violations.toSet() - allow).shouldBeEmpty() }
-        it("허용 목록에 이미 고친 줄이 남아 있지 않다") { (allow - violations.toSet()).shouldBeEmpty() }
-    }
+        describe("유스케이스") {
+            it("Service·Handler가 Service를 주입받지 않는다(공유는 Handler로)") {
+                sources
+                    .filter { source -> source.layer == "application" }
+                    .flatMap { source -> findInjectedServices(source) }
+                    .shouldBeEmpty()
+            }
 
-    describe("유스케이스") {
-        it("Service·Handler가 Service를 주입받지 않는다(공유는 Handler로)") {
-            sources.filter { it.layer == "application" }.flatMap { s ->
-                // 생성자는 ") {"에서 끝납니다(@Value("…")의 괄호에서 끊기지 않게).
-                Regex("@(?:Service|Component)\\s+class (\\w+)\\((.*?)\\)\\s*\\{", RegexOption.DOT_MATCHES_ALL).findAll(s.text).flatMap { m ->
-                    Regex(":\\s*(\\w+Service)\\b").findAll(m.groupValues[2]).map { "${s.module}/${s.rel}: ${m.groupValues[1]} -> ${it.groupValues[1]}" }
-                }
-            }.shouldBeEmpty()
+            it("Service의 진입은 operator fun invoke 하나다") {
+                sources
+                    .filter { source -> source.layer == "application" }
+                    .flatMap { source -> findServicesWithOtherEntries(source) }
+                    .shouldBeEmpty()
+            }
         }
-        it("Service의 진입은 operator fun invoke 하나다") {
-            sources.filter { it.layer == "application" }.flatMap { s ->
-                Regex("@Service\\s+class (\\w+)\\(.*?\\n}\\n", RegexOption.DOT_MATCHES_ALL).findAll(s.text).mapNotNull { m ->
-                    val publicFuns = Regex("\\n    (?:operator )?fun (\\w+)").findAll(m.value).map { it.groupValues[1] }.toList()
-                    if (publicFuns == listOf("invoke")) null else "${s.module}/${s.rel}: ${m.groupValues[1]} $publicFuns"
-                }
-            }.shouldBeEmpty()
+    })
+
+private val LAYERS = listOf("domain", "application", "presentation", "infra")
+
+private val APPLICATION_ALLOWED_PREFIXES =
+    listOf(
+        "org.springframework.stereotype.",
+        "org.springframework.transaction.",
+        "org.springframework.dao.",
+        "org.slf4j.",
+    )
+
+private val PACKAGE_PATTERN = Regex("^package ([\\w.]+)", RegexOption.MULTILINE)
+
+private val IMPORT_PATTERN = Regex("^import ([\\w.]+)", RegexOption.MULTILINE)
+
+private val SERVICE_PACKAGE_PATTERN = Regex("^package commerce\\.(\\w+)", RegexOption.MULTILINE)
+
+private val QUALIFIED_NAME_PATTERN = Regex("\\b((?:org|com|io|commerce)\\.[a-z][\\w]*(?:\\.[a-z][\\w]*)+\\.[A-Z]\\w*)")
+
+private val COMPONENT_CONSTRUCTOR_PATTERN =
+    Regex("@(?:Service|Component)\\s+class (\\w+)\\((.*?)\\)\\s*\\{", RegexOption.DOT_MATCHES_ALL)
+
+private val SERVICE_PARAMETER_PATTERN = Regex(":\\s*(\\w+Service)\\b")
+
+private val SERVICE_CLASS_PATTERN = Regex("@Service\\s+class (\\w+)\\(.*?\\n}\\n", RegexOption.DOT_MATCHES_ALL)
+
+private val PUBLIC_FUNCTION_PATTERN = Regex("\\n    (?:operator )?fun (\\w+)")
+
+private fun readLayerSources(
+    rootDirectory: File,
+    module: String,
+): List<LayerSource> {
+    val baseDirectory = File(rootDirectory, "$module/src/main/kotlin")
+    return baseDirectory
+        .walkTopDown()
+        .filter { file -> file.extension == "kt" }
+        .map { file ->
+            val text = file.readText()
+            val packageName = PACKAGE_PATTERN.find(text)!!.groupValues[1]
+            val layer = LAYERS.firstOrNull { candidate -> packageName.split('.').contains(candidate) } ?: "config"
+            val relativePath = file
+                .relativeTo(baseDirectory)
+                .path
+                .split('/')
+                .drop(2)
+                .joinToString("/")
+            LayerSource(
+                module = module,
+                relativePath = relativePath,
+                layer = layer,
+                imports = IMPORT_PATTERN.findAll(text).map { match -> match.groupValues[1] }.toList(),
+                text = text,
+            )
+        }.toList()
+}
+
+private fun serviceOf(source: LayerSource): String {
+    return SERVICE_PACKAGE_PATTERN.find(source.text)!!.groupValues[1]
+}
+
+private fun isInExpectedModule(source: LayerSource): Boolean {
+    val moduleKind = source.module.substringAfterLast('/')
+    return when (source.layer) {
+        "domain", "application" -> moduleKind == "core"
+        "infra" -> moduleKind == "infra"
+        else -> moduleKind == "app"
+    }
+}
+
+private fun isForbidden(
+    source: LayerSource,
+    reference: String,
+): Boolean {
+    val ownPackagePrefix = "commerce.${serviceOf(source)}."
+    val isStandardLibrary = reference.startsWith("java.") || reference.startsWith("kotlin.")
+    val targetLayer =
+        if (reference.startsWith(ownPackagePrefix)) {
+            reference
+                .removePrefix(ownPackagePrefix)
+                .split('.')
+                .firstOrNull { segment -> segment in LAYERS }
+        } else {
+            null
+        }
+    return when (source.layer) {
+        "domain" -> {
+            !(isStandardLibrary || targetLayer == "domain")
+        }
+
+        "application" -> {
+            !(
+                isStandardLibrary ||
+                    targetLayer == "domain" ||
+                    targetLayer == "application" ||
+                    APPLICATION_ALLOWED_PREFIXES.any { prefix -> reference.startsWith(prefix) }
+                )
+        }
+
+        "presentation" -> {
+            targetLayer == "infra"
+        }
+
+        "infra" -> {
+            targetLayer == "presentation"
+        }
+
+        else -> {
+            false
         }
     }
-})
+}
+
+private fun referencesOf(source: LayerSource): List<String> {
+    val body = source.text
+        .lines()
+        .filterNot { line ->
+            line.startsWith("import ") ||
+                line.startsWith("package ") ||
+                line.trimStart().startsWith("//") ||
+                line.trimStart().startsWith("*")
+        }.joinToString("\n")
+    val qualifiedNames = QUALIFIED_NAME_PATTERN.findAll(body).map { match -> match.groupValues[1] }
+    return source.imports + qualifiedNames
+}
+
+private fun findInjectedServices(source: LayerSource): List<String> {
+    return COMPONENT_CONSTRUCTOR_PATTERN
+        .findAll(source.text)
+        .flatMap { classMatch ->
+            val className = classMatch.groupValues[1]
+            SERVICE_PARAMETER_PATTERN.findAll(classMatch.groupValues[2]).map { parameterMatch ->
+                "${source.module}/${source.relativePath}: $className -> ${parameterMatch.groupValues[1]}"
+            }
+        }.toList()
+}
+
+private fun findServicesWithOtherEntries(source: LayerSource): List<String> {
+    return SERVICE_CLASS_PATTERN
+        .findAll(source.text)
+        .mapNotNull { classMatch ->
+            val publicFunctions = PUBLIC_FUNCTION_PATTERN
+                .findAll(classMatch.value)
+                .map { functionMatch -> functionMatch.groupValues[1] }
+                .toList()
+            if (publicFunctions == listOf("invoke")) {
+                return@mapNotNull null
+            }
+            "${source.module}/${source.relativePath}: ${classMatch.groupValues[1]} $publicFunctions"
+        }.toList()
+}

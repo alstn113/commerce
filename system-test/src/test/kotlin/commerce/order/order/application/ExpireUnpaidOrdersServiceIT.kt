@@ -1,5 +1,7 @@
 package commerce.order.order.application
 
+import commerce.order.payment.application.dto.ConfirmPaymentCommand
+import commerce.order.payment.application.dto.PreparePaymentCommand
 import commerce.system.support.AbstractIntegrationTest
 import commerce.system.support.TestClock
 import io.kotest.matchers.collections.shouldContainExactly
@@ -17,27 +19,31 @@ class ExpireUnpaidOrdersServiceIT : AbstractIntegrationTest() {
             userId = 1,
         )
         val orderId = orderOf(1, productId to 1)
-        val prepared = preparePayment(
-            orderId = orderId,
-            userId = 1,
-            userCouponId = userCouponId,
+        val prepared = preparePaymentService(
+            PreparePaymentCommand(
+                orderId = orderId,
+                userId = 1,
+                userCouponId = userCouponId,
+            ),
         )
         TestClock.advance(Duration.ofMinutes(16))
 
-        expireUnpaidOrders() shouldBe 1
+        expireUnpaidOrdersService() shouldBe 1
         orderStatus(orderId) shouldBe "EXPIRED"
         stock(productId) shouldBe 1
         relayAll()
         couponStatus(userCouponId) shouldBe "ISSUED"
 
-        confirmPayment(
-            orderId = orderId,
-            userId = 1,
-            attemptId = prepared.attemptId!!,
-            paymentKey = widget(prepared),
-            amount = prepared.amount!!,
+        confirmPaymentService(
+            ConfirmPaymentCommand(
+                orderId = orderId,
+                userId = 1,
+                attemptId = prepared.attemptId!!,
+                paymentKey = widget(prepared),
+                amount = prepared.amount!!,
+            ),
         ).code shouldBe "ATTEMPT_NOT_READY"
-        pg.confirmCalls.get() shouldBe 0
+        fakeTossPayments.confirmCalls.get() shouldBe 0
     }
 
     @Test
@@ -47,14 +53,16 @@ class ExpireUnpaidOrdersServiceIT : AbstractIntegrationTest() {
             userId = 1,
         )
         val orderId = orderOf(1, product(20_000) to 1)
-        couponFaults.afterReserve = {
+        faultyCouponHttp.afterReserve = {
             TestClock.advance(Duration.ofMinutes(16))
-            expireUnpaidOrders()
+            expireUnpaidOrdersService()
         }
-        preparePayment(
-            orderId = orderId,
-            userId = 1,
-            userCouponId = userCouponId,
+        preparePaymentService(
+            PreparePaymentCommand(
+                orderId = orderId,
+                userId = 1,
+                userCouponId = userCouponId,
+            ),
         ).code shouldBe "ORDER_EXPIRED"
         outboxRows().map { row -> row.first } shouldBe listOf("release")
         relayAll()
@@ -66,8 +74,8 @@ class ExpireUnpaidOrdersServiceIT : AbstractIntegrationTest() {
     fun `미결제 만료도 사건을 남겨 알림이 가게 한다`() {
         val orderId = orderOf(1, product(20_000) to 1)
         TestClock.advance(Duration.ofMinutes(16))
-        expireUnpaidOrders()
-        relayOrderEvents()
+        expireUnpaidOrdersService()
+        relayOrderEventsService()
         eventually {
             inbox(orderId) shouldContainExactly listOf("ORDER_EXPIRED")
         }

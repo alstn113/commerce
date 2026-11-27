@@ -1,41 +1,11 @@
 package commerce.order.payment.application
 
-import commerce.order.cancel.application.*
-import commerce.order.cancel.application.dto.*
-import commerce.order.cancel.application.exception.*
-import commerce.order.cancel.application.port.*
-import commerce.order.cancel.domain.*
-import commerce.order.cart.application.*
-import commerce.order.cart.application.dto.*
-import commerce.order.cart.application.port.*
-import commerce.order.common.application.exception.*
-import commerce.order.common.application.port.*
-import commerce.order.order.application.*
-import commerce.order.order.application.dto.*
-import commerce.order.order.application.exception.*
-import commerce.order.order.application.port.*
-import commerce.order.order.domain.*
-import commerce.order.outbox.application.*
-import commerce.order.outbox.application.dto.*
-import commerce.order.outbox.application.port.*
-import commerce.order.outbox.domain.*
-import commerce.order.outbox.infra.coupon.*
-import commerce.order.outbox.infra.coupon.dto.*
-import commerce.order.payment.application.dto.*
-import commerce.order.payment.application.exception.*
-import commerce.order.payment.application.port.*
-import commerce.order.payment.domain.*
-import commerce.order.payment.infra.toss.*
+import commerce.order.payment.application.dto.PreparePaymentCommand
 import commerce.order.payment.infra.toss.FakeTossPayments.Fault
-import commerce.order.payment.infra.toss.dto.*
-import commerce.order.product.application.*
-import commerce.order.product.application.port.*
-import commerce.order.reconciliation.application.*
-import commerce.order.reconciliation.application.dto.*
-import commerce.order.reconciliation.application.port.*
-import commerce.order.reconciliation.domain.*
-import commerce.system.support.*
+import commerce.system.support.AbstractIntegrationTest
+import commerce.system.support.Env
 import commerce.system.support.FaultyCouponHttp.Mode
+import commerce.system.support.TestClock
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
@@ -65,10 +35,12 @@ class PreparePaymentServiceIT : AbstractIntegrationTest() {
             userId = 1,
         )
         val orderId = orderOf(1, productId to 1)
-        preparePayment(
-            orderId = orderId,
-            userId = 1,
-            userCouponId = userCouponId,
+        preparePaymentService(
+            PreparePaymentCommand(
+                orderId = orderId,
+                userId = 1,
+                userCouponId = userCouponId,
+            ),
         ).code shouldBe "MIN_ORDER_AMOUNT_NOT_MET"
         couponStatus(userCouponId) shouldBe "ISSUED"
         attempts(orderId).single().status shouldBe "CLOSED"
@@ -91,10 +63,12 @@ class PreparePaymentServiceIT : AbstractIntegrationTest() {
             userId = 1,
         )
         val orderId = orderOf(1, productId to 1)
-        preparePayment(
-            orderId = orderId,
-            userId = 1,
-            userCouponId = userCouponId,
+        preparePaymentService(
+            PreparePaymentCommand(
+                orderId = orderId,
+                userId = 1,
+                userCouponId = userCouponId,
+            ),
         ).amount shouldBe 95_000L
     }
 
@@ -107,10 +81,12 @@ class PreparePaymentServiceIT : AbstractIntegrationTest() {
         )
         TestClock.advance(Duration.ofDays(2))
         val orderId = orderOf(1, productId to 1)
-        preparePayment(
-            orderId = orderId,
-            userId = 1,
-            userCouponId = userCouponId,
+        preparePaymentService(
+            PreparePaymentCommand(
+                orderId = orderId,
+                userId = 1,
+                userCouponId = userCouponId,
+            ),
         ).code shouldBe "COUPON_EXPIRED"
     }
 
@@ -156,11 +132,13 @@ class PreparePaymentServiceIT : AbstractIntegrationTest() {
 
             val orderId = orderOf(1, product(20_000) to 1)
             val preparing = CompletableFuture.supplyAsync {
-                preparePayment(
-            orderId = orderId,
-            userId = 1,
-            userCouponId = userCouponId,
-        )
+                preparePaymentService(
+                    PreparePaymentCommand(
+                        orderId = orderId,
+                        userId = 1,
+                        userCouponId = userCouponId,
+                    ),
+                )
             }
             eventually(10_000) { lockWaiters("user_coupons") shouldBeGreaterThan 0 }
             preparing.isDone shouldBe false
@@ -177,13 +155,15 @@ class PreparePaymentServiceIT : AbstractIntegrationTest() {
             userId = 1,
         )
         val orderId = orderOf(1, product(20_000) to 1)
-        couponFaults.fail("/reserve", Mode.FAIL_BEFORE)
-        preparePayment(
-            orderId = orderId,
-            userId = 1,
-            userCouponId = userCouponId,
+        faultyCouponHttp.fail("/reserve", Mode.FAIL_BEFORE)
+        preparePaymentService(
+            PreparePaymentCommand(
+                orderId = orderId,
+                userId = 1,
+                userCouponId = userCouponId,
+            ),
         ).code shouldBe "COUPON_UNAVAILABLE"
-        pg.confirmCalls.get() shouldBe 0
+        fakeTossPayments.confirmCalls.get() shouldBe 0
         relayAll()
         pay(
             orderId = orderId,
@@ -198,11 +178,13 @@ class PreparePaymentServiceIT : AbstractIntegrationTest() {
             userId = 1,
         )
         val orderId = orderOf(1, product(20_000) to 1)
-        couponFaults.fail("/reserve", Mode.LOSE_RESPONSE)
-        preparePayment(
-            orderId = orderId,
-            userId = 1,
-            userCouponId = userCouponId,
+        faultyCouponHttp.fail("/reserve", Mode.LOSE_RESPONSE)
+        preparePaymentService(
+            PreparePaymentCommand(
+                orderId = orderId,
+                userId = 1,
+                userCouponId = userCouponId,
+            ),
         ).code shouldBe "COUPON_UNAVAILABLE"
         couponStatus(userCouponId) shouldBe "RESERVED"
         relayAll()
@@ -216,11 +198,13 @@ class PreparePaymentServiceIT : AbstractIntegrationTest() {
             userId = 1,
         )
         val orderId = orderOf(1, product(20_000) to 1)
-        couponFaults.fail("/reserve", Mode.FAIL_BEFORE)
-        val prepared = preparePayment(
-            orderId = orderId,
-            userId = 1,
-            userCouponId = userCouponId,
+        faultyCouponHttp.fail("/reserve", Mode.FAIL_BEFORE)
+        val prepared = preparePaymentService(
+            PreparePaymentCommand(
+                orderId = orderId,
+                userId = 1,
+                userCouponId = userCouponId,
+            ),
         )
         relayAll()
         usageStatus("${prepared.attemptId}_$userCouponId") shouldBe "RELEASED"
@@ -246,10 +230,12 @@ class PreparePaymentServiceIT : AbstractIntegrationTest() {
             userId = 1,
         )
         val orderId = orderOf(1, product(20_000) to 1)
-        preparePayment(
-            orderId = orderId,
-            userId = 1,
-            userCouponId = userCouponId,
+        preparePaymentService(
+            PreparePaymentCommand(
+                orderId = orderId,
+                userId = 1,
+                userCouponId = userCouponId,
+            ),
         ).code shouldBe "AMOUNT_TOO_SMALL"
         relayAll()
         couponStatus(userCouponId) shouldBe "ISSUED"

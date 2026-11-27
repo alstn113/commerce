@@ -13,7 +13,7 @@ class TossWebhookControllerApiTest : AbstractApiTest() {
             userId = 1,
         )
         val orderId = orderOf(1, product(20_000) to 1)
-        pg.inject(Fault.TIMEOUT_AFTER_APPROVE)
+        fakeTossPayments.inject(Fault.TIMEOUT_AFTER_APPROVE)
         val result = pay(
             orderId = orderId,
             userId = 1,

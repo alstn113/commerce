@@ -3,21 +3,24 @@ package commerce.notification.application
 import commerce.system.support.AbstractIntegrationTest
 import commerce.system.support.Env
 import commerce.system.support.TestClock
-import commerce.system.support.ts
+import commerce.system.support.toTimestamp
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import java.time.Duration
 import java.util.UUID
 
 class PurgeNotificationsServiceIT : AbstractIntegrationTest() {
-    private val notificationDb = Env.notificationDb
+    private val notificationDb = Env.notificationDatabase
 
     private fun count(sql: String): Int {
         return notificationDb.sql(sql).query(Int::class.java).single()
     }
 
-    private fun insertInboxAndNotification(daysAgo: Long, status: String) {
-        val at = TestClock.instant().minus(Duration.ofDays(daysAgo)).ts()
+    private fun insertInboxAndNotification(
+        daysAgo: Long,
+        status: String,
+    ) {
+        val at = TestClock.instant().minus(Duration.ofDays(daysAgo)).toTimestamp()
         val eventId = UUID.randomUUID().toString()
         notificationDb.sql(
             """

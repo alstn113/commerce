@@ -40,7 +40,7 @@ class IssueCouponServiceIT : AbstractIntegrationTest() {
                 }
             }
         codes shouldContainExactlyInAnyOrder listOf("OK") + List(9) { "SOLD_OUT" }
-        Env.couponDb.sql("SELECT COUNT(*) FROM user_coupons").query(Int::class.java).single() shouldBe 1
+        Env.couponDatabase.sql("SELECT COUNT(*) FROM user_coupons").query(Int::class.java).single() shouldBe 1
     }
 
     @Test
@@ -49,7 +49,9 @@ class IssueCouponServiceIT : AbstractIntegrationTest() {
         val responses = concurrently(10) { issue(templateId, 1) }
         responses.count { response -> response.isOk } shouldBe 1
         val userCouponId = responses.first { response -> response.isOk }.body["userCouponId"]
-        responses.filter { response -> !response.isOk }.map { response -> response.body["userCouponId"] }.toSet() shouldBe
+        responses.filter { response ->
+            !response.isOk
+        }.map { response -> response.body["userCouponId"] }.toSet() shouldBe
             setOf(userCouponId)
     }
 

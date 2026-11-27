@@ -1,30 +1,13 @@
 package commerce.order.payment.application
 
-import commerce.order.cancel.application.dto.*
-import commerce.order.cancel.application.exception.*
-import commerce.order.cancel.application.port.*
-import commerce.order.cart.application.dto.*
-import commerce.order.cart.application.port.*
-import commerce.order.common.application.exception.*
-import commerce.order.common.application.port.*
-import commerce.order.order.application.dto.*
-import commerce.order.order.application.exception.*
-import commerce.order.order.application.port.*
-import commerce.order.outbox.application.dto.*
-import commerce.order.outbox.application.port.*
-import commerce.order.payment.application.dto.*
-import commerce.order.payment.application.exception.*
-import commerce.order.payment.application.port.*
 import commerce.order.payment.infra.toss.FakeTossPayments.Fault
-import commerce.order.product.application.port.*
 import commerce.order.reconciliation.application.ReconcileTransactionsService
-import commerce.order.reconciliation.application.dto.*
-import commerce.order.reconciliation.application.port.*
+import commerce.order.reconciliation.application.dto.ReconcileTransactionsCommand
 import commerce.order.reconciliation.domain.ReconciliationIssue
-import commerce.system.support.*
+import commerce.system.support.AbstractIntegrationTest
+import commerce.system.support.TestClock
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
-import commerce.order.reconciliation.application.dto.ReconcileTransactionsCommand
 import org.springframework.beans.factory.annotation.Autowired
 import java.time.Duration
 import java.time.LocalDate
@@ -44,7 +27,7 @@ class CardCompanyTimeoutIT : AbstractIntegrationTest() {
             userId = 1,
         )
         val orderId = orderOf(1, productId to 1)
-        pg.inject(Fault.CARD_COMPANY_TIMEOUT)
+        fakeTossPayments.inject(Fault.CARD_COMPANY_TIMEOUT)
         val paid = pay(
             orderId = orderId,
             userId = 1,
@@ -55,15 +38,15 @@ class CardCompanyTimeoutIT : AbstractIntegrationTest() {
         stock(productId) shouldBe 0
 
         TestClock.advance(Duration.ofMinutes(2))
-        reconcilePayments()
+        reconcilePaymentsService()
         orderStatus(orderId) shouldBe "PAYING"
 
-        pg.resolveCardCompany(
+        fakeTossPayments.resolveCardCompany(
             orderId = paid.attemptId!!,
             approved = true,
         )
         TestClock.advance(Duration.ofMinutes(2))
-        reconcilePayments()
+        reconcilePaymentsService()
         orderStatus(orderId) shouldBe "PAID"
         relayAll()
         couponStatus(userCouponId) shouldBe "USED"
@@ -76,18 +59,18 @@ class CardCompanyTimeoutIT : AbstractIntegrationTest() {
             userId = 1,
         )
         val orderId = orderOf(1, product(20_000) to 1)
-        pg.inject(Fault.CARD_COMPANY_TIMEOUT)
+        fakeTossPayments.inject(Fault.CARD_COMPANY_TIMEOUT)
         val paid = pay(
             orderId = orderId,
             userId = 1,
             userCouponId = userCouponId,
         )
-        pg.resolveCardCompany(
+        fakeTossPayments.resolveCardCompany(
             orderId = paid.attemptId!!,
             approved = false,
         )
         TestClock.advance(Duration.ofMinutes(2))
-        reconcilePayments()
+        reconcilePaymentsService()
         orderStatus(orderId) shouldBe "PENDING"
         relayAll()
         couponStatus(userCouponId) shouldBe "ISSUED"
@@ -100,18 +83,18 @@ class CardCompanyTimeoutIT : AbstractIntegrationTest() {
             userId = 1,
         )
         val orderId = orderOf(1, product(20_000) to 1)
-        pg.inject(Fault.CARD_COMPANY_TIMEOUT)
+        fakeTossPayments.inject(Fault.CARD_COMPANY_TIMEOUT)
         val paid = pay(
             orderId = orderId,
             userId = 1,
             userCouponId = userCouponId,
         )
         TestClock.advance(Duration.ofMinutes(31))
-        reconcilePayments()
+        reconcilePaymentsService()
         attempts(orderId).single().status shouldBe "MANUAL_REVIEW"
         couponStatus(userCouponId) shouldBe "RESERVED"
 
-        pg.resolveCardCompany(
+        fakeTossPayments.resolveCardCompany(
             orderId = paid.attemptId!!,
             approved = true,
         )
@@ -132,7 +115,7 @@ class CardCompanyTimeoutIT : AbstractIntegrationTest() {
             userId = 1,
         )
         val orderId = orderOf(1, product(20_000) to 1)
-        pg.inject(Fault.CARD_COMPANY_REJECT)
+        fakeTossPayments.inject(Fault.CARD_COMPANY_REJECT)
         pay(
             orderId = orderId,
             userId = 1,

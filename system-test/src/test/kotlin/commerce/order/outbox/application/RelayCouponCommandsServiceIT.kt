@@ -1,41 +1,14 @@
 package commerce.order.outbox.application
 
-import commerce.order.cancel.application.*
-import commerce.order.cancel.application.dto.*
-import commerce.order.cancel.application.exception.*
-import commerce.order.cancel.application.port.*
-import commerce.order.cancel.domain.*
-import commerce.order.cart.application.*
-import commerce.order.cart.application.dto.*
-import commerce.order.cart.application.port.*
-import commerce.order.common.application.exception.*
-import commerce.order.common.application.port.*
-import commerce.order.order.application.*
-import commerce.order.order.application.dto.*
-import commerce.order.order.application.exception.*
-import commerce.order.order.application.port.*
-import commerce.order.order.domain.*
-import commerce.order.outbox.application.dto.*
-import commerce.order.outbox.application.port.*
-import commerce.order.outbox.domain.*
-import commerce.order.outbox.infra.coupon.*
-import commerce.order.outbox.infra.coupon.dto.*
-import commerce.order.payment.application.*
-import commerce.order.payment.application.dto.*
-import commerce.order.payment.application.exception.*
-import commerce.order.payment.application.port.*
-import commerce.order.payment.domain.*
-import commerce.order.payment.infra.toss.*
+import commerce.order.cancel.application.dto.CancelOrderCommand
+import commerce.order.cancel.domain.CancelFault
+import commerce.order.order.application.dto.OrderQuery
+import commerce.order.payment.application.dto.PreparePaymentCommand
 import commerce.order.payment.infra.toss.FakeTossPayments.Fault
-import commerce.order.payment.infra.toss.dto.*
-import commerce.order.product.application.*
-import commerce.order.product.application.port.*
-import commerce.order.reconciliation.application.*
-import commerce.order.reconciliation.application.dto.*
-import commerce.order.reconciliation.application.port.*
-import commerce.order.reconciliation.domain.*
-import commerce.system.support.*
+import commerce.system.support.AbstractIntegrationTest
 import commerce.system.support.FaultyCouponHttp.Mode
+import commerce.system.support.TestClock
+import commerce.system.support.toTimestamp
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
@@ -67,24 +40,26 @@ class RelayCouponCommandsServiceIT : AbstractIntegrationTest() {
             userId = 1,
         )
         val orderId = orderOf(1, product(20_000) to 1)
-        couponFaults.fail("/confirm", Mode.FAIL_BEFORE)
+        faultyCouponHttp.fail("/confirm", Mode.FAIL_BEFORE)
         pay(
             orderId = orderId,
             userId = 1,
             userCouponId = userCouponId,
         ).code shouldBe "PAID"
         relayAll()
-        cancelOrder(
-            orderId = orderId,
-            userId = 1,
-            quantities = null,
-            fault = "CUSTOMER",
+        cancelOrderService(
+            CancelOrderCommand(
+                orderId = orderId,
+                userId = 1,
+                quantities = null,
+                fault = CancelFault.CUSTOMER,
+            ),
         )
         relayAll()
         val restore = outboxRows().last()
         restore.first shouldBe "restore"
         restore.second shouldBe "PENDING"
-        db
+        orderDatabase
             .sql("SELECT last_result FROM outbox WHERE command = 'restore'")
             .query(String::class.java)
             .single() shouldBe "425 CONFIRM_PENDING"
@@ -93,7 +68,7 @@ class RelayCouponCommandsServiceIT : AbstractIntegrationTest() {
         relayAll()
         outboxRows().map { it.second } shouldBe listOf("DONE", "DONE")
         couponStatus(userCouponId) shouldBe "ISSUED"
-        getOrder(orderId).couponResult shouldBe "RESTORED"
+        getOrderService(OrderQuery(orderId = orderId)).couponResult shouldBe "RESTORED"
     }
 
     @Test
@@ -118,7 +93,7 @@ class RelayCouponCommandsServiceIT : AbstractIntegrationTest() {
             userId = 2,
             userCouponId = secondCouponId,
         )
-        couponFaults.fail("/confirm", Mode.CRASH)
+        faultyCouponHttp.fail("/confirm", Mode.CRASH)
         relayAll()
         couponStatus(firstCouponId) shouldBe "RESERVED"
         couponStatus(secondCouponId) shouldBe "USED"
@@ -141,17 +116,17 @@ class RelayCouponCommandsServiceIT : AbstractIntegrationTest() {
         )
         relayAll()
         val usageId = "${paid.attemptId}_$userCouponId"
-        db
+        orderDatabase
             .sql("UPDATE payment_attempts SET status = 'RELEASING' WHERE id = ?")
             .param(paid.attemptId)
             .update()
-        db
+        orderDatabase
             .sql(
                 """
                 INSERT INTO outbox(order_id, command, usage_id, payload, status, next_attempt_at, created_at)
                 VALUES (?, 'release', ?, '{"reason":"PAYMENT_FAILED","seq":3}', 'PENDING', ?, ?)
                 """,
-            ).params(orderId, usageId, TestClock.instant().ts(), TestClock.instant().ts())
+            ).params(orderId, usageId, TestClock.instant().toTimestamp(), TestClock.instant().toTimestamp())
             .update()
         relayAll()
         attempts(orderId).single().status shouldBe "MANUAL_REVIEW"
@@ -170,13 +145,13 @@ class RelayCouponCommandsServiceIT : AbstractIntegrationTest() {
             userId = 1,
             userCouponId = userCouponId,
         )
-        db
+        orderDatabase
             .sql(
                 """
                 UPDATE outbox SET status = 'SENDING', lease_token = 'dead', lease_until = ?
                 WHERE command = 'confirm'
                 """,
-            ).param(TestClock.instant().plusSeconds(30).ts())
+            ).param(TestClock.instant().plusSeconds(30).toTimestamp())
             .update()
         relayAll()
         couponStatus(userCouponId) shouldBe "RESERVED"
@@ -198,11 +173,11 @@ class RelayCouponCommandsServiceIT : AbstractIntegrationTest() {
             userId = 1,
             userCouponId = userCouponId,
         )
-        couponFaults.beforeOnce = "/confirm" to {
+        faultyCouponHttp.beforeOnce = "/confirm" to {
             TestClock.advance(Duration.ofSeconds(31))
-            relayCouponCommands() shouldBe 1
+            relayCouponCommandsService() shouldBe 1
         }
-        relayCouponCommands()
+        relayCouponCommandsService()
         val outboxRow = outboxRows().single()
         outboxRow.second shouldBe "DONE"
         outboxRow.third shouldBe 1
@@ -222,13 +197,18 @@ class RelayCouponCommandsServiceIT : AbstractIntegrationTest() {
             userCouponId = userCouponId,
         )
         relayAll()
-        db
+        orderDatabase
             .sql(
                 """
                 INSERT INTO outbox(order_id, command, usage_id, payload, status, next_attempt_at, created_at)
                 VALUES (?, 'confirm', ?, '{"discountAmount":1,"seq":2}', 'PENDING', ?, ?)
                 """,
-            ).params(orderId, "${paid.attemptId}_$userCouponId", TestClock.instant().ts(), TestClock.instant().ts())
+            ).params(
+                orderId,
+                "${paid.attemptId}_$userCouponId",
+                TestClock.instant().toTimestamp(),
+                TestClock.instant().toTimestamp(),
+            )
             .update()
         relayAll()
         orderStatus(orderId) shouldBe "HOLD"
@@ -246,8 +226,8 @@ class RelayCouponCommandsServiceIT : AbstractIntegrationTest() {
             userId = 1,
             userCouponId = userCouponId,
         )
-        val earlier = TestClock.instant().minusSeconds(1).ts()
-        db
+        val earlier = TestClock.instant().minusSeconds(1).toTimestamp()
+        orderDatabase
             .sql(
                 """
                 INSERT INTO outbox(order_id, command, usage_id, payload, status, next_attempt_at, created_at)
@@ -257,7 +237,7 @@ class RelayCouponCommandsServiceIT : AbstractIntegrationTest() {
             .update()
         relayAll()
         couponStatus(userCouponId) shouldBe "USED"
-        db
+        orderDatabase
             .sql("SELECT status FROM outbox WHERE usage_id = 'x_1'")
             .query(String::class.java)
             .single() shouldBe "FAILED"
@@ -271,16 +251,18 @@ class RelayCouponCommandsServiceIT : AbstractIntegrationTest() {
             userId = 1,
         )
         val orderId = orderOf(1, product(20_000) to 1)
-        preparePayment(
-            orderId = orderId,
-            userId = 1,
-            userCouponId = userCouponId,
+        preparePaymentService(
+            PreparePaymentCommand(
+                orderId = orderId,
+                userId = 1,
+                userCouponId = userCouponId,
+            ),
         ).code shouldBe "READY"
         TestClock.advance(Duration.ofMinutes(16))
-        expireUnpaidOrders()
+        expireUnpaidOrdersService()
         repeat(10) {
-            couponFaults.fail("/release", Mode.FAIL_BEFORE)
-            relayCouponCommands()
+            faultyCouponHttp.fail("/release", Mode.FAIL_BEFORE)
+            relayCouponCommandsService()
             TestClock.advance(Duration.ofSeconds(61))
         }
         outboxRows().single().second shouldBe "PENDING"

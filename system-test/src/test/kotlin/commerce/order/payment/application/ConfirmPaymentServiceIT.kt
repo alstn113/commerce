@@ -1,41 +1,12 @@
 package commerce.order.payment.application
 
-import commerce.order.cancel.application.*
-import commerce.order.cancel.application.dto.*
-import commerce.order.cancel.application.exception.*
-import commerce.order.cancel.application.port.*
-import commerce.order.cancel.domain.*
-import commerce.order.cart.application.*
-import commerce.order.cart.application.dto.*
-import commerce.order.cart.application.port.*
-import commerce.order.common.application.exception.*
-import commerce.order.common.application.port.*
-import commerce.order.order.application.*
-import commerce.order.order.application.dto.*
-import commerce.order.order.application.exception.*
-import commerce.order.order.application.port.*
-import commerce.order.order.domain.*
-import commerce.order.outbox.application.*
-import commerce.order.outbox.application.dto.*
-import commerce.order.outbox.application.port.*
-import commerce.order.outbox.domain.*
-import commerce.order.outbox.infra.coupon.*
-import commerce.order.outbox.infra.coupon.dto.*
-import commerce.order.payment.application.dto.*
-import commerce.order.payment.application.exception.*
-import commerce.order.payment.application.port.*
-import commerce.order.payment.domain.*
-import commerce.order.payment.infra.toss.*
+import commerce.order.payment.application.dto.ConfirmPaymentCommand
+import commerce.order.payment.application.dto.PreparePaymentCommand
+import commerce.order.payment.application.exception.AttemptInProgressException
 import commerce.order.payment.infra.toss.FakeTossPayments.Fault
-import commerce.order.payment.infra.toss.dto.*
-import commerce.order.product.application.*
-import commerce.order.product.application.port.*
-import commerce.order.reconciliation.application.*
-import commerce.order.reconciliation.application.dto.*
-import commerce.order.reconciliation.application.port.*
-import commerce.order.reconciliation.domain.*
-import commerce.system.support.*
+import commerce.system.support.AbstractIntegrationTest
 import commerce.system.support.FaultyCouponHttp.Mode
+import commerce.system.support.TestClock
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
@@ -66,21 +37,25 @@ class ConfirmPaymentServiceIT : AbstractIntegrationTest() {
         )
         val orderId = orderOf(1, productId to 1)
 
-        val prepared = preparePayment(
-            orderId = orderId,
-            userId = 1,
-            userCouponId = userCouponId,
+        val prepared = preparePaymentService(
+            PreparePaymentCommand(
+                orderId = orderId,
+                userId = 1,
+                userCouponId = userCouponId,
+            ),
         )
         prepared.amount shouldBe 17_000L
         couponStatus(userCouponId) shouldBe "RESERVED"
         orderStatus(orderId) shouldBe "PENDING"
 
-        confirmPayment(
-            orderId = orderId,
-            userId = 1,
-            attemptId = prepared.attemptId!!,
-            paymentKey = widget(prepared),
-            amount = 17_000,
+        confirmPaymentService(
+            ConfirmPaymentCommand(
+                orderId = orderId,
+                userId = 1,
+                attemptId = prepared.attemptId!!,
+                paymentKey = widget(prepared),
+                amount = 17_000,
+            ),
         ).code shouldBe "PAID"
         couponStatus(userCouponId) shouldBe "RESERVED"
         relayAll()
@@ -91,46 +66,56 @@ class ConfirmPaymentServiceIT : AbstractIntegrationTest() {
     @Test
     fun `결제창 금액이 저장한 금액과 다르면 PG를 부르지 않는다`() {
         val orderId = orderOf(1, product(20_000) to 1)
-        val prepared = preparePayment(
-            orderId = orderId,
-            userId = 1,
-            userCouponId = null,
+        val prepared = preparePaymentService(
+            PreparePaymentCommand(
+                orderId = orderId,
+                userId = 1,
+                userCouponId = null,
+            ),
         )
-        confirmPayment(
-            orderId = orderId,
-            userId = 1,
-            attemptId = prepared.attemptId!!,
-            paymentKey = "pk",
-            amount = 100,
+        confirmPaymentService(
+            ConfirmPaymentCommand(
+                orderId = orderId,
+                userId = 1,
+                attemptId = prepared.attemptId!!,
+                paymentKey = "pk",
+                amount = 100,
+            ),
         ).code shouldBe "AMOUNT_TAMPERED"
-        pg.confirmCalls.get() shouldBe 0
+        fakeTossPayments.confirmCalls.get() shouldBe 0
         orderStatus(orderId) shouldBe "PENDING"
     }
 
     @Test
     fun `confirm이 두 번 와도 PG 승인은 한 번만 한다`() {
         val orderId = orderOf(1, product(20_000) to 1)
-        val prepared = preparePayment(
-            orderId = orderId,
-            userId = 1,
-            userCouponId = null,
+        val prepared = preparePaymentService(
+            PreparePaymentCommand(
+                orderId = orderId,
+                userId = 1,
+                userCouponId = null,
+            ),
         )
         val paymentKey = widget(prepared)
-        confirmPayment(
-            orderId = orderId,
-            userId = 1,
-            attemptId = prepared.attemptId!!,
-            paymentKey = paymentKey,
-            amount = 20_000,
+        confirmPaymentService(
+            ConfirmPaymentCommand(
+                orderId = orderId,
+                userId = 1,
+                attemptId = prepared.attemptId!!,
+                paymentKey = paymentKey,
+                amount = 20_000,
+            ),
         ).code shouldBe "PAID"
-        confirmPayment(
-            orderId = orderId,
-            userId = 1,
-            attemptId = prepared.attemptId!!,
-            paymentKey = paymentKey,
-            amount = 20_000,
+        confirmPaymentService(
+            ConfirmPaymentCommand(
+                orderId = orderId,
+                userId = 1,
+                attemptId = prepared.attemptId!!,
+                paymentKey = paymentKey,
+                amount = 20_000,
+            ),
         ).code shouldBe "ATTEMPT_NOT_READY"
-        pg.confirmCalls.get() shouldBe 1
+        fakeTossPayments.confirmCalls.get() shouldBe 1
     }
 
     @Test
@@ -141,7 +126,7 @@ class ConfirmPaymentServiceIT : AbstractIntegrationTest() {
             userId = 1,
         )
         val orderId = orderOf(1, productId to 1)
-        pg.inject(Fault.DECLINE)
+        fakeTossPayments.inject(Fault.DECLINE)
 
         val first = pay(
             orderId = orderId,
@@ -151,11 +136,13 @@ class ConfirmPaymentServiceIT : AbstractIntegrationTest() {
         first.code shouldBe "CARD_DECLINED"
         orderStatus(orderId) shouldBe "PENDING"
         shouldThrow<AttemptInProgressException> {
-            preparePayment(
-            orderId = orderId,
-            userId = 1,
-            userCouponId = userCouponId,
-        )
+            preparePaymentService(
+                PreparePaymentCommand(
+                    orderId = orderId,
+                    userId = 1,
+                    userCouponId = userCouponId,
+                ),
+            )
         }
 
         relayAll()
@@ -179,22 +166,26 @@ class ConfirmPaymentServiceIT : AbstractIntegrationTest() {
             userId = 1,
         )
         val orderId = orderOf(1, product(20_000) to 1)
-        val prepared = preparePayment(
-            orderId = orderId,
-            userId = 1,
-            userCouponId = userCouponId,
+        val prepared = preparePaymentService(
+            PreparePaymentCommand(
+                orderId = orderId,
+                userId = 1,
+                userCouponId = userCouponId,
+            ),
         )
         TestClock.advance(Duration.ofMinutes(16))
 
-        confirmPayment(
-            orderId = orderId,
-            userId = 1,
-            attemptId = prepared.attemptId!!,
-            paymentKey = widget(prepared),
-            amount = prepared.amount!!,
+        confirmPaymentService(
+            ConfirmPaymentCommand(
+                orderId = orderId,
+                userId = 1,
+                attemptId = prepared.attemptId!!,
+                paymentKey = widget(prepared),
+                amount = prepared.amount!!,
+            ),
         ).code shouldBe "ORDER_EXPIRED"
-        pg.confirmCalls.get() shouldBe 0
-        expireUnpaidOrders() shouldBe 1
+        fakeTossPayments.confirmCalls.get() shouldBe 0
+        expireUnpaidOrdersService() shouldBe 1
         relayAll()
         couponStatus(userCouponId) shouldBe "ISSUED"
     }

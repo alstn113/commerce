@@ -1,41 +1,9 @@
 package commerce.order.reconciliation.application
 
-import commerce.order.cancel.application.*
-import commerce.order.cancel.application.dto.*
-import commerce.order.cancel.application.exception.*
-import commerce.order.cancel.application.port.*
-import commerce.order.cancel.domain.*
-import commerce.order.cart.application.*
-import commerce.order.cart.application.dto.*
-import commerce.order.cart.application.port.*
-import commerce.order.common.application.exception.*
-import commerce.order.common.application.port.*
-import commerce.order.order.application.*
-import commerce.order.order.application.dto.*
-import commerce.order.order.application.exception.*
-import commerce.order.order.application.port.*
-import commerce.order.order.domain.*
-import commerce.order.outbox.application.*
-import commerce.order.outbox.application.dto.*
-import commerce.order.outbox.application.port.*
-import commerce.order.outbox.domain.*
-import commerce.order.outbox.infra.coupon.*
-import commerce.order.outbox.infra.coupon.dto.*
-import commerce.order.payment.application.*
-import commerce.order.payment.application.dto.*
-import commerce.order.payment.application.exception.*
-import commerce.order.payment.application.port.*
-import commerce.order.payment.domain.*
-import commerce.order.payment.infra.toss.*
 import commerce.order.payment.infra.toss.FakeTossPayments.Fault
-import commerce.order.payment.infra.toss.dto.*
-import commerce.order.product.application.*
-import commerce.order.product.application.port.*
-import commerce.order.reconciliation.application.dto.*
-import commerce.order.reconciliation.application.port.*
-import commerce.order.reconciliation.domain.*
-import commerce.system.support.*
+import commerce.system.support.AbstractIntegrationTest
 import commerce.system.support.FaultyCouponHttp.Mode
+import commerce.system.support.TestClock
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
@@ -65,7 +33,7 @@ class ReconcilePaymentsServiceIT : AbstractIntegrationTest() {
             userId = 1,
         )
         val orderId = orderOf(1, productId to 1)
-        pg.inject(Fault.TIMEOUT_AFTER_APPROVE)
+        fakeTossPayments.inject(Fault.TIMEOUT_AFTER_APPROVE)
 
         val paid = pay(
             orderId = orderId,
@@ -77,27 +45,27 @@ class ReconcilePaymentsServiceIT : AbstractIntegrationTest() {
         couponStatus(userCouponId) shouldBe "RESERVED"
 
         TestClock.advance(Duration.ofMinutes(20))
-        expireUnpaidOrders() shouldBe 0
+        expireUnpaidOrdersService() shouldBe 0
         orderStatus(orderId) shouldBe "PAYING"
         couponStatus(userCouponId) shouldBe "RESERVED"
 
-        reconcilePayments()
+        reconcilePaymentsService()
         orderStatus(orderId) shouldBe "PAID"
         relayAll()
         couponStatus(userCouponId) shouldBe "USED"
-        pg.confirmCalls.get() shouldBe 1
+        fakeTossPayments.confirmCalls.get() shouldBe 1
     }
 
     @Test
     fun `PG에 닿기 전에 끊긴 승인은 같은 멱등키로 다시 보낸다`() {
         val orderId = orderOf(1, product(20_000) to 1)
-        pg.inject(Fault.TIMEOUT_BEFORE)
+        fakeTossPayments.inject(Fault.TIMEOUT_BEFORE)
         pay(
             orderId = orderId,
             userId = 1,
         ).code shouldBe "PAYMENT_UNKNOWN"
         TestClock.advance(Duration.ofMinutes(2))
-        reconcilePayments()
+        reconcilePaymentsService()
         orderStatus(orderId) shouldBe "PAID"
     }
 
@@ -108,18 +76,18 @@ class ReconcilePaymentsServiceIT : AbstractIntegrationTest() {
             userId = 1,
         )
         val orderId = orderOf(1, product(20_000) to 1)
-        pg.inject(Fault.TIMEOUT_BEFORE)
+        fakeTossPayments.inject(Fault.TIMEOUT_BEFORE)
         pay(
             orderId = orderId,
             userId = 1,
             userCouponId = userCouponId,
         ).code shouldBe "PAYMENT_UNKNOWN"
-        pg.down = true
+        fakeTossPayments.down = true
         TestClock.advance(Duration.ofMinutes(2))
-        reconcilePayments()
+        reconcilePaymentsService()
         attempts(orderId).single().status shouldBe "UNKNOWN"
         TestClock.advance(Duration.ofMinutes(30))
-        reconcilePayments()
+        reconcilePaymentsService()
         attempts(orderId).single().status shouldBe "MANUAL_REVIEW"
         couponStatus(userCouponId) shouldBe "RESERVED"
     }
@@ -131,14 +99,14 @@ class ReconcilePaymentsServiceIT : AbstractIntegrationTest() {
             userId = 1,
         )
         val orderId = orderOf(1, product(20_000) to 1)
-        pg.inject(Fault.TIMEOUT_BEFORE)
+        fakeTossPayments.inject(Fault.TIMEOUT_BEFORE)
         pay(
             orderId = orderId,
             userId = 1,
             userCouponId = userCouponId,
         ).code shouldBe "PAYMENT_UNKNOWN"
         TestClock.advance(Duration.ofMinutes(11))
-        reconcilePayments()
+        reconcilePaymentsService()
         orderStatus(orderId) shouldBe "PENDING"
         relayAll()
         couponStatus(userCouponId) shouldBe "ISSUED"
@@ -147,13 +115,13 @@ class ReconcilePaymentsServiceIT : AbstractIntegrationTest() {
     @Test
     fun `처리 중 응답은 결과 불명으로 보고 같은 키로 다시 보내 승인한다`() {
         val orderId = orderOf(1, product(20_000) to 1)
-        pg.inject(Fault.PROCESSING)
+        fakeTossPayments.inject(Fault.PROCESSING)
         pay(
             orderId = orderId,
             userId = 1,
         ).code shouldBe "PAYMENT_UNKNOWN"
         TestClock.advance(Duration.ofMinutes(2))
-        reconcilePayments()
+        reconcilePaymentsService()
         orderStatus(orderId) shouldBe "PAID"
     }
 
@@ -164,7 +132,7 @@ class ReconcilePaymentsServiceIT : AbstractIntegrationTest() {
             userId = 1,
         )
         val orderId = orderOf(1, product(20_000) to 1)
-        pg.inject(Fault.PROVIDER_ERROR)
+        fakeTossPayments.inject(Fault.PROVIDER_ERROR)
         pay(
             orderId = orderId,
             userId = 1,
@@ -172,7 +140,7 @@ class ReconcilePaymentsServiceIT : AbstractIntegrationTest() {
         ).code shouldBe "PAYMENT_UNKNOWN"
         couponStatus(userCouponId) shouldBe "RESERVED"
         TestClock.advance(Duration.ofMinutes(2))
-        reconcilePayments()
+        reconcilePaymentsService()
         relayAll()
         couponStatus(userCouponId) shouldBe "USED"
     }

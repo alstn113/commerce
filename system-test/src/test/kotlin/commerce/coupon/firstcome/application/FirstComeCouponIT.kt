@@ -5,7 +5,7 @@ import commerce.coupon.firstcome.application.port.FirstComeEntryRepository
 import commerce.system.support.AbstractIntegrationTest
 import commerce.system.support.Env
 import commerce.system.support.Http
-import commerce.system.support.Res
+import commerce.system.support.HttpResult
 import commerce.system.support.TestClock
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
@@ -21,7 +21,7 @@ class FirstComeCouponIT : AbstractIntegrationTest() {
     private fun enter(
         templateId: Long,
         userId: Long,
-    ): Res {
+    ): HttpResult {
         return apiAs(userId).post("/coupon-templates/$templateId/entries")
     }
 
@@ -33,7 +33,7 @@ class FirstComeCouponIT : AbstractIntegrationTest() {
     }
 
     private fun issuedCount(templateId: Long): Int {
-        return Env.couponDb
+        return Env.couponDatabase
             .sql("SELECT COUNT(*) FROM user_coupons WHERE template_id = ?")
             .param(templateId)
             .query(Int::class.java)
@@ -41,7 +41,7 @@ class FirstComeCouponIT : AbstractIntegrationTest() {
     }
 
     private fun statsCount(templateId: Long): Int {
-        return Env.couponDb
+        return Env.couponDatabase
             .sql("SELECT issue_count FROM coupon_template_stats WHERE template_id = ?")
             .param(templateId)
             .query(Int::class.java)
@@ -127,7 +127,7 @@ class FirstComeCouponIT : AbstractIntegrationTest() {
     fun `접수됐는데 큐에 못 들어간 응모는 재발행 배치가 DB 접수 기록에서 다시 보내 발급한다`() {
         val templateId = template(maxIssue = 5, firstCome = true)
         val acceptedAt = Timestamp.from(TestClock.instant().minusSeconds(120))
-        Env.couponDb
+        Env.couponDatabase
             .sql(
                 """
                 INSERT INTO first_come_entries(template_id, user_id, status, accepted_at, next_attempt_at)

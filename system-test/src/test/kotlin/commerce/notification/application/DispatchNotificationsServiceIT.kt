@@ -16,7 +16,7 @@ class DispatchNotificationsServiceIT : AbstractIntegrationTest() {
         pay(firstOrderId, 1)
         pay(secondOrderId, 2)
         fakeMessageSender.down = true
-        relayOrderEvents()
+        relayOrderEventsService()
         eventually {
             (inbox(firstOrderId) + inbox(secondOrderId)).size shouldBe 2
         }
@@ -29,17 +29,17 @@ class DispatchNotificationsServiceIT : AbstractIntegrationTest() {
 
         fakeMessageSender.down = false
         fakeMessageSender.failNext.set(0)
-        val notificationIds = Env.notificationDb.sql("SELECT id FROM notifications ORDER BY order_id")
+        val notificationIds = Env.notificationDatabase.sql("SELECT id FROM notifications ORDER BY order_id")
             .query(Long::class.java)
             .list()
-        Env.notificationDb.sql("UPDATE notifications SET next_attempt_at = '2100-01-01' WHERE id = ?")
+        Env.notificationDatabase.sql("UPDATE notifications SET next_attempt_at = '2100-01-01' WHERE id = ?")
             .param(notificationIds[1])
             .update()
         dispatchNotificationsService()
         notificationStatus(firstOrderId).single().second shouldBe "SENT"
 
         fakeMessageSender.down = true
-        Env.notificationDb.sql("UPDATE notifications SET next_attempt_at = '2000-01-01' WHERE id = ?")
+        Env.notificationDatabase.sql("UPDATE notifications SET next_attempt_at = '2000-01-01' WHERE id = ?")
             .param(notificationIds[1])
             .update()
         dispatchNotificationsService()

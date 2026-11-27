@@ -2,7 +2,7 @@ package commerce.order.acceptance
 
 import commerce.order.payment.infra.toss.FakeTossPayments.Fault
 import commerce.system.support.AbstractAcceptanceTest
-import commerce.system.support.Res
+import commerce.system.support.HttpResult
 import commerce.system.support.acceptance.결제준비
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
@@ -57,7 +57,7 @@ class CouponPaymentAcceptanceTest : AbstractAcceptanceTest() {
         )
         val 주문ID = 주문.주문한다(고객)
 
-        pg.inject(Fault.DECLINE)
+        fakeTossPayments.inject(Fault.DECLINE)
         val 첫시도 = 결제.준비한다(
             주문ID = 주문ID,
             사용자 = 고객,
@@ -158,7 +158,7 @@ class CouponPaymentAcceptanceTest : AbstractAcceptanceTest() {
     private fun 승인한다(
         주문ID: Long,
         준비: 결제준비,
-    ): Res {
+    ): HttpResult {
         return 결제.승인한다(
             주문ID = 주문ID,
             사용자 = 고객,
