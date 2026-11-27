@@ -1,6 +1,6 @@
 package com.daon.commerce.coupon.config
 
-import com.daon.commerce.coupon.usage.application.port.MessageSigner
+import com.daon.commerce.coupon.usage.application.port.MessageSignerPort
 import com.daon.commerce.coupon.usage.infra.kafka.HmacMessageSigner
 import com.daon.commerce.coupon.usage.infra.kafka.USAGE_RESULTS_TOPIC
 import org.apache.kafka.clients.admin.NewTopic
@@ -30,7 +30,7 @@ class UsageKafkaConfig {
     }
 
     @Bean
-    fun messageSigner(internalServiceProperties: InternalServiceProperties): MessageSigner {
+    fun messageSignerPort(internalServiceProperties: InternalServiceProperties): MessageSignerPort {
         return HmacMessageSigner(internalServiceProperties.internalServiceToken)
     }
 

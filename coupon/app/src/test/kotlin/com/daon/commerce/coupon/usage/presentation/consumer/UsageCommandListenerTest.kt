@@ -9,8 +9,8 @@ import com.daon.commerce.coupon.usage.application.dto.ReleaseUsageCommand
 import com.daon.commerce.coupon.usage.application.dto.RestoreUsageCommand
 import com.daon.commerce.coupon.usage.application.dto.UsageCommandResult
 import com.daon.commerce.coupon.usage.application.dto.UsageOutcome
-import com.daon.commerce.coupon.usage.application.port.MessageSigner
-import com.daon.commerce.coupon.usage.application.port.UsageResultPublisher
+import com.daon.commerce.coupon.usage.application.port.MessageSignerPort
+import com.daon.commerce.coupon.usage.application.port.UsageResultPublishPort
 import com.daon.commerce.coupon.usage.domain.CancelFault
 import com.daon.commerce.coupon.usage.domain.CommandSequence
 import com.daon.commerce.coupon.usage.domain.ReleaseReason
@@ -33,16 +33,16 @@ class UsageCommandListenerTest :
         val confirmUsageService = mockk<ConfirmUsageService>()
         val releaseUsageService = mockk<ReleaseUsageService>()
         val restoreUsageService = mockk<RestoreUsageService>()
-        val usageResultPublisher = mockk<UsageResultPublisher>(relaxed = true)
-        val messageSigner = mockk<MessageSigner>()
+        val usageResultPublishPort = mockk<UsageResultPublishPort>(relaxed = true)
+        val messageSignerPort = mockk<MessageSignerPort>()
         val acknowledgment = mockk<Acknowledgment>(relaxed = true)
         val listener =
             UsageCommandListener(
                 confirmUsageService = confirmUsageService,
                 releaseUsageService = releaseUsageService,
                 restoreUsageService = restoreUsageService,
-                usageResultPublisher = usageResultPublisher,
-                messageSigner = messageSigner,
+                usageResultPublishPort = usageResultPublishPort,
+                messageSignerPort = messageSignerPort,
                 objectMapper = jacksonObjectMapper(),
             )
 
@@ -55,7 +55,9 @@ class UsageCommandListenerTest :
 
         beforeTest {
             clearAllMocks()
-            every { messageSigner.sign(topic = "coupon-usage-commands", key = "55", value = any()) } returns signature
+            every {
+                messageSignerPort.sign(topic = "coupon-usage-commands", key = "55", value = any())
+            } returns signature
         }
 
         fun recordOf(
@@ -65,7 +67,7 @@ class UsageCommandListenerTest :
         ): ConsumerRecord<String, String> {
             val record = ConsumerRecord<String, String>("coupon-usage-commands", 0, 0L, key, value)
             if (presentedSignature != null) {
-                record.headers().add(MessageSigner.SIGNATURE_HEADER, presentedSignature.toByteArray(Charsets.UTF_8))
+                record.headers().add(MessageSignerPort.SIGNATURE_HEADER, presentedSignature.toByteArray(Charsets.UTF_8))
             }
             return record
         }
@@ -86,7 +88,7 @@ class UsageCommandListenerTest :
                             sequence = CommandSequence.CONFIRM,
                         ),
                     )
-                    usageResultPublisher.publish(
+                    usageResultPublishPort.publish(
                         PublishUsageResultCommand(
                             commandId = 101,
                             orderId = 55,
@@ -142,7 +144,7 @@ class UsageCommandListenerTest :
 
             it("결과 발행이 실패하면 ack하지 않고 예외를 던진다") {
                 every { confirmUsageService(any()) } returns UsageCommandResult(UsageOutcome.CONFIRMED)
-                every { usageResultPublisher.publish(any()) } throws IllegalStateException("broker down")
+                every { usageResultPublishPort.publish(any()) } throws IllegalStateException("broker down")
                 val body = confirmBody
 
                 shouldThrow<IllegalStateException> { listener.on(recordOf(body), acknowledgment) }
@@ -159,7 +161,7 @@ class UsageCommandListenerTest :
 
                 verify(exactly = 0) {
                     confirmUsageService(any())
-                    usageResultPublisher.publish(any())
+                    usageResultPublishPort.publish(any())
                     acknowledgment.acknowledge()
                 }
             }
@@ -171,7 +173,7 @@ class UsageCommandListenerTest :
 
                 verify(exactly = 0) {
                     confirmUsageService(any())
-                    usageResultPublisher.publish(any())
+                    usageResultPublishPort.publish(any())
                     acknowledgment.acknowledge()
                 }
             }
@@ -193,7 +195,7 @@ class UsageCommandListenerTest :
                     confirmUsageService(any())
                     releaseUsageService(any())
                     restoreUsageService(any())
-                    usageResultPublisher.publish(any())
+                    usageResultPublishPort.publish(any())
                     acknowledgment.acknowledge()
                 }
             }
@@ -205,7 +207,7 @@ class UsageCommandListenerTest :
 
                 verify(exactly = 0) {
                     confirmUsageService(any())
-                    usageResultPublisher.publish(any())
+                    usageResultPublishPort.publish(any())
                     acknowledgment.acknowledge()
                 }
             }

@@ -3,10 +3,10 @@ package com.daon.commerce.coupon.presentation
 import com.daon.commerce.coupon.CouponApplication
 import com.daon.commerce.coupon.firstcome.presentation.api.FirstComeController
 import com.daon.commerce.coupon.firstcome.presentation.consumer.FirstComeIssueListener
-import com.daon.commerce.coupon.firstcome.presentation.scheduler.FirstComeJobs
+import com.daon.commerce.coupon.firstcome.presentation.scheduler.FirstComeScheduler
 import com.daon.commerce.coupon.usage.presentation.api.UsageController
 import com.daon.commerce.coupon.usage.presentation.consumer.UsageCommandListener
-import com.daon.commerce.coupon.usage.presentation.scheduler.UsageJobs
+import com.daon.commerce.coupon.usage.presentation.scheduler.UsageScheduler
 import com.daon.commerce.system.support.backgroundTypes
 import com.daon.commerce.system.support.causes
 import com.daon.commerce.system.support.controllerTypes
@@ -28,8 +28,8 @@ class CouponRoleTest {
                 FirstComeController::class.java,
             )
             context.backgroundTypes() shouldContainAll listOf(
-                UsageJobs::class.java,
-                FirstComeJobs::class.java,
+                UsageScheduler::class.java,
+                FirstComeScheduler::class.java,
                 FirstComeIssueListener::class.java,
                 UsageCommandListener::class.java,
             )
@@ -51,8 +51,8 @@ class CouponRoleTest {
     fun `role이 worker이면 스케줄러와 Kafka 소비자만 뜨고 컨트롤러는 없다`() {
         runCoupon("--commerce.role=worker").use { context ->
             context.backgroundTypes() shouldContainAll listOf(
-                UsageJobs::class.java,
-                FirstComeJobs::class.java,
+                UsageScheduler::class.java,
+                FirstComeScheduler::class.java,
                 FirstComeIssueListener::class.java,
                 UsageCommandListener::class.java,
             )

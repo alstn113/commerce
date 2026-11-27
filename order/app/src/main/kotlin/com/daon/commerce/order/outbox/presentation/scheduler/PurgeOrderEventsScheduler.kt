@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component
 @Component
 @WorkerOnly
 @ConditionalOnProperty("commerce.jobs-enabled", havingValue = "true")
-class PurgeOrderEventsJob(
+class PurgeOrderEventsScheduler(
     private val purgeOrderEventsService: PurgeOrderEventsService,
     private val jobLockPort: JobLockPort,
 ) {

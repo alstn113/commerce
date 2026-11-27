@@ -22,7 +22,8 @@ class ReconciliationItemEntity(
     var attemptId: String,
     @Enumerated(EnumType.STRING)
     var issue: ReconciliationIssue,
-    var ours: String,
+    @Column(name = "ours")
+    var internalSnapshot: String,
     @Column(name = "pg")
     var pgSnapshot: String,
     var action: String,
@@ -41,7 +42,7 @@ class ReconciliationItemEntity(
                 runId = runId,
                 attemptId = item.attemptId,
                 issue = item.issue,
-                ours = item.ours.take(VALUE_MAX_LENGTH),
+                internalSnapshot = item.internalSnapshot.take(VALUE_MAX_LENGTH),
                 pgSnapshot = item.pgSnapshot.take(VALUE_MAX_LENGTH),
                 action = item.action.take(ACTION_MAX_LENGTH),
                 createdAt = now,

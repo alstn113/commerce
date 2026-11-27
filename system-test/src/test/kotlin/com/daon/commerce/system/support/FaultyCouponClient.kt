@@ -1,12 +1,12 @@
 package com.daon.commerce.system.support
 
-import com.daon.commerce.order.outbox.infra.coupon.CouponHttp
+import com.daon.commerce.order.outbox.infra.coupon.CouponClient
 import com.daon.commerce.order.outbox.infra.coupon.CouponUnavailableException
 import com.daon.commerce.order.outbox.infra.coupon.dto.CouponUsageResponse
 import org.springframework.http.ResponseEntity
 import java.util.concurrent.ConcurrentLinkedQueue
 
-class FaultyCouponHttp(private val delegate: CouponHttp) : CouponHttp {
+class FaultyCouponClient(private val delegate: CouponClient) : CouponClient {
     enum class Mode { FAIL_BEFORE, LOSE_RESPONSE }
 
     private val rules = ConcurrentLinkedQueue<Pair<String, Mode>>()

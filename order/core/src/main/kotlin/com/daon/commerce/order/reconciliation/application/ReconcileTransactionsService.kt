@@ -6,7 +6,7 @@ import com.daon.commerce.order.ordering.application.port.OrderRepository
 import com.daon.commerce.order.payment.application.PaymentResultHandler
 import com.daon.commerce.order.payment.application.port.PaymentAttemptRepository
 import com.daon.commerce.order.payment.application.port.PaymentGatewayPort
-import com.daon.commerce.order.payment.domain.OurPayment
+import com.daon.commerce.order.payment.domain.InternalPayment
 import com.daon.commerce.order.payment.domain.PaymentOutcome
 import com.daon.commerce.order.payment.domain.PgPayment
 import com.daon.commerce.order.payment.domain.PgTransaction
@@ -77,17 +77,18 @@ class ReconcileTransactionsService(
             from = from,
             to = to,
         )
-        val canceledByUs = paymentAttemptRepository
+        val internallyCanceled = paymentAttemptRepository
             .findCanceledBetween(
                 from = from,
                 to = to,
             ).toSet()
-        val approvedByUs = paymentAttemptRepository.findApprovedBetween(
+        val internallyApproved = paymentAttemptRepository.findApprovedBetween(
             from = from,
             to = to,
         )
-        val candidates = (pgTransactions.map { transaction -> transaction.attemptId } + approvedByUs + canceledByUs)
-            .toSortedSet()
+        val candidates =
+            (pgTransactions.map { transaction -> transaction.attemptId } + internallyApproved + internallyCanceled)
+                .toSortedSet()
         val ledgers = paymentAttemptRepository.ledgers(candidates)
         val pgApproved = pgTransactions
             .filter { transaction -> transaction.kind == PgTransaction.Kind.APPROVE }
@@ -101,9 +102,9 @@ class ReconcileTransactionsService(
         candidates
             .filter { attemptId ->
                 Reconciliation.needsDetail(
-                    ours = ledgers[attemptId],
+                    internalPayment = ledgers[attemptId],
                     pgApprovedAmount = pgApproved[attemptId],
-                    hadCancel = attemptId in pgCanceled || attemptId in canceledByUs,
+                    hadCancel = attemptId in pgCanceled || attemptId in internallyCanceled,
                 )
             }.forEach { attemptId ->
                 try {
@@ -139,15 +140,15 @@ class ReconcileTransactionsService(
         attemptId: String,
     ): ReconciliationIssue? {
         val pgPayment = paymentGatewayPort.snapshot(attemptId)
-        val ours = paymentAttemptRepository.ledger(attemptId)
+        val internalPayment = paymentAttemptRepository.ledger(attemptId)
         val issue = Reconciliation.compare(
-            ours = ours,
+            internalPayment = internalPayment,
             pg = pgPayment,
         ) ?: return null
         val action = actOn(
             issue = issue,
             attemptId = attemptId,
-            ours = ours,
+            internalPayment = internalPayment,
             pgPayment = pgPayment,
         )
         reconciliationRepository.addItem(
@@ -155,7 +156,7 @@ class ReconcileTransactionsService(
             item = ReconciliationItem(
                 attemptId = attemptId,
                 issue = issue,
-                ours = ours.toString(),
+                internalSnapshot = internalPayment.toString(),
                 pgSnapshot = pgPayment.toString(),
                 action = action,
             ),
@@ -167,7 +168,7 @@ class ReconcileTransactionsService(
     private fun actOn(
         issue: ReconciliationIssue,
         attemptId: String,
-        ours: OurPayment?,
+        internalPayment: InternalPayment?,
         pgPayment: PgPayment?,
     ): String {
         if (issue == ReconciliationIssue.APPLY_APPROVAL) {
@@ -183,7 +184,7 @@ class ReconcileTransactionsService(
             netCancel(attemptId, approvedPayment)
             return "망취소 ${approvedPayment.totalAmount - approvedPayment.canceledAmount}원"
         }
-        log.error("ALERT reconcile {} {} ours={} pg={}", issue, attemptId, ours, pgPayment)
+        log.error("ALERT reconcile {} {} internal={} pg={}", issue, attemptId, internalPayment, pgPayment)
         return MANUAL_REVIEW_ACTION
     }
 

@@ -1,6 +1,6 @@
 package com.daon.commerce.notification.infra.sender
 
-interface MessageVendor {
+interface MessageVendorClient {
     fun send(
         userId: Long,
         message: String,

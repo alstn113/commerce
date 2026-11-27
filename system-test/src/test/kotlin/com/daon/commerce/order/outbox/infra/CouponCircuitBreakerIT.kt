@@ -3,7 +3,7 @@ package com.daon.commerce.order.outbox.infra
 import com.daon.commerce.order.payment.application.dto.PayResult
 import com.daon.commerce.order.payment.application.dto.PreparePaymentCommand
 import com.daon.commerce.system.support.AbstractIntegrationTest
-import com.daon.commerce.system.support.FaultyCouponHttp.Mode
+import com.daon.commerce.system.support.FaultyCouponClient.Mode
 import com.daon.commerce.system.support.TestClock
 import io.github.resilience4j.circuitbreaker.CircuitBreaker
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
@@ -20,7 +20,7 @@ class CouponCircuitBreakerIT : AbstractIntegrationTest() {
     @Test
     fun `예약 실패가 쌓이면 회로가 열려 쿠폰 서비스를 부르지 않고 503으로 돌리고 반열림에서 성공하면 닫힌다`() {
         repeat(FAILURES_TO_OPEN) { index ->
-            faultyCouponHttp.fail("/reserve", Mode.FAIL_BEFORE)
+            faultyCouponClient.fail("/reserve", Mode.FAIL_BEFORE)
             prepareWithCoupon(userId = index + 1L).code shouldBe "COUPON_UNAVAILABLE"
         }
         couponCircuitBreaker.state shouldBe CircuitBreaker.State.OPEN

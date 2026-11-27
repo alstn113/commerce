@@ -1,6 +1,6 @@
 package com.daon.commerce.order.config
 
-import com.daon.commerce.order.outbox.application.port.MessageSigner
+import com.daon.commerce.order.outbox.application.port.MessageSignerPort
 import com.daon.commerce.order.outbox.infra.kafka.HmacMessageSigner
 import com.daon.commerce.order.outbox.infra.kafka.USAGE_COMMANDS_TOPIC
 import org.apache.kafka.clients.admin.NewTopic
@@ -65,7 +65,7 @@ class UsageKafkaConfig {
     }
 
     @Bean
-    fun messageSigner(commerceProperties: CommerceProperties): MessageSigner {
+    fun messageSignerPort(commerceProperties: CommerceProperties): MessageSignerPort {
         return HmacMessageSigner(commerceProperties.internalServiceToken)
     }
 

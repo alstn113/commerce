@@ -3,7 +3,7 @@ package com.daon.commerce.order.common.presentation
 import com.daon.commerce.order.OrderApplication
 import com.daon.commerce.order.config.SchedulingConfig
 import com.daon.commerce.order.ordering.presentation.api.OrderController
-import com.daon.commerce.order.ordering.presentation.scheduler.ExpireUnpaidOrdersJob
+import com.daon.commerce.order.ordering.presentation.scheduler.ExpireUnpaidOrdersScheduler
 import com.daon.commerce.order.payment.presentation.api.DevController
 import com.daon.commerce.order.payment.presentation.api.PaymentController
 import com.daon.commerce.order.payment.presentation.consumer.CouponReplyListener
@@ -30,7 +30,7 @@ class OrderRoleTest {
                 DevController::class.java,
             )
             context.backgroundTypes() shouldContainAll listOf(
-                ExpireUnpaidOrdersJob::class.java,
+                ExpireUnpaidOrdersScheduler::class.java,
                 SchedulingConfig::class.java,
                 CouponReplyListener::class.java,
             )
@@ -49,7 +49,7 @@ class OrderRoleTest {
     fun `role이 worker이면 스케줄러와 Kafka 소비자만 뜨고 컨트롤러는 없다`() {
         runOrder("--commerce.role=worker").use { context ->
             context.backgroundTypes() shouldContainAll listOf(
-                ExpireUnpaidOrdersJob::class.java,
+                ExpireUnpaidOrdersScheduler::class.java,
                 SchedulingConfig::class.java,
                 CouponReplyListener::class.java,
             )

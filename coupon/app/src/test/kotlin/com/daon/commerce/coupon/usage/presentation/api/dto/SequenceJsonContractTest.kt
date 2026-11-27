@@ -18,7 +18,7 @@ class SequenceJsonContractTest :
                 request.sequence shouldBe 2
             }
             it("명령 기록 응답에 seq로 쓴다") {
-                val response = CommandRecordResponse(sequence = 1, command = "reserve", status = 200)
+                val response = CommandLogRecordResponse(sequence = 1, command = "reserve", status = 200)
                 val json = objectMapper.readTree(objectMapper.writeValueAsString(response))
                 json.has("seq") shouldBe true
                 json.has("sequence") shouldBe false

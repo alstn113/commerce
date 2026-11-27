@@ -99,7 +99,7 @@
 | 결과 사건 유실 | 결과가 중간에서 사라지면 주문의 결과 기한이 지나 같은 `commandId`로 재발행하고, 쿠폰이 저장된 결과를 다시 보냅니다 |
 | 쿠폰 서비스 다운 | 명령은 토픽에 쌓이고(보존 기간 안), 주문은 기한마다 같은 명령을 다시 발행하므로 중복이 행마다 최대 60초에 한 건씩 쌓입니다. 복구하면 첫 건이 상태를 바꾸고 나머지는 저장된 결과를 재생합니다 |
 | 실패·DLT | 쿠폰·주문 소비자 모두 일시 장애는 0.5초 시작·2배·최대 30초 간격으로 재시도합니다. 기존 오류 처리기는 재시도 횟수·시간 상한이 없어(기존 토픽과 같은 관례) 계속 실패하는 레코드는 그 파티션을 막고, 읽을 수 없는 메시지·알 수 없는 `type`·필수 필드 누락·서명 오류·결과 검증 실패는 재시도 없이 DLT로 갑니다. 명령이 DLT로 가면 결과가 없으므로 주문 행은 기한마다 재발행을 반복하고 시도가 10번째부터 `ALERT` 로그를 남깁니다(HTTP 때와 같은 방식). 결과에 맞는 행이 없거나 이미 닫혔으면 로그만 남기고 ack합니다. 재처리는 사람이 원인을 확인한 뒤 합니다 |
-| 기존 HTTP 엔드포인트와 배포 순서 | 쿠폰의 `/internal/usages/*/confirm`·`release`·`restore`와 Service는 이번 변경에서 지우지 않습니다. 소비자가 같은 Service를 부르고, 롤링 배포 중 옛 주문과 새 쿠폰이 함께 있거나 주문을 되돌릴 때 필요합니다. 주문 쪽 HTTP 전송 코드(`HttpCouponAdapter.send`, `CouponReply.NotSent`)는 지웁니다. 배포는 쿠폰(소비자 추가, HTTP 유지) → 주문 순서이고, outbox 스키마와 저장된 본문을 바꾸지 않아 롤백은 주문을 이전 버전으로 되돌리면 됩니다. 새 주문과 옛 주문이 같은 행을 번갈아 집어도 쿠폰 명령은 멱등이고 행 종료는 조건부라 한 번만 반영됩니다. 제거 조건은 모든 주문 인스턴스가 새 버전이고 옛 방식으로 보내던 `SENDING` 행이 없는 것이며, 다음 단계에서 세 엔드포인트와 요청 DTO를 지웁니다 |
+| 기존 HTTP 엔드포인트와 배포 순서 | 쿠폰의 `/internal/usages/*/confirm`·`release`·`restore`와 Service는 이번 변경에서 지우지 않습니다. 소비자가 같은 Service를 부르고, 롤링 배포 중 옛 주문과 새 쿠폰이 함께 있거나 주문을 되돌릴 때 필요합니다. 주문 쪽 HTTP 전송 코드(`CouponAdapter.send`, `CouponReply.NotSent`)는 지웁니다. 배포는 쿠폰(소비자 추가, HTTP 유지) → 주문 순서이고, outbox 스키마와 저장된 본문을 바꾸지 않아 롤백은 주문을 이전 버전으로 되돌리면 됩니다. 새 주문과 옛 주문이 같은 행을 번갈아 집어도 쿠폰 명령은 멱등이고 행 종료는 조건부라 한 번만 반영됩니다. 제거 조건은 모든 주문 인스턴스가 새 버전이고 옛 방식으로 보내던 `SENDING` 행이 없는 것이며, 다음 단계에서 세 엔드포인트와 요청 DTO를 지웁니다 |
 | 실행 역할 | 쿠폰의 명령 소비자와 주문의 결과 소비자는 `@WorkerOnly`입니다 |
 
 알려진 한계:
@@ -175,7 +175,7 @@
   - `tosspayments`: `TossPaymentsFailurePredicate`(`PgTimeoutException`, `TossPaymentsApiException` 중 5xx·429)
   - `message-vendor`: `MessageSendFailedException`
 - `register-health-indicator: false`. 회로가 열렸다고 서버를 죽이지 않습니다.
-- 브레이커는 infra 어댑터(`HttpCouponAdapter`·`TossPaymentsAdapter`·`MessageVendorAdapter`) 안에서 `CircuitBreakerRegistry`로 꺼내 감싸고, `CallNotPermittedException`은 port의 결과나 예외(`ReserveResult.NotSent`·`PgUnavailableException`·`MessageVendorUnavailableException`)로 번역합니다. 차단은 「보내지 않음」이라 결과 불명·발송 실패와 구분합니다. application은 Resilience4j를 모릅니다.
+- 브레이커는 infra 어댑터(`CouponAdapter`·`TossPaymentsAdapter`·`MessageVendorAdapter`) 안에서 `CircuitBreakerRegistry`로 꺼내 감싸고, `CallNotPermittedException`은 port의 결과나 예외(`ReserveResult.NotSent`·`PgUnavailableException`·`MessageVendorUnavailableException`)로 번역합니다. 차단은 「보내지 않음」이라 결과 불명·발송 실패와 구분합니다. application은 Resilience4j를 모릅니다.
 - 재시도(`Retry`)는 넣지 않습니다. 재시도는 outbox 릴레이·대사·재발행 배치가 이미 맡고 있고, 결제 승인은 자동 재시도하지 않습니다. 격벽·TimeLimiter도 HTTP 클라이언트 타임아웃과 브레이커로 충분해 두지 않습니다.
 - 브레이커마다 열림 → 빠른 실패 → 반열림 복구를 통합 테스트로 확인합니다. 반열림은 레지스트리로 전환하고, 테스트마다 레지스트리를 초기화합니다.
 

@@ -119,7 +119,7 @@ class ExpireUnpaidOrdersServiceIT : AbstractIntegrationTest() {
             userId = 1,
         )
         val orderId = orderOf(1, product(20_000) to 1)
-        faultyCouponHttp.afterReserve = {
+        faultyCouponClient.afterReserve = {
             TestClock.advance(Duration.ofMinutes(16))
             expireUnpaidOrdersService()
         }
@@ -146,6 +146,6 @@ class ExpireUnpaidOrdersServiceIT : AbstractIntegrationTest() {
             inbox(orderId) shouldContainExactly listOf("ORDER_EXPIRED")
         }
         dispatchNotificationsService()
-        fakeMessageSender.sent.single().message shouldContain "결제 기한"
+        fakeMessageVendorClient.sent.single().message shouldContain "결제 기한"
     }
 }

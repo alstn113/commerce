@@ -6,7 +6,7 @@ data class UsageHistoryResponse(
     val usageId: String,
     val status: String,
     val discountAmount: Long?,
-    val commands: List<CommandRecordResponse>,
+    val commands: List<CommandLogRecordResponse>,
 ) {
     companion object {
         fun from(result: UsageHistoryResult): UsageHistoryResponse {
@@ -16,7 +16,7 @@ data class UsageHistoryResponse(
                 discountAmount = result.discountAmount,
                 commands =
                 result.commands.map { record ->
-                    CommandRecordResponse(
+                    CommandLogRecordResponse(
                         sequence = record.sequence,
                         command = record.command,
                         status = record.responseStatus,

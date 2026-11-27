@@ -1,7 +1,7 @@
 package com.daon.commerce.order.outbox.infra.kafka
 
-import com.daon.commerce.order.outbox.application.port.CouponCommandPublisher
-import com.daon.commerce.order.outbox.application.port.MessageSigner
+import com.daon.commerce.order.outbox.application.port.CouponCommandPublishPort
+import com.daon.commerce.order.outbox.application.port.MessageSignerPort
 import com.daon.commerce.order.outbox.domain.CouponCommand
 import com.daon.commerce.order.outbox.infra.kafka.dto.UsageCommandMessage
 import org.apache.kafka.clients.producer.ProducerRecord
@@ -16,8 +16,8 @@ const val USAGE_COMMANDS_TOPIC = "coupon-usage-commands"
 class KafkaCouponCommandPublisher(
     private val kafkaTemplate: KafkaTemplate<String, String>,
     private val objectMapper: ObjectMapper,
-    private val messageSigner: MessageSigner,
-) : CouponCommandPublisher {
+    private val messageSignerPort: MessageSignerPort,
+) : CouponCommandPublishPort {
     override fun publish(
         commandId: Long,
         orderId: Long,
@@ -33,9 +33,9 @@ class KafkaCouponCommandPublisher(
                 command = command,
             ),
         )
-        val signature = messageSigner.sign(topic = USAGE_COMMANDS_TOPIC, key = key, value = body)
+        val signature = messageSignerPort.sign(topic = USAGE_COMMANDS_TOPIC, key = key, value = body)
         val record = ProducerRecord(USAGE_COMMANDS_TOPIC, key, body)
-        record.headers().add(MessageSigner.SIGNATURE_HEADER, signature.toByteArray(Charsets.UTF_8))
+        record.headers().add(MessageSignerPort.SIGNATURE_HEADER, signature.toByteArray(Charsets.UTF_8))
         kafkaTemplate.send(record).get(BROKER_ACK_TIMEOUT_SECONDS, TimeUnit.SECONDS)
     }
 

@@ -1,6 +1,6 @@
-package com.daon.commerce.order.outbox.application.port
+package com.daon.commerce.coupon.usage.application.port
 
-interface MessageSigner {
+interface MessageSignerPort {
     fun sign(
         topic: String,
         key: String,

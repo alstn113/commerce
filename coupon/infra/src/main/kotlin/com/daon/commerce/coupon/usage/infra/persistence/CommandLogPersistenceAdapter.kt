@@ -1,7 +1,7 @@
 package com.daon.commerce.coupon.usage.infra.persistence
 
-import com.daon.commerce.coupon.usage.application.dto.CommandRecord
-import com.daon.commerce.coupon.usage.application.dto.StoredUsageCommand
+import com.daon.commerce.coupon.usage.application.dto.CommandLogRecord
+import com.daon.commerce.coupon.usage.application.dto.LoggedCommand
 import com.daon.commerce.coupon.usage.application.dto.UsageCommandResult
 import com.daon.commerce.coupon.usage.application.dto.UsageOutcome
 import com.daon.commerce.coupon.usage.application.dto.UsageReply
@@ -28,11 +28,11 @@ class CommandLogPersistenceAdapter(
     override fun find(
         usageId: String,
         sequence: Int,
-    ): StoredUsageCommand? {
+    ): LoggedCommand? {
         val commandId = CouponUsageCommandId(usageId = usageId, sequence = sequence)
         val command = couponUsageCommandJpaRepository.findByIdOrNull(commandId) ?: return null
         val reply = objectMapper.readValue(command.responseBody, UsageReply::class.java)
-        return StoredUsageCommand(requestHash = command.requestHash, result = reply.toResult())
+        return LoggedCommand(requestHash = command.requestHash, result = reply.toResult())
     }
 
     override fun save(
@@ -57,9 +57,9 @@ class CommandLogPersistenceAdapter(
         entityManager.flush()
     }
 
-    override fun list(usageId: String): List<CommandRecord> {
+    override fun list(usageId: String): List<CommandLogRecord> {
         return couponUsageCommandJpaRepository.findAllByUsageIdOrderBySequence(usageId).map { command ->
-            CommandRecord(
+            CommandLogRecord(
                 sequence = command.sequence,
                 command = command.command,
                 responseStatus = command.responseStatus,

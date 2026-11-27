@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component
 @WorkerOnly
 @EnableScheduling
 @ConditionalOnProperty("coupon.jobs-enabled", havingValue = "true")
-class FirstComeJobs(
+class FirstComeScheduler(
     private val republishFirstComeService: RepublishFirstComeService,
     private val admitWaitingRoomService: AdmitWaitingRoomService,
 ) {

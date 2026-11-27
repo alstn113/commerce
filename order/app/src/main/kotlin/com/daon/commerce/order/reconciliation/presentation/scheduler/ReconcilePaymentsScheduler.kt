@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component
 @Component
 @WorkerOnly
 @ConditionalOnProperty("commerce.jobs-enabled", havingValue = "true")
-class ReconcilePaymentsJob(
+class ReconcilePaymentsScheduler(
     private val reconcilePaymentsService: ReconcilePaymentsService,
     private val jobLockPort: JobLockPort,
 ) {

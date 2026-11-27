@@ -5,7 +5,7 @@ import com.daon.commerce.order.reconciliation.domain.ReconciliationIssue
 data class ReconciliationItem(
     val attemptId: String,
     val issue: ReconciliationIssue,
-    val ours: String,
+    val internalSnapshot: String,
     val pgSnapshot: String,
     val action: String,
 )

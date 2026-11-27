@@ -1,8 +1,8 @@
 package com.daon.commerce.notification.config
 
 import com.daon.commerce.notification.domain.RetryPolicy
-import com.daon.commerce.notification.infra.sender.FakeMessageSender
-import com.daon.commerce.notification.infra.sender.MessageVendor
+import com.daon.commerce.notification.infra.sender.FakeMessageVendorClient
+import com.daon.commerce.notification.infra.sender.MessageVendorClient
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.context.annotation.Bean
@@ -19,8 +19,8 @@ class NotificationConfig {
 
     @Bean
     @ConditionalOnMissingBean
-    fun messageVendor(): MessageVendor {
-        return FakeMessageSender()
+    fun messageVendorClient(): MessageVendorClient {
+        return FakeMessageVendorClient()
     }
 
     @Bean

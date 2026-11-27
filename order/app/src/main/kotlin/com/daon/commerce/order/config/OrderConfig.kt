@@ -1,8 +1,8 @@
 package com.daon.commerce.order.config
 
 import com.daon.commerce.order.common.application.PaymentPolicy
-import com.daon.commerce.order.outbox.infra.coupon.CouponHttp
-import com.daon.commerce.order.outbox.infra.coupon.RestCouponHttp
+import com.daon.commerce.order.outbox.infra.coupon.CouponClient
+import com.daon.commerce.order.outbox.infra.coupon.RestCouponClient
 import com.daon.commerce.order.outbox.infra.kafka.ORDER_EVENTS_TOPIC
 import com.daon.commerce.order.payment.infra.tosspayments.FakeTossPayments
 import org.apache.kafka.clients.admin.NewTopic
@@ -34,8 +34,8 @@ class OrderConfig {
 
     @Bean
     @ConditionalOnMissingBean
-    fun couponHttp(commerceProperties: CommerceProperties): CouponHttp {
-        return RestCouponHttp(
+    fun couponClient(commerceProperties: CommerceProperties): CouponClient {
+        return RestCouponClient(
             baseUrl = commerceProperties.couponBaseUrl,
             internalServiceToken = commerceProperties.internalServiceToken,
         )

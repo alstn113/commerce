@@ -4,7 +4,7 @@ import com.daon.commerce.notification.application.exception.MessageSendFailedExc
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
 
-class FakeMessageSender : MessageVendor {
+class FakeMessageVendorClient : MessageVendorClient {
     data class Sent(
         val userId: Long,
         val message: String,

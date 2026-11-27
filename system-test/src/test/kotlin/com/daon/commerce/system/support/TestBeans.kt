@@ -1,7 +1,7 @@
 package com.daon.commerce.system.support
 
 import com.daon.commerce.order.config.CommerceProperties
-import com.daon.commerce.order.outbox.infra.coupon.RestCouponHttp
+import com.daon.commerce.order.outbox.infra.coupon.RestCouponClient
 import com.daon.commerce.order.outbox.infra.kafka.KafkaCouponCommandPublisher
 import com.daon.commerce.order.outbox.infra.kafka.KafkaEventPublisher
 import org.springframework.boot.test.context.TestConfiguration
@@ -33,9 +33,9 @@ class TestBeans {
 
     @Bean
     @Primary
-    fun testCouponHttp(commerceProperties: CommerceProperties): FaultyCouponHttp {
-        return FaultyCouponHttp(
-            RestCouponHttp(
+    fun testCouponClient(commerceProperties: CommerceProperties): FaultyCouponClient {
+        return FaultyCouponClient(
+            RestCouponClient(
                 baseUrl = commerceProperties.couponBaseUrl,
                 internalServiceToken = commerceProperties.internalServiceToken,
             ),

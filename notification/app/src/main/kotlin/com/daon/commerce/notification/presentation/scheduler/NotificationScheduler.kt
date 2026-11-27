@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component
 @Component
 @EnableScheduling
 @ConditionalOnProperty("notification.jobs-enabled", havingValue = "true")
-class NotificationJobs(
+class NotificationScheduler(
     private val dispatchNotificationsService: DispatchNotificationsService,
     private val purgeNotificationsService: PurgeNotificationsService,
 ) {

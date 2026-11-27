@@ -3,7 +3,7 @@ package com.daon.commerce.order.payment.infra.persistence.repository
 import com.daon.commerce.order.ordering.infra.persistence.entity.QOrderEntity
 import com.daon.commerce.order.ordering.infra.persistence.entity.QOrderUnitEntity
 import com.daon.commerce.order.payment.domain.AttemptStatus
-import com.daon.commerce.order.payment.domain.OurPayment
+import com.daon.commerce.order.payment.domain.InternalPayment
 import com.daon.commerce.order.payment.infra.persistence.entity.QPaymentAttemptEntity
 import com.querydsl.core.Tuple
 import com.querydsl.core.types.Expression
@@ -99,14 +99,14 @@ class PaymentAttemptQueryRepository(private val queryFactory: JPAQueryFactory) {
         update.execute()
     }
 
-    fun ledgers(ids: Collection<String>): List<OurPayment> {
+    fun ledgers(ids: Collection<String>): List<InternalPayment> {
         val canceledSum = canceledPaid(unit.canceledAt.isNotNull)
         return queryFactory
             .select(attempt.id, attempt.status, attempt.approvedAt, attempt.amount, canceledSum)
             .from(attempt)
             .where(attempt.id.`in`(ids))
             .fetch()
-            .map { tuple -> tuple.toOurPayment(canceledSum) }
+            .map { tuple -> tuple.toInternalPayment(canceledSum) }
     }
 
     fun canceledBetween(
@@ -153,8 +153,8 @@ class PaymentAttemptQueryRepository(private val queryFactory: JPAQueryFactory) {
             .where(unit.orderId.eq(order.id), order.activeAttemptId.eq(attempt.id), canceled)
     }
 
-    private fun Tuple.toOurPayment(canceledSum: Expression<Long>): OurPayment {
-        return OurPayment(
+    private fun Tuple.toInternalPayment(canceledSum: Expression<Long>): InternalPayment {
+        return InternalPayment(
             attemptId = checkNotNull(get(attempt.id)),
             status = checkNotNull(get(attempt.status)),
             approvedAt = get(attempt.approvedAt),

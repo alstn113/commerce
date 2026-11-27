@@ -1,14 +1,14 @@
 package com.daon.commerce.coupon.firstcome.infra.redis
 
-import com.daon.commerce.coupon.firstcome.application.port.WaitingRoom
-import com.daon.commerce.coupon.firstcome.application.port.WaitingRoom.Position
+import com.daon.commerce.coupon.firstcome.application.port.WaitingRoomPort
+import com.daon.commerce.coupon.firstcome.application.port.WaitingRoomPort.Position
 import org.springframework.data.redis.core.StringRedisTemplate
 import org.springframework.data.redis.core.script.DefaultRedisScript
 import org.springframework.stereotype.Component
 import java.time.Duration
 
 @Component
-class RedisWaitingRoom(private val stringRedisTemplate: StringRedisTemplate) : WaitingRoom {
+class RedisWaitingRoom(private val stringRedisTemplate: StringRedisTemplate) : WaitingRoomPort {
     private val redisNowScript =
         """
         local redisTime = redis.call('TIME')

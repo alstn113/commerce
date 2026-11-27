@@ -2,7 +2,7 @@ package com.daon.commerce.coupon.common.application.port
 
 import java.time.Instant
 
-interface FirstComeGate {
+interface FirstComeGatePort {
     enum class Entry { WON, ALREADY, SOLD_OUT, NOT_FIRST_COME, NOT_ADMITTED }
 
     fun open(

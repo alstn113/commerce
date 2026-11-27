@@ -30,17 +30,17 @@ class MessageVendorCircuitBreakerIT : AbstractIntegrationTest() {
             notificationAttempts().size shouldBe NOTIFICATIONS.toInt()
         }
 
-        fakeMessageSender.down = true
+        fakeMessageVendorClient.down = true
         dispatchNotificationsService()
         messageVendorCircuitBreaker.state shouldBe CircuitBreaker.State.OPEN
         notificationAttempts() shouldContainExactlyInAnyOrder listOf(1, 1, 1, 1, 1, 0)
 
-        fakeMessageSender.down = false
+        fakeMessageVendorClient.down = false
         repeat(ROUNDS_WHILE_OPEN) {
             TestClock.advance(Duration.ofMinutes(2))
             dispatchNotificationsService()
         }
-        fakeMessageSender.sent.size shouldBe 0
+        fakeMessageVendorClient.sent.size shouldBe 0
         notificationAttempts() shouldContainExactlyInAnyOrder listOf(1, 1, 1, 1, 1, 0)
         orderIds.forEach { orderId -> notificationStatus(orderId).single().second shouldBe "PENDING" }
 

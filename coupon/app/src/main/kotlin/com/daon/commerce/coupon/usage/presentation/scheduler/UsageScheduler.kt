@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component
 @WorkerOnly
 @EnableScheduling
 @ConditionalOnProperty("coupon.jobs-enabled", havingValue = "true")
-class UsageJobs(private val purgeCommandLogsService: PurgeCommandLogsService) {
+class UsageScheduler(private val purgeCommandLogsService: PurgeCommandLogsService) {
     @Scheduled(fixedDelay = 3_600_000)
     fun purge() {
         do {

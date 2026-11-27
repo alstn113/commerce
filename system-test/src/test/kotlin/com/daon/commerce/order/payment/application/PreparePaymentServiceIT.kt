@@ -3,7 +3,7 @@ package com.daon.commerce.order.payment.application
 import com.daon.commerce.order.payment.application.dto.PreparePaymentCommand
 import com.daon.commerce.system.support.AbstractIntegrationTest
 import com.daon.commerce.system.support.Env
-import com.daon.commerce.system.support.FaultyCouponHttp.Mode
+import com.daon.commerce.system.support.FaultyCouponClient.Mode
 import com.daon.commerce.system.support.FaultyTossPayments.Fault
 import com.daon.commerce.system.support.TestClock
 import io.kotest.assertions.throwables.shouldThrow
@@ -155,7 +155,7 @@ class PreparePaymentServiceIT : AbstractIntegrationTest() {
             userId = 1,
         )
         val orderId = orderOf(1, product(20_000) to 1)
-        faultyCouponHttp.fail("/reserve", Mode.FAIL_BEFORE)
+        faultyCouponClient.fail("/reserve", Mode.FAIL_BEFORE)
         preparePaymentService(
             PreparePaymentCommand(
                 orderId = orderId,
@@ -178,7 +178,7 @@ class PreparePaymentServiceIT : AbstractIntegrationTest() {
             userId = 1,
         )
         val orderId = orderOf(1, product(20_000) to 1)
-        faultyCouponHttp.fail("/reserve", Mode.LOSE_RESPONSE)
+        faultyCouponClient.fail("/reserve", Mode.LOSE_RESPONSE)
         preparePaymentService(
             PreparePaymentCommand(
                 orderId = orderId,
@@ -198,7 +198,7 @@ class PreparePaymentServiceIT : AbstractIntegrationTest() {
             userId = 1,
         )
         val orderId = orderOf(1, product(20_000) to 1)
-        faultyCouponHttp.fail("/reserve", Mode.FAIL_BEFORE)
+        faultyCouponClient.fail("/reserve", Mode.FAIL_BEFORE)
         val prepared = preparePaymentService(
             PreparePaymentCommand(
                 orderId = orderId,

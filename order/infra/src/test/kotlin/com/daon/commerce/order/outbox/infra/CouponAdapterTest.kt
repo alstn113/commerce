@@ -1,9 +1,9 @@
 package com.daon.commerce.order.outbox.infra
 
 import com.daon.commerce.order.outbox.domain.ReserveResult
-import com.daon.commerce.order.outbox.infra.coupon.CouponHttp
+import com.daon.commerce.order.outbox.infra.coupon.CouponAdapter
+import com.daon.commerce.order.outbox.infra.coupon.CouponClient
 import com.daon.commerce.order.outbox.infra.coupon.CouponUnavailableException
-import com.daon.commerce.order.outbox.infra.coupon.HttpCouponAdapter
 import com.daon.commerce.order.outbox.infra.coupon.dto.CouponUsageResponse
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import io.kotest.core.spec.style.DescribeSpec
@@ -12,11 +12,11 @@ import io.mockk.every
 import io.mockk.mockk
 import org.springframework.http.ResponseEntity
 
-class HttpCouponAdapterTest :
+class CouponAdapterTest :
     DescribeSpec({
-        val couponHttp = mockk<CouponHttp>()
-        val httpCouponAdapter = HttpCouponAdapter(
-            couponHttp = couponHttp,
+        val couponClient = mockk<CouponClient>()
+        val httpCouponAdapter = CouponAdapter(
+            couponClient = couponClient,
             circuitBreakerRegistry = CircuitBreakerRegistry.ofDefaults(),
         )
 
@@ -24,7 +24,7 @@ class HttpCouponAdapterTest :
             status: Int,
             body: CouponUsageResponse,
         ) {
-            every { couponHttp.post(any(), any()) } returns ResponseEntity.status(status).body(body)
+            every { couponClient.post(any(), any()) } returns ResponseEntity.status(status).body(body)
         }
 
         fun reserve(): ReserveResult {
@@ -45,7 +45,7 @@ class HttpCouponAdapterTest :
                 reserve() shouldBe ReserveResult.Refused(status = 409, reason = "COUPON_HELD")
                 respond(status = 503, body = CouponUsageResponse())
                 reserve() shouldBe ReserveResult.Unknown
-                every { couponHttp.post(any(), any()) } throws CouponUnavailableException()
+                every { couponClient.post(any(), any()) } throws CouponUnavailableException()
                 reserve() shouldBe ReserveResult.Unknown
             }
         }

@@ -2,7 +2,7 @@ package com.daon.commerce.order.payment.domain
 
 import java.time.Instant
 
-data class OurPayment(
+data class InternalPayment(
     val attemptId: String,
     val status: AttemptStatus,
     val approvedAt: Instant?,

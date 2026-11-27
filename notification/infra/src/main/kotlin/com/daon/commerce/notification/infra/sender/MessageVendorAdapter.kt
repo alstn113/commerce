@@ -8,7 +8,7 @@ import org.springframework.stereotype.Component
 
 @Component
 class MessageVendorAdapter(
-    private val messageVendor: MessageVendor,
+    private val messageVendorClient: MessageVendorClient,
     circuitBreakerRegistry: CircuitBreakerRegistry,
 ) : MessageSenderPort {
     private val circuitBreaker = circuitBreakerRegistry.circuitBreaker(CIRCUIT_BREAKER)
@@ -20,7 +20,7 @@ class MessageVendorAdapter(
     ) {
         try {
             circuitBreaker.executeRunnable {
-                messageVendor.send(
+                messageVendorClient.send(
                     userId = userId,
                     message = message,
                     idempotencyKey = idempotencyKey,

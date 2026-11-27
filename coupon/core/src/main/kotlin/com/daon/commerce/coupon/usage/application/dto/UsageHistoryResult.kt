@@ -6,5 +6,5 @@ data class UsageHistoryResult(
     val usageId: String,
     val status: UsageStatus,
     val discountAmount: Long?,
-    val commands: List<CommandRecord>,
+    val commands: List<CommandLogRecord>,
 )

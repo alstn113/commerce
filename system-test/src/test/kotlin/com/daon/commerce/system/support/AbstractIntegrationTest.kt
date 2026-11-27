@@ -1,7 +1,7 @@
 package com.daon.commerce.system.support
 
 import com.daon.commerce.notification.application.DispatchNotificationsService
-import com.daon.commerce.notification.infra.sender.FakeMessageSender
+import com.daon.commerce.notification.infra.sender.FakeMessageVendorClient
 import com.daon.commerce.order.OrderApplication
 import com.daon.commerce.order.cancel.application.CancelHeldOrdersService
 import com.daon.commerce.order.cancel.application.CancelOrderService
@@ -18,7 +18,7 @@ import com.daon.commerce.order.ordering.application.dto.OrderUnitResult
 import com.daon.commerce.order.ordering.application.dto.PaymentAttemptResult
 import com.daon.commerce.order.ordering.application.dto.PlaceOrderCommand
 import com.daon.commerce.order.outbox.application.RelayOrderEventsService
-import com.daon.commerce.order.outbox.infra.coupon.RestCouponHttp
+import com.daon.commerce.order.outbox.infra.coupon.RestCouponClient
 import com.daon.commerce.order.payment.application.ConfirmPaymentService
 import com.daon.commerce.order.payment.application.PreparePaymentService
 import com.daon.commerce.order.payment.application.RelayCouponCommandsService
@@ -97,7 +97,7 @@ abstract class AbstractIntegrationTest {
 
     @Autowired lateinit var relayOrderEventsService: RelayOrderEventsService
 
-    @Autowired lateinit var faultyCouponHttp: FaultyCouponHttp
+    @Autowired lateinit var faultyCouponClient: FaultyCouponClient
 
     @Autowired lateinit var faultyCouponCommandPublisher: FaultyCouponCommandPublisher
 
@@ -114,9 +114,9 @@ abstract class AbstractIntegrationTest {
             return Env.notificationApp.getBean(CircuitBreakerRegistry::class.java)
         }
 
-    val fakeMessageSender: FakeMessageSender
+    val fakeMessageVendorClient: FakeMessageVendorClient
         get() {
-            return Env.notificationApp.getBean(FakeMessageSender::class.java)
+            return Env.notificationApp.getBean(FakeMessageVendorClient::class.java)
         }
 
     val faultyUsageResultPublisher: FaultyUsageResultPublisher
@@ -130,7 +130,7 @@ abstract class AbstractIntegrationTest {
         }
 
     val coupon: Http by lazy {
-        Http(headers = mapOf(RestCouponHttp.INTERNAL_SERVICE_TOKEN_HEADER to Env.internalServiceToken)) {
+        Http(headers = mapOf(RestCouponClient.INTERNAL_SERVICE_TOKEN_HEADER to Env.internalServiceToken)) {
             Env.couponUrl
         }
     }
@@ -174,12 +174,12 @@ abstract class AbstractIntegrationTest {
         DataCleaner.clean(Env.userDatabase)
         Env.redis.execInContainer("redis-cli", "FLUSHALL")
         TestClock.reset()
-        faultyCouponHttp.reset()
+        faultyCouponClient.reset()
         faultyCouponCommandPublisher.reset()
         faultyUsageResultPublisher.reset()
         fakeTossPayments.reset()
         faultyEventPublisher.failNext.set(0)
-        fakeMessageSender.reset()
+        fakeMessageVendorClient.reset()
         circuitBreakerRegistry.allCircuitBreakers.forEach { circuitBreaker -> circuitBreaker.reset() }
         notificationCircuitBreakerRegistry.allCircuitBreakers.forEach { circuitBreaker -> circuitBreaker.reset() }
     }

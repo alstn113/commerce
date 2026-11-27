@@ -1,8 +1,8 @@
-package com.daon.commerce.order.ordering.presentation.scheduler
+package com.daon.commerce.order.reconciliation.presentation.scheduler
 
 import com.daon.commerce.order.common.application.port.JobLockPort
 import com.daon.commerce.order.config.WorkerOnly
-import com.daon.commerce.order.ordering.application.ExpireUnpaidOrdersService
+import com.daon.commerce.order.reconciliation.application.ReconcileTransactionsService
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
@@ -10,16 +10,14 @@ import org.springframework.stereotype.Component
 @Component
 @WorkerOnly
 @ConditionalOnProperty("commerce.jobs-enabled", havingValue = "true")
-class ExpireUnpaidOrdersJob(
-    private val expireUnpaidOrdersService: ExpireUnpaidOrdersService,
+class ReconcileTransactionsScheduler(
+    private val reconcileTransactionsService: ReconcileTransactionsService,
     private val jobLockPort: JobLockPort,
 ) {
-    @Scheduled(fixedDelay = 10_000)
+    @Scheduled(fixedDelay = 600_000)
     fun run() {
-        jobLockPort.runAlone(name = "order-job:expire") {
-            do {
-                val expired = expireUnpaidOrdersService()
-            } while (expired > 0)
+        jobLockPort.runAlone(name = "order-job:reconcile-transactions") {
+            reconcileTransactionsService()
         }
     }
 }

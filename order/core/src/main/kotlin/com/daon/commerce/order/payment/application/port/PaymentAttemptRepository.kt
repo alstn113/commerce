@@ -2,7 +2,7 @@ package com.daon.commerce.order.payment.application.port
 
 import com.daon.commerce.order.payment.application.dto.StuckAttempt
 import com.daon.commerce.order.payment.domain.AttemptStatus
-import com.daon.commerce.order.payment.domain.OurPayment
+import com.daon.commerce.order.payment.domain.InternalPayment
 import com.daon.commerce.order.payment.domain.PaymentAttempt
 import java.time.Instant
 
@@ -75,9 +75,9 @@ interface PaymentAttemptRepository {
         now: Instant,
     ): Boolean
 
-    fun ledger(id: String): OurPayment?
+    fun ledger(id: String): InternalPayment?
 
-    fun ledgers(ids: Collection<String>): Map<String, OurPayment>
+    fun ledgers(ids: Collection<String>): Map<String, InternalPayment>
 
     fun findApprovedBetween(
         from: Instant,

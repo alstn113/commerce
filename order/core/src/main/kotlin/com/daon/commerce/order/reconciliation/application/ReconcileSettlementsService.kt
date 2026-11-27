@@ -63,7 +63,7 @@ class ReconcileSettlementsService(
             return SettlementReconciliationResult.unfinished()
         }
         val settlements = paymentGatewayPort.settlements(soldDate)
-        val ourAttemptIds = paymentAttemptRepository.findApprovedBetween(
+        val internalAttemptIds = paymentAttemptRepository.findApprovedBetween(
             from = from,
             to = to,
         ) +
@@ -71,8 +71,12 @@ class ReconcileSettlementsService(
                 from = from,
                 to = to,
             )
-        if (settlements.isEmpty() && hasOurNet(ourAttemptIds, from, to)) {
-            log.warn("settlement {} not ready at PG ({} of our attempts), will retry", soldDate, ourAttemptIds.size)
+        if (settlements.isEmpty() && hasInternalNet(internalAttemptIds, from, to)) {
+            log.warn(
+                "settlement {} not ready at PG ({} of internal attempts), will retry",
+                soldDate,
+                internalAttemptIds.size,
+            )
             return SettlementReconciliationResult.unfinished()
         }
         val runId = reconciliationRepository.startRun(
@@ -91,7 +95,7 @@ class ReconcileSettlementsService(
                     item = ReconciliationItem(
                         attemptId = settlement.attemptId,
                         issue = ReconciliationIssue.PAYOUT_INCONSISTENT,
-                        ours = "-",
+                        internalSnapshot = "-",
                         pgSnapshot = settlement.toString(),
                         action = MANUAL_REVIEW_ACTION,
                     ),
@@ -100,24 +104,24 @@ class ReconcileSettlementsService(
         val pgNetByAttempt = settlements
             .groupBy { settlement -> settlement.attemptId }
             .mapValues { (_, attemptSettlements) -> attemptSettlements.sumOf { settlement -> settlement.amount } }
-        val attemptIds = (pgNetByAttempt.keys + ourAttemptIds).toSortedSet()
+        val attemptIds = (pgNetByAttempt.keys + internalAttemptIds).toSortedSet()
         attemptIds.forEach { attemptId ->
-            val ours = paymentAttemptRepository.netBetween(
+            val internalNet = paymentAttemptRepository.netBetween(
                 id = attemptId,
                 from = from,
                 to = to,
             )
-            val theirs = pgNetByAttempt[attemptId] ?: 0
-            if (ours != theirs) {
+            val pgNet = pgNetByAttempt[attemptId] ?: 0
+            if (internalNet != pgNet) {
                 mismatched++
-                log.error("ALERT settlement {} {} ours={} pg={}", soldDate, attemptId, ours, theirs)
+                log.error("ALERT settlement {} {} internal={} pg={}", soldDate, attemptId, internalNet, pgNet)
                 addItem(
                     runId = runId,
                     item = ReconciliationItem(
                         attemptId = attemptId,
                         issue = ReconciliationIssue.SETTLEMENT_MISMATCH,
-                        ours = "$ours",
-                        pgSnapshot = "$theirs",
+                        internalSnapshot = "$internalNet",
+                        pgSnapshot = "$pgNet",
                         action = MANUAL_REVIEW_ACTION,
                     ),
                 )
@@ -139,7 +143,7 @@ class ReconcileSettlementsService(
         return result
     }
 
-    private fun hasOurNet(
+    private fun hasInternalNet(
         attemptIds: List<String>,
         from: Instant,
         to: Instant,

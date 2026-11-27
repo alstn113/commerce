@@ -2,7 +2,7 @@ package com.daon.commerce.coupon.firstcome.application.port
 
 import java.time.Duration
 
-interface WaitingRoom {
+interface WaitingRoomPort {
     sealed interface Position {
         data class Waiting(val rank: Long) : Position
 

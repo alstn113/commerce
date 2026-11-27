@@ -1,14 +1,14 @@
 package com.daon.commerce.coupon.firstcome.infra.redis
 
-import com.daon.commerce.coupon.common.application.port.FirstComeGate
-import com.daon.commerce.coupon.common.application.port.FirstComeGate.Entry
+import com.daon.commerce.coupon.common.application.port.FirstComeGatePort
+import com.daon.commerce.coupon.common.application.port.FirstComeGatePort.Entry
 import org.springframework.data.redis.core.StringRedisTemplate
 import org.springframework.data.redis.core.script.DefaultRedisScript
 import org.springframework.stereotype.Component
 import java.time.Instant
 
 @Component
-class RedisFirstComeGate(private val stringRedisTemplate: StringRedisTemplate) : FirstComeGate {
+class RedisFirstComeGate(private val stringRedisTemplate: StringRedisTemplate) : FirstComeGatePort {
     private val enterScript =
         DefaultRedisScript(
             """

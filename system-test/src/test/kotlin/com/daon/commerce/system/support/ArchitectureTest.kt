@@ -175,6 +175,21 @@ class ArchitectureTest :
                 )
             }
 
+            it("application/port 인터페이스는 Repository나 Port로 끝난다") {
+                checkRule(
+                    rule = classes()
+                        .that()
+                        .resideInAPackage("com.daon.commerce..application.port..")
+                        .and()
+                        .areTopLevelClasses()
+                        .should()
+                        .haveSimpleNameEndingWith("Repository")
+                        .orShould()
+                        .haveSimpleNameEndingWith("Port"),
+                    importedClasses = importedClasses,
+                )
+            }
+
             it("Service는 들어오는 포트 없이 구체 클래스다") {
                 checkRule(
                     rule = noClasses()

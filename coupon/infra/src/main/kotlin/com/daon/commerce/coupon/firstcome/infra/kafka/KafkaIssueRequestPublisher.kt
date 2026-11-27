@@ -1,7 +1,7 @@
 package com.daon.commerce.coupon.firstcome.infra.kafka
 
 import com.daon.commerce.coupon.firstcome.application.dto.IssueFirstComeCommand
-import com.daon.commerce.coupon.firstcome.application.port.IssueRequestPublisher
+import com.daon.commerce.coupon.firstcome.application.port.IssueRequestPublishPort
 import com.daon.commerce.coupon.firstcome.infra.kafka.dto.IssueRequestMessage
 import org.springframework.kafka.core.KafkaTemplate
 import org.springframework.stereotype.Component
@@ -14,7 +14,7 @@ const val ISSUE_REQUESTS_TOPIC = "coupon-issue-requests"
 class KafkaIssueRequestPublisher(
     private val kafkaTemplate: KafkaTemplate<String, String>,
     private val objectMapper: ObjectMapper,
-) : IssueRequestPublisher {
+) : IssueRequestPublishPort {
     override fun publish(command: IssueFirstComeCommand) {
         val body = objectMapper.writeValueAsString(IssueRequestMessage.from(command))
         kafkaTemplate

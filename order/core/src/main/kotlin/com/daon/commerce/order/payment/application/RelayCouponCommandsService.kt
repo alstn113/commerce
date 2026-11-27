@@ -2,7 +2,7 @@ package com.daon.commerce.order.payment.application
 
 import com.daon.commerce.order.outbox.application.LEASE
 import com.daon.commerce.order.outbox.application.dto.ClaimedCouponCommand
-import com.daon.commerce.order.outbox.application.port.CouponCommandPublisher
+import com.daon.commerce.order.outbox.application.port.CouponCommandPublishPort
 import com.daon.commerce.order.outbox.application.port.CouponOutboxRepository
 import com.daon.commerce.order.outbox.domain.backoffSeconds
 import org.slf4j.LoggerFactory
@@ -14,7 +14,7 @@ import java.util.UUID
 @Service
 class RelayCouponCommandsService(
     private val couponOutboxRepository: CouponOutboxRepository,
-    private val couponCommandPublisher: CouponCommandPublisher,
+    private val couponCommandPublishPort: CouponCommandPublishPort,
     private val clock: Clock,
     private val transactionTemplate: TransactionTemplate,
 ) {
@@ -47,7 +47,7 @@ class RelayCouponCommandsService(
             return
         }
         try {
-            couponCommandPublisher.publish(
+            couponCommandPublishPort.publish(
                 commandId = claimed.id,
                 orderId = claimed.orderId,
                 usageId = claimed.usageId,

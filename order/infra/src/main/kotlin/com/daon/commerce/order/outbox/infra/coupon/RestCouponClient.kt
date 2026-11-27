@@ -9,10 +9,10 @@ import org.springframework.web.client.RestClient
 import org.springframework.web.client.RestClientException
 import java.time.Duration
 
-class RestCouponHttp(
+class RestCouponClient(
     baseUrl: String,
     internalServiceToken: String,
-) : CouponHttp {
+) : CouponClient {
     private val log = LoggerFactory.getLogger(javaClass)
     private val restClient = RestClient
         .builder()

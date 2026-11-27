@@ -12,7 +12,7 @@ import java.util.concurrent.Executors
 @Component
 @WorkerOnly
 @ConditionalOnProperty("commerce.jobs-enabled", havingValue = "true")
-class RelayCouponCommandsJob(
+class RelayCouponCommandsScheduler(
     private val relayCouponCommandsService: RelayCouponCommandsService,
     commerceProperties: CommerceProperties,
 ) : DisposableBean {

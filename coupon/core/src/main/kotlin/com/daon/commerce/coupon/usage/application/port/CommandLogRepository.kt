@@ -1,7 +1,7 @@
 package com.daon.commerce.coupon.usage.application.port
 
-import com.daon.commerce.coupon.usage.application.dto.CommandRecord
-import com.daon.commerce.coupon.usage.application.dto.StoredUsageCommand
+import com.daon.commerce.coupon.usage.application.dto.CommandLogRecord
+import com.daon.commerce.coupon.usage.application.dto.LoggedCommand
 import com.daon.commerce.coupon.usage.application.dto.UsageCommandResult
 import java.time.Instant
 
@@ -9,7 +9,7 @@ interface CommandLogRepository {
     fun find(
         usageId: String,
         sequence: Int,
-    ): StoredUsageCommand?
+    ): LoggedCommand?
 
     fun save(
         usageId: String,
@@ -20,7 +20,7 @@ interface CommandLogRepository {
         now: Instant,
     )
 
-    fun list(usageId: String): List<CommandRecord>
+    fun list(usageId: String): List<CommandLogRecord>
 
     fun purgeClosed(
         before: Instant,

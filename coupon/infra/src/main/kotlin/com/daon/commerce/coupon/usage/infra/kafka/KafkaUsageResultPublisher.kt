@@ -1,8 +1,8 @@
 package com.daon.commerce.coupon.usage.infra.kafka
 
 import com.daon.commerce.coupon.usage.application.dto.PublishUsageResultCommand
-import com.daon.commerce.coupon.usage.application.port.MessageSigner
-import com.daon.commerce.coupon.usage.application.port.UsageResultPublisher
+import com.daon.commerce.coupon.usage.application.port.MessageSignerPort
+import com.daon.commerce.coupon.usage.application.port.UsageResultPublishPort
 import com.daon.commerce.coupon.usage.infra.kafka.dto.UsageResultMessage
 import org.apache.kafka.clients.producer.ProducerRecord
 import org.springframework.kafka.core.KafkaTemplate
@@ -16,14 +16,14 @@ const val USAGE_RESULTS_TOPIC = "coupon-usage-results"
 class KafkaUsageResultPublisher(
     private val kafkaTemplate: KafkaTemplate<String, String>,
     private val objectMapper: ObjectMapper,
-    private val messageSigner: MessageSigner,
-) : UsageResultPublisher {
+    private val messageSignerPort: MessageSignerPort,
+) : UsageResultPublishPort {
     override fun publish(command: PublishUsageResultCommand) {
         val key = command.orderId.toString()
         val body = objectMapper.writeValueAsString(UsageResultMessage.from(command))
-        val signature = messageSigner.sign(topic = USAGE_RESULTS_TOPIC, key = key, value = body)
+        val signature = messageSignerPort.sign(topic = USAGE_RESULTS_TOPIC, key = key, value = body)
         val record = ProducerRecord(USAGE_RESULTS_TOPIC, key, body)
-        record.headers().add(MessageSigner.SIGNATURE_HEADER, signature.toByteArray(Charsets.UTF_8))
+        record.headers().add(MessageSignerPort.SIGNATURE_HEADER, signature.toByteArray(Charsets.UTF_8))
         kafkaTemplate.send(record).get(BROKER_ACK_TIMEOUT_SECONDS, TimeUnit.SECONDS)
     }
 

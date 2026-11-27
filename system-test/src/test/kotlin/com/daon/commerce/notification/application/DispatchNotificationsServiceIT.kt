@@ -12,7 +12,7 @@ class DispatchNotificationsServiceIT : AbstractIntegrationTest() {
     fun `업체 장애 중에도 받기는 계속하고 한도를 넘긴 알림은 DEAD로 옮긴다`() {
         val orderId = orderOf(1, product(20_000) to 1)
         pay(orderId, 1)
-        fakeMessageSender.down = true
+        fakeMessageVendorClient.down = true
         relayOrderEventsService()
         eventually {
             inbox(orderId).size shouldBe 1

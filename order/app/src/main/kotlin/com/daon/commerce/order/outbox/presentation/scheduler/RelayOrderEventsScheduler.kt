@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component
 @Component
 @WorkerOnly
 @ConditionalOnProperty("commerce.jobs-enabled", havingValue = "true")
-class RelayOrderEventsJob(private val relayOrderEventsService: RelayOrderEventsService) {
+class RelayOrderEventsScheduler(private val relayOrderEventsService: RelayOrderEventsService) {
     @Scheduled(fixedDelay = 500)
     fun run() {
         do {
