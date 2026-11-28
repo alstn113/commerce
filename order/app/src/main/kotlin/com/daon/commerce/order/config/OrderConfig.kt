@@ -62,13 +62,18 @@ class OrderConfig {
     @Bean
     fun productReadPolicy(
         productReadProperties: ProductReadProperties,
+        productSalesProperties: ProductSalesProperties,
         dataSource: HikariDataSource,
     ): ProductReadPolicy {
-        productReadProperties.requireWithin(dataSource.maximumPoolSize)
+        productReadProperties.requireWithin(
+            connectionPoolSize = dataSource.maximumPoolSize,
+            salesConcurrency = productSalesProperties.pageConcurrency + productSalesProperties.topConcurrency,
+        )
         return ProductReadPolicy(
             lookupConcurrency = productReadProperties.lookupConcurrency,
             scanConcurrency = productReadProperties.scanConcurrency,
             searchConcurrency = productReadProperties.searchConcurrency,
+            displayConcurrency = productReadProperties.displayConcurrency,
             queryTimeout = productReadProperties.queryTimeout,
             lookupQueryTimeout = productReadProperties.lookupQueryTimeout,
         )

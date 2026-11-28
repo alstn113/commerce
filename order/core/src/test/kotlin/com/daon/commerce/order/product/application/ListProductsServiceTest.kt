@@ -32,6 +32,7 @@ class ListProductsServiceTest :
                         lookupConcurrency = 1,
                         scanConcurrency = 1,
                         searchConcurrency = 1,
+                        displayConcurrency = 1,
                         queryTimeout = Duration.ofSeconds(3),
                         lookupQueryTimeout = Duration.ofSeconds(1),
                     ),

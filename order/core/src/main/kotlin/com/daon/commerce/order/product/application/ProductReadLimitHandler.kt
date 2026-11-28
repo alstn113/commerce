@@ -14,6 +14,7 @@ class ProductReadLimitHandler(productReadPolicy: ProductReadPolicy, transactionM
     private val lookupSlots = Semaphore(productReadPolicy.lookupConcurrency)
     private val scanSlots = Semaphore(productReadPolicy.scanConcurrency)
     private val searchSlots = Semaphore(productReadPolicy.searchConcurrency)
+    private val displaySlots = Semaphore(productReadPolicy.displayConcurrency)
     private val snapshotTransaction = TransactionTemplate(transactionManager).apply {
         isReadOnly = true
         isolationLevel = TransactionDefinition.ISOLATION_REPEATABLE_READ
@@ -29,6 +30,10 @@ class ProductReadLimitHandler(productReadPolicy: ProductReadPolicy, transactionM
 
     fun <T : Any> runSearch(block: () -> T): T {
         return run(searchSlots, block)
+    }
+
+    fun <T : Any> runDisplayLookup(block: () -> T): T {
+        return run(displaySlots, block)
     }
 
     private fun <T : Any> run(slots: Semaphore, block: () -> T): T {
