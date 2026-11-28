@@ -5,6 +5,11 @@ object SkuOptionPolicy {
         return value?.trim().orEmpty()
     }
 
+    fun isValidAxisNames(normalizedNames: List<String>): Boolean {
+        return normalizedNames.size <= Product.MAX_OPTION_AXES &&
+            normalizedNames.all { name -> name.isNotEmpty() && name.length <= Product.MAX_OPTION_NAME_LENGTH }
+    }
+
     fun isValid(optionNames: List<String>, firstOptionValue: String, secondOptionValue: String): Boolean {
         val values = listOf(firstOptionValue, secondOptionValue)
         return values.withIndex().all { (index, value) ->

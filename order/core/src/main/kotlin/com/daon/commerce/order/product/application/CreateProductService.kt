@@ -31,10 +31,8 @@ class CreateProductService(
     @Transactional
     operator fun invoke(command: CreateProductCommand): CreatedProductResult {
         require(command.skus.size in 1..Sku.MAX_ALIVE)
-        val optionNames = command.optionNames.map { optionName -> optionName.trim() }
-        if (optionNames.size > Product.MAX_OPTION_AXES ||
-            optionNames.any { optionName -> optionName.isEmpty() || optionName.length > Product.MAX_OPTION_NAME_LENGTH }
-        ) {
+        val optionNames = command.optionNames.map { optionName -> SkuOptionPolicy.normalize(optionName) }
+        if (!SkuOptionPolicy.isValidAxisNames(optionNames)) {
             throw InvalidSkuOptionsException()
         }
         val drafts = command.skus.map { newSku -> draftOf(newSku, optionNames) }

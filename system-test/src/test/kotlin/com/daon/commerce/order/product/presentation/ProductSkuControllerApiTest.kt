@@ -68,6 +68,8 @@ class ProductSkuControllerApiTest : AbstractApiTest() {
             mapOf("name" to "상품", "stock" to 1),
             mapOf("name" to "상품", "price" to 1_000, "stock" to 1, "skus" to one),
             mapOf("name" to "상품", "skus" to null),
+            mapOf("name" to "상품", "price" to 1_000, "stock" to 1, "skus" to null),
+            mapOf("name" to "상품", "price" to 1_000, "stock" to 1, "optionNames" to emptyList<String>()),
             mapOf("name" to "상품", "skus" to emptyList<Any>()),
             mapOf("name" to "상품", "skus" to one, "price" to 1_000),
             mapOf("name" to "상품", "price" to 1_000, "stock" to 1, "optionNames" to listOf("색상")),
@@ -100,6 +102,52 @@ class ProductSkuControllerApiTest : AbstractApiTest() {
         conflict.status shouldBe 409
         conflict.map["code"] shouldBe "SKU_OPTION_CONFLICT"
         productCount() shouldBe 0
+    }
+
+    @Test
+    fun `상품 PATCH는 값이 있든 명시한 null이든 price를 받지 않는다`() {
+        val (productId, _) = idsOf(optionProduct())
+        val admin = orderApi.asAdmin()
+
+        admin.patch("/products/$productId", mapOf("price" to null)).status shouldBe 400
+        admin.patch("/products/$productId", mapOf("price" to 12_000)).status shouldBe 400
+        admin.patch("/products/$productId", mapOf("name" to "새 이름")).status shouldBe 200
+    }
+
+    @Test
+    fun `옵션 축 이름이 비었거나 길면 등록과 수정 모두 400 INVALID_SKU_OPTIONS이고 상품은 그대로다`() {
+        val admin = orderApi.asAdmin()
+        val oneAxis = admin.post(
+            path = "/products",
+            body = mapOf("name" to "상품", "optionNames" to listOf("색상"), "skus" to listOf(sku("빨강", ""))),
+        )
+        val (productId, _) = idsOf(oneAxis)
+        val invalidNames = listOf(listOf(" "), listOf(""), listOf("가".repeat(21)))
+
+        invalidNames.forEach { optionNames ->
+            val created = admin.post(
+                path = "/products",
+                body = mapOf("name" to "새 상품", "optionNames" to optionNames, "skus" to listOf(sku("빨강", ""))),
+            )
+            created.status shouldBe 400
+            created.map["code"] shouldBe "INVALID_SKU_OPTIONS"
+            val changed = admin.patch("/products/$productId", mapOf("optionNames" to optionNames))
+            changed.status shouldBe 400
+            changed.map["code"] shouldBe "INVALID_SKU_OPTIONS"
+        }
+
+        val nullName = listOf<String?>(null)
+        admin.post(
+            path = "/products",
+            body = mapOf("name" to "새 상품", "optionNames" to nullName, "skus" to listOf(sku("빨강", ""))),
+        ).status shouldBe 400
+        admin.patch("/products/$productId", mapOf("optionNames" to nullName)).status shouldBe 400
+        productCount() shouldBe 1
+        productVersion(productId) shouldBe 1
+        admin.patch("/products/$productId", mapOf("optionNames" to listOf(" 컬러 "))).let { response ->
+            response.status shouldBe 200
+            response.map["optionNames"] shouldBe listOf("컬러")
+        }
     }
 
     @Test

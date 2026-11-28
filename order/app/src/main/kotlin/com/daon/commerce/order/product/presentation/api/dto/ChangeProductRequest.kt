@@ -3,6 +3,8 @@ package com.daon.commerce.order.product.presentation.api.dto
 import com.daon.commerce.order.product.application.dto.ChangeProductCommand
 import com.daon.commerce.order.product.domain.Product
 import com.daon.commerce.order.product.domain.ProductStatus
+import com.fasterxml.jackson.annotation.JsonSetter
+import com.fasterxml.jackson.annotation.Nulls
 import jakarta.validation.constraints.Null
 import jakarta.validation.constraints.Pattern
 import jakarta.validation.constraints.Positive
@@ -21,6 +23,7 @@ data class ChangeProductRequest(
     val optionNames: List<String>?,
     val status: ProductStatus?,
     @field:Null
+    @param:JsonSetter(nulls = Nulls.FAIL)
     val price: Long? = null,
 ) {
     fun toCommand(productId: Long): ChangeProductCommand {

@@ -4,6 +4,8 @@ import com.daon.commerce.order.product.application.dto.CreateProductCommand
 import com.daon.commerce.order.product.application.dto.NewSku
 import com.daon.commerce.order.product.domain.Product
 import com.daon.commerce.order.product.domain.Sku
+import com.fasterxml.jackson.annotation.JsonSetter
+import com.fasterxml.jackson.annotation.Nulls
 import jakarta.validation.Valid
 import jakarta.validation.constraints.AssertTrue
 import jakarta.validation.constraints.Max
@@ -29,12 +31,13 @@ data class CreateProductRequest(
     val optionNames: List<String>? = null,
     @field:Valid
     @field:Size(min = 1, max = Sku.MAX_ALIVE)
+    @param:JsonSetter(nulls = Nulls.FAIL)
     val skus: List<CreateSkuRequest>? = null,
 ) {
     @get:AssertTrue
     val isOneSkuInputOnly: Boolean
         get() {
-            val defaultSkuForm = price != null && stock != null && skus == null && optionNames.isNullOrEmpty()
+            val defaultSkuForm = price != null && stock != null && skus == null && optionNames == null
             val skuListForm = price == null && stock == null && skus != null
             return defaultSkuForm || skuListForm
         }

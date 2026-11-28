@@ -4,6 +4,7 @@ import com.daon.commerce.order.product.application.dto.ChangeProductCommand
 import com.daon.commerce.order.product.application.dto.ProductAdminResult
 import com.daon.commerce.order.product.application.exception.InvalidSkuOptionsException
 import com.daon.commerce.order.product.domain.ProductChange
+import com.daon.commerce.order.product.domain.SkuOptionPolicy
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
@@ -15,15 +16,17 @@ class ChangeProductService(private val productChangeHandler: ProductChangeHandle
             productId = command.productId,
             expectedVersion = command.expectedVersion,
         )
-        val optionNames = command.optionNames
-        if (optionNames != null && optionNames.size != before.product.optionNames.size) {
+        val optionNames = command.optionNames?.map { optionName -> SkuOptionPolicy.normalize(optionName) }
+        if (optionNames != null &&
+            (optionNames.size != before.product.optionNames.size || !SkuOptionPolicy.isValidAxisNames(optionNames))
+        ) {
             throw InvalidSkuOptionsException()
         }
         val after = before.withProductChange(
             ProductChange(
                 name = command.name,
                 category = command.category,
-                optionNames = optionNames?.map { optionName -> optionName.trim() },
+                optionNames = optionNames,
                 status = command.status,
             ),
         )
