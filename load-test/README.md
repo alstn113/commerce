@@ -184,3 +184,46 @@ setup()에서 관리자로 로그인해 상품·템플릿을 만듭니다. VU마
 | outbox 대기 행 수, 가장 오래된 행 나이 | 초당 200회에서 증가 | ✅ 릴레이 분리(HTTP 동안 커넥션을 놓음) + 작업자 설정. 남은 것: 확정 지연을 지표로 노출하고 경보, 쿠폰 서비스에 명령 묶어 보내기(batch) |
 | 승인 대기 중 스레드 수, 풀 대기(`hikaricp.connections.pending`) | 초당 300회에서 막히는 곳 확인 못 함(스레드 이론 상한 482~667/초에는 못 미침) | 풀·스레드 지표부터 재기. 스레드가 넘으면 승인 비동기화(202 + 결과 조회)나 승인 전용 스레드 풀 |
 | 핫 상품 재고 행 잠금 대기 | 249회에서 상한 | 잠금 시간 실측 → 재고 행 나누기·입장 제한(Redis 선차감 게이트는 실험에서 효과를 판정하지 못하고 뺌) |
+
+## 전시(display) 측정 M1~M6 (2026-11-29)
+
+> **한 노트북에서 k6, display 두 대, order, MySQL 둘, Redis가 CPU를 나눠 쓴 값입니다.** 부하 발생기를 분리하지 않았으므로 행사(5,000/s) 합격은 「잠정」입니다. 시작 부하(`uptime`)는 5~9로, 다른 작업이 CPU를 나눠 썼습니다.
+
+| 항목 | 값 |
+|---|---|
+| 기계 | Apple M5 Pro, 15코어, 24GB |
+| display | JDK 25, `-Xms256m -Xmx512m`, 두 대(8085·8185, 관리 9085·9185), 직접 호출(gateway 경유 아님), k6가 번갈아 부름 |
+| order | `run.sh up`의 한 대(18080, 실제 `/internal/display/products`), 상품 200개 |
+| 저장소 | display 전용 MySQL 8.4(3308), 전용 Redis 7.4(16381, `allkeys-lru` 256MB), order·user는 `run.sh`의 MySQL(3307) |
+| 지면 | 1~20번 30장(구좌 3 × 10), 21~40번 200장(구좌 4 × 50). `display.js`는 `constant-arrival-rate`, `discardResponseBodies` |
+
+```bash
+load-test/run.sh up                    # order·user·coupon·notification, MySQL·Kafka
+load-test/display.sh up                # display 전용 MySQL·Redis, display 두 대
+load-test/display.sh seed              # 상품 200개와 지면 40개
+load-test/display.sh m1                # 단계 50/100/200/500/s × {20 균등, 1개} 각 60초
+load-test/display.sh m2                # 행사 1,000/2,000/5,000/s × {1개 90%, 20 균등} × {30장, 200장} 각 30초
+load-test/display.sh m3 empty|filled   # 두 대 재시작 뒤 콜드 복구(5,000/s, Redis 비움·채움) + 한 대 롤링(2,000/s)
+load-test/display.sh m4                # 편집·철회 반영 지연 각 100회(display-lag.js)
+load-test/display.sh m5 redis|order|db # Redis 정지 60초 / order SIGSTOP 150초 / display_db 정지 30초
+load-test/display.sh m6                # 주문 흐름 30/s 기준값 3회 + display 5,000/s 추가
+load-test/display.sh down
+```
+
+결과 줄은 `load-test/out/display-results.txt`(git 제외)에 남고, 아래는 같은 값을 옮긴 것입니다. order 조회는 두 인스턴스의 `display_order_lookups_total` 증가분 ÷ 시간입니다.
+
+| # | 입력 | 결과 | 합격선 |
+|---|---|---|---|
+| M1 단계 | 50·100·200·500/s 각 60초, 20 균등 | p99 3.2·2.5·1.2·0.9ms, 오류 0%, order 조회 0.62·0.38·0.67·0.67/s | p99 ≤ 50ms, 오류 ≤ 0.1%, order ≤ 5/s: **통과** |
+| | 1개 | p99 1.1·1.1·1.2·1.0ms, 오류 0%, order 0.03/s | 통과 |
+| M2 행사 | 1,000·2,000·5,000/s 각 30초(**60초가 아님**), 4개 조합 | 달성 100%, dropped 0, p99 0.3~1.1ms(최대 93ms), 오류 0%, display CPU 합 22~50%, order 조회 0.17~0.67/s(30장)·1.33/s(200장) | p99 ≤ 150ms, 오류 ≤ 0.5%, CPU ≤ 70%: **통과(잠정)** |
+| M3 콜드 | 두 대 재시작 뒤 5,000/s 20초 | 비운 Redis: 20개 지면 첫 200 최대 312ms, 시작 뒤 0초 구간 실패 102건·1초 뒤 0, order 조회 합 20. 채운 Redis: 최대 146ms, 0초 구간 173건·이후 0, 합 20(Redis 채택 40) | 복구 ≤ 5초, 3초 뒤 오류 0, 합 ≤ 80: **통과** |
+| M3 롤링 | 한 대만 다시 띄워 2,000/s 15초 | 0초 구간 13~27건(머리 첫 읽기가 기한 300ms를 넘는 503), 이후 0 | 기록 |
+| M4 반영 | 편집·철회 각 100회 | 편집 p99 1.52초(최대 1.52), 철회 p99 1.51초(최대 1.51), 철회 뒤 200 0건, 시간 초과 0 | 편집 ≤ 5초, 철회 ≤ 3초·최대 ≤ 3.5초: **통과** |
+| M5 Redis | 정지 60초, 1,000/s | 오류 0.000%, p99 0.9ms, order 조회 0.96/s | 통과 |
+| M5 order | SIGSTOP 150초, 500/s | 카드 나이 60.3초에 `soldOut: null`, 120.6초에 503, 503은 마지막 약 60초(30,433건), 200 응답 p99 0.9ms, 재개 약 16초 뒤 200 복구(서킷 열림 30초), order 조회 0.86/s | 120초 503·60초 `null`: **통과** |
+| M5 DB | `display_db` 정지 30초 | 정지 약 10초 뒤(머리 확인 10초) 503, 철회한 지면은 404 → 503 → 복구 뒤 404(200 한 번도 없음), 공개 지면은 503 → 복구 뒤 200 | 10초 뒤 503·복구 뒤 철회 404: **통과** |
+| M6 공유 예산 | 주문 흐름 30/s 기준값 3회 vs display 5,000/s(콜드 포함) 추가 | 주문 p99 331·324·323ms → 330ms(+1%), display 쪽 4,978/s·오류 0.042%·order 조회 1.05/s | 주문 p99 +10% 이내: **통과(부분)** |
+
+못 한 것: M5 「order 한 대 중지」(order 앞 라운드 로빈 프록시를 만들지 않음)와 「order 지연 700ms」(지연 주입 수단 없음, 대신 SIGSTOP 정지), M6의 catalog 검색 50/s·인기 1,000/s 기준값(catalog·OpenSearch 미기동), 부하 발생기를 분리한 5,000/s 확인, 풀 대기 지표(`hikaricp.connections.pending`)와 order 풀 24 판정. M5 order의 오류율 33.9%는 카드 120초가 지난 뒤의 503이 설계대로 나온 것이고 합격선의 「상태 표의 503 전환 제외」 대상입니다.
+

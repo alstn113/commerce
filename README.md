@@ -70,7 +70,7 @@ display/      core(exhibition·viewing) · infra(JPA·Redis·Caffeine·order HTT
 gateway/      app(Spring Cloud Gateway WebFlux: 바깥 API 라우팅·Redis 요청 제한, gateway-service.jar, 포트 8000)
 system-test/  통합·API·인수 테스트, LayerRuleTest
 monitoring/   Prometheus 규칙(SLO·알림)·Grafana 대시보드·compose, 실행과 화면 읽는 법은 monitoring/README.md
-load-test/    k6 결제 흐름 측정(run.sh)과 검색·인기 측정 스크립트(search.js·popular.js·opensearch-direct.js·index-lag.sh), 결과는 load-test/README.md
+load-test/    k6 결제 흐름 측정(run.sh)과 검색·인기 측정 스크립트(search.js·popular.js·opensearch-direct.js·index-lag.sh), 전시 측정(display.sh·display.js·display-lag.js), 결과는 load-test/README.md
 ```
 
 루트 패키지는 `com.daon.commerce`이고 서비스 코드는 `com.daon.commerce.<서비스>.<도메인>.<계층>`(`domain`·`application`·`infra`·`presentation`)입니다.
@@ -118,6 +118,9 @@ java -jar gateway-service.jar   # 업스트림은 spring.cloud.discovery.client.
 | `catalog/core/.../ranking/application/ApplyOrderEventService.kt`, `catalog/infra/src/main/resources/lua/catalog/ranking/apply.lua` | 결제·취소 사건을 시간 버킷에 멱등 반영(Lua) |
 | `catalog/core/.../ranking/application/PopularSnapshotRefreshHandler.kt`, `GetPopularProductsService.kt` | 인기 스냅샷의 논리 만료·단일 비행·서빙 상한 |
 | `catalog/core/.../ranking/application/RebuildRankingService.kt` | order 판매 집계로 새 세대를 채우고 한 번에 교체하는 재구축 |
+| `display/core/.../exhibition/application/ReplaceExhibitionService.kt`, `PublishExhibitionService.kt`, `WithdrawExhibitionService.kt` | 지면 행 조건부 UPDATE로 직렬화되는 편집 쓰기 계약(expectedVersion, 노출 축소 때 `min_serve_version` 올림, 트랜잭션 밖 공개 검사) |
+| `display/core/.../viewing/application/GetExhibitionService.kt`, `AssembleExhibitionHandler.kt`, `AssemblyLaneHandler.kt` | 머리 판정(fail-closed)·카드 제공 기한·floor, 인스턴스당 전용 스레드 하나의 단일 비행 조립과 실패 쉼 |
+| `display/infra/.../viewing/infra/head/LocalCachedExhibitionHeadAdapter.kt`, `.../redis/RedisExhibitionSnapshotStore.kt`, `display/infra/src/main/resources/lua/display/save-exhibition.lua` | 지면 머리 로컬 캐시(1.5초 갱신·2.5초 만료), Redis 카드 값과 Lua 게시 |
 | `system-test/...` | 통합·API·인수 테스트, 경계 규칙(LayerRuleTest) |
 | `monitoring/`, `load-test/` | SLO·알림·대시보드, k6 측정과 결과 |
 
