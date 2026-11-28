@@ -27,11 +27,11 @@ smoke() {
 
 case "$1" in
 up)
-  docker inspect commerce-k6-mysql >/dev/null 2>&1 || docker run -d --name commerce-k6-mysql -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=order_db -p 3307:3306 \
+  docker inspect commerce-k6-mysql >/dev/null 2>&1 || docker run -d --name commerce-k6-mysql -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=order_db -p 127.0.0.1:3307:3306 \
     mysql:8.4 --max-connections=500 >/dev/null
   # 첫 기동 때 MySQL은 초기화 후 한 번 재시작합니다. 그 사이에 걸리지 않게 DB 생성이 성공할 때까지 다시 시도합니다.
   until docker exec commerce-k6-mysql mysql -uroot -proot -e "CREATE DATABASE IF NOT EXISTS coupon_db; CREATE DATABASE IF NOT EXISTS notification_db; CREATE DATABASE IF NOT EXISTS user_db" >/dev/null 2>&1; do sleep 2; done
-  docker inspect commerce-k6-kafka >/dev/null 2>&1 || docker run -d --name commerce-k6-kafka -p 9092:9092 apache/kafka:4.1.1 >/dev/null
+  docker inspect commerce-k6-kafka >/dev/null 2>&1 || docker run -d --name commerce-k6-kafka -p 127.0.0.1:9092:9092 apache/kafka:4.1.1 >/dev/null
   JAVA_HOME=$JDK ./gradlew -q bootJar
   $JDK/bin/java -Xms256m -Xmx256m -jar user/app/build/libs/user-service.jar $COMMON \
     --spring.datasource.url="$(printf "$URL" user_db)" --server.port=$UP --management.server.port=$UM > $OUT/user.log 2>&1 &

@@ -27,6 +27,7 @@ class KafkaConsumerConfig {
         }
         val errorHandler = DefaultErrorHandler(
             { record, exception ->
+                deadLetterPublishingRecoverer.accept(record, exception)
                 deadLetterLog.error(
                     "ALERT event moved to DLT topic={} partition={} offset={} key={}: {}",
                     record.topic(),
@@ -35,7 +36,6 @@ class KafkaConsumerConfig {
                     record.key(),
                     exception.message,
                 )
-                deadLetterPublishingRecoverer.accept(record, exception)
             },
             backOff,
         )

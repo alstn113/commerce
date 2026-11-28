@@ -62,6 +62,9 @@ class OpenSearchIndexFreshnessAdapter(openSearchClient: OpenSearchClient, openSe
                 },
                 Void::class.java,
             )
+            if (response.timedOut() || response.shards().failed() > 0) {
+                return null
+            }
             val millis = response.aggregations()[AGGREGATION_NAME]?.max()?.value() ?: return null
             if (millis.isNaN() || millis.isInfinite()) {
                 return null

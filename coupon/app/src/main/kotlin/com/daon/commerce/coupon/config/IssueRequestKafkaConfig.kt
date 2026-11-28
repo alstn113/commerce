@@ -38,6 +38,7 @@ class IssueRequestKafkaConfig {
         val errorHandler =
             DefaultErrorHandler(
                 { record, exception ->
+                    deadLetterRecoverer.accept(record, exception)
                     log.error(
                         "ALERT record moved to DLT topic={} key={} offset={}: {}",
                         record.topic(),
@@ -45,7 +46,6 @@ class IssueRequestKafkaConfig {
                         record.offset(),
                         exception.message,
                     )
-                    deadLetterRecoverer.accept(record, exception)
                 },
                 backOff,
             )

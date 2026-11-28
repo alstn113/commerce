@@ -76,6 +76,9 @@ class OpenSearchProductSearchAdapter(
         if (response.timedOut()) {
             throw ProductSearchUnavailableException(FallbackReason.TIMEOUT)
         }
+        if (response.shards().failed() > 0) {
+            throw ProductSearchUnavailableException(FallbackReason.ERROR)
+        }
         return response
     }
 

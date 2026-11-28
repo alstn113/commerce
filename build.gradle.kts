@@ -261,10 +261,16 @@ configureByTypeHaving("systemtest") {
 
     val testSourceSet = the<SourceSetContainer>()["test"]
     val gatewayJar = project(":gateway:app").tasks.named<BootJar>("bootJar")
+    val serviceProjectPaths = rootProject.subprojects.map { subproject -> subproject.path }
+        .filterNot { path -> path in setOf(":gateway", ":gateway:app", ":system-test") }
+        .sorted()
+        .joinToString(",")
 
     tasks.named<Test>("test") {
         exclude("com/daon/commerce/e2e/**")
         maxHeapSize = "1g"
+        inputs.property("architecture.serviceProjectPaths", serviceProjectPaths)
+        systemProperty("architecture.serviceProjectPaths", serviceProjectPaths)
     }
 
     val e2e =

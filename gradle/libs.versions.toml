@@ -1,6 +1,6 @@
 [versions]
 kotlin = "2.3.21"
-springBoot = "4.1.1"
+springBoot = "4.1.3"
 springCloud = "2025.1.5"
 springDependencyManagement = "1.1.7"
 spotless = "8.7.0"

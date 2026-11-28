@@ -5,13 +5,16 @@ import org.springframework.http.MediaType
 import org.springframework.http.client.JdkClientHttpRequestFactory
 import org.springframework.web.client.RestClient
 import tools.jackson.module.kotlin.jacksonObjectMapper
+import java.time.Duration
 
 class Http(
     private val accessToken: String? = null,
     private val headers: Map<String, String> = emptyMap(),
     private val baseUrl: () -> String,
 ) {
-    private val restClient = RestClient.builder().requestFactory(JdkClientHttpRequestFactory()).build()
+    private val restClient = RestClient.builder()
+        .requestFactory(JdkClientHttpRequestFactory().apply { setReadTimeout(Duration.ofSeconds(10)) })
+        .build()
     private val objectMapper = jacksonObjectMapper()
 
     fun asUser(userId: Long): Http {

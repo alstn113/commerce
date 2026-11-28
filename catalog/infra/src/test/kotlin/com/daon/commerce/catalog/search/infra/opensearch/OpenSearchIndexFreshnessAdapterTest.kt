@@ -10,6 +10,7 @@ import org.opensearch.client.json.jackson3.JacksonJsonpMapper
 import org.opensearch.client.opensearch.OpenSearchClient
 import org.opensearch.client.transport.httpclient5.ApacheHttpClient5TransportBuilder
 import java.net.InetSocketAddress
+import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -26,16 +27,33 @@ class OpenSearchIndexFreshnessAdapterTest :
             {"took":1,"timed_out":false,"_shards":{"total":1,"successful":1,"skipped":0,"failed":0},
             "hits":{"total":{"value":0,"relation":"eq"},"max_score":null,"hits":[]},
             "aggregations":{"max#lastOccurredAt":{"value":1.7E12}}}
-            """.trimIndent().toByteArray(Charsets.UTF_8)
+            """.trimIndent()
         val server = HttpServer.create(InetSocketAddress("localhost", 0), 0)
-        server.executor = Executors.newCachedThreadPool()
+        val serverExecutor = Executors.newCachedThreadPool()
+        server.executor = serverExecutor
         server.createContext("/") { exchange ->
-            requests.incrementAndGet()
-            entered.countDown()
-            release.await(30, TimeUnit.SECONDS)
+            val reply = when (exchange.requestURI.path) {
+                "/partial/products/_search" -> body.replace(
+                    oldValue = """"total":1,"successful":1,"skipped":0,"failed":0""",
+                    newValue = """"total":2,"successful":1,"skipped":0,"failed":1""",
+                )
+
+                "/timeout/products/_search" -> body.replace(
+                    oldValue = """"timed_out":false""",
+                    newValue = """"timed_out":true""",
+                )
+
+                else -> {
+                    requests.incrementAndGet()
+                    entered.countDown()
+                    release.await(30, TimeUnit.SECONDS)
+                    body
+                }
+            }.toByteArray(Charsets.UTF_8)
+            exchange.requestBody.use { stream -> stream.readAllBytes() }
             exchange.responseHeaders.add("Content-Type", "application/json; charset=UTF-8")
-            exchange.sendResponseHeaders(200, body.size.toLong())
-            exchange.responseBody.use { stream -> stream.write(body) }
+            exchange.sendResponseHeaders(200, reply.size.toLong())
+            exchange.responseBody.use { stream -> stream.write(reply) }
             exchange.close()
         }
         server.start()
@@ -44,9 +62,30 @@ class OpenSearchIndexFreshnessAdapterTest :
         afterSpec {
             release.countDown()
             server.stop(0)
+            serverExecutor.shutdownNow()
         }
 
         describe("색인 지연 조회") {
+            it("최댓값이 있어도 검색 시간이 초과되거나 실패 샤드가 있으면 색인 시각을 알 수 없다") {
+                listOf("/timeout", "/partial").forEach { pathPrefix ->
+                    ApacheHttpClient5TransportBuilder
+                        .builder(HttpHost.create(uri))
+                        .setPathPrefix(pathPrefix)
+                        .setMapper(JacksonJsonpMapper(openSearchObjectMapper()))
+                        .build()
+                        .use { transport ->
+                            val adapter = OpenSearchIndexFreshnessAdapter(
+                                openSearchClient = OpenSearchClient(transport),
+                                openSearchProperties = OpenSearchProperties(
+                                    uri = uri,
+                                    searchTimeout = Duration.ofSeconds(2),
+                                ),
+                            )
+                            adapter.lastIndexedOccurredAt() shouldBe null
+                        }
+                }
+            }
+
             it("캐시가 만료된 순간 동시에 불러도 갱신 요청은 한 번만 나가고 나머지는 기다리지 않는다") {
                 val client = OpenSearchClient(
                     ApacheHttpClient5TransportBuilder

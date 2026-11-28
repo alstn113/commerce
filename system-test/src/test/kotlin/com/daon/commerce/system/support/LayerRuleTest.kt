@@ -2,7 +2,7 @@ package com.daon.commerce.system.support
 
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldBeEmpty
-import io.kotest.matchers.ints.shouldBeGreaterThan
+import io.kotest.matchers.shouldBe
 import java.io.File
 
 class LayerRuleTest :
@@ -26,9 +26,16 @@ class LayerRuleTest :
         }
 
         describe("계층 의존 방향") {
-            it("모든 서비스가 계층마다 소스를 읽었다") {
-                modules.size shouldBeGreaterThan 9
-                listOf("order", "coupon", "notification", "user", "catalog").forEach { service ->
+            it("Gradle에 등록된 모든 서비스의 core·infra·app 모듈과 각 계층의 소스를 읽는다") {
+                val projectPaths = gradleServiceProjectPaths()
+                val expectedServices = projectPaths.filter { path -> ':' !in path }.toSet()
+                val expectedModules = expectedServices.flatMap { service ->
+                    listOf("$service/core", "$service/infra", "$service/app")
+                }.toSet()
+                val gradleModules = (projectPaths - expectedServices).map { path -> path.replace(':', '/') }.toSet()
+                gradleModules shouldBe expectedModules
+                modules.filter { module -> '/' in module && module != "gateway/app" }.toSet() shouldBe expectedModules
+                expectedServices.forEach { service ->
                     LAYERS.forEach { layer ->
                         check(sources.any { source -> serviceOf(source) == service && source.layer == layer }) {
                             "$service 의 $layer 소스를 하나도 못 읽음"

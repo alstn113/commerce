@@ -19,14 +19,6 @@ class KafkaProductEventDeadLetterPublisher(private val kafkaTemplate: KafkaTempl
 
     override fun publish(rejected: RejectedProductEvent) {
         val origin = rejected.origin
-        deadLetterLog.error(
-            "ALERT product event moved to DLT topic={} partition={} offset={} key={}: {}",
-            origin.topic,
-            origin.partition,
-            origin.offset,
-            origin.key,
-            rejected.reason,
-        )
         val record =
             ProducerRecord<String, String>(ProductEventTopics.PRODUCT_EVENTS_DEAD_LETTER, origin.key, origin.value)
         origin.signature?.let { signature ->
@@ -45,6 +37,14 @@ class KafkaProductEventDeadLetterPublisher(private val kafkaTemplate: KafkaTempl
             Thread.currentThread().interrupt()
             throw IndexUnavailableException("interrupted while sending to the dead letter topic", exception)
         }
+        deadLetterLog.error(
+            "ALERT product event moved to DLT topic={} partition={} offset={} key={}: {}",
+            origin.topic,
+            origin.partition,
+            origin.offset,
+            origin.key,
+            rejected.reason,
+        )
     }
 
     companion object {

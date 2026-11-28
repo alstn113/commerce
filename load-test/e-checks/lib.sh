@@ -22,9 +22,9 @@ q() { docker exec e-checks-mysql mysql -uroot -proot -N "$@" 2>/dev/null; }
 
 infra_up() { # 인자: MySQL 추가 옵션
   docker rm -f e-checks-mysql e-checks-kafka e-checks-redis >/dev/null 2>&1; sleep 2
-  docker run -d --name e-checks-mysql -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=order_db -p 3307:3306 mysql:8.4 --max-connections=500 "$@" >/dev/null
-  docker run -d --name e-checks-kafka -p 9092:9092 apache/kafka:4.1.1 >/dev/null
-  docker run -d --name e-checks-redis -p 6379:6379 redis:7.4-alpine >/dev/null
+  docker run -d --name e-checks-mysql -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=order_db -p 127.0.0.1:3307:3306 mysql:8.4 --max-connections=500 "$@" >/dev/null
+  docker run -d --name e-checks-kafka -p 127.0.0.1:9092:9092 apache/kafka:4.1.1 >/dev/null
+  docker run -d --name e-checks-redis -p 127.0.0.1:6379:6379 redis:7.4-alpine >/dev/null
   until q -e "CREATE DATABASE IF NOT EXISTS coupon_db; CREATE DATABASE IF NOT EXISTS notification_db; CREATE DATABASE IF NOT EXISTS user_db" >/dev/null; do sleep 2; done
   sleep 8 # Kafka 기동
 }

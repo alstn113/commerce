@@ -50,6 +50,7 @@ class RankingKafkaConfig {
         }
         val errorHandler = DefaultErrorHandler(
             { record, exception ->
+                deadLetterPublishingRecoverer.accept(record, exception)
                 deadLetterLog.error(
                     "ALERT order event moved to DLT topic={} partition={} offset={} key={}: {}",
                     record.topic(),
@@ -58,7 +59,6 @@ class RankingKafkaConfig {
                     record.key(),
                     exception.message,
                 )
-                deadLetterPublishingRecoverer.accept(record, exception)
             },
             backOff,
         )

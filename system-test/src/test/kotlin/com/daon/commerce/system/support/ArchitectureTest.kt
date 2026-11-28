@@ -21,6 +21,8 @@ import com.tngtech.archunit.library.dependencies.SliceIdentifier
 import com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices
 import com.tngtech.archunit.library.freeze.FreezingArchRule
 import io.kotest.core.spec.style.DescribeSpec
+import io.kotest.matchers.shouldBe
+import org.springframework.boot.autoconfigure.SpringBootApplication
 import org.springframework.context.annotation.Bean
 import java.time.Clock
 
@@ -30,6 +32,18 @@ class ArchitectureTest :
         val importedTestClasses = importTestClasses()
 
         describe("서비스 경계") {
+            it("Gradle에 등록된 모든 서비스가 경계 규칙에 있고 앱 클래스가 실제로 읽힌다") {
+                val expectedServices = gradleServiceProjectPaths()
+                    .filter { path -> ':' !in path }
+                    .toSet()
+                SERVICES.toSet() shouldBe expectedServices
+                val applicationPackages = importedClasses
+                    .filter { importedClass -> importedClass.isAnnotatedWith(SpringBootApplication::class.java) }
+                    .map { importedClass -> importedClass.packageName }
+                    .toSet()
+                applicationPackages shouldBe expectedServices.map { service -> "com.daon.commerce.$service" }.toSet()
+            }
+
             SERVICES.forEach { service ->
                 it("$service 서비스는 다른 서비스의 코드를 쓰지 않는다") {
                     val otherServicePackages = SERVICES
@@ -276,8 +290,7 @@ class ArchitectureTest :
                             .and()
                             .resideOutsideOfPackage("..dto..")
                             .should()
-                            .beAnnotatedWith("com.daon.commerce.$service.config.WorkerOnly")
-                            .allowEmptyShould(true),
+                            .beAnnotatedWith("com.daon.commerce.$service.config.WorkerOnly"),
                         importedClasses = importedClasses,
                     )
                 }
@@ -290,8 +303,7 @@ class ArchitectureTest :
                             .and()
                             .areAnnotatedWith(org.springframework.web.bind.annotation.RestController::class.java)
                             .should()
-                            .beAnnotatedWith("com.daon.commerce.$service.config.ApiOnly")
-                            .allowEmptyShould(true),
+                            .beAnnotatedWith("com.daon.commerce.$service.config.ApiOnly"),
                         importedClasses = importedClasses,
                     )
                 }

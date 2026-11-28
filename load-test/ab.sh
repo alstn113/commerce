@@ -9,8 +9,8 @@ JDK_B=${JDK_B:-$(/usr/libexec/java_home -v 25)}
 URL="jdbc:mysql://localhost:3307/%s?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true"
 A=$S/ab-before; B=$C # A 준비: git worktree add $S/ab-before 3e194c0 && (cd $S/ab-before && ./gradlew bootJar)
 ADMIN_EMAIL=admin@load.test; PASSWORD=load-test-1234
-docker inspect commerce-k6-mysql >/dev/null 2>&1 || docker run -d --name commerce-k6-mysql -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=order_db -p 3307:3306 mysql:8.4 --max-connections=500 >/dev/null
-docker inspect commerce-k6-kafka >/dev/null 2>&1 || docker run -d --name commerce-k6-kafka -p 9092:9092 apache/kafka:4.1.1 >/dev/null
+docker inspect commerce-k6-mysql >/dev/null 2>&1 || docker run -d --name commerce-k6-mysql -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=order_db -p 127.0.0.1:3307:3306 mysql:8.4 --max-connections=500 >/dev/null
+docker inspect commerce-k6-kafka >/dev/null 2>&1 || docker run -d --name commerce-k6-kafka -p 127.0.0.1:9092:9092 apache/kafka:4.1.1 >/dev/null
 until docker exec commerce-k6-mysql mysql -uroot -proot -e "SELECT 1" >/dev/null 2>&1; do sleep 2; done; sleep 5
 for round in A1 B1 A2 B2; do
   v=${round:0:1}
