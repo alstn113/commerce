@@ -25,6 +25,7 @@ import jakarta.persistence.EntityManager
 import org.springframework.data.domain.Limit
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Repository
+import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
 
@@ -247,22 +248,25 @@ class OrderPersistenceAdapter(
         if (units.isEmpty()) {
             return
         }
-        orderUnitJpaRepository.cancel(
+        val canceled = orderUnitJpaRepository.cancel(
+            orderId = orderId,
             ids = units.map { unit -> unit.id },
             now = now,
         )
-        orderQueryRepository.recordCanceled(
+        check(canceled == units.size) { "order $orderId: ${units.size} units to cancel but $canceled were active" }
+        val recorded = orderQueryRepository.recordCanceled(
             orderId = orderId,
             unitCount = units.size,
             amount = units.sumOf { unit -> unit.paid },
         )
+        check(recorded) { "order $orderId: canceled counters not updated" }
     }
 
     override fun restockActiveUnits(orderId: Long) {
         orderQueryRepository.restockActiveUnits(orderId)
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     override fun findPage(
         userId: Long,
         before: Long?,

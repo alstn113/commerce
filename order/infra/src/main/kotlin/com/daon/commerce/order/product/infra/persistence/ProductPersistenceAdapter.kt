@@ -106,11 +106,11 @@ class ProductPersistenceAdapter(
         return productQueryRepository.stockOf(productIds)
     }
 
-    override fun lockAll(productIds: Collection<Long>) {
+    override fun lockAll(productIds: Collection<Long>): List<Product> {
         if (productIds.isEmpty()) {
-            return
+            return emptyList()
         }
-        productJpaRepository.findAllForUpdate(productIds)
+        return productJpaRepository.findAllForUpdate(productIds).map { locked -> locked.toDomain() }
     }
 
     override fun increaseStock(productId: Long, quantity: Int) {

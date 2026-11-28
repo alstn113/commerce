@@ -44,8 +44,8 @@ interface OrderUnitJpaRepository : JpaRepository<OrderUnitEntity, Long> {
         """
         update OrderUnitEntity orderUnit
         set orderUnit.canceledAt = :now
-        where orderUnit.id in :ids
+        where orderUnit.orderId = :orderId and orderUnit.id in :ids and orderUnit.canceledAt is null
         """,
     )
-    fun cancel(ids: List<Long>, now: Instant): Int
+    fun cancel(orderId: Long, ids: List<Long>, now: Instant): Int
 }

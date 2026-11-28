@@ -13,6 +13,7 @@ import com.daon.commerce.order.ordering.presentation.api.dto.OrderListResponse
 import com.daon.commerce.order.ordering.presentation.api.dto.OrderResponse
 import com.daon.commerce.order.ordering.presentation.api.dto.PlacedOrderResponse
 import jakarta.validation.Valid
+import org.slf4j.LoggerFactory
 import org.springframework.validation.BindingResult
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -26,6 +27,8 @@ class OrderController(
     private val getOrderService: GetOrderService,
     private val listOrdersService: ListOrdersService,
 ) {
+    private val log = LoggerFactory.getLogger(javaClass)
+
     @PostMapping("/orders")
     fun place(@CurrentUserId userId: Long): PlacedOrderResponse {
         return PlacedOrderResponse(placeOrderService(PlaceOrderCommand(userId)))
@@ -38,6 +41,11 @@ class OrderController(
         bindingResult: BindingResult,
     ): OrderListResponse {
         if (bindingResult.hasErrors()) {
+            log.info(
+                "list-orders rejected: userId={} invalidFields={}",
+                userId,
+                bindingResult.fieldErrors.map { fieldError -> fieldError.field },
+            )
             throw InvalidOrderListQueryException()
         }
         return OrderListResponse.from(listOrdersService(params.toQuery(userId)))

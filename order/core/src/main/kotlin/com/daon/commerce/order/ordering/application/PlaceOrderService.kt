@@ -45,8 +45,8 @@ class PlaceOrderService(
         if (!fulfillable) {
             throw OutOfStockException()
         }
-        productRepository.lockAll((returningQuantities.keys + productIds).toSortedSet())
-        val products = productRepository.findAll(productIds).associateBy { product -> product.id }
+        val lockedProducts = productRepository.lockAll((returningQuantities.keys + productIds).toSortedSet())
+        val products = lockedProducts.associateBy { product -> product.id }
         val confirmedLines = cartLines.map { line ->
             val product = products.getValue(line.productId)
             line.copy(

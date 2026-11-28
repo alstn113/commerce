@@ -1,5 +1,6 @@
 package com.daon.commerce.order.ordering.infra.persistence.repository
 
+import com.daon.commerce.order.ordering.application.OrderListPolicy
 import com.daon.commerce.order.ordering.application.dto.OrderListItemResult
 import com.daon.commerce.order.ordering.domain.OrderStatus
 import com.daon.commerce.order.ordering.infra.persistence.entity.OrderEntity
@@ -15,7 +16,11 @@ import org.springframework.stereotype.Repository
 import java.time.Instant
 
 @Repository
-class OrderQueryRepository(private val queryFactory: JPAQueryFactory, private val entityManager: EntityManager) {
+class OrderQueryRepository(
+    private val queryFactory: JPAQueryFactory,
+    private val entityManager: EntityManager,
+    private val orderListPolicy: OrderListPolicy,
+) {
     private val order = QOrderEntity.orderEntity
     private val item = QOrderItemEntity.orderItemEntity
     private val unit = QOrderUnitEntity.orderUnitEntity
@@ -49,9 +54,9 @@ class OrderQueryRepository(private val queryFactory: JPAQueryFactory, private va
                 order.representativeName,
                 order.createdAt,
             ).from(order)
-            .where(order.id.`in`(ids))
+            .where(order.userId.eq(userId), order.id.`in`(ids))
             .orderBy(order.id.desc())
-            .setHint(QUERY_TIMEOUT_HINT, LIST_QUERY_TIMEOUT_MILLIS)
+            .setHint(QUERY_TIMEOUT_HINT, orderListPolicy.queryTimeout.toMillis().toInt())
             .fetch()
             .map { tuple ->
                 OrderListItemResult(
@@ -144,13 +149,14 @@ class OrderQueryRepository(private val queryFactory: JPAQueryFactory, private va
         return updated == 1L
     }
 
-    fun recordCanceled(orderId: Long, unitCount: Int, amount: Long) {
-        queryFactory
+    fun recordCanceled(orderId: Long, unitCount: Int, amount: Long): Boolean {
+        val updated = queryFactory
             .update(order)
             .set(order.canceledUnitCount, order.canceledUnitCount.add(unitCount))
             .set(order.canceledAmount, order.canceledAmount.add(amount))
             .where(order.id.eq(orderId))
             .execute()
+        return updated == 1L
     }
 
     fun orderedQuantities(orderId: Long): Map<Long, Int> {
@@ -213,7 +219,7 @@ class OrderQueryRepository(private val queryFactory: JPAQueryFactory, private va
             query.setParameter("before", before)
         }
         query.setParameter("limit", limit)
-        query.setHint(QUERY_TIMEOUT_HINT, LIST_QUERY_TIMEOUT_MILLIS)
+        query.setHint(QUERY_TIMEOUT_HINT, orderListPolicy.queryTimeout.toMillis().toInt())
         return query.resultList.map { row -> (row as Number).toLong() }
     }
 
@@ -233,7 +239,6 @@ class OrderQueryRepository(private val queryFactory: JPAQueryFactory, private va
 
     companion object {
         private const val QUERY_TIMEOUT_HINT = "jakarta.persistence.query.timeout"
-        private const val LIST_QUERY_TIMEOUT_MILLIS = 1_000
         private const val USER_ID_ID_INDEX = "idx_orders_user_id_id"
         private const val USER_ID_STATUS_INDEX = "idx_orders_user_id_status"
     }

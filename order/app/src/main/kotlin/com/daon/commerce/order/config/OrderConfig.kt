@@ -1,6 +1,7 @@
 package com.daon.commerce.order.config
 
 import com.daon.commerce.order.common.application.PaymentPolicy
+import com.daon.commerce.order.ordering.application.OrderListPolicy
 import com.daon.commerce.order.ordering.application.ProductSalesPolicy
 import com.daon.commerce.order.outbox.infra.coupon.CouponClient
 import com.daon.commerce.order.outbox.infra.coupon.RestCouponClient
@@ -20,6 +21,7 @@ import java.time.Clock
 @Configuration
 @EnableConfigurationProperties(
     CommerceProperties::class,
+    OrderListProperties::class,
     ProductSalesProperties::class,
     ProductReadProperties::class,
 )
@@ -37,6 +39,11 @@ class OrderConfig {
             reconcileAfter = commerceProperties.reconcileAfter,
             manualReviewAfter = commerceProperties.manualReviewAfter,
         )
+    }
+
+    @Bean
+    fun orderListPolicy(orderListProperties: OrderListProperties): OrderListPolicy {
+        return OrderListPolicy(queryTimeout = orderListProperties.queryTimeout)
     }
 
     @Bean

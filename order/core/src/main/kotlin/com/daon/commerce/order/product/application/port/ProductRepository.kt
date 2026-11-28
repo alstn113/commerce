@@ -31,7 +31,7 @@ interface ProductRepository {
 
     fun increaseStock(productId: Long, quantity: Int)
 
-    fun lockAll(productIds: Collection<Long>)
+    fun lockAll(productIds: Collection<Long>): List<Product>
 
     fun stockOf(productIds: Collection<Long>): Map<Long, Int>
 }
