@@ -1,5 +1,6 @@
 package com.daon.commerce.order.ordering.infra.persistence.repository
 
+import com.daon.commerce.order.ordering.application.dto.OrderListItemResult
 import com.daon.commerce.order.ordering.domain.OrderStatus
 import com.daon.commerce.order.ordering.infra.persistence.entity.OrderEntity
 import com.daon.commerce.order.ordering.infra.persistence.entity.QOrderEntity
@@ -8,16 +9,65 @@ import com.daon.commerce.order.ordering.infra.persistence.entity.QOrderUnitEntit
 import com.daon.commerce.order.product.infra.persistence.entity.QProductEntity
 import com.querydsl.core.types.Predicate
 import com.querydsl.jpa.impl.JPAQueryFactory
+import jakarta.persistence.EntityManager
 import jakarta.persistence.LockModeType
 import org.springframework.stereotype.Repository
 import java.time.Instant
 
 @Repository
-class OrderQueryRepository(private val queryFactory: JPAQueryFactory) {
+class OrderQueryRepository(private val queryFactory: JPAQueryFactory, private val entityManager: EntityManager) {
     private val order = QOrderEntity.orderEntity
     private val item = QOrderItemEntity.orderItemEntity
     private val unit = QOrderUnitEntity.orderUnitEntity
     private val product = QProductEntity.productEntity
+
+    fun findPage(
+        userId: Long,
+        before: Long?,
+        status: OrderStatus?,
+        limit: Int,
+    ): List<OrderListItemResult> {
+        val ids = findPageIds(
+            userId = userId,
+            before = before,
+            status = status,
+            limit = limit,
+        )
+        if (ids.isEmpty()) {
+            return emptyList()
+        }
+        return queryFactory
+            .select(
+                order.id,
+                order.status,
+                order.totalAmount,
+                order.discountAmount,
+                order.paidAmount,
+                order.canceledAmount,
+                order.canceledUnitCount,
+                order.itemCount,
+                order.representativeName,
+                order.createdAt,
+            ).from(order)
+            .where(order.id.`in`(ids))
+            .orderBy(order.id.desc())
+            .setHint(QUERY_TIMEOUT_HINT, LIST_QUERY_TIMEOUT_MILLIS)
+            .fetch()
+            .map { tuple ->
+                OrderListItemResult(
+                    orderId = checkNotNull(tuple.get(order.id)),
+                    status = checkNotNull(tuple.get(order.status)).name,
+                    totalAmount = checkNotNull(tuple.get(order.totalAmount)),
+                    discountAmount = checkNotNull(tuple.get(order.discountAmount)),
+                    paidAmount = checkNotNull(tuple.get(order.paidAmount)),
+                    canceledAmount = checkNotNull(tuple.get(order.canceledAmount)),
+                    canceledUnitCount = checkNotNull(tuple.get(order.canceledUnitCount)),
+                    itemCount = checkNotNull(tuple.get(order.itemCount)),
+                    representativeName = checkNotNull(tuple.get(order.representativeName)),
+                    createdAt = checkNotNull(tuple.get(order.createdAt)),
+                )
+            }
+    }
 
     fun lockWhere(vararg conditions: Predicate?): List<OrderEntity> {
         return queryFactory
@@ -94,6 +144,15 @@ class OrderQueryRepository(private val queryFactory: JPAQueryFactory) {
         return updated == 1L
     }
 
+    fun recordCanceled(orderId: Long, unitCount: Int, amount: Long) {
+        queryFactory
+            .update(order)
+            .set(order.canceledUnitCount, order.canceledUnitCount.add(unitCount))
+            .set(order.canceledAmount, order.canceledAmount.add(amount))
+            .where(order.id.eq(orderId))
+            .execute()
+    }
+
     fun orderedQuantities(orderId: Long): Map<Long, Int> {
         val quantity = item.quantity.sumLong()
         return queryFactory
@@ -124,6 +183,40 @@ class OrderQueryRepository(private val queryFactory: JPAQueryFactory) {
             }
     }
 
+    private fun findPageIds(
+        userId: Long,
+        before: Long?,
+        status: OrderStatus?,
+        limit: Int,
+    ): List<Long> {
+        val index = if (status == null) USER_ID_ID_INDEX else USER_ID_STATUS_INDEX
+        val clauses = mutableListOf("user_id = :userId")
+        if (status != null) {
+            clauses += "status = :status"
+        }
+        if (before != null) {
+            clauses += "id < :before"
+        }
+        val query = entityManager.createNativeQuery(
+            """
+            SELECT id FROM orders FORCE INDEX ($index)
+            WHERE ${clauses.joinToString(" AND ")}
+            ORDER BY id DESC
+            LIMIT :limit
+            """.trimIndent(),
+        )
+        query.setParameter("userId", userId)
+        if (status != null) {
+            query.setParameter("status", status.name)
+        }
+        if (before != null) {
+            query.setParameter("before", before)
+        }
+        query.setParameter("limit", limit)
+        query.setHint(QUERY_TIMEOUT_HINT, LIST_QUERY_TIMEOUT_MILLIS)
+        return query.resultList.map { row -> (row as Number).toLong() }
+    }
+
     private fun move(
         orderId: Long,
         from: OrderStatus,
@@ -136,5 +229,12 @@ class OrderQueryRepository(private val queryFactory: JPAQueryFactory) {
             .where(order.id.eq(orderId), order.status.eq(from), condition)
             .execute()
         return updated == 1L
+    }
+
+    companion object {
+        private const val QUERY_TIMEOUT_HINT = "jakarta.persistence.query.timeout"
+        private const val LIST_QUERY_TIMEOUT_MILLIS = 1_000
+        private const val USER_ID_ID_INDEX = "idx_orders_user_id_id"
+        private const val USER_ID_STATUS_INDEX = "idx_orders_user_id_status"
     }
 }

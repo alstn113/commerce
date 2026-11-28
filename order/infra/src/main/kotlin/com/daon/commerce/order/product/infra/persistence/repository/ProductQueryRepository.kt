@@ -39,15 +39,6 @@ class ProductQueryRepository(
             .associate { tuple -> checkNotNull(tuple.get(product.id)) to checkNotNull(tuple.get(product.stock)) }
     }
 
-    fun priceOf(productIds: Collection<Long>): Map<Long, Long> {
-        return queryFactory
-            .select(product.id, product.price)
-            .from(product)
-            .where(product.id.`in`(productIds))
-            .fetch()
-            .associate { tuple -> checkNotNull(tuple.get(product.id)) to checkNotNull(tuple.get(product.price)) }
-    }
-
     fun update(changed: Product, now: Instant) {
         queryFactory
             .update(product)

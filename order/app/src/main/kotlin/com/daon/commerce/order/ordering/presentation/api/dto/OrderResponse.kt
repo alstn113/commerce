@@ -11,6 +11,7 @@ data class OrderResponse(
     val paidAmount: Long,
     val activeAttemptId: String?,
     val couponResult: String?,
+    val items: List<OrderItemResponse>,
     val units: List<OrderUnitResponse>,
     val attempts: List<PaymentAttemptResponse>,
 ) {
@@ -25,6 +26,7 @@ data class OrderResponse(
                 paidAmount = result.paidAmount,
                 activeAttemptId = result.activeAttemptId,
                 couponResult = result.couponResult,
+                items = result.items.map { item -> OrderItemResponse.from(item) },
                 units = result.units.map { unit -> OrderUnitResponse.from(unit) },
                 attempts = result.attempts.map { attempt -> PaymentAttemptResponse.from(attempt) },
             )

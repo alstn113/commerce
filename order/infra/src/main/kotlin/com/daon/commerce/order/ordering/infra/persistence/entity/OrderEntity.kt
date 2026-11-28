@@ -31,6 +31,10 @@ class OrderEntity(
     @Enumerated(EnumType.STRING)
     var cancelFault: CancelFault? = null,
     var couponResult: String? = null,
+    var itemCount: Int,
+    var representativeName: String,
+    var canceledUnitCount: Int = 0,
+    var canceledAmount: Long = 0,
 ) {
     fun toDomain(): Order {
         return Order(

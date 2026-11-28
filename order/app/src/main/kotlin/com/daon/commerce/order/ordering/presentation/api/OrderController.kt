@@ -3,11 +3,17 @@ package com.daon.commerce.order.ordering.presentation.api
 import com.daon.commerce.order.common.presentation.api.CurrentUserId
 import com.daon.commerce.order.config.ApiOnly
 import com.daon.commerce.order.ordering.application.GetOrderService
+import com.daon.commerce.order.ordering.application.ListOrdersService
 import com.daon.commerce.order.ordering.application.PlaceOrderService
 import com.daon.commerce.order.ordering.application.dto.OrderQuery
 import com.daon.commerce.order.ordering.application.dto.PlaceOrderCommand
+import com.daon.commerce.order.ordering.application.exception.InvalidOrderListQueryException
+import com.daon.commerce.order.ordering.presentation.api.dto.ListOrdersParams
+import com.daon.commerce.order.ordering.presentation.api.dto.OrderListResponse
 import com.daon.commerce.order.ordering.presentation.api.dto.OrderResponse
 import com.daon.commerce.order.ordering.presentation.api.dto.PlacedOrderResponse
+import jakarta.validation.Valid
+import org.springframework.validation.BindingResult
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
@@ -15,10 +21,26 @@ import org.springframework.web.bind.annotation.RestController
 
 @RestController
 @ApiOnly
-class OrderController(private val placeOrderService: PlaceOrderService, private val getOrderService: GetOrderService) {
+class OrderController(
+    private val placeOrderService: PlaceOrderService,
+    private val getOrderService: GetOrderService,
+    private val listOrdersService: ListOrdersService,
+) {
     @PostMapping("/orders")
     fun place(@CurrentUserId userId: Long): PlacedOrderResponse {
         return PlacedOrderResponse(placeOrderService(PlaceOrderCommand(userId)))
+    }
+
+    @GetMapping("/orders")
+    fun list(
+        @CurrentUserId userId: Long,
+        @Valid params: ListOrdersParams,
+        bindingResult: BindingResult,
+    ): OrderListResponse {
+        if (bindingResult.hasErrors()) {
+            throw InvalidOrderListQueryException()
+        }
+        return OrderListResponse.from(listOrdersService(params.toQuery(userId)))
     }
 
     @GetMapping("/orders/{orderId}")

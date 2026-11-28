@@ -9,6 +9,7 @@ data class OrderResult(
     val paidAmount: Long,
     val activeAttemptId: String?,
     val couponResult: String?,
+    val items: List<OrderItemResult>,
     val units: List<OrderUnitResult>,
     val attempts: List<PaymentAttemptResult>,
 )

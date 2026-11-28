@@ -52,7 +52,8 @@ class CancelHeldOrdersService(
             val activeUnits = orderRepository.activeUnits(orderId)
             orderRepository.restockActiveUnits(orderId)
             orderRepository.cancelUnits(
-                unitIds = activeUnits.map { unit -> unit.id },
+                orderId = orderId,
+                units = activeUnits,
                 now = now,
             )
             orderRepository.markCanceled(

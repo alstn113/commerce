@@ -46,13 +46,19 @@ class PlaceOrderService(
             throw OutOfStockException()
         }
         productRepository.lockAll((returningQuantities.keys + productIds).toSortedSet())
-        val prices = productRepository.priceOf(productIds)
-        val pricedLines = cartLines.map { line -> line.copy(price = prices.getValue(line.productId)) }
+        val products = productRepository.findAll(productIds).associateBy { product -> product.id }
+        val confirmedLines = cartLines.map { line ->
+            val product = products.getValue(line.productId)
+            line.copy(
+                name = product.name,
+                price = product.price,
+            )
+        }
         val orderId = orderRepository.insert(
             userId = userId,
-            total = pricedLines.sumOf { line -> line.price * line.quantity },
+            total = confirmedLines.sumOf { line -> line.price * line.quantity },
             payDeadline = now.plus(paymentPolicy.payLimit),
-            lines = pricedLines,
+            lines = confirmedLines,
             now = now,
         )
         pendingOrderIds.forEach { pendingOrderId ->

@@ -99,7 +99,8 @@ class CancelOrderService(
         val refund = chosenUnits.sumOf { unit -> unit.paid }
         val now = clock.instant()
         orderRepository.cancelUnits(
-            unitIds = chosenUnits.map { unit -> unit.id },
+            orderId = command.orderId,
+            units = chosenUnits,
             now = now,
         )
         val canceledQuantities = chosenUnits

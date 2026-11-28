@@ -34,6 +34,4 @@ interface ProductRepository {
     fun lockAll(productIds: Collection<Long>)
 
     fun stockOf(productIds: Collection<Long>): Map<Long, Int>
-
-    fun priceOf(productIds: Collection<Long>): Map<Long, Long>
 }

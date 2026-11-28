@@ -35,18 +35,27 @@ CREATE TABLE orders (
     cancel_completed_at DATETIME(6) NULL,
     cancel_fault        VARCHAR(10) NULL,
     coupon_result       VARCHAR(20) NULL,
-    CONSTRAINT chk_orders_amounts CHECK (total_amount >= 0 AND discount_amount >= 0 AND paid_amount >= 0),
+    item_count          INT         NOT NULL,
+    representative_name VARCHAR(100) NOT NULL,
+    canceled_unit_count INT         NOT NULL DEFAULT 0,
+    canceled_amount     BIGINT      NOT NULL DEFAULT 0,
+    CONSTRAINT chk_orders_amounts CHECK (
+        total_amount >= 0 AND discount_amount >= 0 AND paid_amount >= 0 AND canceled_amount >= 0
+    ),
+    CONSTRAINT chk_orders_counts CHECK (item_count > 0 AND canceled_unit_count >= 0),
     KEY idx_orders_status_pay_deadline (status, pay_deadline),
     KEY idx_orders_user_id_status (user_id, status),
+    KEY idx_orders_user_id_id (user_id, id),
     KEY idx_orders_active_attempt_id (active_attempt_id)
 );
 
 CREATE TABLE order_items (
-    id         BIGINT AUTO_INCREMENT PRIMARY KEY,
-    order_id   BIGINT NOT NULL,
-    product_id BIGINT NOT NULL,
-    unit_price BIGINT NOT NULL,
-    quantity   INT    NOT NULL,
+    id           BIGINT AUTO_INCREMENT PRIMARY KEY,
+    order_id     BIGINT       NOT NULL,
+    product_id   BIGINT       NOT NULL,
+    product_name VARCHAR(100) NOT NULL,
+    unit_price   BIGINT       NOT NULL,
+    quantity     INT          NOT NULL,
     CONSTRAINT chk_order_items_quantity CHECK (quantity > 0),
     KEY idx_order_items_order_id (order_id)
 );

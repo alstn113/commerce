@@ -106,13 +106,6 @@ class ProductPersistenceAdapter(
         return productQueryRepository.stockOf(productIds)
     }
 
-    override fun priceOf(productIds: Collection<Long>): Map<Long, Long> {
-        if (productIds.isEmpty()) {
-            return emptyMap()
-        }
-        return productQueryRepository.priceOf(productIds)
-    }
-
     override fun lockAll(productIds: Collection<Long>) {
         if (productIds.isEmpty()) {
             return

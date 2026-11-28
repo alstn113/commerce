@@ -3,9 +3,11 @@ package com.daon.commerce.order.ordering.application.port
 import com.daon.commerce.order.cart.application.dto.CartLine
 import com.daon.commerce.order.common.domain.CancelFault
 import com.daon.commerce.order.ordering.application.dto.HeldOrder
+import com.daon.commerce.order.ordering.application.dto.OrderListItemResult
 import com.daon.commerce.order.ordering.application.dto.OrderResult
 import com.daon.commerce.order.ordering.application.dto.PaidOrder
 import com.daon.commerce.order.ordering.domain.Order
+import com.daon.commerce.order.ordering.domain.OrderStatus
 import com.daon.commerce.order.ordering.domain.OrderUnit
 import java.time.Instant
 
@@ -23,6 +25,13 @@ interface OrderRepository {
     fun findUserId(orderId: Long): Long
 
     fun findResult(orderId: Long): OrderResult?
+
+    fun findPage(
+        userId: Long,
+        before: Long?,
+        status: OrderStatus?,
+        limit: Int,
+    ): List<OrderListItemResult>
 
     fun startPaying(
         orderId: Long,
@@ -63,7 +72,7 @@ interface OrderRepository {
 
     fun applyDiscounts(discounts: Map<Long, Long>)
 
-    fun cancelUnits(unitIds: List<Long>, now: Instant)
+    fun cancelUnits(orderId: Long, units: List<OrderUnit>, now: Instant)
 
     fun restockActiveUnits(orderId: Long)
 }
