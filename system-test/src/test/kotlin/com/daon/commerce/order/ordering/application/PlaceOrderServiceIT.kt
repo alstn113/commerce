@@ -338,6 +338,48 @@ class PlaceOrderServiceIT : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `같은 사용자의 주문이 결제를 시작하는 동안 새 주문을 해도 교착 없이 끝나고 결제 중인 주문은 대체하지 않는다`() {
+        val productId = product(10_000)
+        val payingOrderId = orderOf(1, productId to 1)
+        val locked = CountDownLatch(1)
+        val proceed = CountDownLatch(1)
+        val pool = Executors.newFixedThreadPool(2)
+        val paying = pool.submit<Boolean> {
+            transactionTemplate.execute {
+                orderRepository.lock(
+                    orderId = payingOrderId,
+                    userId = 1,
+                )
+                locked.countDown()
+                proceed.await(30, TimeUnit.SECONDS)
+                orderRepository.startPaying(
+                    orderId = payingOrderId,
+                    attemptId = "paying-attempt",
+                    discount = 0,
+                    now = TestClock.instant(),
+                )
+            }
+        }
+        locked.await()
+        val placing = pool.submit<Long> { placeOrderService(PlaceOrderCommand(userId = 1)) }
+        val placedOrderId = try {
+            eventually(10_000) { (placing.isDone || lockWaiters("orders") > 0) shouldBe true }
+            proceed.countDown()
+            val placingFailure = runCatching { placing.get(30, TimeUnit.SECONDS) }.exceptionOrNull()?.toString()
+            val payingFailure = runCatching { paying.get(30, TimeUnit.SECONDS) }.exceptionOrNull()?.toString()
+            listOfNotNull(placingFailure, payingFailure) shouldBe emptyList()
+            placing.get()
+        } finally {
+            proceed.countDown()
+            pool.shutdownNow()
+        }
+
+        orderStatus(payingOrderId) shouldBe "PAYING"
+        orderStatus(placedOrderId) shouldBe "PENDING"
+        stock(productId) shouldBe 98
+    }
+
+    @Test
     fun `판매중지된 상품은 주문할 수 없고 재고는 그대로다`() {
         val productId = product(10_000, stock = 5)
         addCartItemService(

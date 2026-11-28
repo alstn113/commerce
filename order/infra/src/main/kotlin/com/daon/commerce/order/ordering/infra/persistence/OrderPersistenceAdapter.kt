@@ -168,7 +168,15 @@ class OrderPersistenceAdapter(
     }
 
     override fun lockPendingIds(userId: Long): List<Long> {
-        return orderJpaRepository.lockPendingIds(userId)
+        // 왜: 승인 시작은 주문 PK를 먼저 잠그고 상태 인덱스를 고치므로, 여기서도 PK를 먼저 잠가야 같은 사용자의 두 흐름이 교착하지 않습니다
+        val candidateIds = orderJpaRepository.findPendingIds(userId)
+        if (candidateIds.isEmpty()) {
+            return emptyList()
+        }
+        return orderJpaRepository.lockPendingIdsByPrimaryKey(
+            ids = candidateIds,
+            userId = userId,
+        )
     }
 
     override fun supersede(orderId: Long): Boolean {

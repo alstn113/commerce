@@ -298,10 +298,12 @@ class OrderListExplainIT : AbstractIntegrationTest() {
     @Test
     fun `새 인덱스를 더해도 기존 잠금·만료·보류 쿼리의 계획은 그대로다`() {
         seed()
-        val lockSql = generatedSelect { transactionTemplate.execute { orderRepository.lockPendingIds(EVEN_USER) } }
+        val lockSql = generatedSelect(including = "%force index (idx_orders_user_id_status)%") {
+            transactionTemplate.execute { orderRepository.lockPendingIds(EVEN_USER) }
+        }
         val expirySql = generatedSelect { orderRepository.findExpiredPendingIds(TestClock.instant(), EXPIRY_LIMIT) }
         val heldSql = generatedSelect { orderRepository.findHeldIds() }
-        val queries = mapOf("③ 승인 시작과 겹치는 잠금 쿼리" to lockSql, "만료 후보" to expirySql, "보류 후보" to heldSql)
+        val queries = mapOf("③ 승인 시작과 겹치는 PENDING 후보 쿼리" to lockSql, "만료 후보" to expirySql, "보류 후보" to heldSql)
 
         val withIndex = queries.mapValues { (_, sql) -> planOf(sql) }
         orderDatabase.sql("ALTER TABLE orders DROP INDEX idx_orders_user_id_id").update()
@@ -323,7 +325,7 @@ class OrderListExplainIT : AbstractIntegrationTest() {
         queries.keys.forEach { name ->
             withIndex.getValue(name).copy(rows = 0) shouldBe withoutIndex.getValue(name).copy(rows = 0)
         }
-        withIndex.getValue("③ 승인 시작과 겹치는 잠금 쿼리").key shouldBe "idx_orders_user_id_status"
+        withIndex.getValue("③ 승인 시작과 겹치는 PENDING 후보 쿼리").key shouldBe "idx_orders_user_id_status"
     }
 
     companion object {

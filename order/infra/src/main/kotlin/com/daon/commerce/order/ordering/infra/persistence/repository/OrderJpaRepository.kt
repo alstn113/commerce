@@ -27,11 +27,21 @@ interface OrderJpaRepository : JpaRepository<OrderEntity, Long> {
         SELECT id FROM orders FORCE INDEX (idx_orders_user_id_status)
         WHERE user_id = :userId AND status = 'PENDING'
         ORDER BY id
+        """,
+        nativeQuery = true,
+    )
+    fun findPendingIds(userId: Long): List<Long>
+
+    @Query(
+        value = """
+        SELECT id FROM orders FORCE INDEX (PRIMARY)
+        WHERE id IN (:ids) AND user_id = :userId AND status = 'PENDING'
+        ORDER BY id
         FOR UPDATE
         """,
         nativeQuery = true,
     )
-    fun lockPendingIds(userId: Long): List<Long>
+    fun lockPendingIdsByPrimaryKey(ids: Collection<Long>, userId: Long): List<Long>
 
     @Query(
         """
