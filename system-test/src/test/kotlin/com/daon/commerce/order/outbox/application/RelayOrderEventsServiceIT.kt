@@ -8,6 +8,7 @@ import com.daon.commerce.system.support.TestClock
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
+import io.kotest.matchers.comparables.shouldBeLessThan
 import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
@@ -56,5 +57,31 @@ class RelayOrderEventsServiceIT : AbstractIntegrationTest() {
         relayOrderEventsService() shouldBe 1
         relayOrderEventsService() shouldBe 1
         eventually { inbox(firstOrderId) shouldContainExactlyInAnyOrder listOf("ORDER_PAID", "ORDER_CANCELED") }
+    }
+
+    @Test
+    fun `ACK가 오지 않는 사건이 여럿이어도 배치 전체의 대기는 임대보다 짧게 끝나고 모두 재시도로 돌아간다`() {
+        (1..SLOW_ACK_EVENTS).forEach { index ->
+            val userId = index.toLong()
+            pay(
+                orderId = orderOf(userId, product(20_000) to 1),
+                userId = userId,
+            )
+        }
+        faultyEventPublisher.neverAcknowledgeNext.set(SLOW_ACK_EVENTS)
+
+        val startedAt = System.nanoTime()
+        relayOrderEventsService() shouldBe SLOW_ACK_EVENTS
+        val waited = Duration.ofNanos(System.nanoTime() - startedAt)
+
+        waited shouldBeLessThan LEASE
+        orderDatabase
+            .sql("SELECT COUNT(*) FROM order_events WHERE status = 'PENDING' AND attempts = 1")
+            .query(Int::class.java)
+            .single() shouldBe SLOW_ACK_EVENTS
+    }
+
+    companion object {
+        private const val SLOW_ACK_EVENTS = 7
     }
 }

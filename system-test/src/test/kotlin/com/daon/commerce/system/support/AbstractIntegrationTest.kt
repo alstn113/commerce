@@ -219,7 +219,9 @@ abstract class AbstractIntegrationTest {
         faultyUsageResultPublisher.reset()
         fakeTossPayments.reset()
         faultyEventPublisher.failNext.set(0)
+        faultyEventPublisher.neverAcknowledgeNext.set(0)
         faultyProductEventPublisher.failNext.set(0)
+        faultyProductEventPublisher.neverAcknowledgeNext.set(0)
         fakeMessageVendorClient.reset()
         circuitBreakerRegistry.allCircuitBreakers.forEach { circuitBreaker -> circuitBreaker.reset() }
         notificationCircuitBreakerRegistry.allCircuitBreakers.forEach { circuitBreaker -> circuitBreaker.reset() }

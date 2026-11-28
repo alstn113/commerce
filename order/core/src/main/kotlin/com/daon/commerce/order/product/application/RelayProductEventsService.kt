@@ -35,8 +35,15 @@ class RelayProductEventsService(
                 )
             },
         )
+        val deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(PUBLISH_DEADLINE_SECONDS)
         val futures = publishAll(claimedEvents)
-        val (published, failed) = claimedEvents.partition { claimed -> acknowledged(claimed, futures[claimed.id]) }
+        val (published, failed) = claimedEvents.partition { claimed ->
+            acknowledged(
+                claimed = claimed,
+                future = futures[claimed.id],
+                deadlineNanos = deadlineNanos,
+            )
+        }
         recordPublished(
             published = published,
             token = token,
@@ -66,12 +73,16 @@ class RelayProductEventsService(
         return futures
     }
 
-    private fun acknowledged(claimed: ClaimedProductEvent, future: CompletableFuture<*>?): Boolean {
+    private fun acknowledged(
+        claimed: ClaimedProductEvent,
+        future: CompletableFuture<*>?,
+        deadlineNanos: Long,
+    ): Boolean {
         if (future == null) {
             return false
         }
         try {
-            future.get(PUBLISH_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            future.get(maxOf(deadlineNanos - System.nanoTime(), 0L), TimeUnit.NANOSECONDS)
             return true
         } catch (exception: InterruptedException) {
             Thread.currentThread().interrupt()
@@ -124,6 +135,6 @@ class RelayProductEventsService(
     companion object {
         const val BATCH_SIZE = 200
         const val ALERT_AFTER = 10
-        const val PUBLISH_TIMEOUT_SECONDS = 5L
+        const val PUBLISH_DEADLINE_SECONDS = 5L
     }
 }

@@ -1,5 +1,6 @@
 package com.daon.commerce.order.product.application
 
+import com.daon.commerce.order.outbox.application.LEASE
 import com.daon.commerce.order.product.application.port.ProductEventRepository
 import com.daon.commerce.order.product.infra.kafka.PRODUCT_EVENTS_TOPIC
 import com.daon.commerce.system.support.AbstractIntegrationTest
@@ -9,6 +10,7 @@ import com.daon.commerce.system.support.TestClock
 import com.daon.commerce.system.support.TopicReader
 import com.daon.commerce.system.support.toTimestamp
 import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.comparables.shouldBeLessThan
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -122,6 +124,22 @@ class RelayProductEventsServiceIT : AbstractIntegrationTest() {
         statuses(productId) shouldBe listOf("PUBLISHED")
     }
 
+    @Test
+    fun `ACK가 오지 않는 사건이 여럿이어도 배치 전체의 대기는 임대보다 짧게 끝나고 모두 재시도로 돌아간다`() {
+        val productIds = (1..SLOW_ACK_EVENTS).map { product(10_000) }
+        faultyProductEventPublisher.neverAcknowledgeNext.set(SLOW_ACK_EVENTS)
+
+        val startedAt = System.nanoTime()
+        relayProductEventsService() shouldBe SLOW_ACK_EVENTS
+        val waited = Duration.ofNanos(System.nanoTime() - startedAt)
+
+        waited shouldBeLessThan LEASE
+        productIds.forEach { productId ->
+            statuses(productId) shouldBe listOf("PENDING")
+            eventAttempts(productId) shouldBe listOf(1)
+        }
+    }
+
     private fun lease(eventId: Long, until: Instant) {
         orderDatabase
             .sql("UPDATE product_events SET status = 'SENDING', lease_token = ?, lease_until = ? WHERE id = ?")
@@ -155,5 +173,6 @@ class RelayProductEventsServiceIT : AbstractIntegrationTest() {
 
     companion object {
         private const val LEASE_TOKEN = "dead-worker-token"
+        private const val SLOW_ACK_EVENTS = 7
     }
 }
