@@ -1,5 +1,6 @@
 package com.daon.commerce.display.viewing.application
 
+import com.daon.commerce.display.common.application.port.MonotonicClockPort
 import com.daon.commerce.display.viewing.domain.ViewingMetric
 import org.springframework.stereotype.Component
 import java.time.Duration
@@ -7,9 +8,9 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.LongAdder
 
 @Component
-class ViewingStatistics {
+class ViewingStatistics(private val monotonicClockPort: MonotonicClockPort) {
     private val counters = ConcurrentHashMap<List<String>, LongAdder>()
-    private val servedAgesMillis = ConcurrentHashMap<Long, Long>()
+    private val servedAges = ConcurrentHashMap<Long, ServedAge>()
 
     @Volatile private var clockOffsetMillis = 0L
 
@@ -19,15 +20,17 @@ class ViewingStatistics {
     }
 
     fun recordServedAge(exhibitionId: Long, age: Duration) {
-        servedAgesMillis[exhibitionId] = age.toMillis()
+        servedAges[exhibitionId] = ServedAge(age.toMillis(), monotonicClockPort.nanoTime())
     }
 
     fun clearServedAge(exhibitionId: Long) {
-        servedAgesMillis.remove(exhibitionId)
+        servedAges.remove(exhibitionId)
     }
 
     fun maxServedAge(): Duration {
-        return Duration.ofMillis(servedAgesMillis.values.maxOrNull() ?: 0L)
+        val now = monotonicClockPort.nanoTime()
+        servedAges.values.removeIf { served -> now - served.recordedAtNanos >= SERVED_AGE_WINDOW_NANOS }
+        return Duration.ofMillis(servedAges.values.maxOfOrNull { served -> served.ageMillis } ?: 0L)
     }
 
     fun recordClockOffset(offset: Duration) {
@@ -42,10 +45,9 @@ class ViewingStatistics {
         return counters[listOf(metric.name) + labels]?.sum() ?: 0L
     }
 
-    fun entriesOf(metric: ViewingMetric): Map<List<String>, Long> {
-        return counters
-            .filterKeys { key -> key.first() == metric.name }
-            .mapKeys { (key, _) -> key.drop(1) }
-            .mapValues { (_, adder) -> adder.sum() }
+    private class ServedAge(val ageMillis: Long, val recordedAtNanos: Long)
+
+    companion object {
+        private val SERVED_AGE_WINDOW_NANOS = Duration.ofSeconds(30).toNanos()
     }
 }

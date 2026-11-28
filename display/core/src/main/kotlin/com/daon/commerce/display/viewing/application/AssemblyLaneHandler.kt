@@ -20,12 +20,14 @@ class AssemblyLaneHandler(
     private val monotonicClockPort: MonotonicClockPort,
     private val viewingPolicy: ViewingPolicy,
     private val viewingStatistics: ViewingStatistics,
-) {
+) : AutoCloseable {
     private val log = LoggerFactory.getLogger(javaClass)
     private val flights = ConcurrentHashMap<Long, Flight>()
     private val failedAtNanos = ConcurrentHashMap<Long, Long>()
 
     @Volatile private var pausedUntilNanos = monotonicClockPort.nanoTime()
+
+    @Volatile private var prunedAtNanos = monotonicClockPort.nanoTime()
     private val executor = ThreadPoolExecutor(
         1,
         1,
@@ -36,13 +38,12 @@ class AssemblyLaneHandler(
         Thread(task, "display-assembly").apply { isDaemon = true }
     }
 
-    fun clearFailures() {
-        failedAtNanos.clear()
-        pausedUntilNanos = monotonicClockPort.nanoTime()
-    }
-
     fun queuedCount(): Int {
         return executor.queue.size
+    }
+
+    override fun close() {
+        executor.shutdownNow()
     }
 
     fun submit(
@@ -116,6 +117,7 @@ class AssemblyLaneHandler(
     ): CompletableFuture<AssemblyOutcome> {
         val future = CompletableFuture<AssemblyOutcome>()
         val enqueuedAt = monotonicClockPort.nanoTime()
+        pruneFailures(enqueuedAt)
         if (isInFailureGap(exhibitionId, enqueuedAt)) {
             return rejected(future, trigger, AssemblyFailure.RECENTLY_FAILED)
         }
@@ -165,6 +167,15 @@ class AssemblyLaneHandler(
             log.error("ALERT assembly failed unexpectedly: exhibition={}", exhibitionId, exception)
             return AssemblyOutcome.Failed(AssemblyFailure.UNEXPECTED)
         }
+    }
+
+    private fun pruneFailures(now: Long) {
+        val gap = viewingPolicy.attemptGap.toNanos()
+        if (now - prunedAtNanos < gap) {
+            return
+        }
+        prunedAtNanos = now
+        failedAtNanos.values.removeIf { failedAt -> now - failedAt >= gap }
     }
 
     private fun isInFailureGap(exhibitionId: Long, now: Long): Boolean {

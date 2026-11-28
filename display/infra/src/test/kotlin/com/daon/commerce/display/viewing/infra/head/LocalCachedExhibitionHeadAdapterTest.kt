@@ -45,15 +45,16 @@ class LocalCachedExhibitionHeadAdapterTest :
             nanos: AtomicLong,
             properties: ExhibitionHeadProperties,
         ): LocalCachedExhibitionHeadAdapter {
+            val monotonicClock = object : MonotonicClockPort {
+                override fun nanoTime(): Long {
+                    return nanos.get()
+                }
+            }
             return LocalCachedExhibitionHeadAdapter(
                 exhibitionHeadQueryRepository = repository,
-                monotonicClockPort = object : MonotonicClockPort {
-                    override fun nanoTime(): Long {
-                        return nanos.get()
-                    }
-                },
+                monotonicClockPort = monotonicClock,
                 clock = Clock.fixed(now, ZoneOffset.UTC),
-                viewingStatistics = ViewingStatistics(),
+                viewingStatistics = ViewingStatistics(monotonicClock),
                 exhibitionHeadProperties = properties,
                 headReadMeterBinder = HeadReadMeterBinder(),
             )

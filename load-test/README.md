@@ -226,4 +226,3 @@ load-test/display.sh down
 | M6 공유 예산 | 주문 흐름 30/s 기준값 3회 vs display 5,000/s(콜드 포함) 추가 | 주문 p99 331·324·323ms → 330ms(+1%), display 쪽 4,978/s·오류 0.042%·order 조회 1.05/s | 주문 p99 +10% 이내: **통과(부분)** |
 
 못 한 것: M5 「order 한 대 중지」(order 앞 라운드 로빈 프록시를 만들지 않음)와 「order 지연 700ms」(지연 주입 수단 없음, 대신 SIGSTOP 정지), M6의 catalog 검색 50/s·인기 1,000/s 기준값(catalog·OpenSearch 미기동), 부하 발생기를 분리한 5,000/s 확인, 풀 대기 지표(`hikaricp.connections.pending`)와 order 풀 24 판정. M5 order의 오류율 33.9%는 카드 120초가 지난 뒤의 503이 설계대로 나온 것이고 합격선의 「상태 표의 503 전환 제외」 대상입니다.
-

@@ -1,5 +1,6 @@
 package com.daon.commerce.display.viewing.infra.order
 
+import com.daon.commerce.display.common.application.port.MonotonicClockPort
 import com.daon.commerce.display.viewing.application.ViewingStatistics
 import com.daon.commerce.display.viewing.application.exception.ProductSourceUnavailableException
 import com.daon.commerce.display.viewing.domain.ViewingMetric
@@ -14,7 +15,13 @@ import java.time.Duration
 class OrderDisplayProductAdapterTest :
     DescribeSpec({
         val order = StubOrderServer()
-        val statistics = ViewingStatistics()
+        val statistics = ViewingStatistics(
+            object : MonotonicClockPort {
+                override fun nanoTime(): Long {
+                    return System.nanoTime()
+                }
+            },
+        )
         val registry = CircuitBreakerRegistry.of(
             CircuitBreakerConfig
                 .custom()

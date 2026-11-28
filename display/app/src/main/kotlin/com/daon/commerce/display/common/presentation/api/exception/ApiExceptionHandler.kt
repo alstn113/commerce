@@ -2,6 +2,7 @@ package com.daon.commerce.display.common.presentation.api.exception
 
 import com.daon.commerce.display.common.application.exception.BaseException
 import com.daon.commerce.display.common.presentation.api.dto.ErrorResponse
+import jakarta.servlet.http.HttpServletRequest
 import org.slf4j.LoggerFactory
 import org.springframework.http.CacheControl
 import org.springframework.http.ResponseEntity
@@ -19,13 +20,17 @@ class ApiExceptionHandler {
     private val log = LoggerFactory.getLogger(javaClass)
 
     @ExceptionHandler(BaseException::class)
-    fun handle(exception: BaseException): ResponseEntity<ErrorResponse> {
+    fun handle(exception: BaseException, request: HttpServletRequest): ResponseEntity<ErrorResponse> {
         val errorType = errorTypeOf(exception)
         val exceptionName = exception.javaClass.simpleName
         when {
-            errorType == ErrorType.INTERNAL_SERVER_ERROR -> log.error("unmapped {}", exceptionName, exception)
-            errorType.status.is5xxServerError -> log.warn("{} -> {}", exceptionName, errorType.code, exception)
-            else -> log.info("{} -> {}", exceptionName, errorType.code)
+            errorType == ErrorType.INTERNAL_SERVER_ERROR ->
+                log.error("unmapped {} {} {}", exceptionName, request.method, request.requestURI, exception)
+
+            errorType.status.is5xxServerError ->
+                log.warn("{} -> {} {} {}", exceptionName, errorType.code, request.method, request.requestURI)
+
+            else -> log.info("{} -> {} {} {}", exceptionName, errorType.code, request.method, request.requestURI)
         }
         return respond(errorType)
     }

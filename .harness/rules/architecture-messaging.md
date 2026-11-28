@@ -95,4 +95,3 @@ display는 Kafka를 쓰지 않습니다(전시는 `commerce.role` 분리도 없�
 
 - order 주소는 `display.order.base-url` 하나(catalog와 같은 방식)라 운영 분배·장애 인스턴스 제외는 배포 LB 몫이고 저장소에서 검증하지 않습니다. display 상시 2대·롤링 `maxSurge = 0`·오토스케일 상한 2·order 2대가 아니면 order의 display 몫(2칸)을 넘어 503 `PRODUCT_READ_BUSY`가 나고, 이 실패가 서킷에 세어져 30초 동안 낡은 카드(120초 한도)로 버팁니다.
 - 철회 지연은 DB 정상일 때 목표 3초(계약 10초)이고 종단 캐시(`Cache-Control: max-age` 최대 3초)를 포함한 실제 시간은 배포 환경에서 확인해야 합니다.
-

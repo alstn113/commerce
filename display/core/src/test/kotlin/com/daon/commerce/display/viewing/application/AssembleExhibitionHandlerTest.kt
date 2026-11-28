@@ -199,6 +199,30 @@ class AssembleExhibitionHandlerTest :
                     .shouldBeInstanceOf<AssemblyOutcome.Ready>()
             }
 
+            it("실패 이력은 시도 간격이 지난 뒤 다음 요청 때 정리되어 쌓이지 않는다") {
+                val harness = harnessWith(listOf(1))
+                (2L..4L).forEach { id ->
+                    every { harness.exhibitionRepository.find(id) } returns
+                        exhibitionOf(listOf(sectionOf(listOf(1)))).copy(id = id)
+                }
+                harness.productCardPort.failOnCall = 1
+                harness.handler.assembleAndWait(1, AssemblyTrigger.COLD, minVersion = 1)
+                failureHistoryOf(harness.lane).keys shouldBe setOf(1L)
+
+                harness.monotonicClock.advance(Duration.ofMillis(5_100))
+                harness.handler.assembleAndWait(2, AssemblyTrigger.COLD, minVersion = 1)
+
+                failureHistoryOf(harness.lane).keys.shouldBeEmpty()
+            }
+
+            it("조립 줄을 닫으면 새 작업을 받지 않는다") {
+                val harness = harnessWith(listOf(1))
+                harness.lane.close()
+
+                harness.handler.assembleAndWait(1, AssemblyTrigger.COLD, minVersion = 1) shouldBe
+                    AssemblyOutcome.Failed(AssemblyFailure.QUEUE_FULL)
+            }
+
             it("큐가 가득 차면 새 작업은 거절한다") {
                 val harness = harnessWith(listOf(1), queueCapacity = 1)
                 (2L..4L).forEach { id ->
@@ -407,5 +431,12 @@ class AssembleExhibitionHandlerTest :
     }) {
     companion object {
         private const val WAITERS = 200
+
+        @Suppress("UNCHECKED_CAST")
+        private fun failureHistoryOf(lane: AssemblyLaneHandler): Map<Long, Long> {
+            val field = AssemblyLaneHandler::class.java.getDeclaredField("failedAtNanos")
+            field.isAccessible = true
+            return field.get(lane) as Map<Long, Long>
+        }
     }
 }

@@ -1,5 +1,9 @@
 package com.daon.commerce.display.fault
 
+import com.daon.commerce.display.viewing.application.AssemblyLaneHandler
+import com.daon.commerce.display.viewing.domain.AssemblyFailure
+import com.daon.commerce.display.viewing.domain.AssemblyOutcome
+import com.daon.commerce.display.viewing.domain.AssemblyTrigger
 import com.daon.commerce.system.support.AbstractDisplayTest
 import com.daon.commerce.system.support.DisplayEnv
 import com.daon.commerce.system.support.Env
@@ -86,6 +90,17 @@ class DisplayClockAndInstanceIT : AbstractDisplayTest() {
 
         displayApi.get("/display/exhibitions/$id").status shouldBe 200
         orderStub.lookupRequests.size shouldBe lookups
+    }
+
+    @Test
+    fun `서버가 내려가면 조립 줄도 닫혀 새 작업을 받지 않는다`() {
+        val leaving = DisplayEnv.startApp(TestClock)
+        val lane = leaving.getBean(AssemblyLaneHandler::class.java)
+
+        DisplayEnv.stopApp(leaving)
+
+        lane.submitIndependent(1, AssemblyTrigger.COLD) { AssemblyOutcome.NotFound }.get() shouldBe
+            AssemblyOutcome.Failed(AssemblyFailure.QUEUE_FULL)
     }
 
     companion object {

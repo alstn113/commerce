@@ -1,6 +1,5 @@
 package com.daon.commerce.system.support
 
-import com.daon.commerce.display.viewing.application.AssemblyLaneHandler
 import com.daon.commerce.display.viewing.infra.cache.LocalExhibitionSnapshotCache
 import com.daon.commerce.display.viewing.infra.head.LocalCachedExhibitionHeadAdapter
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
@@ -29,10 +28,10 @@ abstract class AbstractDisplayTest {
         DisplayEnv.flushRedis()
         orderStub.reset()
         TestClock.reset()
+        TestMonotonicClock.skip(Duration.ofMinutes(1))
         DisplayEnv.startedApps.forEach { context ->
             context.getBean(LocalExhibitionSnapshotCache::class.java).clear()
             context.getBean(LocalCachedExhibitionHeadAdapter::class.java).clear()
-            context.getBean(AssemblyLaneHandler::class.java).clearFailures()
             context.getBean(CircuitBreakerRegistry::class.java).allCircuitBreakers.forEach { circuitBreaker ->
                 circuitBreaker.reset()
             }

@@ -1,6 +1,5 @@
 package com.daon.commerce.system.support
 
-import com.daon.commerce.display.viewing.application.AssemblyLaneHandler
 import com.daon.commerce.display.viewing.infra.cache.LocalExhibitionSnapshotCache
 import com.daon.commerce.display.viewing.infra.head.LocalCachedExhibitionHeadAdapter
 import com.github.dockerjava.api.DockerClient
@@ -10,6 +9,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource
 import org.testcontainers.DockerClientFactory
 import org.testcontainers.containers.GenericContainer
 import org.testcontainers.containers.MySQLContainer
+import java.time.Duration
 import java.util.concurrent.ConcurrentHashMap
 
 object DisplayFaultEnv {
@@ -45,7 +45,7 @@ object DisplayFaultEnv {
     fun resetCaches() {
         app.getBean(LocalExhibitionSnapshotCache::class.java).clear()
         app.getBean(LocalCachedExhibitionHeadAdapter::class.java).clear()
-        app.getBean(AssemblyLaneHandler::class.java).clearFailures()
+        TestMonotonicClock.skip(Duration.ofMinutes(1))
     }
 
     fun pauseDatabase() {
