@@ -399,6 +399,7 @@ private val POLLING_HELPERS =
         "com.daon.commerce.system.support.AbstractCatalogIntegrationTest" to setOf("eventually"),
         "com.daon.commerce.system.support.AbstractRankingTest" to setOf("eventually"),
         "com.daon.commerce.system.support.AbstractDisplayTest" to setOf("eventually"),
+        "com.daon.commerce.display.fault.DisplayDatabaseOutageIT" to setOf("eventually"),
         "com.daon.commerce.system.support.Env" to setOf("awaitAssignedPartitions"),
         "com.daon.commerce.e2e.EventuallyKt" to setOf("eventually"),
     )

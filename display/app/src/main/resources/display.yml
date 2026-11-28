@@ -11,12 +11,13 @@ spring:
   application:
     name: display-service
   datasource:
-    url: jdbc:mysql://localhost:3306/display_db?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true
+    url: jdbc:mysql://localhost:3306/display_db?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&connectTimeout=1000&socketTimeout=3000
     username: root
     password: root
     hikari:
       transaction-isolation: TRANSACTION_READ_COMMITTED
       maximum-pool-size: 10
+      validation-timeout: 500
       connection-timeout: 1000   # 머리 읽기 기한(300ms)이 지난 뒤에도 커넥션을 오래 기다리며 스레드를 쥐지 않게
   flyway:
     locations: classpath:db/display

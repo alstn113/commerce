@@ -78,6 +78,15 @@ class DisplayExhibitionEndToEndTest {
         statuses shouldContain 429
     }
 
+    @Test
+    fun `Redis에 닿지 않는 gateway는 전시 조회의 요청 제한을 풀고 그대로 통과시킨다`() {
+        val withoutRedis = Http { environment.gatewayWithoutRedisUrl }
+
+        val statuses = (1..STRICT_ATTEMPTS).map { withoutRedis.get("/display/exhibitions/1").status }
+
+        statuses.distinct() shouldBe listOf(404)
+    }
+
     private fun createExhibition(operator: Http, productId: Long): Long {
         val created = operator.post(
             "/display/admin/exhibitions",

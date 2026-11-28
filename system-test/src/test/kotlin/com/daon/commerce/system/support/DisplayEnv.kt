@@ -43,7 +43,16 @@ object DisplayEnv {
         redis.execInContainer("redis-cli", "FLUSHALL")
     }
 
-    fun startApp(clock: Clock, vararg extraArguments: String): ServletWebServerApplicationContext {
+    fun stopApp(context: ServletWebServerApplicationContext) {
+        startedApps.remove(context)
+        context.close()
+    }
+
+    fun startApp(
+        clock: Clock,
+        datasourceUrl: String = Env.url("display_db"),
+        vararg extraArguments: String,
+    ): ServletWebServerApplicationContext {
         val context = SpringApplicationBuilder(DisplayApplication::class.java)
             .properties("spring.config.name=display")
             .profiles(Env.TEST_PROFILE)
@@ -53,7 +62,7 @@ object DisplayEnv {
                 },
             ).run(
                 "--server.port=0",
-                "--spring.datasource.url=${Env.url("display_db")}",
+                "--spring.datasource.url=$datasourceUrl",
                 "--spring.security.oauth2.resourceserver.jwt.jwk-set-uri=${Env.jwkSetUri}",
                 "--commerce.internal-service-token=${Env.internalServiceToken}",
                 "--display.order.base-url=${orderStub.url}",

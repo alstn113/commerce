@@ -1,5 +1,10 @@
 commerce:
   internal-service-token: test-internal-service-token
+resilience4j:
+  circuitbreaker:
+    instances:
+      order-display:
+        wait-duration-in-open-state: 1s
 display:
   jobs-enabled: false
   head:

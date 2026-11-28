@@ -8,7 +8,7 @@ object DisplayLuaScripts {
 
     private fun <T : Any> script(name: String, resultType: Class<T>): DefaultRedisScript<T> {
         val script = DefaultRedisScript<T>()
-        script.setLocation(ClassPathResource("lua/display/$name.lua"))
+        script.setLocation(ClassPathResource("lua/display/$name.lua", DisplayLuaScripts::class.java.classLoader))
         script.setResultType(resultType)
         return script
     }

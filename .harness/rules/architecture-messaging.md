@@ -79,3 +79,20 @@ Kafka 전달 순서에 의존하지 않습니다. 수신 쪽에서 멱등 처리
 - 검색 가격 범위·정렬은 대표가(판매중 SKU 최저가, 품절 SKU 포함) 기준이라 색인 반영 전에는 지연이 있고, 「15,000원 이하」에 1만 원 SKU가 품절인 상품이 걸릴 수 있습니다. 구매 가능은 order가 읽을 때 계산하는 판매중 SKU 재고 합(`stock`)이며 catalog는 SKU 목록을 읽지 않습니다.
 - DLT 원문 재투입은 원인 해소 뒤 원 토픽·키·본문·유효 서명 그대로 하고, 상품 내용 정정은 order에서 상위 `version`으로 발행합니다. 빈 DB로 ID와 `version`을 다시 시작하는 환경은 이전 Kafka 레코드와 OpenSearch 색인도 비웁니다.
 - 재확인이 불가하면 색인 값 그대로(`verified=false`)라 가격순이 어긋날 수 있고, 이미 예약된 주문의 승인 시점 판매 상태는 다시 확인하지 않습니다.
+
+## 전시 읽기의 장애 대응
+
+display는 Kafka를 쓰지 않습니다(전시는 `commerce.role` 분리도 없음). 노출은 쓰기 DB의 지면 머리(`display_pages`)로, 카드(상품 이름·가격·품절)는 order 내부 API로 만든 캐시로 냅니다.
+
+- **철회는 fail-closed입니다.** 머리를 마지막으로 성공 확인한 지 10초(`display.head.lease`)가 넘으면 낡은 200 대신 503 `EXHIBITION_UNAVAILABLE`이고, 404였던 지면도 같습니다. 머리는 로컬에서 1.5초 뒤 백그라운드로 갱신하고 2.5초에 하드 만료(동기 재읽기 300ms)입니다. 인스턴스 시계가 DB `NOW(6)`와 1초 넘게 어긋나도 503입니다(`display.clock.check-enabled`).
+- **카드는 `version ≥ min_serve_version`이고 나이 120초 이내일 때만 나갑니다.** 일반 편집 중에는 이전 카드를 `stale: true`로 주고, 노출을 줄인 편집·재공개 직후에는 새 카드가 만들어질 때까지 503입니다. `soldOut`은 관측 60초를 넘으면 `null`입니다.
+- **조립은 인스턴스당 전용 스레드 하나입니다.** 지면별 단일 비행, 대기열 32, 큐 진입 + 1.5초 기한(만료 작업은 order를 부르지 않음), 실패하면 그 지면 5초·워커 전체 2초 동안 보내지 않습니다. order 호출은 100개씩 순차에 재시도가 없고 청크 하나라도 실패하면 값을 저장하지 않습니다(서킷 `order-display`).
+- Redis(`allkeys-lru`, 잃어도 무해)가 멈추면 200ms 뒤 미스로 보고 직접 조립해 로컬 카드를 쓰며 복구 때 일괄 워밍은 하지 않습니다. 값은 `display:exhibition:<id>`(더 큰 버전·같은 버전의 더 늦은 관측만 덮는 Lua)이고 128KB를 넘으면 조립 실패와 `ALERT` 로그입니다.
+- `display_db`가 멈추면 머리 확인 10초 뒤 503이고 편집·철회·공개는 503 `EXHIBITION_STORE_UNAVAILABLE`로 성공과 구분됩니다(JDBC `socketTimeout` 3초, 철회는 멱등이라 200까지 재시도). 복구되면 철회된 지면은 404입니다.
+- 시험은 `DisplayDatabaseOutageIT`(전용 MySQL을 일시 정지), `DisplayRedisOutageIT`, `DisplayOrderOutageIT`, `DisplayClockAndInstanceIT`, `ExhibitionRepublishIT`(서버 둘)입니다.
+
+알려진 한계:
+
+- order 주소는 `display.order.base-url` 하나(catalog와 같은 방식)라 운영 분배·장애 인스턴스 제외는 배포 LB 몫이고 저장소에서 검증하지 않습니다. display 상시 2대·롤링 `maxSurge = 0`·오토스케일 상한 2·order 2대가 아니면 order의 display 몫(2칸)을 넘어 503 `PRODUCT_READ_BUSY`가 나고, 이 실패가 서킷에 세어져 30초 동안 낡은 카드(120초 한도)로 버팁니다.
+- 철회 지연은 DB 정상일 때 목표 3초(계약 10초)이고 종단 캐시(`Cache-Control: max-age` 최대 3초)를 포함한 실제 시간은 배포 환경에서 확인해야 합니다.
+
