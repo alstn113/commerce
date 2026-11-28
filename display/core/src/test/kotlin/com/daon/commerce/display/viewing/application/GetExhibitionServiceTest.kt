@@ -139,6 +139,7 @@ class GetExhibitionServiceTest :
 
                 result.stale shouldBe true
                 result.version shouldBe 7
+                head.freshReads shouldBe 0
                 harness.awaitUntil { harness.snapshotPort.local[1]?.version == 8L }
                 harness.statistics.countOf(ViewingMetric.EXHIBITION_RESPONSES, "stale") shouldBe 1
             }
@@ -197,6 +198,69 @@ class GetExhibitionServiceTest :
                 harness.clock.advance(Duration.ofSeconds(7))
                 service(query)
                 harness.awaitUntil { harness.productCardPort.calls.size == 2 }
+            }
+        }
+
+        describe("머리보다 새 카드") {
+            fun withNewerShared(version: Long): Pair<AssemblyHarness, FakeExhibitionHeadPort> {
+                val (harness, head) = fixture()
+                harness.snapshotPort.shared[1] =
+                    ExhibitionSnapshotFixture.snapshotOf(version = version, observedAt = harness.clock.instant())
+                head.always(readingOf(PAGE_START, PAGE_END, contentVersion = 7, minServeVersion = 1))
+                return harness to head
+            }
+
+            it("낡은 머리(v7)로 Redis의 새 카드(v10)를 승인하지 않고 쓰기 DB 머리를 다시 읽어 예약 시각 전이면 404다") {
+                val (harness, head) = withNewerShared(version = 10)
+                val now = harness.clock.instant()
+                head.freshReading = readingOf(
+                    startAt = now.plusSeconds(3_600),
+                    endAt = PAGE_END,
+                    contentVersion = 10,
+                    minServeVersion = 10,
+                )
+
+                shouldThrow<ExhibitionNotFoundException> { serviceOf(harness, head)(query) }
+
+                head.freshReads shouldBe 1
+            }
+
+            it("다시 읽은 머리가 새 카드를 승인하면 200으로 낸다") {
+                val (harness, head) = withNewerShared(version = 10)
+                head.freshReading = readingOf(PAGE_START, PAGE_END, contentVersion = 10, minServeVersion = 10)
+
+                val result = serviceOf(harness, head)(query)
+
+                result.version shouldBe 10
+                result.stale shouldBe false
+                head.freshReads shouldBe 1
+            }
+
+            it("다시 읽어도 머리가 새 카드를 승인하지 못하면 503이다") {
+                val (harness, head) = withNewerShared(version = 10)
+                head.freshReading = readingOf(PAGE_START, PAGE_END, contentVersion = 7, minServeVersion = 1)
+
+                shouldThrow<ExhibitionUnavailableException> { serviceOf(harness, head)(query) }
+            }
+
+            it("로컬 카드가 머리보다 새로워도 같은 규칙이라 쓰기 DB 머리를 다시 읽는다") {
+                val (harness, head) = fixture()
+                harness.snapshotPort.local[1] =
+                    ExhibitionSnapshotFixture.snapshotOf(version = 10, observedAt = harness.clock.instant())
+                head.always(readingOf(PAGE_START, PAGE_END, contentVersion = 7, minServeVersion = 1))
+                head.freshReading = readingOf(PAGE_START, PAGE_END, contentVersion = 10, minServeVersion = 10)
+
+                serviceOf(harness, head)(query).version shouldBe 10
+
+                head.freshReads shouldBe 1
+                harness.productCardPort.calls.size shouldBe 0
+            }
+
+            it("쓰기 DB 머리를 다시 읽지 못하면 새 카드를 내지 않고 503이다") {
+                val (harness, head) = withNewerShared(version = 10)
+                head.freshFailure = ExhibitionUnavailableException("db is down")
+
+                shouldThrow<ExhibitionUnavailableException> { serviceOf(harness, head)(query) }
             }
         }
 

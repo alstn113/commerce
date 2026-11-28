@@ -13,11 +13,21 @@ class FakeExhibitionHeadPort : ExhibitionHeadPort {
     val readings = CopyOnWriteArrayList<HeadReading>()
     var failure: ExhibitionUnavailableException? = null
     var reads = 0
+    var freshReads = 0
+    var freshReading: HeadReading? = null
+    var freshFailure: ExhibitionUnavailableException? = null
 
     override fun read(exhibitionId: Long): HeadReading {
         reads += 1
         failure?.let { exception -> throw exception }
         return readings[minOf(reads - 1, readings.lastIndex)]
+    }
+
+    override fun readFresh(exhibitionId: Long): HeadReading {
+        freshReads += 1
+        failure?.let { exception -> throw exception }
+        freshFailure?.let { exception -> throw exception }
+        return freshReading ?: readings[readings.lastIndex]
     }
 
     fun always(reading: HeadReading) {

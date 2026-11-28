@@ -1,9 +1,13 @@
 package com.daon.commerce.display.viewing.application
 
+import com.daon.commerce.display.viewing.infra.cache.LocalExhibitionSnapshotCache
 import com.daon.commerce.display.viewing.infra.redis.ExhibitionRedisKeys
 import com.daon.commerce.system.support.AbstractDisplayTest
 import com.daon.commerce.system.support.DisplayEnv
+import com.daon.commerce.system.support.Env
+import com.daon.commerce.system.support.Http
 import com.daon.commerce.system.support.SectionFixture
+import com.daon.commerce.system.support.TestClock
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import org.springframework.data.redis.core.StringRedisTemplate
@@ -57,6 +61,48 @@ class ExhibitionRepublishIT : AbstractDisplayTest() {
     }
 
     @Test
+    fun `낡은 v7 머리를 쥔 서버가 Redis의 새 v10 카드를 받아도 예약 시각 전에는 404이고 시각이 되면 200이다`() {
+        orderStub.product(1)
+        val id = insertExhibition(listOf(SectionFixture(listOf(1))), version = 7)
+        val staleHeadServer = DisplayEnv.startApp(
+            TestClock,
+            Env.url("display_db"),
+            "--display.head.refresh-after=30s",
+            "--display.head.expire-after=31s",
+            "--display.head.lease=60s",
+        )
+        try {
+            val staleHeadApi = Http { DisplayEnv.urlOf(staleHeadServer) }
+            staleHeadApi.get("/display/exhibitions/$id").status shouldBe 200
+            adminApi.post("/display/admin/exhibitions/$id/withdraw").map["version"] shouldBe 8
+            adminApi
+                .put(
+                    "/display/admin/exhibitions/$id",
+                    mapOf(
+                        "expectedVersion" to 8,
+                        "title" to "예약 공개 기획전",
+                        "startAt" to SCHEDULED_START_TEXT,
+                        "endAt" to PAGE_END_TEXT,
+                        "sections" to listOf(sectionBody(listOf(1), startAt = SCHEDULED_START_TEXT)),
+                    ),
+                ).map["version"] shouldBe 9
+            publish(id, 9).map["version"] shouldBe 10
+            staleHeadServer.getBean(LocalExhibitionSnapshotCache::class.java).clear()
+
+            val beforeStart = staleHeadApi.get("/display/exhibitions/$id")
+            TestClock.advance(Duration.ofDays(SCHEDULED_AFTER_DAYS))
+            val afterStart = staleHeadApi.get("/display/exhibitions/$id")
+
+            beforeStart.status shouldBe 404
+            afterStart.status shouldBe 200
+            afterStart.map["version"] shouldBe 10
+            afterStart.map["title"] shouldBe "예약 공개 기획전"
+        } finally {
+            DisplayEnv.stopApp(staleHeadServer)
+        }
+    }
+
+    @Test
     fun `서버 둘 모두 철회 뒤에는 머리 확인이 갱신되는 즉시 404를 낸다`() {
         orderStub.product(1)
         val id = insertExhibition(listOf(SectionFixture(listOf(1))), version = 3)
@@ -77,5 +123,10 @@ class ExhibitionRepublishIT : AbstractDisplayTest() {
         return sections.flatMap { section ->
             ((section as Map<*, *>)["items"] as List<*>).map { item -> (item as Map<*, *>)["productId"] }
         }
+    }
+
+    companion object {
+        private const val SCHEDULED_START_TEXT = "2026-12-05T00:00:00Z"
+        private const val SCHEDULED_AFTER_DAYS = 10L
     }
 }

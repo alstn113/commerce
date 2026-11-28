@@ -68,12 +68,19 @@ class GetExhibitionService(
                 throw ExhibitionUnavailableException("assembled card is below the serve floor")
             }
         }
+        if (snapshot.version > head.contentVersion) {
+            reading = readHead(exhibitionId, fresh = true)
+            head = openHead(reading, exhibitionId, now)
+            if (snapshot.version > head.contentVersion || !isServable(snapshot, head, now)) {
+                throw ExhibitionUnavailableException("head does not approve the card version")
+            }
+        }
         requestDueRefresh(snapshot, head, now)
         return resultOf(snapshot, head, reading, now)
     }
 
-    private fun readHead(exhibitionId: Long): HeadReading {
-        val reading = exhibitionHeadPort.read(exhibitionId)
+    private fun readHead(exhibitionId: Long, fresh: Boolean = false): HeadReading {
+        val reading = if (fresh) exhibitionHeadPort.readFresh(exhibitionId) else exhibitionHeadPort.read(exhibitionId)
         if (reading.confirmedAge > viewingPolicy.headLease) {
             throw ExhibitionUnavailableException("head confirmation is older than the lease")
         }

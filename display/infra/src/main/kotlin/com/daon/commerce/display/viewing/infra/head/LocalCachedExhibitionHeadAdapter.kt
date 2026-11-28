@@ -63,6 +63,22 @@ class LocalCachedExhibitionHeadAdapter(
         return readThrough(exhibitionId, entry)
     }
 
+    override fun readFresh(exhibitionId: Long): HeadReading {
+        val requestedAt = monotonicClockPort.nanoTime()
+        try {
+            val loaded = loadStartedAfter(exhibitionId, requestedAt)
+            viewingStatistics.count(ViewingMetric.CACHE_REQUESTS, LAYER_HEAD, RESULT_MISS)
+            return readingOf(loaded, 0L)
+        } catch (exception: TimeoutException) {
+            throw unreadable(exhibitionId, exception)
+        } catch (exception: ExecutionException) {
+            throw unreadable(exhibitionId, exception)
+        } catch (exception: InterruptedException) {
+            Thread.currentThread().interrupt()
+            throw unreadable(exhibitionId, exception)
+        }
+    }
+
     fun clear() {
         entries.invalidateAll()
     }
@@ -92,6 +108,27 @@ class LocalCachedExhibitionHeadAdapter(
             Thread.currentThread().interrupt()
             return fallback(exhibitionId, previous, exception)
         }
+    }
+
+    private fun loadStartedAfter(exhibitionId: Long, requestedAt: Long): Entry {
+        // 왜: 요청보다 먼저 시작한 읽기에 합류하면 이미 커밋된 쓰기를 못 볼 수 있어, 그런 읽기가 끝나면 한 번 더 읽는다
+        var loaded = awaitLoad(exhibitionId, requestedAt)
+        if (loaded.confirmedAtNanos - requestedAt < 0) {
+            loaded = awaitLoad(exhibitionId, requestedAt)
+        }
+        return loaded
+    }
+
+    private fun awaitLoad(exhibitionId: Long, requestedAt: Long): Entry {
+        val remaining = exhibitionHeadProperties.readDeadline.toNanos() - (monotonicClockPort.nanoTime() - requestedAt)
+        return load(exhibitionId, known = entries.getIfPresent(exhibitionId) != null)
+            .get(remaining.coerceAtLeast(1L), TimeUnit.NANOSECONDS)
+    }
+
+    private fun unreadable(exhibitionId: Long, cause: Exception): ExhibitionUnavailableException {
+        viewingStatistics.count(ViewingMetric.CACHE_REQUESTS, LAYER_HEAD, RESULT_ERROR)
+        log.warn("fresh head read failed: exhibition={} {}", exhibitionId, cause.javaClass.simpleName)
+        return ExhibitionUnavailableException("fresh head could not be read", cause)
     }
 
     private fun fallback(exhibitionId: Long, previous: Entry?, cause: Exception): HeadReading {
@@ -126,25 +163,31 @@ class LocalCachedExhibitionHeadAdapter(
     }
 
     private fun fetch(exhibitionId: Long, flight: CompletableFuture<Entry>, slots: Semaphore) {
+        var loaded: Entry? = null
+        var failure: Exception = IllegalStateException("head read did not finish")
         try {
-            val startedAt = monotonicClockPort.nanoTime()
-            val result = exhibitionHeadQueryRepository.findHead(exhibitionId)
-            val clockOffset = Duration.between(result.databaseNow, clock.instant())
-            headReadMeterBinder.record(monotonicClockPort.nanoTime() - startedAt)
-            viewingStatistics.recordClockOffset(clockOffset)
-            val entry = Entry(
-                head = result.head,
-                confirmedAtNanos = startedAt,
-                clockOffset = clockOffset,
-            )
-            entries.put(exhibitionId, entry)
-            flight.complete(entry)
+            loaded = readHead(exhibitionId)
+            entries.put(exhibitionId, loaded)
         } catch (exception: Exception) {
-            flight.completeExceptionally(exception)
+            failure = exception
         } finally {
             slots.release()
             flights.remove(exhibitionId, flight)
         }
+        if (loaded != null) {
+            flight.complete(loaded)
+        } else {
+            flight.completeExceptionally(failure)
+        }
+    }
+
+    private fun readHead(exhibitionId: Long): Entry {
+        val startedAt = monotonicClockPort.nanoTime()
+        val result = exhibitionHeadQueryRepository.findHead(exhibitionId)
+        val clockOffset = Duration.between(result.databaseNow, clock.instant())
+        headReadMeterBinder.record(monotonicClockPort.nanoTime() - startedAt)
+        viewingStatistics.recordClockOffset(clockOffset)
+        return Entry(head = result.head, confirmedAtNanos = startedAt, clockOffset = clockOffset)
     }
 
     private fun readingOf(entry: Entry, ageNanos: Long): HeadReading {
