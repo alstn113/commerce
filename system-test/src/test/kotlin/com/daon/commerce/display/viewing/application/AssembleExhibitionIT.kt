@@ -6,6 +6,9 @@ import com.daon.commerce.display.viewing.domain.AssemblyTrigger
 import com.daon.commerce.display.viewing.infra.cache.LocalExhibitionSnapshotCache
 import com.daon.commerce.display.viewing.infra.redis.ExhibitionRedisKeys
 import com.daon.commerce.system.support.AbstractDisplayTest
+import com.daon.commerce.system.support.DisplayEnv
+import com.daon.commerce.system.support.Env
+import com.daon.commerce.system.support.Http
 import com.daon.commerce.system.support.SectionFixture
 import com.daon.commerce.system.support.TestClock
 import io.kotest.matchers.shouldBe
@@ -87,6 +90,42 @@ class AssembleExhibitionIT : AbstractDisplayTest() {
         outcome shouldBe AssemblyOutcome.Failed(AssemblyFailure.PRODUCTS_UNAVAILABLE)
         bean(LocalExhibitionSnapshotCache::class.java).find(exhibitionId) shouldBe null
         bean(StringRedisTemplate::class.java).hasKey(ExhibitionRedisKeys.snapshot(exhibitionId)) shouldBe false
+    }
+
+    @Test
+    fun `조립 중에 편집이 커밋되면 같은 서버가 끝난 직후 새 버전을 따라잡아 그 응답이 새 버전이다`() {
+        orderStub.product(1)
+        orderStub.product(2)
+        val exhibitionId = insertExhibition(listOf(SectionFixture(listOf(1))), version = 7)
+        val server = DisplayEnv.startApp(TestClock, Env.url("display_db"), "--display.cache.assembly-deadline=10s")
+        try {
+            val api = Http { DisplayEnv.urlOf(server) }
+            orderStub.holdFirstLookup = CountDownLatch(1)
+            val firstResponse = inBackground { api.get("/display/exhibitions/$exhibitionId") }
+            eventually { orderStub.lookupRequests.size shouldBe 1 }
+
+            api
+                .asAdmin()
+                .put(
+                    "/display/admin/exhibitions/$exhibitionId",
+                    mapOf(
+                        "expectedVersion" to 7,
+                        "title" to "겨울 맞이 기획전",
+                        "startAt" to PAGE_START_TEXT,
+                        "endAt" to PAGE_END_TEXT,
+                        "sections" to listOf(sectionBody(listOf(1, 2))),
+                    ),
+                ).map["version"] shouldBe 8
+            orderStub.holdFirstLookup?.countDown()
+
+            val response = firstResponse.get()
+            response.status shouldBe 200
+            response.map["version"] shouldBe 8
+            response.map["stale"] shouldBe false
+            orderStub.lookupRequests shouldBe listOf(listOf(1L), listOf(1L, 2L))
+        } finally {
+            DisplayEnv.stopApp(server)
+        }
     }
 
     @Test

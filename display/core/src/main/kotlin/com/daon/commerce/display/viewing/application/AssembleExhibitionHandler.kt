@@ -16,6 +16,7 @@ import com.daon.commerce.display.viewing.domain.AssemblyOutcome
 import com.daon.commerce.display.viewing.domain.AssemblyTrigger
 import com.daon.commerce.display.viewing.domain.ExhibitionSnapshot
 import com.daon.commerce.display.viewing.domain.ProductCard
+import com.daon.commerce.display.viewing.domain.SnapshotSaveOutcome
 import org.slf4j.LoggerFactory
 import org.springframework.dao.DataAccessException
 import org.springframework.stereotype.Component
@@ -37,24 +38,20 @@ class AssembleExhibitionHandler(
     private val log = LoggerFactory.getLogger(javaClass)
 
     fun refreshInBackground(exhibitionId: Long, trigger: AssemblyTrigger, minVersion: Long) {
-        assemblyLaneHandler.submit(exhibitionId, trigger, singleFlight = true) { budget ->
-            assembleStored(exhibitionId, minVersion, budget)
+        assemblyLaneHandler.submit(exhibitionId, trigger, minVersion) { requiredVersion, budget ->
+            assembleStored(exhibitionId, requiredVersion, budget)
         }
     }
 
     fun assembleAndWait(exhibitionId: Long, trigger: AssemblyTrigger, minVersion: Long): AssemblyOutcome {
-        val future = assemblyLaneHandler.submit(exhibitionId, trigger, singleFlight = true) { budget ->
-            assembleStored(exhibitionId, minVersion, budget)
+        val future = assemblyLaneHandler.submit(exhibitionId, trigger, minVersion) { requiredVersion, budget ->
+            assembleStored(exhibitionId, requiredVersion, budget)
         }
         return await(future)
     }
 
     override fun check(exhibition: Exhibition): ExhibitionCheckResult {
-        val future = assemblyLaneHandler.submit(
-            exhibition.id,
-            AssemblyTrigger.PUBLISH,
-            singleFlight = false,
-        ) { budget ->
+        val future = assemblyLaneHandler.submitIndependent(exhibition.id, AssemblyTrigger.PUBLISH) { budget ->
             assemble(exhibition, save = false, budget = budget)
         }
         return when (val outcome = await(future)) {
@@ -147,10 +144,11 @@ class AssembleExhibitionHandler(
             observedAt = observedAt,
             softUntil = observedAt.plus(viewingPolicy.softTtl),
         )
-        if (save && !store(snapshot)) {
-            return AssemblyOutcome.Failed(AssemblyFailure.TOO_LARGE)
+        if (!save) {
+            return AssemblyOutcome.Ready(snapshot)
         }
-        return AssemblyOutcome.Ready(snapshot)
+        val stored = store(snapshot) ?: return AssemblyOutcome.Failed(AssemblyFailure.TOO_LARGE)
+        return AssemblyOutcome.Ready(stored)
     }
 
     private fun lookupAll(productIds: List<Long>, budget: AssemblyBudget): List<ProductCard>? {
@@ -164,15 +162,17 @@ class AssembleExhibitionHandler(
         return cards
     }
 
-    private fun store(snapshot: ExhibitionSnapshot): Boolean {
+    private fun store(snapshot: ExhibitionSnapshot): ExhibitionSnapshot? {
         try {
-            exhibitionSnapshotPort.save(snapshot)
+            if (exhibitionSnapshotPort.save(snapshot) == SnapshotSaveOutcome.NEWER_EXISTS) {
+                return exhibitionSnapshotPort.findShared(snapshot.exhibitionId) ?: snapshot
+            }
         } catch (exception: SnapshotTooLargeException) {
             log.error("ALERT exhibition snapshot is too large: {}", exception.message)
-            return false
+            return null
         } catch (exception: DataAccessException) {
             log.warn("shared snapshot write failed: {}", exception.javaClass.simpleName)
         }
-        return true
+        return snapshot
     }
 }

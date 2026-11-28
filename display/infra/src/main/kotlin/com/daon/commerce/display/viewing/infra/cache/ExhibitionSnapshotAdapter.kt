@@ -41,8 +41,16 @@ class ExhibitionSnapshotAdapter(
 
     override fun save(snapshot: ExhibitionSnapshot): SnapshotSaveOutcome {
         val body = redisExhibitionSnapshotStore.encode(snapshot)
-        localExhibitionSnapshotCache.put(snapshot)
-        return redisExhibitionSnapshotStore.save(snapshot, body)
+        val outcome = try {
+            redisExhibitionSnapshotStore.save(snapshot, body)
+        } catch (exception: DataAccessException) {
+            localExhibitionSnapshotCache.put(snapshot)
+            throw exception
+        }
+        if (outcome == SnapshotSaveOutcome.SAVED) {
+            localExhibitionSnapshotCache.put(snapshot)
+        }
+        return outcome
     }
 
     companion object {

@@ -283,6 +283,75 @@ class AssembleExhibitionHandlerTest :
             }
         }
 
+        describe("편집이 겹친 조립") {
+            fun heldAssembly(harness: AssemblyHarness): CompletableFuture<AssemblyOutcome> {
+                harness.productCardPort.gate = CountDownLatch(1)
+                harness.productCardPort.entered = CountDownLatch(1)
+                val outcome = CompletableFuture.supplyAsync {
+                    harness.handler.assembleAndWait(1, AssemblyTrigger.COLD, minVersion = 1)
+                }
+                harness.productCardPort.entered?.await()
+                return outcome
+            }
+
+            it("조립 중에 더 높은 버전을 요구받으면 끝난 직후 한 번 따라잡아 새 값을 낸다") {
+                val harness = harnessWith(listOf(1))
+                val outcome = heldAssembly(harness)
+                harness.exhibitionExists(exhibitionOf(listOf(sectionOf(listOf(1))), version = 8))
+                harness.handler.refreshInBackground(1, AssemblyTrigger.PRIME, minVersion = 8)
+                harness.productCardPort.gate?.countDown()
+
+                outcome.get().shouldBeInstanceOf<AssemblyOutcome.Ready>().snapshot.version shouldBe 8
+                harness.productCardPort.calls.size shouldBe 2
+                harness.snapshotPort.local[1]?.version shouldBe 8
+                harness.statistics.countOf(ViewingMetric.ASSEMBLIES, "cold", "ok") shouldBe 1
+                harness.statistics.countOf(ViewingMetric.ASSEMBLIES, "version", "ok") shouldBe 1
+            }
+
+            it("요구 버전이 이미 채워진 조립 뒤에는 따라잡지 않는다") {
+                val harness = harnessWith(listOf(1))
+                val outcome = heldAssembly(harness)
+                harness.handler.refreshInBackground(1, AssemblyTrigger.PRIME, minVersion = 7)
+                harness.productCardPort.gate?.countDown()
+
+                outcome.get().shouldBeInstanceOf<AssemblyOutcome.Ready>().snapshot.version shouldBe 7
+                harness.productCardPort.calls.size shouldBe 1
+            }
+
+            it("따라잡기가 실패하면 먼저 만든 값을 그대로 낸다") {
+                val harness = harnessWith(listOf(1))
+                val outcome = heldAssembly(harness)
+                harness.exhibitionExists(exhibitionOf(listOf(sectionOf(listOf(1))), version = 8))
+                harness.handler.refreshInBackground(1, AssemblyTrigger.PRIME, minVersion = 8)
+                harness.productCardPort.failOnCall = 2
+                harness.productCardPort.gate?.countDown()
+
+                outcome.get().shouldBeInstanceOf<AssemblyOutcome.Ready>().snapshot.version shouldBe 7
+                harness.productCardPort.calls.size shouldBe 2
+            }
+
+            it("Redis가 더 새 값을 이미 갖고 있으면 그 승자를 채택하고 거부된 값은 로컬에 넣지 않는다") {
+                val harness = harnessWith(listOf(1))
+                val outcome = heldAssembly(harness)
+                val winner = ExhibitionSnapshotFixture.snapshotOf(version = 9, observedAt = harness.clock.instant())
+                harness.snapshotPort.shared[1] = winner
+                harness.productCardPort.gate?.countDown()
+
+                outcome.get() shouldBe AssemblyOutcome.Ready(winner)
+                harness.snapshotPort.local[1] shouldBe winner
+            }
+
+            it("Redis를 못 쓸 때만 조립 결과를 로컬에 둔다") {
+                val harness = harnessWith(listOf(1))
+                harness.snapshotPort.sharedDown = true
+
+                harness.handler.assembleAndWait(1, AssemblyTrigger.COLD, minVersion = 1)
+
+                harness.snapshotPort.local[1]?.version shouldBe 7
+                harness.snapshotPort.shared.isEmpty() shouldBe true
+            }
+        }
+
         describe("공개 검사") {
             it("검사는 카드 수를 주고 값을 저장하지 않으며 커밋 뒤 새 버전으로 게시한다") {
                 val harness = harnessWith(listOf(1, 2))

@@ -13,6 +13,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 
 @Component
 class AssemblyLaneHandler(
@@ -21,7 +22,7 @@ class AssemblyLaneHandler(
     private val viewingStatistics: ViewingStatistics,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
-    private val flights = ConcurrentHashMap<Long, CompletableFuture<AssemblyOutcome>>()
+    private val flights = ConcurrentHashMap<Long, Flight>()
     private val failedAtNanos = ConcurrentHashMap<Long, Long>()
 
     @Volatile private var pausedUntilNanos = monotonicClockPort.nanoTime()
@@ -47,26 +48,65 @@ class AssemblyLaneHandler(
     fun submit(
         exhibitionId: Long,
         trigger: AssemblyTrigger,
-        singleFlight: Boolean,
+        minVersion: Long,
+        task: (Long, AssemblyBudget) -> AssemblyOutcome,
+    ): CompletableFuture<AssemblyOutcome> {
+        var started: Flight? = null
+        val flight = checkNotNull(
+            flights.compute(exhibitionId) { _, current ->
+                if (current == null) {
+                    Flight(minVersion).also { created -> started = created }
+                } else {
+                    current.raise(minVersion)
+                    current
+                }
+            },
+        )
+        val created = started
+        if (created != null) {
+            runFlight(created, exhibitionId, trigger, task, previous = null)
+        }
+        return flight.future
+    }
+
+    fun submitIndependent(
+        exhibitionId: Long,
+        trigger: AssemblyTrigger,
         task: (AssemblyBudget) -> AssemblyOutcome,
     ): CompletableFuture<AssemblyOutcome> {
-        if (!singleFlight) {
-            return enqueue(exhibitionId, trigger, task)
-        }
-        val created = CompletableFuture<AssemblyOutcome>()
-        val existing = flights.putIfAbsent(exhibitionId, created)
-        if (existing != null) {
-            return existing
-        }
-        created.whenComplete { _, _ -> flights.remove(exhibitionId, created) }
-        enqueue(exhibitionId, trigger, task).whenComplete { outcome, failure ->
-            if (failure == null) {
-                created.complete(outcome)
-            } else {
-                created.complete(AssemblyOutcome.Failed(AssemblyFailure.UNEXPECTED))
+        return enqueue(exhibitionId, trigger, task)
+    }
+
+    private fun runFlight(
+        flight: Flight,
+        exhibitionId: Long,
+        trigger: AssemblyTrigger,
+        task: (Long, AssemblyBudget) -> AssemblyOutcome,
+        previous: AssemblyOutcome?,
+    ) {
+        enqueue(exhibitionId, trigger) { budget -> task(flight.startRun(), budget) }
+            .whenComplete { outcome, failure ->
+                val result = if (failure == null) outcome else AssemblyOutcome.Failed(AssemblyFailure.UNEXPECTED)
+                concludeFlight(flight, exhibitionId, task, previous, result)
             }
+    }
+
+    private fun concludeFlight(
+        flight: Flight,
+        exhibitionId: Long,
+        task: (Long, AssemblyBudget) -> AssemblyOutcome,
+        previous: AssemblyOutcome?,
+        result: AssemblyOutcome,
+    ) {
+        val outcome = if (previous != null && result is AssemblyOutcome.Failed) previous else result
+        val remaining = flights.compute(exhibitionId) { _, current ->
+            if (current === flight && previous == null && flight.isBehind(outcome)) current else null
         }
-        return created
+        if (remaining == null) {
+            flight.future.complete(outcome)
+        } else {
+            runFlight(flight, exhibitionId, AssemblyTrigger.VERSION, task, previous = outcome)
+        }
     }
 
     private fun enqueue(
@@ -154,5 +194,26 @@ class AssemblyLaneHandler(
             is AssemblyOutcome.Failed -> if (outcome.failure == AssemblyFailure.EXPIRED) "expired" else "fail"
         }
         viewingStatistics.count(ViewingMetric.ASSEMBLIES, trigger.name.lowercase(), result)
+    }
+
+    private class Flight(requiredVersion: Long) {
+        val future = CompletableFuture<AssemblyOutcome>()
+        private val required = AtomicLong(requiredVersion)
+
+        @Volatile private var usedVersion = requiredVersion
+
+        fun raise(version: Long) {
+            required.accumulateAndGet(version) { current, candidate -> maxOf(current, candidate) }
+        }
+
+        fun startRun(): Long {
+            usedVersion = required.get()
+            return usedVersion
+        }
+
+        fun isBehind(outcome: AssemblyOutcome): Boolean {
+            val needed = required.get()
+            return outcome is AssemblyOutcome.Ready && needed > usedVersion && outcome.snapshot.version < needed
+        }
     }
 }

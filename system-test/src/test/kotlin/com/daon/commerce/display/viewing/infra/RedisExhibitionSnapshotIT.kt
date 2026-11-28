@@ -69,6 +69,17 @@ class RedisExhibitionSnapshotIT : AbstractDisplayTest() {
     }
 
     @Test
+    fun `다른 서버가 먼저 올린 더 높은 버전이 있으면 어댑터는 거부된 낮은 버전을 로컬에 넣지 않는다`() {
+        save(snapshotOf(version = 8))
+
+        adapter.save(snapshotOf(version = 7, observedAt = OBSERVED_AT.plusSeconds(60))) shouldBe
+            SnapshotSaveOutcome.NEWER_EXISTS
+
+        adapter.findLocal(1) shouldBe null
+        store.find(1)?.version shouldBe 8
+    }
+
+    @Test
     fun `공유 값을 읽으면 로컬에도 넣는다`() {
         save(snapshotOf(version = 7))
         adapter.findLocal(1) shouldBe null

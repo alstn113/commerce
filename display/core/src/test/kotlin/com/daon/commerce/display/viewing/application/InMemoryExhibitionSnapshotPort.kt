@@ -26,7 +26,13 @@ class InMemoryExhibitionSnapshotPort : ExhibitionSnapshotPort {
         if (sharedDown) {
             throw QueryTimeoutException("redis is down")
         }
-        return shared[exhibitionId]
+        val found = shared[exhibitionId]
+        if (found != null) {
+            local.merge(exhibitionId, found) { current, candidate ->
+                if (candidate.isNewerThan(current)) candidate else current
+            }
+        }
+        return found
     }
 
     override fun ensureStorable(snapshot: ExhibitionSnapshot) {
@@ -36,13 +42,16 @@ class InMemoryExhibitionSnapshotPort : ExhibitionSnapshotPort {
     }
 
     override fun save(snapshot: ExhibitionSnapshot): SnapshotSaveOutcome {
-        if (tooLarge) {
-            throw SnapshotTooLargeException(snapshot.exhibitionId, bytes = 1)
-        }
-        local[snapshot.exhibitionId] = snapshot
+        ensureStorable(snapshot)
         if (sharedDown) {
+            local[snapshot.exhibitionId] = snapshot
             throw QueryTimeoutException("redis is down")
         }
+        val existing = shared[snapshot.exhibitionId]
+        if (existing != null && !snapshot.isNewerThan(existing)) {
+            return SnapshotSaveOutcome.NEWER_EXISTS
+        }
+        local[snapshot.exhibitionId] = snapshot
         shared[snapshot.exhibitionId] = snapshot
         return SnapshotSaveOutcome.SAVED
     }
