@@ -1,9 +1,9 @@
 package com.daon.commerce.display.viewing.application
 
+import com.daon.commerce.display.exhibition.application.exception.ExhibitionProductsUnavailableException
 import com.daon.commerce.display.exhibition.domain.DisplayStatus
 import com.daon.commerce.display.exhibition.domain.exhibitionOf
 import com.daon.commerce.display.exhibition.domain.sectionOf
-import com.daon.commerce.display.viewing.application.exception.ProductSourceUnavailableException
 import com.daon.commerce.display.viewing.domain.AssemblyFailure
 import com.daon.commerce.display.viewing.domain.AssemblyOutcome
 import com.daon.commerce.display.viewing.domain.AssemblyTrigger
@@ -253,7 +253,7 @@ class AssembleExhibitionHandlerTest :
                 val harness = harnessWith(listOf(1))
                 harness.productCardPort.failOnCall = 1
 
-                shouldThrow<ProductSourceUnavailableException> {
+                shouldThrow<ExhibitionProductsUnavailableException> {
                     harness.handler.check(exhibitionOf(listOf(sectionOf(listOf(1)))))
                 }
             }

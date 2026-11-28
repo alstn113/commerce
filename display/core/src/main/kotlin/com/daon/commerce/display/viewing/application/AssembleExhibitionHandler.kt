@@ -1,5 +1,6 @@
 package com.daon.commerce.display.viewing.application
 
+import com.daon.commerce.display.exhibition.application.exception.ExhibitionProductsUnavailableException
 import com.daon.commerce.display.exhibition.application.port.ExhibitionAssemblyPort
 import com.daon.commerce.display.exhibition.application.port.ExhibitionRepository
 import com.daon.commerce.display.exhibition.domain.DisplayStatus
@@ -60,7 +61,8 @@ class AssembleExhibitionHandler(
 
             is AssemblyOutcome.NotFound -> 0
 
-            is AssemblyOutcome.Failed -> throw ProductSourceUnavailableException("assembly failed: ${outcome.failure}")
+            is AssemblyOutcome.Failed ->
+                throw ExhibitionProductsUnavailableException("assembly failed: ${outcome.failure}")
         }
     }
 

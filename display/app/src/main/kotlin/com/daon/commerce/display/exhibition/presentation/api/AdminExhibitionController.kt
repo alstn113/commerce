@@ -2,10 +2,13 @@ package com.daon.commerce.display.exhibition.presentation.api
 
 import com.daon.commerce.display.exhibition.application.CreateExhibitionService
 import com.daon.commerce.display.exhibition.application.GetAdminExhibitionService
+import com.daon.commerce.display.exhibition.application.ListExhibitionsService
 import com.daon.commerce.display.exhibition.application.dto.GetAdminExhibitionQuery
 import com.daon.commerce.display.exhibition.presentation.api.dto.AdminExhibitionResponse
 import com.daon.commerce.display.exhibition.presentation.api.dto.CreateExhibitionRequest
 import com.daon.commerce.display.exhibition.presentation.api.dto.CreatedExhibitionResponse
+import com.daon.commerce.display.exhibition.presentation.api.dto.ExhibitionListResponse
+import com.daon.commerce.display.exhibition.presentation.api.dto.ListExhibitionsParams
 import jakarta.validation.Valid
 import org.springframework.http.HttpStatus
 import org.springframework.web.bind.annotation.GetMapping
@@ -19,11 +22,17 @@ import org.springframework.web.bind.annotation.RestController
 class AdminExhibitionController(
     private val createExhibitionService: CreateExhibitionService,
     private val getAdminExhibitionService: GetAdminExhibitionService,
+    private val listExhibitionsService: ListExhibitionsService,
 ) {
     @PostMapping("/display/admin/exhibitions")
     @ResponseStatus(HttpStatus.CREATED)
     fun create(@Valid @RequestBody request: CreateExhibitionRequest): CreatedExhibitionResponse {
         return CreatedExhibitionResponse.from(createExhibitionService(request.toCommand()))
+    }
+
+    @GetMapping("/display/admin/exhibitions")
+    fun list(@Valid params: ListExhibitionsParams): ExhibitionListResponse {
+        return ExhibitionListResponse.from(listExhibitionsService(params.toQuery()))
     }
 
     @GetMapping("/display/admin/exhibitions/{exhibitionId}")

@@ -20,7 +20,7 @@ class ViewingConfig {
             queueCapacity = cache.queueCapacity,
             chunkSize = cache.chunkSize,
             headLease = viewingProperties.head.lease,
-            clockTolerance = viewingProperties.clock.tolerance,
+            clockTolerance = viewingProperties.clock.tolerance.takeIf { viewingProperties.clock.checkEnabled },
             maxResponseMaxAge = cache.maxAge,
             primeAhead = cache.primeAhead,
         )

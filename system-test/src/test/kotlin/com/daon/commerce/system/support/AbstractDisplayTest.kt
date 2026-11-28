@@ -28,6 +28,79 @@ abstract class AbstractDisplayTest {
         bean(CircuitBreakerRegistry::class.java).allCircuitBreakers.forEach { circuitBreaker -> circuitBreaker.reset() }
     }
 
+    val adminApi by lazy { displayApi.asAdmin() }
+
+    fun createDraft(startAt: String = PAGE_START_TEXT, endAt: String = PAGE_END_TEXT): Long {
+        val created = adminApi.post(
+            "/display/admin/exhibitions",
+            mapOf("title" to "겨울 맞이 기획전", "startAt" to startAt, "endAt" to endAt),
+        )
+        return (created.map["exhibitionId"] as Number).toLong()
+    }
+
+    fun sectionBody(
+        productIds: List<Long>,
+        title: String = "신상품",
+        status: String = "PUBLISHED",
+        sortOrder: Int = 0,
+        startAt: String = PAGE_START_TEXT,
+        endAt: String = PAGE_END_TEXT,
+    ): Map<String, Any> {
+        return mapOf(
+            "title" to title,
+            "type" to "PRODUCT_LIST",
+            "selectionType" to "MANUAL",
+            "sortOrder" to sortOrder,
+            "status" to status,
+            "startAt" to startAt,
+            "endAt" to endAt,
+            "productIds" to productIds,
+        )
+    }
+
+    fun replace(
+        exhibitionId: Long,
+        expectedVersion: Long,
+        sections: List<Map<String, Any>>,
+        title: String = "겨울 맞이 기획전",
+        endAt: String = PAGE_END_TEXT,
+    ): HttpResult {
+        return adminApi.put(
+            "/display/admin/exhibitions/$exhibitionId",
+            mapOf(
+                "expectedVersion" to expectedVersion,
+                "title" to title,
+                "startAt" to PAGE_START_TEXT,
+                "endAt" to endAt,
+                "sections" to sections,
+            ),
+        )
+    }
+
+    fun publish(exhibitionId: Long, expectedVersion: Long): HttpResult {
+        return adminApi.post(
+            "/display/admin/exhibitions/$exhibitionId/publish",
+            mapOf("expectedVersion" to expectedVersion),
+        )
+    }
+
+    fun withdraw(exhibitionId: Long): HttpResult {
+        return adminApi.post("/display/admin/exhibitions/$exhibitionId/withdraw")
+    }
+
+    fun pageRow(exhibitionId: Long): Map<String, Any> {
+        return displayDatabase
+            .sql("SELECT status, content_version, min_serve_version FROM display_pages WHERE id = ?")
+            .param(exhibitionId)
+            .query { resultSet, _ ->
+                mapOf(
+                    "status" to resultSet.getString("status"),
+                    "version" to resultSet.getLong("content_version"),
+                    "floor" to resultSet.getLong("min_serve_version"),
+                )
+            }.single()
+    }
+
     fun insertExhibition(
         sections: List<SectionFixture>,
         status: String = "PUBLISHED",
@@ -62,6 +135,8 @@ abstract class AbstractDisplayTest {
     }
 
     companion object {
+        const val PAGE_START_TEXT = "2026-11-25T00:00:00Z"
+        const val PAGE_END_TEXT = "2026-12-31T00:00:00Z"
         private const val EVENTUAL_TIMEOUT_SECONDS = 20L
         private const val POLL_INTERVAL_MILLIS = 20L
     }

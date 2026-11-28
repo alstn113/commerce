@@ -1,0 +1,7 @@
+commerce:
+  internal-service-token: test-internal-service-token
+display:
+  cache:
+    assembly-deadline: 5s
+  clock:
+    check-enabled: false

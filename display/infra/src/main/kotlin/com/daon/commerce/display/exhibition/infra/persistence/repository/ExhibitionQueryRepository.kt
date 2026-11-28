@@ -2,6 +2,7 @@ package com.daon.commerce.display.exhibition.infra.persistence.repository
 
 import com.daon.commerce.display.exhibition.domain.DisplayStatus
 import com.daon.commerce.display.exhibition.domain.Exhibition
+import com.daon.commerce.display.exhibition.domain.ExhibitionOutline
 import com.daon.commerce.display.exhibition.domain.ExhibitionSection
 import com.daon.commerce.display.exhibition.domain.SectionType
 import com.daon.commerce.display.exhibition.domain.SelectionType
@@ -35,6 +36,34 @@ class ExhibitionQueryRepository(private val jdbcClient: JdbcClient) {
             version = first.contentVersion,
             minServeVersion = first.minServeVersion,
             sections = sections,
+        )
+    }
+
+    fun findOutlines(before: Long?, size: Int): List<ExhibitionOutline> {
+        return jdbcClient
+            .sql(FIND_OUTLINES_SQL)
+            .params(before ?: Long.MAX_VALUE, size)
+            .query { resultSet, _ -> outlineOf(resultSet) }
+            .list()
+    }
+
+    fun findPublishedStartingBetween(from: Instant, to: Instant): List<ExhibitionOutline> {
+        return jdbcClient
+            .sql(FIND_STARTING_SQL)
+            .params(LocalDateTime.ofInstant(from, ZoneOffset.UTC), LocalDateTime.ofInstant(to, ZoneOffset.UTC))
+            .query { resultSet, _ -> outlineOf(resultSet) }
+            .list()
+    }
+
+    private fun outlineOf(resultSet: ResultSet): ExhibitionOutline {
+        return ExhibitionOutline(
+            id = resultSet.getLong("id"),
+            title = resultSet.getString("title"),
+            status = DisplayStatus.valueOf(resultSet.getString("status")),
+            startAt = resultSet.getObject("start_at", LocalDateTime::class.java).toInstant(ZoneOffset.UTC),
+            endAt = resultSet.getObject("end_at", LocalDateTime::class.java).toInstant(ZoneOffset.UTC),
+            version = resultSet.getLong("content_version"),
+            minServeVersion = resultSet.getLong("min_serve_version"),
         )
     }
 
@@ -100,6 +129,19 @@ class ExhibitionQueryRepository(private val jdbcClient: JdbcClient) {
     }
 
     companion object {
+        private const val FIND_OUTLINES_SQL = """
+            SELECT id, title, status, start_at, end_at, content_version, min_serve_version
+            FROM display_pages
+            WHERE id < ?
+            ORDER BY id DESC
+            LIMIT ?
+        """
+        private const val FIND_STARTING_SQL = """
+            SELECT id, title, status, start_at, end_at, content_version, min_serve_version
+            FROM display_pages
+            WHERE status = 'PUBLISHED' AND start_at > ? AND start_at <= ?
+            ORDER BY start_at, id
+        """
         private const val FIND_WITH_SECTIONS_SQL = """
             SELECT p.id, p.title, p.status, p.start_at, p.end_at, p.content_version, p.min_serve_version,
                    s.id AS section_id, s.type AS section_type, s.selection_type AS selection_type,

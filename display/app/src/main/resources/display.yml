@@ -58,6 +58,7 @@ display:
     max-age: 3s
     prime-ahead: 60s
   clock:
+    check-enabled: true
     tolerance: 1s
   order:
     base-url: http://localhost:8080

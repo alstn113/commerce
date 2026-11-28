@@ -31,7 +31,7 @@ data class ViewingProperties(val head: Head = Head(), val cache: Cache = Cache()
         }
     }
 
-    data class Clock(val tolerance: Duration? = Duration.ofSeconds(1))
+    data class Clock(val checkEnabled: Boolean = true, val tolerance: Duration = Duration.ofSeconds(1))
 
     companion object {
         const val MAX_CHUNK_SIZE = 100
