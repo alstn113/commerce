@@ -16,7 +16,7 @@ import com.daon.commerce.order.outbox.domain.event.OrderEvent
 import com.daon.commerce.order.outbox.domain.event.OrderEventItem
 import com.daon.commerce.order.payment.application.port.PaymentAttemptRepository
 import com.daon.commerce.order.payment.domain.AttemptStatus
-import com.daon.commerce.order.product.application.port.ProductRepository
+import com.daon.commerce.order.product.application.port.SkuRepository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
@@ -26,7 +26,7 @@ import java.time.Instant
 class CancelOrderService(
     private val orderRepository: OrderRepository,
     private val paymentAttemptRepository: PaymentAttemptRepository,
-    private val productRepository: ProductRepository,
+    private val skuRepository: SkuRepository,
     private val pgCancelHandler: PgCancelHandler,
     private val couponOutboxRepository: CouponOutboxRepository,
     private val orderEventRecorder: OrderEventRecorder,
@@ -103,16 +103,20 @@ class CancelOrderService(
             units = chosenUnits,
             now = now,
         )
+        chosenUnits
+            .groupingBy { unit -> unit.skuId }
+            .eachCount()
+            .toSortedMap()
+            .forEach { (skuId, quantity) ->
+                skuRepository.increaseStock(
+                    skuId = skuId,
+                    quantity = quantity,
+                )
+            }
         val canceledQuantities = chosenUnits
             .groupingBy { unit -> unit.productId }
             .eachCount()
             .toSortedMap()
-        canceledQuantities.forEach { (productId, quantity) ->
-            productRepository.increaseStock(
-                productId = productId,
-                quantity = quantity,
-            )
-        }
         val items = orderEventRecorder.itemsOf(
             orderId = command.orderId,
             quantities = canceledQuantities,

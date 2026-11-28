@@ -12,7 +12,7 @@ class ProductTest :
                 name = "애플워치 SE",
                 category = "cat-017",
                 price = 299_000,
-                stock = 10,
+                optionNames = listOf("색상", "사이즈"),
                 status = status,
                 version = 7,
             )
@@ -21,15 +21,30 @@ class ProductTest :
         describe("상품 변경") {
             it("바뀐 값이 없으면 같은 상품을 돌려준다") {
                 product().change(ProductChange()) shouldBe product()
-                product().change(ProductChange(name = "애플워치 SE", price = 299_000)) shouldBe product()
+                product().change(ProductChange(name = "애플워치 SE", optionNames = listOf("색상", "사이즈"))) shouldBe
+                    product()
             }
 
-            it("지정한 값만 바꾸고 재고와 버전은 건드리지 않는다") {
-                val changed = product().change(ProductChange(price = 250_000, category = "cat-018"))
+            it("지정한 값만 바꾸고 대표가와 버전은 건드리지 않는다") {
+                val changed = product().change(ProductChange(name = "애플워치 SE2", category = "cat-018"))
 
-                changed shouldBe product().copy(price = 250_000, category = "cat-018")
-                changed.stock shouldBe 10
+                changed shouldBe product().copy(name = "애플워치 SE2", category = "cat-018")
+                changed.price shouldBe 299_000
                 changed.version shouldBe 7
+            }
+
+            it("옵션 축 이름은 개수를 지켜 바꾼다") {
+                product().change(ProductChange(optionNames = listOf("컬러", "크기"))).optionNames shouldBe
+                    listOf("컬러", "크기")
+                shouldThrow<IllegalArgumentException> { product().change(ProductChange(optionNames = listOf("컬러"))) }
+                shouldThrow<IllegalArgumentException> {
+                    product().change(ProductChange(optionNames = listOf("컬러", " ")))
+                }
+                shouldThrow<IllegalArgumentException> {
+                    product().change(
+                        ProductChange(optionNames = listOf("컬", "가".repeat(Product.MAX_OPTION_NAME_LENGTH + 1))),
+                    )
+                }
             }
 
             it("판매중지와 판매중은 서로 오갈 수 있다") {
@@ -43,11 +58,11 @@ class ProductTest :
                 val deleted = product().change(ProductChange(status = ProductStatus.DELETED))
                 deleted.isDeleted shouldBe true
 
-                shouldThrow<IllegalStateException> { deleted.change(ProductChange(price = 1_000)) }
+                shouldThrow<IllegalStateException> { deleted.change(ProductChange(name = "새 이름")) }
                 shouldThrow<IllegalStateException> { deleted.change(ProductChange(status = ProductStatus.ON_SALE)) }
             }
 
-            it("이름·카테고리·가격이 규칙을 어기면 바꾸지 않는다") {
+            it("이름·카테고리가 규칙을 어기면 바꾸지 않는다") {
                 shouldThrow<IllegalArgumentException> { product().change(ProductChange(name = " ")) }
                 shouldThrow<IllegalArgumentException> {
                     product().change(ProductChange(name = "가".repeat(Product.MAX_NAME_LENGTH + 1)))
@@ -55,7 +70,6 @@ class ProductTest :
                 shouldThrow<IllegalArgumentException> {
                     product().change(ProductChange(category = "c".repeat(Product.MAX_CATEGORY_LENGTH + 1)))
                 }
-                shouldThrow<IllegalArgumentException> { product().change(ProductChange(price = 0)) }
             }
         }
 

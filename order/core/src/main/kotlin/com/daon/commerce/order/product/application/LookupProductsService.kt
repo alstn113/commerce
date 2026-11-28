@@ -9,10 +9,11 @@ import org.springframework.stereotype.Service
 class LookupProductsService(
     private val productRepository: ProductRepository,
     private val productReadLimitHandler: ProductReadLimitHandler,
+    private val productResultHandler: ProductResultHandler,
 ) {
     operator fun invoke(query: LookupProductsQuery): List<ProductResult> {
         return productReadLimitHandler.runLookup {
-            productRepository.findAll(query.productIds.distinct()).map { product -> ProductResult.from(product) }
+            productResultHandler.resultsOf(productRepository.findAll(query.productIds.distinct()))
         }
     }
 }

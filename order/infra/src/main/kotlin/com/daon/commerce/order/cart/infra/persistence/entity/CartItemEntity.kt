@@ -12,6 +12,6 @@ class CartItemEntity(
     @Id
     var userId: Long,
     @Id
-    var productId: Long,
+    var skuId: Long,
     var quantity: Int,
 )

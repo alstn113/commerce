@@ -1,7 +1,9 @@
 package com.daon.commerce.order.product.presentation.api.dto
 
 import com.daon.commerce.order.product.application.dto.CreateProductCommand
+import com.daon.commerce.order.product.application.dto.NewSku
 import com.daon.commerce.order.product.domain.Product
+import com.daon.commerce.order.product.domain.Sku
 import jakarta.validation.constraints.Max
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Positive
@@ -16,6 +18,7 @@ data class CreateProductRequest(
     @field:Max(Product.MAX_PRICE)
     val price: Long,
     @field:PositiveOrZero
+    @field:Max(Sku.MAX_STOCK.toLong())
     val stock: Int,
     @field:NotBlank
     @field:Size(max = Product.MAX_CATEGORY_LENGTH)
@@ -24,9 +27,8 @@ data class CreateProductRequest(
     fun toCommand(): CreateProductCommand {
         return CreateProductCommand(
             name = name,
-            price = price,
-            stock = stock,
             category = category,
+            skus = listOf(NewSku(price = price, stock = stock)),
         )
     }
 }

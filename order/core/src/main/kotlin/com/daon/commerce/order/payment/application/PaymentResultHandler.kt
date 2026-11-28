@@ -108,7 +108,7 @@ class PaymentResultHandler(
         )
         cartRepository.removePurchased(
             userId = order.userId,
-            quantities = orderedQuantities,
+            quantities = orderRepository.orderedSkuQuantities(order.id),
         )
     }
 

@@ -17,10 +17,10 @@ data class ProductEventMessage(
             return ProductEventMessage(
                 type = ProductEventType.of(event),
                 eventId = eventId,
-                productId = event.product.id,
-                version = event.product.version,
+                productId = event.snapshot.product.id,
+                version = event.snapshot.product.version,
                 occurredAt = occurredAt,
-                data = ProductSnapshotMessage.from(event.product),
+                data = ProductSnapshotMessage.from(event.snapshot),
             )
         }
     }

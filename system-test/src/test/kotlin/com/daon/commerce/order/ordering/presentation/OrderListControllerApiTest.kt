@@ -295,7 +295,8 @@ class OrderListControllerApiTest : AbstractApiTest() {
         unitBodies.map { unit -> unit["canceled"] } shouldBe listOf(false, false)
         @Suppress("UNCHECKED_CAST")
         val itemBody = (body["items"] as List<Map<String, Any?>>).single()
-        itemBody.keys shouldBe setOf("itemId", "productId", "productName", "unitPrice", "quantity")
+        itemBody.keys shouldBe
+            setOf("itemId", "skuId", "productId", "productName", "optionSummary", "unitPrice", "quantity")
         (itemBody["productId"] as Number).toLong() shouldBe productId
         itemBody["productName"] shouldBe "상세 상품"
         itemBody["unitPrice"] shouldBe 10_000

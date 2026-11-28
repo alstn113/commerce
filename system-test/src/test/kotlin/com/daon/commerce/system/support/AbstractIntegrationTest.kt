@@ -35,6 +35,8 @@ import com.daon.commerce.order.product.application.ChangeProductService
 import com.daon.commerce.order.product.application.CreateProductService
 import com.daon.commerce.order.product.application.RelayProductEventsService
 import com.daon.commerce.order.product.application.dto.CreateProductCommand
+import com.daon.commerce.order.product.application.dto.CreatedProductResult
+import com.daon.commerce.order.product.application.dto.NewSku
 import com.daon.commerce.order.reconciliation.application.ReconcilePaymentsService
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import io.kotest.assertions.withClue
@@ -157,6 +159,7 @@ abstract class AbstractIntegrationTest {
 
     companion object {
         private const val ORDER_ID_RANGE = 1_000_000L
+        private const val SKU_ID_BASE = 5_000_000L
         private const val RELAY_ROUNDS = 50
         private const val COUPON_RESULT_PARTITIONS = 3
         private const val FAR_FUTURE_SECONDS = 86_400L
@@ -187,6 +190,7 @@ abstract class AbstractIntegrationTest {
         orderDatabase
             .sql("ALTER TABLE orders AUTO_INCREMENT = ${orderIdBase.addAndGet(ORDER_ID_RANGE)}")
             .update()
+        orderDatabase.sql("ALTER TABLE skus AUTO_INCREMENT = $SKU_ID_BASE").update()
         DataCleaner.clean(Env.notificationDatabase)
         DataCleaner.clean(Env.couponDatabase)
         DataCleaner.clean(Env.userDatabase)
@@ -213,11 +217,32 @@ abstract class AbstractIntegrationTest {
         return createProductService(
             CreateProductCommand(
                 name = name,
-                price = price,
-                stock = stock,
                 category = category,
+                skus = listOf(NewSku(price = price, stock = stock)),
+            ),
+        ).productId
+    }
+
+    fun productWithSkus(
+        skus: List<NewSku>,
+        optionNames: List<String> = listOf("색상", "사이즈"),
+        name: String = "옵션 상품",
+    ): CreatedProductResult {
+        return createProductService(
+            CreateProductCommand(
+                name = name,
+                skus = skus,
+                optionNames = optionNames,
             ),
         )
+    }
+
+    fun skuOf(productId: Long): Long {
+        return orderDatabase
+            .sql("SELECT MIN(id) FROM skus WHERE product_id = ?")
+            .param(productId)
+            .query(Long::class.java)
+            .single()
     }
 
     fun orderOf(userId: Long, vararg lines: Pair<Long, Int>): Long {
@@ -225,7 +250,7 @@ abstract class AbstractIntegrationTest {
             addCartItemService(
                 AddCartItemCommand(
                     userId = userId,
-                    productId = productId,
+                    skuId = skuOf(productId),
                     quantity = quantity,
                 ),
             )
@@ -628,8 +653,16 @@ abstract class AbstractIntegrationTest {
 
     fun stock(productId: Long): Int {
         return orderDatabase
-            .sql("SELECT stock FROM products WHERE id = ?")
+            .sql("SELECT COALESCE(SUM(stock), 0) FROM skus WHERE product_id = ?")
             .param(productId)
+            .query(Int::class.java)
+            .single()
+    }
+
+    fun skuStock(skuId: Long): Int {
+        return orderDatabase
+            .sql("SELECT stock FROM skus WHERE id = ?")
+            .param(skuId)
             .query(Int::class.java)
             .single()
     }

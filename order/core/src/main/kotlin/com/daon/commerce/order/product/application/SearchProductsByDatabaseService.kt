@@ -10,18 +10,21 @@ import org.springframework.stereotype.Service
 class SearchProductsByDatabaseService(
     private val productRepository: ProductRepository,
     private val productReadLimitHandler: ProductReadLimitHandler,
+    private val productResultHandler: ProductResultHandler,
 ) {
     operator fun invoke(query: SearchProductsQuery): ProductPageResult {
         val found = productReadLimitHandler.runSearch {
-            productRepository.searchOnSale(
-                ProductSearchCondition(
-                    keyword = query.keyword,
-                    strategy = query.strategy,
-                    category = query.category,
-                    minPrice = query.minPrice,
-                    maxPrice = query.maxPrice,
-                    before = query.before,
-                    limit = query.size + 1,
+            productResultHandler.resultsOf(
+                productRepository.searchOnSale(
+                    ProductSearchCondition(
+                        keyword = query.keyword,
+                        strategy = query.strategy,
+                        category = query.category,
+                        minPrice = query.minPrice,
+                        maxPrice = query.maxPrice,
+                        before = query.before,
+                        limit = query.size + 1,
+                    ),
                 ),
             )
         }

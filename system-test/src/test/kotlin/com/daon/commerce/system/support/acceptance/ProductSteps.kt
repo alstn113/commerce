@@ -1,6 +1,7 @@
 package com.daon.commerce.system.support.acceptance
 
 import com.daon.commerce.order.product.application.dto.CreateProductCommand
+import com.daon.commerce.order.product.application.dto.NewSku
 import com.daon.commerce.system.support.AbstractAcceptanceTest
 
 class ProductSteps(private val acceptanceTest: AbstractAcceptanceTest) {
@@ -8,10 +9,9 @@ class ProductSteps(private val acceptanceTest: AbstractAcceptanceTest) {
         return acceptanceTest.createProductService(
             CreateProductCommand(
                 name = "상품$price",
-                price = price,
-                stock = stock,
+                skus = listOf(NewSku(price = price, stock = stock)),
             ),
-        )
+        ).productId
     }
 
     fun stock(productId: Long): Int {

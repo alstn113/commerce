@@ -37,14 +37,14 @@ class PlaceOrderServiceIT : AbstractIntegrationTest() {
         addCartItemService(
             AddCartItemCommand(
                 userId = 1,
-                productId = productId,
+                skuId = skuOf(productId),
                 quantity = 1,
             ),
         )
         addCartItemService(
             AddCartItemCommand(
                 userId = 1,
-                productId = productId,
+                skuId = skuOf(productId),
                 quantity = 2,
             ),
         )
@@ -52,7 +52,7 @@ class PlaceOrderServiceIT : AbstractIntegrationTest() {
         changeCartItemQuantityService(
             ChangeCartItemQuantityCommand(
                 userId = 1,
-                productId = productId,
+                skuId = skuOf(productId),
                 quantity = 2,
             ),
         )
@@ -75,14 +75,14 @@ class PlaceOrderServiceIT : AbstractIntegrationTest() {
         addCartItemService(
             AddCartItemCommand(
                 userId = 1,
-                productId = productId,
+                skuId = skuOf(productId),
                 quantity = 1,
             ),
         )
         changeCartItemQuantityService(
             ChangeCartItemQuantityCommand(
                 userId = 1,
-                productId = productId,
+                skuId = skuOf(productId),
                 quantity = 0,
             ),
         )
@@ -98,7 +98,7 @@ class PlaceOrderServiceIT : AbstractIntegrationTest() {
             addCartItemService(
                 AddCartItemCommand(
                     userId = userId,
-                    productId = productId,
+                    skuId = skuOf(productId),
                     quantity = 1,
                 ),
             )
@@ -127,14 +127,14 @@ class PlaceOrderServiceIT : AbstractIntegrationTest() {
         addCartItemService(
             AddCartItemCommand(
                 userId = 1,
-                productId = inStockProductId,
+                skuId = skuOf(inStockProductId),
                 quantity = 1,
             ),
         )
         addCartItemService(
             AddCartItemCommand(
                 userId = 1,
-                productId = soldOutProductId,
+                skuId = skuOf(soldOutProductId),
                 quantity = 1,
             ),
         )
@@ -151,14 +151,14 @@ class PlaceOrderServiceIT : AbstractIntegrationTest() {
         addCartItemService(
             AddCartItemCommand(
                 userId = 1,
-                productId = firstProductId,
+                skuId = skuOf(firstProductId),
                 quantity = 3,
             ),
         )
         addCartItemService(
             AddCartItemCommand(
                 userId = 1,
-                productId = secondProductId,
+                skuId = skuOf(secondProductId),
                 quantity = 1,
             ),
         )
@@ -166,7 +166,7 @@ class PlaceOrderServiceIT : AbstractIntegrationTest() {
         addCartItemService(
             AddCartItemCommand(
                 userId = 1,
-                productId = firstProductId,
+                skuId = skuOf(firstProductId),
                 quantity = 1,
             ),
         )
@@ -189,7 +189,7 @@ class PlaceOrderServiceIT : AbstractIntegrationTest() {
         addCartItemService(
             AddCartItemCommand(
                 userId = 1,
-                productId = productId,
+                skuId = skuOf(productId),
                 quantity = 2,
             ),
         )
@@ -207,7 +207,7 @@ class PlaceOrderServiceIT : AbstractIntegrationTest() {
         addCartItemService(
             AddCartItemCommand(
                 userId = 1,
-                productId = productId,
+                skuId = skuOf(productId),
                 quantity = 1,
             ),
         )
@@ -227,7 +227,7 @@ class PlaceOrderServiceIT : AbstractIntegrationTest() {
         addCartItemService(
             AddCartItemCommand(
                 userId = 1,
-                productId = productId,
+                skuId = skuOf(productId),
                 quantity = 2,
             ),
         )
@@ -250,7 +250,7 @@ class PlaceOrderServiceIT : AbstractIntegrationTest() {
                 addCartItemService(
                     AddCartItemCommand(
                         userId = reorderingUserId,
-                        productId = secondProductId,
+                        skuId = skuOf(secondProductId),
                         quantity = 1,
                     ),
                 )
@@ -259,21 +259,21 @@ class PlaceOrderServiceIT : AbstractIntegrationTest() {
                 addCartItemService(
                     AddCartItemCommand(
                         userId = reorderingUserId,
-                        productId = firstProductId,
+                        skuId = skuOf(firstProductId),
                         quantity = 1,
                     ),
                 )
                 addCartItemService(
                     AddCartItemCommand(
                         userId = reorderingUserId + 1,
-                        productId = firstProductId,
+                        skuId = skuOf(firstProductId),
                         quantity = 1,
                     ),
                 )
                 addCartItemService(
                     AddCartItemCommand(
                         userId = reorderingUserId + 1,
-                        productId = secondProductId,
+                        skuId = skuOf(secondProductId),
                         quantity = 1,
                     ),
                 )
@@ -302,7 +302,7 @@ class PlaceOrderServiceIT : AbstractIntegrationTest() {
         addCartItemService(
             AddCartItemCommand(
                 userId = 2,
-                productId = productId,
+                skuId = skuOf(productId),
                 quantity = 1,
             ),
         )
@@ -385,7 +385,7 @@ class PlaceOrderServiceIT : AbstractIntegrationTest() {
         addCartItemService(
             AddCartItemCommand(
                 userId = 1,
-                productId = productId,
+                skuId = skuOf(productId),
                 quantity = 1,
             ),
         )
@@ -407,7 +407,7 @@ class PlaceOrderServiceIT : AbstractIntegrationTest() {
         addCartItemService(
             AddCartItemCommand(
                 userId = 1,
-                productId = productId,
+                skuId = skuOf(productId),
                 quantity = 1,
             ),
         )
@@ -465,7 +465,7 @@ class PlaceOrderServiceIT : AbstractIntegrationTest() {
         addCartItemService(
             AddCartItemCommand(
                 userId = 1,
-                productId = productId,
+                skuId = skuOf(productId),
                 quantity = 2,
             ),
         )
@@ -486,7 +486,7 @@ class PlaceOrderServiceIT : AbstractIntegrationTest() {
         }
         changing.await()
         val placing = pool.submit<Long> { placeOrderService(PlaceOrderCommand(userId = 1)) }
-        eventually(10_000) { (lockWaiters("products") > 0) shouldBe true }
+        eventually(10_000) { (lockWaiters("skus") > 0) shouldBe true }
         commit.countDown()
 
         changed.get(30, TimeUnit.SECONDS)
@@ -502,7 +502,7 @@ class PlaceOrderServiceIT : AbstractIntegrationTest() {
         addCartItemService(
             AddCartItemCommand(
                 userId = 1,
-                productId = productId,
+                skuId = skuOf(productId),
                 quantity = 2,
             ),
         )
@@ -525,7 +525,7 @@ class PlaceOrderServiceIT : AbstractIntegrationTest() {
         changing.await()
         val placing = pool.submit<Long> { placeOrderService(PlaceOrderCommand(userId = 1)) }
         val orderId = try {
-            eventually(10_000) { (lockWaiters("products") > 0) shouldBe true }
+            eventually(10_000) { (lockWaiters("skus") > 0) shouldBe true }
             commit.countDown()
             changed.get(30, TimeUnit.SECONDS)
             placing.get(30, TimeUnit.SECONDS)
@@ -568,7 +568,7 @@ class PlaceOrderServiceIT : AbstractIntegrationTest() {
         addCartItemService(
             AddCartItemCommand(
                 userId = 1,
-                productId = productId,
+                skuId = skuOf(productId),
                 quantity = 1,
             ),
         )
@@ -590,7 +590,7 @@ class PlaceOrderServiceIT : AbstractIntegrationTest() {
         suspending.await()
         val placing = pool.submit<Long> { placeOrderService(PlaceOrderCommand(userId = 1)) }
         val placingFailure = try {
-            eventually(10_000) { (lockWaiters("products") > 0) shouldBe true }
+            eventually(10_000) { (lockWaiters("skus") > 0) shouldBe true }
             commit.countDown()
             suspended.get(30, TimeUnit.SECONDS)
             runCatching { placing.get(30, TimeUnit.SECONDS) }.exceptionOrNull()

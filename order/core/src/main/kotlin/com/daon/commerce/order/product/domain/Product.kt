@@ -5,7 +5,7 @@ data class Product(
     val name: String,
     val category: String,
     val price: Long,
-    val stock: Int,
+    val optionNames: List<String>,
     val status: ProductStatus,
     val version: Long,
 ) {
@@ -25,11 +25,18 @@ data class Product(
         change.category?.let { newCategory ->
             require(newCategory.isNotBlank() && newCategory.length <= MAX_CATEGORY_LENGTH)
         }
-        change.price?.let { newPrice -> require(newPrice in 1..MAX_PRICE) }
+        change.optionNames?.let { newOptionNames ->
+            require(newOptionNames.size == optionNames.size)
+            require(
+                newOptionNames.all { optionName ->
+                    optionName.isNotBlank() && optionName.length <= MAX_OPTION_NAME_LENGTH
+                },
+            )
+        }
         return copy(
             name = change.name ?: name,
             category = change.category ?: category,
-            price = change.price ?: price,
+            optionNames = change.optionNames ?: optionNames,
             status = change.status ?: status,
         )
     }
@@ -38,6 +45,8 @@ data class Product(
         const val MAX_NAME_LENGTH = 100
         const val MAX_PRICE = 100_000_000L
         const val MAX_CATEGORY_LENGTH = 40
+        const val MAX_OPTION_NAME_LENGTH = 20
+        const val MAX_OPTION_AXES = 2
         const val DEFAULT_CATEGORY = "uncategorized"
     }
 }

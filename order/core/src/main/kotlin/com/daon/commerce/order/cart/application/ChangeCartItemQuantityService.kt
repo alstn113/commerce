@@ -10,13 +10,13 @@ class ChangeCartItemQuantityService(private val cartRepository: CartRepository) 
         if (command.quantity <= 0) {
             cartRepository.remove(
                 userId = command.userId,
-                productId = command.productId,
+                skuId = command.skuId,
             )
             return
         }
         cartRepository.setQuantity(
             userId = command.userId,
-            productId = command.productId,
+            skuId = command.skuId,
             quantity = command.quantity,
         )
     }

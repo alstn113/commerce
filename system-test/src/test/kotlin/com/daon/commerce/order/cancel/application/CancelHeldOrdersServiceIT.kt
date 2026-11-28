@@ -1,8 +1,12 @@
 package com.daon.commerce.order.cancel.application
 
 import com.daon.commerce.order.cancel.application.dto.CancelOrderCommand
+import com.daon.commerce.order.cart.application.dto.AddCartItemCommand
 import com.daon.commerce.order.common.domain.CancelFault
+import com.daon.commerce.order.ordering.application.dto.OrderQuery
+import com.daon.commerce.order.ordering.application.dto.PlaceOrderCommand
 import com.daon.commerce.order.outbox.domain.CouponCommandType
+import com.daon.commerce.order.product.application.dto.NewSku
 import com.daon.commerce.system.support.AbstractIntegrationTest
 import com.daon.commerce.system.support.TestClock
 import io.kotest.matchers.shouldBe
@@ -171,6 +175,52 @@ class CancelHeldOrdersServiceIT : AbstractIntegrationTest() {
         listed.canceledUnitCount shouldBe 3
         listed.canceledAmount shouldBe 27_000L
         listed.paidAmount shouldBe 27_000L
+    }
+
+    @Test
+    fun `일부 취소 뒤 보류된 주문의 승인 취소는 남은 수량의 SKU로만 재고를 돌려준다`() {
+        val created = productWithSkus(
+            listOf(
+                NewSku(price = 10_000, stock = 5, firstOptionValue = "빨강", secondOptionValue = "M"),
+                NewSku(price = 10_000, stock = 5, firstOptionValue = "파랑", secondOptionValue = "M"),
+            ),
+        )
+        val (redMedium, blueMedium) = created.skuIds
+        addCartItemService(AddCartItemCommand(userId = 1, skuId = redMedium, quantity = 1))
+        addCartItemService(AddCartItemCommand(userId = 1, skuId = blueMedium, quantity = 2))
+        val orderId = placeOrderService(PlaceOrderCommand(userId = 1))
+        val userCouponId = issued(
+            templateId = template(value = 3_000),
+            userId = 1,
+        )
+        faultyCouponCommandPublisher.fail(CouponCommandType.CONFIRM)
+        pay(
+            orderId = orderId,
+            userId = 1,
+            userCouponId = userCouponId,
+        )
+        relayAll()
+        val redItemId = getOrderService(OrderQuery(orderId = orderId)).items.single { item -> item.skuId == redMedium }
+        cancelOrderService(
+            CancelOrderCommand(
+                orderId = orderId,
+                userId = 1,
+                quantities = mapOf(redItemId.itemId to 1),
+                fault = CancelFault.CUSTOMER,
+            ),
+        )
+        skuStock(redMedium) shouldBe 5
+        skuStock(blueMedium) shouldBe 3
+        replaceConfirmDiscount(1)
+        TestClock.advance(Duration.ofMinutes(1))
+        relayAll()
+        orderStatus(orderId) shouldBe "HOLD"
+
+        cancelHeldOrdersService()
+
+        orderStatus(orderId) shouldBe "CANCELED"
+        skuStock(redMedium) shouldBe 5
+        skuStock(blueMedium) shouldBe 5
     }
 
     private fun replaceConfirmDiscount(discountAmount: Long) {

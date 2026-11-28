@@ -10,10 +10,13 @@ import org.springframework.transaction.annotation.Transactional
 class DeleteProductService(private val productChangeHandler: ProductChangeHandler) {
     @Transactional
     operator fun invoke(command: DeleteProductCommand) {
-        productChangeHandler.change(
+        val before = productChangeHandler.lock(
             productId = command.productId,
-            expectedVersion = null,
-            change = ProductChange(status = ProductStatus.DELETED),
+            expectedVersion = command.expectedVersion,
+        )
+        productChangeHandler.save(
+            before = before,
+            after = before.withProductChange(ProductChange(status = ProductStatus.DELETED)),
         )
     }
 }

@@ -1,25 +1,45 @@
 -- 왜: 외래 키를 두지 않습니다. 자식 행을 쓸 때 부모 행에 공유 잠금이 걸려 주문, 결제 시도, 상품 순서의 잠금이 어긋납니다
 CREATE TABLE products (
-    id         BIGINT AUTO_INCREMENT PRIMARY KEY,
-    name       VARCHAR(100) NOT NULL,
-    category   VARCHAR(40)  NOT NULL DEFAULT 'uncategorized',
-    price      BIGINT       NOT NULL,
-    stock      INT          NOT NULL,
-    status     VARCHAR(10)  NOT NULL DEFAULT 'ON_SALE',
-    version    BIGINT       NOT NULL DEFAULT 1,
-    updated_at DATETIME(6)  NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
-    CONSTRAINT chk_products_price CHECK (price > 0),
-    CONSTRAINT chk_products_stock CHECK (stock >= 0),
+    id                    BIGINT AUTO_INCREMENT PRIMARY KEY,
+    name                  VARCHAR(100) NOT NULL,
+    category              VARCHAR(40)  NOT NULL DEFAULT 'uncategorized',
+    representative_amount BIGINT       NOT NULL,
+    first_option_name     VARCHAR(20)  NULL,
+    second_option_name    VARCHAR(20)  NULL,
+    status                VARCHAR(10)  NOT NULL DEFAULT 'ON_SALE',
+    version               BIGINT       NOT NULL DEFAULT 1,
+    updated_at            DATETIME(6)  NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    CONSTRAINT chk_products_representative_amount CHECK (representative_amount > 0),
+    CONSTRAINT chk_products_option_names CHECK (first_option_name IS NOT NULL OR second_option_name IS NULL),
     KEY idx_products_status_id (status, id),
     KEY idx_products_status_category_id (status, category, id),
     FULLTEXT KEY ft_products_name (name) WITH PARSER ngram
 );
 
+CREATE TABLE skus (
+    id                  BIGINT AUTO_INCREMENT PRIMARY KEY,
+    product_id          BIGINT      NOT NULL,
+    first_option_value  VARCHAR(40) NOT NULL DEFAULT '',
+    second_option_value VARCHAR(40) NOT NULL DEFAULT '',
+    price_amount        BIGINT      NOT NULL,
+    stock               INT         NOT NULL,
+    status              VARCHAR(10) NOT NULL DEFAULT 'ON_SALE',
+    product_status      VARCHAR(10) NOT NULL,
+    updated_at          DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    CONSTRAINT chk_skus_price_amount CHECK (price_amount BETWEEN 1 AND 100000000),
+    CONSTRAINT chk_skus_stock CHECK (stock BETWEEN 0 AND 10000000),
+    CONSTRAINT chk_skus_options CHECK (first_option_value <> '' OR second_option_value = ''),
+    UNIQUE KEY uk_skus_product_id_first_option_value_second_option_value (
+        product_id, first_option_value, second_option_value
+    )
+);
+
 CREATE TABLE cart_items (
-    user_id    BIGINT NOT NULL,
-    product_id BIGINT NOT NULL,
-    quantity   INT    NOT NULL,
-    PRIMARY KEY (user_id, product_id)
+    user_id  BIGINT NOT NULL,
+    sku_id   BIGINT NOT NULL,
+    quantity INT    NOT NULL,
+    PRIMARY KEY (user_id, sku_id),
+    CONSTRAINT chk_cart_items_quantity CHECK (quantity >= 0)
 );
 
 CREATE TABLE orders (
@@ -50,13 +70,16 @@ CREATE TABLE orders (
 );
 
 CREATE TABLE order_items (
-    id           BIGINT AUTO_INCREMENT PRIMARY KEY,
-    order_id     BIGINT       NOT NULL,
-    product_id   BIGINT       NOT NULL,
-    product_name VARCHAR(100) NOT NULL,
-    unit_price   BIGINT       NOT NULL,
-    quantity     INT          NOT NULL,
+    id             BIGINT AUTO_INCREMENT PRIMARY KEY,
+    order_id       BIGINT       NOT NULL,
+    sku_id         BIGINT       NOT NULL,
+    product_id     BIGINT       NOT NULL,
+    product_name   VARCHAR(100) NOT NULL,
+    option_summary VARCHAR(128) NOT NULL DEFAULT '',
+    unit_price     BIGINT       NOT NULL,
+    quantity       INT          NOT NULL,
     CONSTRAINT chk_order_items_quantity CHECK (quantity > 0),
+    CONSTRAINT chk_order_items_unit_price CHECK (unit_price > 0),
     KEY idx_order_items_order_id (order_id)
 );
 
@@ -64,11 +87,15 @@ CREATE TABLE order_units (
     id              BIGINT AUTO_INCREMENT PRIMARY KEY,
     order_id        BIGINT      NOT NULL,
     item_id         BIGINT      NOT NULL,
+    sku_id          BIGINT      NOT NULL,
     product_id      BIGINT      NOT NULL,
     unit_price      BIGINT      NOT NULL,
     discount_amount BIGINT      NOT NULL DEFAULT 0,
     paid_amount     BIGINT      NOT NULL,
     canceled_at     DATETIME(6) NULL,
+    CONSTRAINT chk_order_units_amounts CHECK (
+        unit_price > 0 AND discount_amount >= 0 AND paid_amount >= 0 AND paid_amount + discount_amount = unit_price
+    ),
     KEY idx_order_units_order_id (order_id),
     KEY idx_order_units_canceled_at (canceled_at)
 );

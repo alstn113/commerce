@@ -1,8 +1,8 @@
 package com.daon.commerce.order.ordering.application.port
 
-import com.daon.commerce.order.cart.application.dto.CartLine
 import com.daon.commerce.order.common.domain.CancelFault
 import com.daon.commerce.order.ordering.application.dto.HeldOrder
+import com.daon.commerce.order.ordering.application.dto.OrderLine
 import com.daon.commerce.order.ordering.application.dto.OrderListItemResult
 import com.daon.commerce.order.ordering.application.dto.OrderResult
 import com.daon.commerce.order.ordering.application.dto.PaidOrder
@@ -16,7 +16,7 @@ interface OrderRepository {
         userId: Long,
         total: Long,
         payDeadline: Instant,
-        lines: List<CartLine>,
+        lines: List<OrderLine>,
         now: Instant,
     ): Long
 
@@ -59,6 +59,8 @@ interface OrderRepository {
     fun supersede(orderId: Long): Boolean
 
     fun orderedQuantities(orderId: Long): Map<Long, Int>
+
+    fun orderedSkuQuantities(orderId: Long): Map<Long, Int>
 
     fun findHeldIds(): List<Long>
 

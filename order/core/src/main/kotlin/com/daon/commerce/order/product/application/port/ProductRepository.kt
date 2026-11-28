@@ -8,8 +8,8 @@ interface ProductRepository {
     fun create(
         name: String,
         category: String,
+        optionNames: List<String>,
         price: Long,
-        stock: Int,
         now: Instant,
     ): Product
 
@@ -26,12 +26,4 @@ interface ProductRepository {
     fun scan(afterId: Long, limit: Int): List<Product>
 
     fun searchOnSale(condition: ProductSearchCondition): List<Product>
-
-    fun decreaseStock(productId: Long, quantity: Int): Boolean
-
-    fun increaseStock(productId: Long, quantity: Int)
-
-    fun lockAll(productIds: Collection<Long>): List<Product>
-
-    fun stockOf(productIds: Collection<Long>): Map<Long, Int>
 }

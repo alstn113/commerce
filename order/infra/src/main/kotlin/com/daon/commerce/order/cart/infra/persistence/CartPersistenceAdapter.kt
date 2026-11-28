@@ -1,5 +1,6 @@
 package com.daon.commerce.order.cart.infra.persistence
 
+import com.daon.commerce.order.cart.application.dto.CartEntry
 import com.daon.commerce.order.cart.application.dto.CartLine
 import com.daon.commerce.order.cart.application.port.CartRepository
 import com.daon.commerce.order.cart.infra.persistence.repository.CartItemJpaRepository
@@ -13,52 +14,50 @@ class CartPersistenceAdapter(
     private val cartItemJpaRepository: CartItemJpaRepository,
     private val cartItemQueryRepository: CartItemQueryRepository,
 ) : CartRepository {
-    override fun add(userId: Long, productId: Long, quantity: Int) {
+    override fun add(userId: Long, skuId: Long, quantity: Int) {
         cartItemJpaRepository.addQuantity(
             userId = userId,
-            productId = productId,
+            skuId = skuId,
             quantity = quantity,
         )
     }
 
-    override fun setQuantity(userId: Long, productId: Long, quantity: Int) {
+    override fun setQuantity(userId: Long, skuId: Long, quantity: Int) {
         cartItemJpaRepository.updateQuantity(
             userId = userId,
-            productId = productId,
+            skuId = skuId,
             quantity = quantity,
         )
     }
 
-    override fun remove(userId: Long, productId: Long) {
+    override fun remove(userId: Long, skuId: Long) {
         cartItemJpaRepository.deleteLine(
             userId = userId,
-            productId = productId,
+            skuId = skuId,
         )
     }
 
+    @Transactional(readOnly = true)
     override fun lines(userId: Long): List<CartLine> {
         return cartItemQueryRepository.lines(userId)
     }
 
-    override fun lockLines(userId: Long): List<CartLine> {
-        cartItemJpaRepository.findAllForUpdate(userId)
-        return lines(userId)
-    }
-
-    override fun clear(userId: Long) {
-        cartItemJpaRepository.deleteAllOfUser(userId)
+    override fun lockEntries(userId: Long): List<CartEntry> {
+        return cartItemJpaRepository
+            .findAllForUpdate(userId)
+            .map { item -> CartEntry(skuId = item.skuId, quantity = item.quantity) }
     }
 
     override fun removePurchased(userId: Long, quantities: Map<Long, Int>) {
-        quantities.toSortedMap().forEach { (productId, quantity) ->
+        quantities.toSortedMap().forEach { (skuId, quantity) ->
             cartItemJpaRepository.subtractQuantity(
                 userId = userId,
-                productId = productId,
+                skuId = skuId,
                 quantity = quantity,
             )
             cartItemJpaRepository.deleteEmpty(
                 userId = userId,
-                productId = productId,
+                skuId = skuId,
             )
         }
     }

@@ -7,7 +7,7 @@ import com.daon.commerce.order.ordering.infra.persistence.entity.OrderEntity
 import com.daon.commerce.order.ordering.infra.persistence.entity.QOrderEntity
 import com.daon.commerce.order.ordering.infra.persistence.entity.QOrderItemEntity
 import com.daon.commerce.order.ordering.infra.persistence.entity.QOrderUnitEntity
-import com.daon.commerce.order.product.infra.persistence.entity.QProductEntity
+import com.daon.commerce.order.product.infra.persistence.entity.QSkuEntity
 import com.querydsl.core.types.Predicate
 import com.querydsl.jpa.impl.JPAQueryFactory
 import jakarta.persistence.EntityManager
@@ -24,7 +24,7 @@ class OrderQueryRepository(
     private val order = QOrderEntity.orderEntity
     private val item = QOrderItemEntity.orderItemEntity
     private val unit = QOrderUnitEntity.orderUnitEntity
-    private val product = QProductEntity.productEntity
+    private val sku = QSkuEntity.skuEntity
 
     fun findPage(
         userId: Long,
@@ -170,22 +170,33 @@ class OrderQueryRepository(
             .associate { tuple -> checkNotNull(tuple.get(item.productId)) to checkNotNull(tuple.get(quantity)).toInt() }
     }
 
+    fun orderedSkuQuantities(orderId: Long): Map<Long, Int> {
+        val quantity = item.quantity.sumLong()
+        return queryFactory
+            .select(item.skuId, quantity)
+            .from(item)
+            .where(item.orderId.eq(orderId))
+            .groupBy(item.skuId)
+            .fetch()
+            .associate { tuple -> checkNotNull(tuple.get(item.skuId)) to checkNotNull(tuple.get(quantity)).toInt() }
+    }
+
     fun restockActiveUnits(orderId: Long) {
         val count = unit.count()
         queryFactory
-            .select(unit.productId, count)
+            .select(unit.skuId, count)
             .from(unit)
             .where(unit.orderId.eq(orderId), unit.canceledAt.isNull)
-            .groupBy(unit.productId)
-            .orderBy(unit.productId.asc())
+            .groupBy(unit.skuId)
+            .orderBy(unit.skuId.asc())
             .fetch()
             .forEach { tuple ->
-                val quantity = checkNotNull(tuple.get(count)).toInt()
-                queryFactory
-                    .update(product)
-                    .set(product.stock, product.stock.add(quantity))
-                    .where(product.id.eq(tuple.get(unit.productId)))
+                val restocked = queryFactory
+                    .update(sku)
+                    .set(sku.stock, sku.stock.add(checkNotNull(tuple.get(count)).toInt()))
+                    .where(sku.id.eq(tuple.get(unit.skuId)))
                     .execute()
+                check(restocked == 1L) { "sku ${tuple.get(unit.skuId)} stock not restored" }
             }
     }
 

@@ -14,9 +14,9 @@ class ProductUpdateSourceTest :
             .filter { file -> file.extension == "kt" && file.path.contains("/src/main/") }
             .toList()
         val searchableColumnWrite = Regex(
-            "\\.set\\(\\s*product\\.(name|category|price|status|version)\\b|" +
-                "set\\s+product\\.(name|category|price|status|version)\\b|" +
-                "UPDATE\\s+products\\s+SET[^;]*\\b(name|category|price|status|version)\\s*=",
+            "\\.set\\(\\s*product\\.(name|category|representativeAmount|status|version)\\b|" +
+                "set\\s+product\\.(name|category|representativeAmount|status|version)\\b|" +
+                "UPDATE\\s+products\\s+SET[^;]*\\b(name|category|representative_amount|status|version)\\s*=",
             setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
         )
 

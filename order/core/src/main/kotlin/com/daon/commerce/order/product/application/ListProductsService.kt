@@ -9,13 +9,16 @@ import org.springframework.stereotype.Service
 class ListProductsService(
     private val productRepository: ProductRepository,
     private val productReadLimitHandler: ProductReadLimitHandler,
+    private val productResultHandler: ProductResultHandler,
 ) {
     operator fun invoke(query: ListProductsQuery): ProductPageResult {
         val found = productReadLimitHandler.runLookup {
-            productRepository.findOnSale(
-                category = query.category,
-                before = query.before,
-                limit = query.size + 1,
+            productResultHandler.resultsOf(
+                productRepository.findOnSale(
+                    category = query.category,
+                    before = query.before,
+                    limit = query.size + 1,
+                ),
             )
         }
         return ProductPageResult.from(

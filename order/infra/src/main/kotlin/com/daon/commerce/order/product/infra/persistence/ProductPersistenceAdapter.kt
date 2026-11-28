@@ -23,14 +23,15 @@ class ProductPersistenceAdapter(
     override fun create(
         name: String,
         category: String,
+        optionNames: List<String>,
         price: Long,
-        stock: Int,
         now: Instant,
     ): Product {
         val product = ProductEntity(
             name = name,
-            price = price,
-            stock = stock,
+            representativeAmount = price,
+            firstOptionName = optionNames.getOrNull(0),
+            secondOptionName = optionNames.getOrNull(1),
             category = category,
             status = ProductStatus.ON_SALE,
             version = INITIAL_VERSION,
@@ -90,34 +91,6 @@ class ProductPersistenceAdapter(
             ProductSearchStrategy.LIKE -> productQueryRepository.searchByLike(condition)
             ProductSearchStrategy.FULLTEXT -> productQueryRepository.searchByFulltext(condition)
         }
-    }
-
-    override fun decreaseStock(productId: Long, quantity: Int): Boolean {
-        return productQueryRepository.decreaseStock(
-            productId = productId,
-            quantity = quantity,
-        )
-    }
-
-    override fun stockOf(productIds: Collection<Long>): Map<Long, Int> {
-        if (productIds.isEmpty()) {
-            return emptyMap()
-        }
-        return productQueryRepository.stockOf(productIds)
-    }
-
-    override fun lockAll(productIds: Collection<Long>): List<Product> {
-        if (productIds.isEmpty()) {
-            return emptyList()
-        }
-        return productJpaRepository.findAllForUpdate(productIds).map { locked -> locked.toDomain() }
-    }
-
-    override fun increaseStock(productId: Long, quantity: Int) {
-        productJpaRepository.increaseStock(
-            id = productId,
-            quantity = quantity,
-        )
     }
 
     companion object {

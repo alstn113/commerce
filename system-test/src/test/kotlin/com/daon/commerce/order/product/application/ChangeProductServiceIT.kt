@@ -182,7 +182,7 @@ class ChangeProductServiceIT : AbstractIntegrationTest() {
 
     private fun priceOf(productId: Long): Long {
         return orderDatabase
-            .sql("SELECT price FROM products WHERE id = ?")
+            .sql("SELECT representative_amount FROM products WHERE id = ?")
             .param(productId)
             .query(Long::class.java)
             .single()

@@ -10,6 +10,7 @@ import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
 @RestController
@@ -26,13 +27,18 @@ class DevController(private val fakeTossPayments: FakeTossPayments, private val 
     }
 
     @GetMapping("/dev/consistency")
-    fun consistency(): DevConsistencyResponse {
+    fun consistency(@RequestParam(required = false) initialStock: Long?): DevConsistencyResponse {
         return DevConsistencyResponse(
             orders = countByStatus("SELECT status, COUNT(*) FROM orders GROUP BY status"),
             attempts = countByStatus("SELECT status, COUNT(*) FROM payment_attempts GROUP BY status"),
             outboxPending = count("SELECT COUNT(*) FROM coupon_commands WHERE status = 'PENDING'"),
             outboxFailed = count("SELECT COUNT(*) FROM coupon_commands WHERE status = 'FAILED'"),
-            stockMismatch = count(STOCK_MISMATCH_SQL),
+            stockMismatch = jdbcClient
+                .sql(STOCK_MISMATCH_SQL)
+                .param("initialStock", initialStock)
+                .query(Long::class.java)
+                .single(),
+            productStatusMismatch = count(PRODUCT_STATUS_MISMATCH_SQL),
             paidWithoutApproval = count(PAID_WITHOUT_APPROVAL_SQL),
             fakePgConfirmCalls = fakeTossPayments.confirmCalls.get(),
         )
@@ -52,14 +58,20 @@ class DevController(private val fakeTossPayments: FakeTossPayments, private val 
 
     companion object {
         const val STOCK_MISMATCH_SQL = """
-            SELECT COUNT(*) FROM products product
-            WHERE product.stock + (
+            SELECT COUNT(*) FROM skus sku
+            JOIN products product ON product.id = sku.product_id
+            WHERE sku.stock + (
                 SELECT COUNT(*) FROM order_units order_unit
                 JOIN orders customer_order ON customer_order.id = order_unit.order_id
-                WHERE order_unit.product_id = product.id
+                WHERE order_unit.sku_id = sku.id
                   AND order_unit.canceled_at IS NULL
                   AND customer_order.status IN ('PENDING','PAYING','PAID','HOLD')
-            ) <> CAST(product.name AS UNSIGNED)
+            ) <> COALESCE(:initialStock, CAST(product.name AS UNSIGNED))
+        """
+        const val PRODUCT_STATUS_MISMATCH_SQL = """
+            SELECT COUNT(*) FROM skus sku
+            JOIN products product ON product.id = sku.product_id
+            WHERE sku.product_status <> product.status
         """
         const val PAID_WITHOUT_APPROVAL_SQL = """
             SELECT COUNT(*) FROM orders customer_order

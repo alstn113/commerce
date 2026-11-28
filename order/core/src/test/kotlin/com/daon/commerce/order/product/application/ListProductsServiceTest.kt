@@ -3,6 +3,7 @@ package com.daon.commerce.order.product.application
 import com.daon.commerce.order.product.application.dto.ListProductsQuery
 import com.daon.commerce.order.product.application.exception.ProductReadBusyException
 import com.daon.commerce.order.product.application.port.ProductRepository
+import com.daon.commerce.order.product.application.port.SkuRepository
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
@@ -34,7 +35,11 @@ class ListProductsServiceTest :
                         lookupQueryTimeout = Duration.ofSeconds(1),
                     ),
                 )
-                val service = ListProductsService(productRepository, productReadLimitHandler)
+                val service = ListProductsService(
+                    productRepository = productRepository,
+                    productReadLimitHandler = productReadLimitHandler,
+                    productResultHandler = ProductResultHandler(mockk<SkuRepository>()),
+                )
                 val query = ListProductsQuery(category = null, before = null, size = 20)
                 val pool = Executors.newSingleThreadExecutor()
 

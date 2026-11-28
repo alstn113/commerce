@@ -4,8 +4,12 @@ import com.daon.commerce.order.product.application.ProductReadPolicy
 import com.daon.commerce.order.product.domain.Product
 import com.daon.commerce.order.product.domain.ProductSearchCondition
 import com.daon.commerce.order.product.domain.ProductStatus
+import com.daon.commerce.order.product.domain.SkuStatus
 import com.daon.commerce.order.product.infra.persistence.entity.QProductEntity
+import com.daon.commerce.order.product.infra.persistence.entity.QSkuEntity
 import com.querydsl.core.Tuple
+import com.querydsl.core.types.dsl.BooleanExpression
+import com.querydsl.jpa.JPAExpressions
 import com.querydsl.jpa.impl.JPAQuery
 import com.querydsl.jpa.impl.JPAQueryFactory
 import jakarta.persistence.EntityManager
@@ -20,31 +24,16 @@ class ProductQueryRepository(
     private val productReadPolicy: ProductReadPolicy,
 ) {
     private val product = QProductEntity.productEntity
-
-    fun decreaseStock(productId: Long, quantity: Int): Boolean {
-        val update =
-            queryFactory
-                .update(product)
-                .set(product.stock, product.stock.subtract(quantity))
-                .where(product.id.eq(productId), product.status.eq(ProductStatus.ON_SALE), product.stock.goe(quantity))
-        return update.execute() == 1L
-    }
-
-    fun stockOf(productIds: Collection<Long>): Map<Long, Int> {
-        return queryFactory
-            .select(product.id, product.stock)
-            .from(product)
-            .where(product.id.`in`(productIds), product.status.eq(ProductStatus.ON_SALE))
-            .fetch()
-            .associate { tuple -> checkNotNull(tuple.get(product.id)) to checkNotNull(tuple.get(product.stock)) }
-    }
+    private val sku = QSkuEntity.skuEntity
 
     fun update(changed: Product, now: Instant) {
         queryFactory
             .update(product)
             .set(product.name, changed.name)
             .set(product.category, changed.category)
-            .set(product.price, changed.price)
+            .set(product.representativeAmount, changed.price)
+            .set(product.firstOptionName, changed.optionNames.getOrNull(0))
+            .set(product.secondOptionName, changed.optionNames.getOrNull(1))
             .set(product.status, changed.status)
             .set(product.version, product.version.add(1))
             .set(product.updatedAt, now)
@@ -95,11 +84,11 @@ class ProductQueryRepository(
         return selectProducts()
             .where(
                 product.status.eq(ProductStatus.ON_SALE),
-                product.stock.gt(0),
+                hasSellableStock(),
                 product.name.contains(condition.keyword),
                 condition.category?.let { value -> product.category.eq(value) },
-                condition.minPrice?.let { value -> product.price.goe(value) },
-                condition.maxPrice?.let { value -> product.price.loe(value) },
+                condition.minPrice?.let { value -> product.representativeAmount.goe(value) },
+                condition.maxPrice?.let { value -> product.representativeAmount.loe(value) },
                 condition.before?.let { value -> product.id.lt(value) },
             ).orderBy(product.id.desc())
             .limit(condition.limit.toLong())
@@ -113,18 +102,22 @@ class ProductQueryRepository(
         if (phrase.length < MIN_PHRASE_LENGTH) {
             return emptyList()
         }
-        val clauses = mutableListOf("MATCH(name) AGAINST (:phrase IN BOOLEAN MODE)", "status = 'ON_SALE'", "stock > 0")
+        val clauses = mutableListOf(
+            "MATCH(name) AGAINST (:phrase IN BOOLEAN MODE)",
+            "status = 'ON_SALE'",
+            SELLABLE_STOCK_EXISTS,
+        )
         val parameters = mutableListOf<Pair<String, Any>>("phrase" to "\"$phrase\"", "limit" to condition.limit)
         condition.category?.let { value ->
             clauses += "category = :category"
             parameters += "category" to value
         }
         condition.minPrice?.let { value ->
-            clauses += "price >= :minPrice"
+            clauses += "representative_amount >= :minPrice"
             parameters += "minPrice" to value
         }
         condition.maxPrice?.let { value ->
-            clauses += "price <= :maxPrice"
+            clauses += "representative_amount <= :maxPrice"
             parameters += "maxPrice" to value
         }
         condition.before?.let { value ->
@@ -154,11 +147,20 @@ class ProductQueryRepository(
                 product.id,
                 product.name,
                 product.category,
-                product.price,
-                product.stock,
+                product.representativeAmount,
+                product.firstOptionName,
+                product.secondOptionName,
                 product.status,
                 product.version,
             ).from(product)
+    }
+
+    private fun hasSellableStock(): BooleanExpression {
+        return JPAExpressions
+            .selectOne()
+            .from(sku)
+            .where(sku.productId.eq(product.id), sku.status.eq(SkuStatus.ON_SALE), sku.stock.gt(0))
+            .exists()
     }
 
     private fun <T> JPAQuery<T>.withTimeout(timeout: Duration): JPAQuery<T> {
@@ -170,8 +172,8 @@ class ProductQueryRepository(
             id = checkNotNull(get(product.id)),
             name = checkNotNull(get(product.name)),
             category = checkNotNull(get(product.category)),
-            price = checkNotNull(get(product.price)),
-            stock = checkNotNull(get(product.stock)),
+            price = checkNotNull(get(product.representativeAmount)),
+            optionNames = listOfNotNull(get(product.firstOptionName), get(product.secondOptionName)),
             status = checkNotNull(get(product.status)),
             version = checkNotNull(get(product.version)),
         )
@@ -180,6 +182,9 @@ class ProductQueryRepository(
     companion object {
         private const val QUERY_TIMEOUT_HINT = "jakarta.persistence.query.timeout"
         private const val MIN_PHRASE_LENGTH = 2
+        private const val SELLABLE_STOCK_EXISTS =
+            "EXISTS (SELECT 1 FROM skus WHERE skus.product_id = products.id " +
+                "AND skus.status = 'ON_SALE' AND skus.stock > 0)"
         private val BOOLEAN_OPERATORS = Regex("[\"+\\-<>()~*@]")
     }
 }

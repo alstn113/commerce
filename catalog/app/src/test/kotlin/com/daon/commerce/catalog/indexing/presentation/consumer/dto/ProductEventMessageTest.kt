@@ -17,9 +17,12 @@ class ProductEventMessageTest :
             .first { directory -> File(directory, "settings.gradle.kts").exists() }
         val objectMapper = jacksonObjectMapper()
 
-        fun fixture(type: String): String {
-            return File(rootDirectory, "system-test/src/test/resources/contracts/product-events/v1/$type.json")
-                .readText()
+        fun fixture(type: String, legacy: Boolean = false): String {
+            val directory = if (legacy) "legacy/" else ""
+            return File(
+                rootDirectory,
+                "system-test/src/test/resources/contracts/product-events/v1/$directory$type.json",
+            ).readText()
         }
 
         fun originOf(key: String?, value: String): ProductEventOrigin {
@@ -57,6 +60,25 @@ class ProductEventMessageTest :
                 updated.status shouldBe "ON_SALE"
                 updated.occurredAt shouldBe Instant.parse("2026-11-27T01:02:03.456Z")
                 deleted.version shouldBe 8
+                deleted.status shouldBe "DELETED"
+            }
+
+            it("옵션 축 이름과 SKU 목록이 실린 새 모양도 색인 문서는 같은 필드만 쓴다") {
+                val updated = recordOf(fixture("PRODUCT_UPDATED")).document
+
+                updated.version shouldBe 7
+                updated.price shouldBe 299_000
+                updated.status shouldBe "ON_SALE"
+            }
+
+            it("옵션 축 이름과 SKU 목록이 없는 구 생산자 사건도 읽는다") {
+                val created = recordOf(fixture("PRODUCT_CREATED", legacy = true)).document
+                val updated = recordOf(fixture("PRODUCT_UPDATED", legacy = true)).document
+                val deleted = recordOf(fixture("PRODUCT_DELETED", legacy = true)).document
+
+                created.version shouldBe 1
+                updated.price shouldBe 299_000
+                updated.name shouldBe "애플워치 SE 44mm"
                 deleted.status shouldBe "DELETED"
             }
 

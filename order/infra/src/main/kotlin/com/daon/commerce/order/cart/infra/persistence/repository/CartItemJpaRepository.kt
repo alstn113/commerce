@@ -13,66 +13,56 @@ interface CartItemJpaRepository : JpaRepository<CartItemEntity, CartItemId> {
     @Modifying
     @NativeQuery(
         """
-        INSERT INTO cart_items(user_id, product_id, quantity)
-        VALUES (:userId, :productId, :quantity)
+        INSERT INTO cart_items(user_id, sku_id, quantity)
+        VALUES (:userId, :skuId, :quantity)
         ON DUPLICATE KEY UPDATE quantity = quantity + VALUES(quantity)
         """,
     )
-    fun addQuantity(userId: Long, productId: Long, quantity: Int): Int
+    fun addQuantity(userId: Long, skuId: Long, quantity: Int): Int
 
     @Modifying
     @Query(
         """
         update CartItemEntity item
         set item.quantity = :quantity
-        where item.userId = :userId and item.productId = :productId
+        where item.userId = :userId and item.skuId = :skuId
         """,
     )
-    fun updateQuantity(userId: Long, productId: Long, quantity: Int): Int
+    fun updateQuantity(userId: Long, skuId: Long, quantity: Int): Int
 
     @Modifying
-    @Query(
+    @NativeQuery(
         """
-        update CartItemEntity item
-        set item.quantity = item.quantity - :quantity
-        where item.userId = :userId and item.productId = :productId
+        UPDATE cart_items SET quantity = GREATEST(quantity - :quantity, 0)
+        WHERE user_id = :userId AND sku_id = :skuId
         """,
     )
-    fun subtractQuantity(userId: Long, productId: Long, quantity: Int): Int
-
-    @Modifying
-    @Query(
-        """
-        delete from CartItemEntity item
-        where item.userId = :userId and item.productId = :productId
-        """,
-    )
-    fun deleteLine(userId: Long, productId: Long): Int
+    fun subtractQuantity(userId: Long, skuId: Long, quantity: Int): Int
 
     @Modifying
     @Query(
         """
         delete from CartItemEntity item
-        where item.userId = :userId and item.productId = :productId and item.quantity <= 0
+        where item.userId = :userId and item.skuId = :skuId
         """,
     )
-    fun deleteEmpty(userId: Long, productId: Long): Int
+    fun deleteLine(userId: Long, skuId: Long): Int
 
     @Modifying
     @Query(
         """
         delete from CartItemEntity item
-        where item.userId = :userId
+        where item.userId = :userId and item.skuId = :skuId and item.quantity <= 0
         """,
     )
-    fun deleteAllOfUser(userId: Long): Int
+    fun deleteEmpty(userId: Long, skuId: Long): Int
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query(
         """
         select item from CartItemEntity item
         where item.userId = :userId
-        order by item.productId
+        order by item.skuId
         """,
     )
     fun findAllForUpdate(userId: Long): List<CartItemEntity>

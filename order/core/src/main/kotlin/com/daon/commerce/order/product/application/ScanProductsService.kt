@@ -9,12 +9,15 @@ import org.springframework.stereotype.Service
 class ScanProductsService(
     private val productRepository: ProductRepository,
     private val productReadLimitHandler: ProductReadLimitHandler,
+    private val productResultHandler: ProductResultHandler,
 ) {
     operator fun invoke(query: ScanProductsQuery): ProductPageResult {
         val found = productReadLimitHandler.runScan {
-            productRepository.scan(
-                afterId = query.afterId,
-                limit = query.size + 1,
+            productResultHandler.resultsOf(
+                productRepository.scan(
+                    afterId = query.afterId,
+                    limit = query.size + 1,
+                ),
             )
         }
         return ProductPageResult.from(

@@ -14,16 +14,20 @@ class OrderItemEntity(
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     var id: Long? = null,
     var orderId: Long,
+    var skuId: Long,
     var productId: Long,
     var productName: String,
+    var optionSummary: String,
     var unitPrice: Long,
     var quantity: Int,
 ) {
     fun toResult(): OrderItemResult {
         return OrderItemResult(
             itemId = checkNotNull(id) { "order item not persisted" },
+            skuId = skuId,
             productId = productId,
             productName = productName,
+            optionSummary = optionSummary,
             unitPrice = unitPrice,
             quantity = quantity,
         )

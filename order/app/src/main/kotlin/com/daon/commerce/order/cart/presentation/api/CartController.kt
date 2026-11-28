@@ -32,36 +32,36 @@ class CartController(
         return getCartService(CartQuery(userId)).map { line -> CartLineResponse.from(line) }
     }
 
-    @PostMapping("/cart/items/{productId}")
-    fun add(@CurrentUserId userId: Long, @PathVariable productId: Long, @RequestBody request: AddCartItemRequest) {
+    @PostMapping("/cart/items/{skuId}")
+    fun add(@CurrentUserId userId: Long, @PathVariable skuId: Long, @RequestBody request: AddCartItemRequest) {
         addCartItemService(
             request.toCommand(
                 userId = userId,
-                productId = productId,
+                skuId = skuId,
             ),
         )
     }
 
-    @PutMapping("/cart/items/{productId}")
+    @PutMapping("/cart/items/{skuId}")
     fun set(
         @CurrentUserId userId: Long,
-        @PathVariable productId: Long,
+        @PathVariable skuId: Long,
         @RequestBody request: ChangeCartItemQuantityRequest,
     ) {
         changeCartItemQuantityService(
             request.toCommand(
                 userId = userId,
-                productId = productId,
+                skuId = skuId,
             ),
         )
     }
 
-    @DeleteMapping("/cart/items/{productId}")
-    fun remove(@CurrentUserId userId: Long, @PathVariable productId: Long) {
+    @DeleteMapping("/cart/items/{skuId}")
+    fun remove(@CurrentUserId userId: Long, @PathVariable skuId: Long) {
         removeCartItemService(
             RemoveCartItemCommand(
                 userId = userId,
-                productId = productId,
+                skuId = skuId,
             ),
         )
     }

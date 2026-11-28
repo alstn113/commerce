@@ -9,7 +9,7 @@ class RemoveCartItemService(private val cartRepository: CartRepository) {
     operator fun invoke(command: RemoveCartItemCommand) {
         cartRepository.remove(
             userId = command.userId,
-            productId = command.productId,
+            skuId = command.skuId,
         )
     }
 }

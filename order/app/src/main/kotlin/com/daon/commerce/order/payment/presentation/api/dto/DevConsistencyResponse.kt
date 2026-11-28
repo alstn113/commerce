@@ -6,6 +6,7 @@ data class DevConsistencyResponse(
     val outboxPending: Long,
     val outboxFailed: Long,
     val stockMismatch: Long,
+    val productStatusMismatch: Long,
     val paidWithoutApproval: Long,
     val fakePgConfirmCalls: Int,
 )

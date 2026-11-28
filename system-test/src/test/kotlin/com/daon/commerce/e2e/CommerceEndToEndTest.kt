@@ -16,6 +16,7 @@ class CommerceEndToEndTest {
     private val gateway = Http { environment.gatewayUrl }
     private val devClient = Http { environment.orderUrls[1] }
     private val accessTokens = ConcurrentHashMap<Long, String>()
+    private val skuIds = ConcurrentHashMap<Long, Long>()
     private val operatorId by lazy { newAdmin() }
 
     private data class ReadyPayment(val attemptId: String, val amount: Long)
@@ -29,7 +30,9 @@ class CommerceEndToEndTest {
             path = "/products",
             body = mapOf("name" to "$stock", "price" to price, "stock" to stock),
         )
-        return (response.map["productId"] as Number).toLong()
+        val productId = (response.map["productId"] as Number).toLong()
+        skuIds[productId] = (response.map["skuIds"] as List<*>).single().let { skuId -> (skuId as Number).toLong() }
+        return productId
     }
 
     private fun couponFor(userId: Long, discount: Long = 3_000): Long {
@@ -60,7 +63,7 @@ class CommerceEndToEndTest {
 
     private fun placeOrder(userId: Long, productId: Long, quantity: Int): HttpResult {
         val cartResponse = clientOf(userId).post(
-            path = "/cart/items/$productId",
+            path = "/cart/items/${skuIds.getValue(productId)}",
             body = mapOf("quantity" to quantity),
         )
         cartResponse.status shouldBe 200
@@ -108,7 +111,9 @@ class CommerceEndToEndTest {
 
     private fun stock(productId: Long): Int {
         return DriverManager.getConnection(environment.mysql.jdbcUrl, "root", "root").use { connection ->
-            connection.prepareStatement("SELECT stock FROM products WHERE id = ?").use { statement ->
+            connection.prepareStatement(
+                "SELECT COALESCE(SUM(stock), 0) FROM skus WHERE product_id = ?",
+            ).use { statement ->
                 statement.setLong(1, productId)
                 statement.executeQuery().use { resultSet ->
                     resultSet.next()

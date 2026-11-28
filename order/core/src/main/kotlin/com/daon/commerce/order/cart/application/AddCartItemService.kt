@@ -10,7 +10,7 @@ class AddCartItemService(private val cartRepository: CartRepository) {
         require(command.quantity > 0)
         cartRepository.add(
             userId = command.userId,
-            productId = command.productId,
+            skuId = command.skuId,
             quantity = command.quantity,
         )
     }

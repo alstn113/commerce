@@ -153,10 +153,20 @@ class InternalProductControllerApiTest : AbstractApiTest() {
         orderDatabase
             .sql(
                 """
-                INSERT INTO products(id, name, category, price, stock, status, version, updated_at)
-                VALUES (101, '애플워치 SE 44mm', 'cat-017', 299000, 12, 'ON_SALE', 7, ?),
-                       (102, '무선 이어폰', 'cat-003', 59000, 0, 'SUSPENDED', 3, ?),
-                       (103, '스마트워치 프리미엄', 'cat-017', 199000, 5, 'ON_SALE', 1, ?)
+                INSERT INTO products(id, name, category, representative_amount, status, version, updated_at)
+                VALUES (101, '애플워치 SE 44mm', 'cat-017', 299000, 'ON_SALE', 7, ?),
+                       (102, '무선 이어폰', 'cat-003', 59000, 'SUSPENDED', 3, ?),
+                       (103, '스마트워치 프리미엄', 'cat-017', 199000, 'ON_SALE', 1, ?)
+                """.trimIndent(),
+            ).params(now, now, now)
+            .update()
+        orderDatabase
+            .sql(
+                """
+                INSERT INTO skus(product_id, price_amount, stock, status, product_status, updated_at)
+                VALUES (101, 299000, 12, 'ON_SALE', 'ON_SALE', ?),
+                       (102, 59000, 0, 'ON_SALE', 'SUSPENDED', ?),
+                       (103, 199000, 5, 'ON_SALE', 'ON_SALE', ?)
                 """.trimIndent(),
             ).params(now, now, now)
             .update()

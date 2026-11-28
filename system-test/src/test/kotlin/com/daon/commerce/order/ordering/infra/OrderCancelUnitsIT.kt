@@ -84,8 +84,8 @@ class OrderCancelUnitsIT : AbstractIntegrationTest() {
         orderDatabase
             .sql(
                 """
-                INSERT INTO order_units (order_id, item_id, product_id, unit_price, discount_amount, paid_amount)
-                VALUES (999999, 1, 1, 1000, 0, 1000)
+                INSERT INTO order_units (order_id, item_id, sku_id, product_id, unit_price, discount_amount, paid_amount)
+                VALUES (999999, 1, 1, 1, 1000, 0, 1000)
                 """.trimIndent(),
             ).update()
         val orphan = orderRepository.activeUnits(999_999).single()

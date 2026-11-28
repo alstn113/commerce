@@ -17,6 +17,7 @@ class OrderUnitEntity(
     var id: Long? = null,
     var orderId: Long,
     var itemId: Long,
+    var skuId: Long,
     var productId: Long,
     var unitPrice: Long,
     var discountAmount: Long = 0,
@@ -28,6 +29,7 @@ class OrderUnitEntity(
             id = checkNotNull(id) { "order unit not persisted" },
             itemId = itemId,
             productId = productId,
+            skuId = skuId,
             price = unitPrice,
             paid = paidAmount,
         )

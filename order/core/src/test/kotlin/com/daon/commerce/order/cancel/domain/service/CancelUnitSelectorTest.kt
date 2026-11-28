@@ -7,6 +7,8 @@ import io.kotest.matchers.shouldBe
 
 class CancelUnitSelectorTest :
     DescribeSpec({
+        val skuIdOffset = 1_000L
+
         fun unit(
             id: Long,
             itemId: Long,
@@ -18,6 +20,7 @@ class CancelUnitSelectorTest :
                 id = id,
                 itemId = itemId,
                 productId = productId,
+                skuId = skuIdOffset + productId,
                 price = price,
                 paid = paid,
             )

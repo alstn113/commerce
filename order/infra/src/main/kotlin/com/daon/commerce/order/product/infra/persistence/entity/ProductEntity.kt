@@ -18,8 +18,9 @@ class ProductEntity(
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     var id: Long? = null,
     var name: String,
-    var price: Long,
-    var stock: Int,
+    var representativeAmount: Long,
+    var firstOptionName: String?,
+    var secondOptionName: String?,
     var category: String,
     @Enumerated(EnumType.STRING)
     var status: ProductStatus,
@@ -31,8 +32,8 @@ class ProductEntity(
             id = checkNotNull(id) { "product not persisted" },
             name = name,
             category = category,
-            price = price,
-            stock = stock,
+            price = representativeAmount,
+            optionNames = listOfNotNull(firstOptionName, secondOptionName),
             status = status,
             version = version,
         )

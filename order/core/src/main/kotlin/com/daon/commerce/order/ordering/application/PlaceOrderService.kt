@@ -4,10 +4,7 @@ import com.daon.commerce.order.cart.application.port.CartRepository
 import com.daon.commerce.order.common.application.PaymentPolicy
 import com.daon.commerce.order.ordering.application.dto.PlaceOrderCommand
 import com.daon.commerce.order.ordering.application.exception.CartEmptyException
-import com.daon.commerce.order.ordering.application.exception.OutOfStockException
 import com.daon.commerce.order.ordering.application.port.OrderRepository
-import com.daon.commerce.order.ordering.domain.service.StockAvailabilityPolicy
-import com.daon.commerce.order.product.application.port.ProductRepository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -15,8 +12,8 @@ import java.time.Clock
 @Service
 class PlaceOrderService(
     private val cartRepository: CartRepository,
-    private val productRepository: ProductRepository,
     private val orderRepository: OrderRepository,
+    private val orderLineHandler: OrderLineHandler,
     private val orderExpiryHandler: OrderExpiryHandler,
     private val paymentPolicy: PaymentPolicy,
     private val clock: Clock,
@@ -24,41 +21,30 @@ class PlaceOrderService(
     @Transactional
     operator fun invoke(command: PlaceOrderCommand): Long {
         val userId = command.userId
-        val cartLines = cartRepository.lockLines(userId)
-        if (cartLines.isEmpty()) {
+        val cartEntries = cartRepository.lockEntries(userId)
+        if (cartEntries.isEmpty()) {
             throw CartEmptyException()
         }
         val now = clock.instant()
         val pendingOrderIds = orderRepository.lockPendingIds(userId)
         val returningQuantities = pendingOrderIds
             .flatMap { pendingOrderId -> orderRepository.activeUnits(pendingOrderId) }
-            .groupingBy { unit -> unit.productId }
+            .groupingBy { unit -> unit.skuId }
             .eachCount()
-        val productIds = cartLines.map { line -> line.productId }
-        val stock = productRepository.stockOf(productIds)
-        val requestedQuantities = cartLines.associate { line -> line.productId to line.quantity }
-        val fulfillable = StockAvailabilityPolicy.canFulfill(
+        val requestedQuantities = cartEntries.associate { entry -> entry.skuId to entry.quantity }
+        orderLineHandler.checkAvailable(
             requested = requestedQuantities,
-            stock = stock,
             returning = returningQuantities,
         )
-        if (!fulfillable) {
-            throw OutOfStockException()
-        }
-        val lockedProducts = productRepository.lockAll((returningQuantities.keys + productIds).toSortedSet())
-        val products = lockedProducts.associateBy { product -> product.id }
-        val confirmedLines = cartLines.map { line ->
-            val product = products.getValue(line.productId)
-            line.copy(
-                name = product.name,
-                price = product.price,
-            )
-        }
+        val orderLines = orderLineHandler.lockAndConfirm(
+            requested = requestedQuantities,
+            returning = returningQuantities,
+        )
         val orderId = orderRepository.insert(
             userId = userId,
-            total = confirmedLines.sumOf { line -> line.price * line.quantity },
+            total = orderLines.sumOf { line -> line.price * line.quantity },
             payDeadline = now.plus(paymentPolicy.payLimit),
-            lines = confirmedLines,
+            lines = orderLines,
             now = now,
         )
         pendingOrderIds.forEach { pendingOrderId ->
@@ -68,15 +54,7 @@ class PlaceOrderService(
                 superseded = true,
             )
         }
-        cartLines.forEach { line ->
-            val decreased = productRepository.decreaseStock(
-                productId = line.productId,
-                quantity = line.quantity,
-            )
-            if (!decreased) {
-                throw OutOfStockException()
-            }
-        }
+        orderLineHandler.decreaseStock(orderLines)
         return orderId
     }
 }

@@ -1,8 +1,8 @@
 package com.daon.commerce.order.ordering.infra.persistence
 
-import com.daon.commerce.order.cart.application.dto.CartLine
 import com.daon.commerce.order.common.domain.CancelFault
 import com.daon.commerce.order.ordering.application.dto.HeldOrder
+import com.daon.commerce.order.ordering.application.dto.OrderLine
 import com.daon.commerce.order.ordering.application.dto.OrderListItemResult
 import com.daon.commerce.order.ordering.application.dto.OrderResult
 import com.daon.commerce.order.ordering.application.dto.PaidOrder
@@ -45,7 +45,7 @@ class OrderPersistenceAdapter(
         userId: Long,
         total: Long,
         payDeadline: Instant,
-        lines: List<CartLine>,
+        lines: List<OrderLine>,
         now: Instant,
     ): Long {
         require(lines.isNotEmpty()) { "order needs at least one line" }
@@ -67,11 +67,13 @@ class OrderPersistenceAdapter(
         return orderId
     }
 
-    private fun insertItem(orderId: Long, line: CartLine) {
+    private fun insertItem(orderId: Long, line: OrderLine) {
         val item = OrderItemEntity(
             orderId = orderId,
+            skuId = line.skuId,
             productId = line.productId,
             productName = line.name,
+            optionSummary = line.optionSummary,
             unitPrice = line.price,
             quantity = line.quantity,
         )
@@ -82,6 +84,7 @@ class OrderPersistenceAdapter(
                 OrderUnitEntity(
                     orderId = orderId,
                     itemId = itemId,
+                    skuId = line.skuId,
                     productId = line.productId,
                     unitPrice = line.price,
                     paidAmount = line.price,
@@ -185,6 +188,10 @@ class OrderPersistenceAdapter(
 
     override fun orderedQuantities(orderId: Long): Map<Long, Int> {
         return orderQueryRepository.orderedQuantities(orderId)
+    }
+
+    override fun orderedSkuQuantities(orderId: Long): Map<Long, Int> {
+        return orderQueryRepository.orderedSkuQuantities(orderId)
     }
 
     override fun findHeldIds(): List<Long> {

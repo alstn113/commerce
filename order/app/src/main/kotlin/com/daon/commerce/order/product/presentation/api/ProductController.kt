@@ -37,7 +37,7 @@ class ProductController(
 ) {
     @PostMapping("/products")
     fun createProduct(@Valid @RequestBody request: CreateProductRequest): CreatedProductResponse {
-        return CreatedProductResponse(createProductService(request.toCommand()))
+        return CreatedProductResponse.from(createProductService(request.toCommand()))
     }
 
     @PatchMapping("/products/{productId}")

@@ -11,11 +11,13 @@ import io.kotest.matchers.shouldBe
 import org.apache.kafka.clients.admin.AdminClient
 import org.junit.jupiter.api.Test
 import java.sql.DriverManager
+import java.util.concurrent.ConcurrentHashMap
 
 class CatalogRankingEndToEndTest {
     private val environment = E2eEnv
     private val gateway = Http { environment.gatewayUrl }
     private val orderClient = Http { environment.orderUrls[1] }
+    private val skuIds = ConcurrentHashMap<Long, Long>()
 
     @Test
     fun `결제한 상품이 인기 목록 위에 오르고 부분 취소로 내려가며 전체 취소로 사라진다`() {
@@ -113,11 +115,15 @@ class CatalogRankingEndToEndTest {
             body = mapOf("name" to name, "price" to price, "stock" to stock),
         )
         response.status shouldBe 200
-        return (response.map["productId"] as Number).toLong()
+        val productId = (response.map["productId"] as Number).toLong()
+        skuIds[productId] = (response.map["skuIds"] as List<*>).single().let { skuId -> (skuId as Number).toLong() }
+        return productId
     }
 
     private fun payOrder(buyer: Http, productId: Long, quantity: Int): Long {
-        buyer.post(path = "/cart/items/$productId", body = mapOf("quantity" to quantity)).status shouldBe 200
+        buyer
+            .post(path = "/cart/items/${skuIds.getValue(productId)}", body = mapOf("quantity" to quantity))
+            .status shouldBe 200
         val orderId = (buyer.post("/orders").map["orderId"] as Number).toLong()
         val prepared = buyer.post(
             path = "/orders/$orderId/payments/prepare",
