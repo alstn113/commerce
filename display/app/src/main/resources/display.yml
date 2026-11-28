@@ -38,6 +38,48 @@ spring:
     scheduling:
       pool:
         size: 2
+commerce:
+  internal-service-token: ${INTERNAL_SERVICE_TOKEN:}
+display:
+  head:
+    lease: 10s
+  cache:
+    soft-ttl: 30s
+    soft-jitter: 5s
+    max-card-age: 120s
+    max-sold-out-age: 60s
+    assembly-deadline: 1500ms
+    failure-pause: 2s
+    attempt-gap: 5s
+    queue-capacity: 32
+    chunk-size: 100
+    redis-ttl: 125s
+    max-body-bytes: 131072
+    max-age: 3s
+    prime-ahead: 60s
+  clock:
+    tolerance: 1s
+  order:
+    base-url: http://localhost:8080
+    service-token: ${commerce.internal-service-token}
+    connect-timeout: 300ms
+    read-timeout: 700ms
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        register-health-indicator: false
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 3
+    instances:
+      order-display:
+        base-config: default
+        record-exceptions:
+          - com.daon.commerce.display.viewing.infra.order.OrderDisplayCallException
 management:
   server:
     port: -1   # 관리 포트를 켤 때는 실행 인수 --management.server.port=<서비스 포트 + 1000>. 루프백에만 바인딩

@@ -1,0 +1,160 @@
+package com.daon.commerce.display.viewing.application
+
+import com.daon.commerce.display.exhibition.application.port.ExhibitionAssemblyPort
+import com.daon.commerce.display.exhibition.application.port.ExhibitionRepository
+import com.daon.commerce.display.exhibition.domain.DisplayStatus
+import com.daon.commerce.display.exhibition.domain.Exhibition
+import com.daon.commerce.display.viewing.application.exception.ProductSourceUnavailableException
+import com.daon.commerce.display.viewing.application.exception.SnapshotTooLargeException
+import com.daon.commerce.display.viewing.application.port.ExhibitionSnapshotPort
+import com.daon.commerce.display.viewing.application.port.ProductCardPort
+import com.daon.commerce.display.viewing.domain.AssemblyFailure
+import com.daon.commerce.display.viewing.domain.AssemblyOutcome
+import com.daon.commerce.display.viewing.domain.AssemblyTrigger
+import com.daon.commerce.display.viewing.domain.ExhibitionSnapshot
+import com.daon.commerce.display.viewing.domain.ProductCard
+import org.slf4j.LoggerFactory
+import org.springframework.dao.DataAccessException
+import org.springframework.stereotype.Component
+import java.time.Clock
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
+
+@Component
+class AssembleExhibitionHandler(
+    private val assemblyLaneHandler: AssemblyLaneHandler,
+    private val exhibitionRepository: ExhibitionRepository,
+    private val exhibitionSnapshotPort: ExhibitionSnapshotPort,
+    private val productCardPort: ProductCardPort,
+    private val viewingPolicy: ViewingPolicy,
+    private val clock: Clock,
+) : ExhibitionAssemblyPort {
+    private val log = LoggerFactory.getLogger(javaClass)
+    private val checked = ConcurrentHashMap<Long, ExhibitionSnapshot>()
+
+    fun refreshInBackground(exhibitionId: Long, trigger: AssemblyTrigger, minVersion: Long) {
+        assemblyLaneHandler.submit(exhibitionId, trigger, singleFlight = true) {
+            assembleStored(exhibitionId, minVersion)
+        }
+    }
+
+    fun assembleAndWait(exhibitionId: Long, trigger: AssemblyTrigger, minVersion: Long): AssemblyOutcome {
+        val future = assemblyLaneHandler.submit(exhibitionId, trigger, singleFlight = true) {
+            assembleStored(exhibitionId, minVersion)
+        }
+        return await(future)
+    }
+
+    override fun check(exhibition: Exhibition): Int {
+        val future = assemblyLaneHandler.submit(exhibition.id, AssemblyTrigger.PUBLISH, singleFlight = false) {
+            assemble(exhibition, save = false)
+        }
+        return when (val outcome = await(future)) {
+            is AssemblyOutcome.Ready -> {
+                checked[exhibition.id] = outcome.snapshot
+                outcome.snapshot.cardCount
+            }
+
+            is AssemblyOutcome.NotFound -> 0
+
+            is AssemblyOutcome.Failed -> throw ProductSourceUnavailableException("assembly failed: ${outcome.failure}")
+        }
+    }
+
+    override fun storeChecked(exhibitionId: Long, checkedVersion: Long, newVersion: Long) {
+        val remembered = checked.remove(exhibitionId)
+        if (remembered != null && remembered.version == checkedVersion) {
+            store(remembered.withVersion(newVersion))
+            return
+        }
+        refreshInBackground(exhibitionId, AssemblyTrigger.PRIME, newVersion)
+    }
+
+    override fun refresh(exhibitionId: Long) {
+        refreshInBackground(exhibitionId, AssemblyTrigger.PRIME, 0L)
+    }
+
+    private fun await(future: CompletableFuture<AssemblyOutcome>): AssemblyOutcome {
+        try {
+            return future.get(viewingPolicy.assemblyDeadline.toNanos(), TimeUnit.NANOSECONDS)
+        } catch (exception: TimeoutException) {
+            return AssemblyOutcome.Failed(AssemblyFailure.WAIT_TIMEOUT)
+        } catch (exception: ExecutionException) {
+            return AssemblyOutcome.Failed(AssemblyFailure.UNEXPECTED)
+        } catch (exception: InterruptedException) {
+            Thread.currentThread().interrupt()
+            return AssemblyOutcome.Failed(AssemblyFailure.UNEXPECTED)
+        }
+    }
+
+    private fun assembleStored(exhibitionId: Long, minVersion: Long): AssemblyOutcome {
+        val adopted = adoptShared(exhibitionId, minVersion)
+        if (adopted != null) {
+            return AssemblyOutcome.Ready(adopted)
+        }
+        val exhibition = try {
+            exhibitionRepository.find(exhibitionId)
+        } catch (exception: DataAccessException) {
+            log.warn("assembly could not read exhibition {}: {}", exhibitionId, exception.javaClass.simpleName)
+            return AssemblyOutcome.Failed(AssemblyFailure.STORE_UNAVAILABLE)
+        }
+        if (exhibition == null || exhibition.status != DisplayStatus.PUBLISHED) {
+            return AssemblyOutcome.NotFound
+        }
+        return assemble(exhibition, save = true)
+    }
+
+    private fun adoptShared(exhibitionId: Long, minVersion: Long): ExhibitionSnapshot? {
+        val shared = try {
+            exhibitionSnapshotPort.findShared(exhibitionId)
+        } catch (exception: DataAccessException) {
+            log.warn("shared snapshot read failed: {}", exception.javaClass.simpleName)
+            null
+        }
+        if (shared == null || shared.version < minVersion || shared.isSoftExpiredAt(clock.instant())) {
+            return null
+        }
+        return shared
+    }
+
+    private fun assemble(exhibition: Exhibition, save: Boolean): AssemblyOutcome {
+        val observedAt = clock.instant()
+        val cards = try {
+            lookupAll(exhibition.sections.flatMap { section -> section.productIds }.distinct())
+        } catch (exception: ProductSourceUnavailableException) {
+            log.warn("assembly could not read products: exhibition={}", exhibition.id)
+            return AssemblyOutcome.Failed(AssemblyFailure.PRODUCTS_UNAVAILABLE)
+        }
+        val snapshot = ExhibitionSnapshot.assemble(
+            exhibition = exhibition,
+            cards = cards,
+            observedAt = observedAt,
+            softUntil = observedAt.plus(viewingPolicy.softTtl),
+        )
+        if (save && !store(snapshot)) {
+            return AssemblyOutcome.Failed(AssemblyFailure.TOO_LARGE)
+        }
+        return AssemblyOutcome.Ready(snapshot)
+    }
+
+    private fun lookupAll(productIds: List<Long>): List<ProductCard> {
+        return productIds
+            .chunked(viewingPolicy.chunkSize)
+            .flatMap { chunk -> productCardPort.lookup(chunk) }
+    }
+
+    private fun store(snapshot: ExhibitionSnapshot): Boolean {
+        try {
+            exhibitionSnapshotPort.save(snapshot)
+        } catch (exception: SnapshotTooLargeException) {
+            log.error("ALERT exhibition snapshot is too large: {}", exception.message)
+            return false
+        } catch (exception: DataAccessException) {
+            log.warn("shared snapshot write failed: {}", exception.javaClass.simpleName)
+        }
+        return true
+    }
+}

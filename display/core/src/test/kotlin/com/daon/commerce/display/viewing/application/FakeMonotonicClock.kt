@@ -1,0 +1,21 @@
+package com.daon.commerce.display.viewing.application
+
+import com.daon.commerce.display.common.application.port.MonotonicClockPort
+import java.time.Duration
+import java.util.concurrent.atomic.AtomicLong
+
+class FakeMonotonicClock : MonotonicClockPort {
+    private val nanos = AtomicLong(START_NANOS)
+
+    fun advance(duration: Duration) {
+        nanos.addAndGet(duration.toNanos())
+    }
+
+    override fun nanoTime(): Long {
+        return nanos.get()
+    }
+
+    companion object {
+        private const val START_NANOS = 1_000_000_000_000L
+    }
+}

@@ -10,6 +10,8 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource
 import org.testcontainers.containers.GenericContainer
 
 object DisplayEnv {
+    val orderStub = OrderDisplayStub()
+
     val redis: GenericContainer<*> by lazy {
         DisplayContainers.displayRedis().also { container -> container.start() }
     }
@@ -38,6 +40,8 @@ object DisplayEnv {
                 "--server.port=0",
                 "--spring.datasource.url=${Env.url("display_db")}",
                 "--spring.security.oauth2.resourceserver.jwt.jwk-set-uri=${Env.jwkSetUri}",
+                "--commerce.internal-service-token=${Env.internalServiceToken}",
+                "--display.order.base-url=${orderStub.url}",
                 "--spring.data.redis.host=${redis.host}",
                 "--spring.data.redis.port=${redis.getMappedPort(DisplayContainers.DISPLAY_REDIS_PORT)}",
             ) as ServletWebServerApplicationContext

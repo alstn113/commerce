@@ -1,0 +1,265 @@
+package com.daon.commerce.display.viewing.application
+
+import com.daon.commerce.display.exhibition.domain.DisplayStatus
+import com.daon.commerce.display.exhibition.domain.exhibitionOf
+import com.daon.commerce.display.exhibition.domain.sectionOf
+import com.daon.commerce.display.viewing.application.exception.ProductSourceUnavailableException
+import com.daon.commerce.display.viewing.domain.AssemblyFailure
+import com.daon.commerce.display.viewing.domain.AssemblyOutcome
+import com.daon.commerce.display.viewing.domain.AssemblyTrigger
+import com.daon.commerce.display.viewing.domain.ViewingMetric
+import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.core.spec.style.DescribeSpec
+import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.types.shouldBeInstanceOf
+import io.mockk.every
+import java.time.Duration
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CountDownLatch
+import kotlin.concurrent.thread
+
+class AssembleExhibitionHandlerTest :
+    DescribeSpec({
+        fun harnessWith(productIds: List<Long>, queueCapacity: Int = 32): AssemblyHarness {
+            val harness = AssemblyHarness(queueCapacity = queueCapacity)
+            harness.exhibitionExists(exhibitionOf(listOf(sectionOf(productIds)), version = 7))
+            productIds.forEach { productId -> harness.productCardPort.onSale(productId) }
+            return harness
+        }
+
+        describe("조립") {
+            it("상품이 100개를 넘으면 100개씩 순차로 부르고 관측 시각은 첫 호출 시작이다") {
+                val harness = harnessWith((1L..101L).toList())
+                val startedAt = harness.clock.instant()
+
+                val outcome = harness.handler.assembleAndWait(1, AssemblyTrigger.COLD, minVersion = 1)
+
+                outcome.shouldBeInstanceOf<AssemblyOutcome.Ready>()
+                harness.productCardPort.calls.map { call -> call.size } shouldBe listOf(100, 1)
+                outcome.snapshot.observedAt shouldBe startedAt
+                outcome.snapshot.cardCount shouldBe 101
+                harness.snapshotPort.local[1]?.version shouldBe 7
+                harness.snapshotPort.shared[1]?.version shouldBe 7
+            }
+
+            it("청크 하나라도 실패하면 전체가 실패이고 부분 값은 저장하지 않는다") {
+                val harness = harnessWith((1L..150L).toList())
+                harness.productCardPort.failOnCall = 2
+
+                val outcome = harness.handler.assembleAndWait(1, AssemblyTrigger.COLD, minVersion = 1)
+
+                outcome shouldBe AssemblyOutcome.Failed(AssemblyFailure.PRODUCTS_UNAVAILABLE)
+                harness.snapshotPort.local.isEmpty() shouldBe true
+                harness.snapshotPort.shared.isEmpty() shouldBe true
+            }
+
+            it("지면이 없거나 공개 중이 아니면 NotFound이고 상품 원본을 부르지 않는다") {
+                val harness = harnessWith(listOf(1))
+                every { harness.exhibitionRepository.find(2) } returns null
+                every { harness.exhibitionRepository.find(3) } returns
+                    exhibitionOf(listOf(sectionOf(listOf(1))), status = DisplayStatus.SUSPENDED).copy(id = 3)
+
+                harness.handler.assembleAndWait(2, AssemblyTrigger.COLD, minVersion = 1) shouldBe
+                    AssemblyOutcome.NotFound
+                harness.handler.assembleAndWait(3, AssemblyTrigger.COLD, minVersion = 1) shouldBe
+                    AssemblyOutcome.NotFound
+                harness.productCardPort.calls.shouldBeEmpty()
+            }
+
+            it("같은 지면을 동시에 200번 요청해도 상품 원본 조회는 한 번이다") {
+                val harness = harnessWith(listOf(1, 2, 3))
+                harness.productCardPort.gate = CountDownLatch(1)
+                harness.productCardPort.entered = CountDownLatch(1)
+                val results = ConcurrentLinkedQueue<AssemblyOutcome>()
+                val waiters = (1..WAITERS).map {
+                    thread {
+                        results += harness.handler.assembleAndWait(1, AssemblyTrigger.COLD, minVersion = 1)
+                    }
+                }
+                harness.productCardPort.entered?.await()
+                harness.awaitUntil { waiters.all { waiter -> waiter.state == Thread.State.TIMED_WAITING } }
+                harness.productCardPort.gate?.countDown()
+                waiters.forEach { waiter -> waiter.join() }
+
+                results.size shouldBe WAITERS
+                results.all { outcome -> outcome is AssemblyOutcome.Ready } shouldBe true
+                harness.productCardPort.calls.size shouldBe 1
+            }
+
+            it("저장소가 쓰기를 거절해도 조립한 값은 낸다") {
+                val harness = harnessWith(listOf(1))
+                harness.snapshotPort.sharedDown = true
+
+                val outcome = harness.handler.assembleAndWait(1, AssemblyTrigger.COLD, minVersion = 1)
+
+                outcome.shouldBeInstanceOf<AssemblyOutcome.Ready>()
+                harness.snapshotPort.local[1]?.version shouldBe 7
+            }
+
+            it("값이 너무 크면 조립 실패다") {
+                val harness = harnessWith(listOf(1))
+                harness.snapshotPort.tooLarge = true
+
+                harness.handler.assembleAndWait(1, AssemblyTrigger.COLD, minVersion = 1) shouldBe
+                    AssemblyOutcome.Failed(AssemblyFailure.TOO_LARGE)
+            }
+        }
+
+        describe("Redis 채택") {
+            it("버전이 최소 이상이고 soft 만료 전인 값은 상품 원본을 부르지 않고 채택한다") {
+                val harness = harnessWith(listOf(1))
+                val shared = harness.handler
+                    .assembleAndWait(1, AssemblyTrigger.COLD, minVersion = 1)
+                    .shouldBeInstanceOf<AssemblyOutcome.Ready>()
+                    .snapshot
+                harness.snapshotPort.local.clear()
+                harness.productCardPort.calls.clear()
+
+                val outcome = harness.handler.assembleAndWait(1, AssemblyTrigger.COLD, minVersion = 7)
+
+                outcome shouldBe AssemblyOutcome.Ready(shared)
+                harness.productCardPort.calls.shouldBeEmpty()
+            }
+
+            it("최소 버전보다 낮거나 soft 만료된 값은 채택하지 않고 새로 조립한다") {
+                val harness = harnessWith(listOf(1))
+                harness.handler.assembleAndWait(1, AssemblyTrigger.COLD, minVersion = 1)
+                harness.productCardPort.calls.clear()
+
+                harness.handler.assembleAndWait(1, AssemblyTrigger.VERSION, minVersion = 8)
+                harness.productCardPort.calls.size shouldBe 1
+
+                harness.clock.advance(Duration.ofSeconds(31))
+                harness.handler.assembleAndWait(1, AssemblyTrigger.SOFT, minVersion = 7)
+                harness.productCardPort.calls.size shouldBe 2
+            }
+
+            it("Redis를 못 읽으면 미스로 보고 직접 조립한다") {
+                val harness = harnessWith(listOf(1))
+                harness.snapshotPort.sharedDown = true
+
+                harness.handler
+                    .assembleAndWait(1, AssemblyTrigger.COLD, minVersion = 1)
+                    .shouldBeInstanceOf<AssemblyOutcome.Ready>()
+                harness.productCardPort.calls.size shouldBe 1
+            }
+        }
+
+        describe("조립 줄과 원본 보호") {
+            it("큐에서 기한이 지난 작업은 상품 원본을 부르지 않고 버린다") {
+                val harness = harnessWith(listOf(1))
+                every { harness.exhibitionRepository.find(2) } returns
+                    exhibitionOf(listOf(sectionOf(listOf(1)))).copy(id = 2)
+                harness.productCardPort.gate = CountDownLatch(1)
+                harness.productCardPort.entered = CountDownLatch(1)
+                val first = CompletableFuture.supplyAsync {
+                    harness.handler.assembleAndWait(1, AssemblyTrigger.COLD, minVersion = 1)
+                }
+                harness.productCardPort.entered?.await()
+                val second = CompletableFuture.supplyAsync {
+                    harness.handler.assembleAndWait(2, AssemblyTrigger.COLD, minVersion = 1)
+                }
+                harness.awaitUntil { harness.lane.queuedCount() == 1 }
+                harness.monotonicClock.advance(Duration.ofMillis(1_600))
+                harness.productCardPort.gate?.countDown()
+
+                first.get().shouldBeInstanceOf<AssemblyOutcome.Ready>()
+                second.get() shouldBe AssemblyOutcome.Failed(AssemblyFailure.EXPIRED)
+                harness.productCardPort.calls.size shouldBe 1
+                harness.statistics.countOf(ViewingMetric.ASSEMBLIES, "cold", "expired") shouldBe 1
+            }
+
+            it("실패하면 워커 전체가 2초, 그 지면이 5초 쉬고 그동안 상품 원본을 부르지 않는다") {
+                val harness = harnessWith(listOf(1))
+                every { harness.exhibitionRepository.find(2) } returns
+                    exhibitionOf(listOf(sectionOf(listOf(1)))).copy(id = 2)
+                harness.productCardPort.failOnCall = 1
+
+                harness.handler.assembleAndWait(1, AssemblyTrigger.COLD, minVersion = 1) shouldBe
+                    AssemblyOutcome.Failed(AssemblyFailure.PRODUCTS_UNAVAILABLE)
+                harness.handler.assembleAndWait(2, AssemblyTrigger.COLD, minVersion = 1) shouldBe
+                    AssemblyOutcome.Failed(AssemblyFailure.PAUSED)
+                harness.productCardPort.calls.size shouldBe 1
+
+                harness.monotonicClock.advance(Duration.ofMillis(2_100))
+                harness.handler.assembleAndWait(1, AssemblyTrigger.COLD, minVersion = 1) shouldBe
+                    AssemblyOutcome.Failed(AssemblyFailure.RECENTLY_FAILED)
+                harness.handler
+                    .assembleAndWait(2, AssemblyTrigger.COLD, minVersion = 1)
+                    .shouldBeInstanceOf<AssemblyOutcome.Ready>()
+                harness.productCardPort.calls.size shouldBe 2
+
+                harness.monotonicClock.advance(Duration.ofMillis(3_000))
+                harness.handler
+                    .assembleAndWait(1, AssemblyTrigger.COLD, minVersion = 1)
+                    .shouldBeInstanceOf<AssemblyOutcome.Ready>()
+            }
+
+            it("큐가 가득 차면 새 작업은 거절한다") {
+                val harness = harnessWith(listOf(1), queueCapacity = 1)
+                (2L..4L).forEach { id ->
+                    every { harness.exhibitionRepository.find(id) } returns
+                        exhibitionOf(listOf(sectionOf(listOf(1)))).copy(id = id)
+                }
+                harness.productCardPort.gate = CountDownLatch(1)
+                harness.productCardPort.entered = CountDownLatch(1)
+                val running = CompletableFuture.supplyAsync {
+                    harness.handler.assembleAndWait(1, AssemblyTrigger.COLD, minVersion = 1)
+                }
+                harness.productCardPort.entered?.await()
+                val queued = CompletableFuture.supplyAsync {
+                    harness.handler.assembleAndWait(2, AssemblyTrigger.COLD, minVersion = 1)
+                }
+                harness.awaitUntil { harness.lane.queuedCount() == 1 }
+
+                harness.handler.assembleAndWait(3, AssemblyTrigger.COLD, minVersion = 1) shouldBe
+                    AssemblyOutcome.Failed(AssemblyFailure.QUEUE_FULL)
+                harness.productCardPort.gate?.countDown()
+                running.get()
+                queued.get()
+            }
+        }
+
+        describe("공개 검사") {
+            it("검사는 카드 수를 주고 값을 저장하지 않으며 커밋 뒤 새 버전으로 게시한다") {
+                val harness = harnessWith(listOf(1, 2))
+                val exhibition =
+                    exhibitionOf(listOf(sectionOf(listOf(1, 2))), status = DisplayStatus.DRAFT, version = 4)
+
+                harness.handler.check(exhibition) shouldBe 2
+                harness.snapshotPort.local.isEmpty() shouldBe true
+
+                harness.handler.storeChecked(exhibitionId = 1, checkedVersion = 4, newVersion = 5)
+
+                harness.snapshotPort.local[1]?.version shouldBe 5
+                harness.snapshotPort.shared[1]?.cardCount shouldBe 2
+                harness.productCardPort.calls.size shouldBe 1
+            }
+
+            it("검사한 버전과 다르면 새 값을 백그라운드로 다시 만든다") {
+                val harness = harnessWith(listOf(1))
+                harness.handler.check(exhibitionOf(listOf(sectionOf(listOf(1))), version = 4))
+
+                harness.handler.storeChecked(exhibitionId = 1, checkedVersion = 3, newVersion = 5)
+
+                harness.awaitUntil { harness.snapshotPort.local[1] != null }
+                harness.snapshotPort.local[1]?.version shouldBe 7
+                harness.productCardPort.calls.size shouldBe 2
+            }
+
+            it("상품 원본을 못 읽으면 검사는 예외다") {
+                val harness = harnessWith(listOf(1))
+                harness.productCardPort.failOnCall = 1
+
+                shouldThrow<ProductSourceUnavailableException> {
+                    harness.handler.check(exhibitionOf(listOf(sectionOf(listOf(1)))))
+                }
+            }
+        }
+    }) {
+    companion object {
+        private const val WAITERS = 200
+    }
+}
