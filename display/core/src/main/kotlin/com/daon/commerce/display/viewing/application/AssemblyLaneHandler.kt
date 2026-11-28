@@ -48,7 +48,7 @@ class AssemblyLaneHandler(
         exhibitionId: Long,
         trigger: AssemblyTrigger,
         singleFlight: Boolean,
-        task: () -> AssemblyOutcome,
+        task: (AssemblyBudget) -> AssemblyOutcome,
     ): CompletableFuture<AssemblyOutcome> {
         if (!singleFlight) {
             return enqueue(exhibitionId, trigger, task)
@@ -72,16 +72,16 @@ class AssemblyLaneHandler(
     private fun enqueue(
         exhibitionId: Long,
         trigger: AssemblyTrigger,
-        task: () -> AssemblyOutcome,
+        task: (AssemblyBudget) -> AssemblyOutcome,
     ): CompletableFuture<AssemblyOutcome> {
         val future = CompletableFuture<AssemblyOutcome>()
         val enqueuedAt = monotonicClockPort.nanoTime()
         if (isInFailureGap(exhibitionId, enqueuedAt)) {
             return rejected(future, trigger, AssemblyFailure.RECENTLY_FAILED)
         }
-        val deadline = enqueuedAt + viewingPolicy.assemblyDeadline.toNanos()
+        val budget = AssemblyBudget(enqueuedAt + viewingPolicy.assemblyDeadline.toNanos(), monotonicClockPort)
         try {
-            executor.execute { run(future, exhibitionId, trigger, deadline, task) }
+            executor.execute { run(future, exhibitionId, trigger, budget, task) }
         } catch (exception: RejectedExecutionException) {
             log.warn("assembly queue is full: exhibition={}", exhibitionId)
             return rejected(future, trigger, AssemblyFailure.QUEUE_FULL)
@@ -93,19 +93,18 @@ class AssemblyLaneHandler(
         future: CompletableFuture<AssemblyOutcome>,
         exhibitionId: Long,
         trigger: AssemblyTrigger,
-        deadline: Long,
-        task: () -> AssemblyOutcome,
+        budget: AssemblyBudget,
+        task: (AssemblyBudget) -> AssemblyOutcome,
     ) {
-        val startedAt = monotonicClockPort.nanoTime()
-        if (startedAt - deadline > 0) {
+        if (budget.isExhausted()) {
             rejected(future, trigger, AssemblyFailure.EXPIRED)
             return
         }
-        if (startedAt - pausedUntilNanos < 0) {
+        if (monotonicClockPort.nanoTime() - pausedUntilNanos < 0) {
             rejected(future, trigger, AssemblyFailure.PAUSED)
             return
         }
-        val outcome = execute(exhibitionId, task)
+        val outcome = execute(exhibitionId, budget, task)
         record(trigger, outcome)
         if (outcome is AssemblyOutcome.Failed) {
             val failedAt = monotonicClockPort.nanoTime()
@@ -115,9 +114,13 @@ class AssemblyLaneHandler(
         future.complete(outcome)
     }
 
-    private fun execute(exhibitionId: Long, task: () -> AssemblyOutcome): AssemblyOutcome {
+    private fun execute(
+        exhibitionId: Long,
+        budget: AssemblyBudget,
+        task: (AssemblyBudget) -> AssemblyOutcome,
+    ): AssemblyOutcome {
         try {
-            return task()
+            return task(budget)
         } catch (exception: Exception) {
             log.error("ALERT assembly failed unexpectedly: exhibition={}", exhibitionId, exception)
             return AssemblyOutcome.Failed(AssemblyFailure.UNEXPECTED)

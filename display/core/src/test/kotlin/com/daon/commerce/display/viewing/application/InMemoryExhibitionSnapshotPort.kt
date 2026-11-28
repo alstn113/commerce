@@ -15,11 +15,14 @@ class InMemoryExhibitionSnapshotPort : ExhibitionSnapshotPort {
 
     @Volatile var tooLarge = false
 
+    @Volatile var onFindShared: () -> Unit = {}
+
     override fun findLocal(exhibitionId: Long): ExhibitionSnapshot? {
         return local[exhibitionId]
     }
 
     override fun findShared(exhibitionId: Long): ExhibitionSnapshot? {
+        onFindShared()
         if (sharedDown) {
             throw QueryTimeoutException("redis is down")
         }

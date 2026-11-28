@@ -98,7 +98,7 @@ class InternalDisplayProductApiTest : AbstractApiTest() {
         val path = "/internal/display/products?ids=$productId"
         val pool = Executors.newFixedThreadPool(DISPLAY_SLOTS)
 
-        lockProductsTable {
+        lockTable("products") {
             val slow = (1..DISPLAY_SLOTS).map { pool.submit<HttpResult> { internalApi.get(path) } }
             eventually { blockedStatements() shouldBe DISPLAY_SLOTS }
 
@@ -126,7 +126,7 @@ class InternalDisplayProductApiTest : AbstractApiTest() {
         val lookupPath = "/internal/products?ids=$productId"
         val pool = Executors.newFixedThreadPool(LOOKUP_SLOTS)
 
-        lockProductsTable {
+        lockTable("products") {
             val slow = (1..LOOKUP_SLOTS).map { pool.submit<HttpResult> { internalApi.get(lookupPath) } }
             eventually { blockedStatements() shouldBe LOOKUP_SLOTS }
 
@@ -138,6 +138,24 @@ class InternalDisplayProductApiTest : AbstractApiTest() {
             slow.forEach { response -> response.get(TIMEOUT_SECONDS, TimeUnit.SECONDS) }
         }
         pool.shutdownNow()
+    }
+
+    @Test
+    fun `SKU 재고 합계 쿼리가 막혀도 조회 기한에 503 PRODUCT_READ_TIMEOUT으로 끝나고 전시 몫을 돌려준다`() {
+        val productId = product(10_000)
+        val path = "/internal/display/products?ids=$productId"
+
+        lockTable("skus") {
+            val startedAt = System.nanoTime()
+            val response = internalApi.get(path)
+            val elapsed = Duration.ofNanos(System.nanoTime() - startedAt)
+
+            response.status shouldBe 503
+            response.map["code"] shouldBe "PRODUCT_READ_TIMEOUT"
+            (elapsed < Duration.ofMillis(1_800)) shouldBe true
+        }
+
+        internalApi.get(path).status shouldBe 200
     }
 
     private fun items(response: HttpResult): List<Map<String, Any?>> {
@@ -152,9 +170,9 @@ class InternalDisplayProductApiTest : AbstractApiTest() {
         return (jacksonObjectMapper().readValue(text, Map::class.java)["items"]) as List<Map<String, Any?>>
     }
 
-    private fun lockProductsTable(block: () -> Unit) {
+    private fun lockTable(table: String, block: () -> Unit) {
         DriverManager.getConnection(Env.url("order_db"), "root", "root").use { connection ->
-            connection.createStatement().use { statement -> statement.execute("LOCK TABLES products WRITE") }
+            connection.createStatement().use { statement -> statement.execute("LOCK TABLES $table WRITE") }
             try {
                 block()
             } finally {

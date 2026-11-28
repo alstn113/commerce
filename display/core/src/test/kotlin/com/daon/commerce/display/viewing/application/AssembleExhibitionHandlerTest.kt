@@ -14,6 +14,7 @@ import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.mockk.every
+import io.mockk.verify
 import java.time.Duration
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -219,6 +220,65 @@ class AssembleExhibitionHandlerTest :
                 harness.productCardPort.gate?.countDown()
                 running.get()
                 queued.get()
+            }
+        }
+
+        describe("기한") {
+            it("기한이 끝나면 다음 청크를 부르지 않고 만료로 끝난다") {
+                val harness = harnessWith((1L..150L).toList())
+                harness.productCardPort.gate = CountDownLatch(1)
+                harness.productCardPort.entered = CountDownLatch(1)
+                val outcome = CompletableFuture.supplyAsync {
+                    harness.handler.assembleAndWait(1, AssemblyTrigger.COLD, minVersion = 1)
+                }
+                harness.productCardPort.entered?.await()
+                harness.monotonicClock.advance(Duration.ofMillis(1_600))
+                harness.productCardPort.gate?.countDown()
+
+                outcome.get() shouldBe AssemblyOutcome.Failed(AssemblyFailure.EXPIRED)
+                harness.productCardPort.calls.map { call -> call.size } shouldBe listOf(100)
+                harness.snapshotPort.local.isEmpty() shouldBe true
+                harness.statistics.countOf(ViewingMetric.ASSEMBLIES, "cold", "expired") shouldBe 1
+            }
+
+            it("Redis를 읽는 사이 기한이 끝나면 DB도 상품 원본도 부르지 않는다") {
+                val harness = harnessWith(listOf(1))
+                harness.snapshotPort.onFindShared = { harness.monotonicClock.advance(Duration.ofMillis(1_600)) }
+
+                harness.handler.assembleAndWait(1, AssemblyTrigger.COLD, minVersion = 1) shouldBe
+                    AssemblyOutcome.Failed(AssemblyFailure.EXPIRED)
+
+                verify(exactly = 0) { harness.exhibitionRepository.find(any()) }
+                harness.productCardPort.calls.shouldBeEmpty()
+            }
+
+            it("DB를 읽는 사이 기한이 끝나면 상품 원본을 부르지 않는다") {
+                val harness = harnessWith(listOf(1))
+                val exhibition = exhibitionOf(listOf(sectionOf(listOf(1))), version = 7)
+                every { harness.exhibitionRepository.find(1) } answers {
+                    harness.monotonicClock.advance(Duration.ofMillis(1_600))
+                    exhibition
+                }
+
+                harness.handler.assembleAndWait(1, AssemblyTrigger.COLD, minVersion = 1) shouldBe
+                    AssemblyOutcome.Failed(AssemblyFailure.EXPIRED)
+
+                harness.productCardPort.calls.shouldBeEmpty()
+            }
+
+            it("마지막 청크가 기한을 넘겨 끝나도 다 만든 값은 저장한다") {
+                val harness = harnessWith(listOf(1))
+                harness.productCardPort.gate = CountDownLatch(1)
+                harness.productCardPort.entered = CountDownLatch(1)
+                val outcome = CompletableFuture.supplyAsync {
+                    harness.handler.assembleAndWait(1, AssemblyTrigger.COLD, minVersion = 1)
+                }
+                harness.productCardPort.entered?.await()
+                harness.monotonicClock.advance(Duration.ofMillis(1_600))
+                harness.productCardPort.gate?.countDown()
+
+                outcome.get().shouldBeInstanceOf<AssemblyOutcome.Ready>()
+                harness.snapshotPort.local[1]?.version shouldBe 7
             }
         }
 

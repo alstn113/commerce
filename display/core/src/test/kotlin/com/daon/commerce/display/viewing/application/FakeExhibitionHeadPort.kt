@@ -9,7 +9,7 @@ import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
 
-class FakeExhibitionHeadPort : ExhibitionHeadPort {
+class FakeExhibitionHeadPort(private val monotonicClock: FakeMonotonicClock) : ExhibitionHeadPort {
     val readings = CopyOnWriteArrayList<HeadReading>()
     var failure: ExhibitionUnavailableException? = null
     var reads = 0
@@ -36,27 +36,29 @@ class FakeExhibitionHeadPort : ExhibitionHeadPort {
         reads = 0
     }
 
-    companion object {
-        fun readingOf(
-            startAt: Instant,
-            endAt: Instant,
-            status: DisplayStatus = DisplayStatus.PUBLISHED,
-            contentVersion: Long = 7,
-            minServeVersion: Long = 1,
-            confirmedAge: Duration = Duration.ZERO,
-            clockOffset: Duration = Duration.ZERO,
-        ): HeadReading {
-            return HeadReading(
-                head = ExhibitionHead(
-                    status = status,
-                    startAt = startAt,
-                    endAt = endAt,
-                    contentVersion = contentVersion,
-                    minServeVersion = minServeVersion,
-                ),
-                confirmedAge = confirmedAge,
-                clockOffset = clockOffset,
-            )
-        }
+    fun absent(): HeadReading {
+        return HeadReading(head = null, confirmedAtNanos = monotonicClock.nanoTime(), clockOffset = Duration.ZERO)
+    }
+
+    fun readingOf(
+        startAt: Instant,
+        endAt: Instant,
+        status: DisplayStatus = DisplayStatus.PUBLISHED,
+        contentVersion: Long = 7,
+        minServeVersion: Long = 1,
+        confirmedAge: Duration = Duration.ZERO,
+        clockOffset: Duration = Duration.ZERO,
+    ): HeadReading {
+        return HeadReading(
+            head = ExhibitionHead(
+                status = status,
+                startAt = startAt,
+                endAt = endAt,
+                contentVersion = contentVersion,
+                minServeVersion = minServeVersion,
+            ),
+            confirmedAtNanos = monotonicClock.nanoTime() - confirmedAge.toNanos(),
+            clockOffset = clockOffset,
+        )
     }
 }

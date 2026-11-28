@@ -6,7 +6,6 @@ import com.daon.commerce.display.viewing.application.dto.ExhibitionSectionResult
 import com.daon.commerce.display.viewing.application.dto.GetExhibitionQuery
 import com.daon.commerce.display.viewing.application.dto.GetExhibitionResult
 import com.daon.commerce.display.viewing.application.exception.ExhibitionUnavailableException
-import com.daon.commerce.display.viewing.application.port.ExhibitionHeadPort
 import com.daon.commerce.display.viewing.application.port.ExhibitionSnapshotPort
 import com.daon.commerce.display.viewing.domain.AssemblyOutcome
 import com.daon.commerce.display.viewing.domain.AssemblyTrigger
@@ -14,7 +13,6 @@ import com.daon.commerce.display.viewing.domain.ExhibitionHead
 import com.daon.commerce.display.viewing.domain.ExhibitionSnapshot
 import com.daon.commerce.display.viewing.domain.HeadReading
 import com.daon.commerce.display.viewing.domain.ViewingMetric
-import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import java.time.Clock
 import java.time.Duration
@@ -23,22 +21,20 @@ import kotlin.random.Random
 
 @Service
 class GetExhibitionService(
-    private val exhibitionHeadPort: ExhibitionHeadPort,
+    private val headConfirmationHandler: HeadConfirmationHandler,
     private val exhibitionSnapshotPort: ExhibitionSnapshotPort,
     private val assembleExhibitionHandler: AssembleExhibitionHandler,
     private val viewingPolicy: ViewingPolicy,
     private val viewingStatistics: ViewingStatistics,
     private val clock: Clock,
 ) {
-    private val log = LoggerFactory.getLogger(javaClass)
     private val jitterSeed = Random.nextLong()
 
     operator fun invoke(query: GetExhibitionQuery): GetExhibitionResult {
-        val now = clock.instant()
         try {
-            val result = serve(query.exhibitionId, now)
+            val result = serve(query.exhibitionId)
             viewingStatistics.count(ViewingMetric.EXHIBITION_RESPONSES, outcomeOf(result))
-            viewingStatistics.recordServedAge(query.exhibitionId, Duration.between(result.asOf, now))
+            viewingStatistics.recordServedAge(query.exhibitionId, Duration.between(result.asOf, clock.instant()))
             return result
         } catch (exception: ExhibitionNotFoundException) {
             viewingStatistics.count(ViewingMetric.EXHIBITION_RESPONSES, OUTCOME_NOT_VISIBLE)
@@ -51,59 +47,49 @@ class GetExhibitionService(
         }
     }
 
-    private fun serve(exhibitionId: Long, now: Instant): GetExhibitionResult {
-        var reading = readHead(exhibitionId)
-        var head = openHead(reading, exhibitionId, now)
+    private fun serve(exhibitionId: Long): GetExhibitionResult {
+        var confirmation = confirm(exhibitionId)
         val local = exhibitionSnapshotPort.findLocal(exhibitionId)
         val snapshot: ExhibitionSnapshot
-        if (isServable(local, head, now) && local != null) {
+        if (local != null && isServable(local, confirmation)) {
             viewingStatistics.count(ViewingMetric.CACHE_REQUESTS, LAYER_VALUE, RESULT_HIT)
             snapshot = local
         } else {
             viewingStatistics.count(ViewingMetric.CACHE_REQUESTS, LAYER_VALUE, RESULT_MISS)
-            snapshot = assembleWaiting(exhibitionId, local, head)
-            reading = readHead(exhibitionId)
-            head = openHead(reading, exhibitionId, now)
-            if (!isServable(snapshot, head, now)) {
-                throw ExhibitionUnavailableException("assembled card is below the serve floor")
-            }
+            snapshot = assembleWaiting(exhibitionId, local, confirmation.head)
+            confirmation = confirm(exhibitionId)
         }
-        if (snapshot.version > head.contentVersion) {
-            reading = readHead(exhibitionId, fresh = true)
-            head = openHead(reading, exhibitionId, now)
-            if (snapshot.version > head.contentVersion || !isServable(snapshot, head, now)) {
+        if (snapshot.version > confirmation.head.contentVersion) {
+            confirmation = confirm(exhibitionId, fresh = true)
+            if (snapshot.version > confirmation.head.contentVersion) {
                 throw ExhibitionUnavailableException("head does not approve the card version")
             }
         }
-        requestDueRefresh(snapshot, head, now)
-        return resultOf(snapshot, head, reading, now)
+        if (!isServable(snapshot, confirmation)) {
+            throw ExhibitionUnavailableException("card is below the serve floor or too old")
+        }
+        headConfirmationHandler.requireWithinLease(confirmation.reading)
+        requestDueRefresh(snapshot, confirmation)
+        return resultOf(snapshot, confirmation)
     }
 
-    private fun readHead(exhibitionId: Long, fresh: Boolean = false): HeadReading {
-        val reading = if (fresh) exhibitionHeadPort.readFresh(exhibitionId) else exhibitionHeadPort.read(exhibitionId)
-        if (reading.confirmedAge > viewingPolicy.headLease) {
-            throw ExhibitionUnavailableException("head confirmation is older than the lease")
+    private fun confirm(exhibitionId: Long, fresh: Boolean = false): HeadConfirmation {
+        val reading = if (fresh) {
+            headConfirmationHandler.readFresh(exhibitionId)
+        } else {
+            headConfirmationHandler.read(exhibitionId)
         }
-        val tolerance = viewingPolicy.clockTolerance
-        if (tolerance != null && reading.clockOffset.abs() > tolerance) {
-            log.error("ALERT instance clock differs from the database by {}", reading.clockOffset)
-            throw ExhibitionUnavailableException("instance clock is off")
-        }
-        return reading
-    }
-
-    private fun openHead(reading: HeadReading, exhibitionId: Long, now: Instant): ExhibitionHead {
+        val now = clock.instant()
         val head = reading.head
         if (head == null || !head.isOpenAt(now)) {
             throw ExhibitionNotFoundException(exhibitionId)
         }
-        return head
+        return HeadConfirmation(reading, head, now)
     }
 
-    private fun isServable(snapshot: ExhibitionSnapshot?, head: ExhibitionHead, now: Instant): Boolean {
-        return snapshot != null &&
-            snapshot.version >= head.minServeVersion &&
-            snapshot.ageAt(now) <= viewingPolicy.maxCardAge
+    private fun isServable(snapshot: ExhibitionSnapshot, confirmation: HeadConfirmation): Boolean {
+        return snapshot.version >= confirmation.head.minServeVersion &&
+            snapshot.ageAt(confirmation.now) <= viewingPolicy.maxCardAge
     }
 
     private fun assembleWaiting(
@@ -125,18 +111,18 @@ class GetExhibitionService(
         }
     }
 
-    private fun requestDueRefresh(snapshot: ExhibitionSnapshot, head: ExhibitionHead, now: Instant) {
-        if (snapshot.version < head.contentVersion) {
+    private fun requestDueRefresh(snapshot: ExhibitionSnapshot, confirmation: HeadConfirmation) {
+        if (snapshot.version < confirmation.head.contentVersion) {
             assembleExhibitionHandler.refreshInBackground(
                 snapshot.exhibitionId,
                 AssemblyTrigger.VERSION,
-                head.contentVersion,
+                confirmation.head.contentVersion,
             )
-        } else if (!now.isBefore(snapshot.softUntil.plus(jitterOf(snapshot)))) {
+        } else if (!confirmation.now.isBefore(snapshot.softUntil.plus(jitterOf(snapshot)))) {
             assembleExhibitionHandler.refreshInBackground(
                 snapshot.exhibitionId,
                 AssemblyTrigger.SOFT,
-                head.contentVersion,
+                confirmation.head.contentVersion,
             )
         }
     }
@@ -147,12 +133,8 @@ class GetExhibitionService(
         return Duration.ofMillis(Math.floorMod(mixed, bound))
     }
 
-    private fun resultOf(
-        snapshot: ExhibitionSnapshot,
-        head: ExhibitionHead,
-        reading: HeadReading,
-        now: Instant,
-    ): GetExhibitionResult {
+    private fun resultOf(snapshot: ExhibitionSnapshot, confirmation: HeadConfirmation): GetExhibitionResult {
+        val now = confirmation.now
         val soldOutKnown = snapshot.ageAt(now) <= viewingPolicy.maxSoldOutAge
         return GetExhibitionResult(
             exhibitionId = snapshot.exhibitionId,
@@ -161,7 +143,7 @@ class GetExhibitionService(
             endAt = snapshot.endAt,
             version = snapshot.version,
             asOf = snapshot.observedAt,
-            stale = snapshot.version < head.contentVersion,
+            stale = snapshot.version < confirmation.head.contentVersion,
             sections = snapshot.sections
                 .filter { section -> section.isVisibleAt(now) }
                 .map { section ->
@@ -179,21 +161,23 @@ class GetExhibitionService(
                         },
                     )
                 },
-            maxAge = maxAgeOf(snapshot, head, reading, now),
+            maxAge = maxAgeOf(snapshot, confirmation, soldOutKnown),
         )
     }
 
     private fun maxAgeOf(
         snapshot: ExhibitionSnapshot,
-        head: ExhibitionHead,
-        reading: HeadReading,
-        now: Instant,
+        confirmation: HeadConfirmation,
+        soldOutKnown: Boolean,
     ): Duration {
+        val now = confirmation.now
+        val cardAge = snapshot.ageAt(now)
         val limits = listOfNotNull(
             viewingPolicy.maxResponseMaxAge,
-            viewingPolicy.headLease.minus(reading.confirmedAge),
-            Duration.between(now, head.endAt),
-            viewingPolicy.maxCardAge.minus(snapshot.ageAt(now)),
+            viewingPolicy.headLease.minus(headConfirmationHandler.ageOf(confirmation.reading)),
+            Duration.between(now, confirmation.head.endAt),
+            viewingPolicy.maxCardAge.minus(cardAge),
+            if (soldOutKnown) viewingPolicy.maxSoldOutAge.minus(cardAge) else null,
             snapshot.nextBoundaryAfter(now)?.let { boundary -> Duration.between(now, boundary) },
         )
         return Duration.ofSeconds(limits.min().seconds.coerceAtLeast(0))
@@ -206,6 +190,8 @@ class GetExhibitionService(
             else -> OUTCOME_SERVED
         }
     }
+
+    private class HeadConfirmation(val reading: HeadReading, val head: ExhibitionHead, val now: Instant)
 
     companion object {
         private const val LAYER_VALUE = "value"

@@ -1,5 +1,6 @@
 package com.daon.commerce.order.product.infra.persistence.repository
 
+import com.daon.commerce.order.product.application.ProductReadPolicy
 import com.daon.commerce.order.product.domain.ProductStatus
 import com.daon.commerce.order.product.domain.Sku
 import com.daon.commerce.order.product.domain.SkuStatus
@@ -11,7 +12,7 @@ import org.springframework.stereotype.Repository
 import java.time.Instant
 
 @Repository
-class SkuQueryRepository(private val queryFactory: JPAQueryFactory) {
+class SkuQueryRepository(private val queryFactory: JPAQueryFactory, private val productReadPolicy: ProductReadPolicy) {
     private val sku = QSkuEntity.skuEntity
 
     fun findAll(skuIds: Collection<Long>): List<Sku> {
@@ -61,6 +62,7 @@ class SkuQueryRepository(private val queryFactory: JPAQueryFactory) {
             .from(sku)
             .where(sku.productId.`in`(productIds), sku.status.eq(SkuStatus.ON_SALE))
             .groupBy(sku.productId)
+            .setHint(QUERY_TIMEOUT_HINT, productReadPolicy.lookupQueryTimeout.toMillis().toInt())
             .fetch()
             .associate { tuple -> checkNotNull(tuple.get(sku.productId)) to checkNotNull(tuple.get(total)).toInt() }
     }
@@ -90,5 +92,9 @@ class SkuQueryRepository(private val queryFactory: JPAQueryFactory) {
             status = checkNotNull(get(sku.status)),
             productStatus = checkNotNull(get(sku.productStatus)),
         )
+    }
+
+    companion object {
+        private const val QUERY_TIMEOUT_HINT = "jakarta.persistence.query.timeout"
     }
 }

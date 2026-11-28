@@ -6,17 +6,20 @@ import com.daon.commerce.display.exhibition.domain.PAGE_END
 import com.daon.commerce.display.exhibition.domain.PAGE_START
 import com.daon.commerce.display.exhibition.domain.exhibitionOf
 import com.daon.commerce.display.exhibition.domain.sectionOf
-import com.daon.commerce.display.viewing.application.FakeExhibitionHeadPort.Companion.readingOf
 import com.daon.commerce.display.viewing.application.dto.GetExhibitionQuery
+import com.daon.commerce.display.viewing.application.dto.GetExhibitionResult
 import com.daon.commerce.display.viewing.application.exception.ExhibitionUnavailableException
-import com.daon.commerce.display.viewing.domain.HeadReading
 import com.daon.commerce.display.viewing.domain.ViewingMetric
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.types.shouldBeInstanceOf
 import java.time.Duration
 import java.time.Instant
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutionException
 
 class GetExhibitionServiceTest :
     DescribeSpec({
@@ -30,14 +33,14 @@ class GetExhibitionServiceTest :
             harness.clock.advance(Duration.between(harness.clock.instant(), clockStart))
             harness.exhibitionExists(exhibitionOf(listOf(sectionOf(productIds)), version = 7))
             productIds.forEach { productId -> harness.productCardPort.onSale(productId) }
-            val head = FakeExhibitionHeadPort()
-            head.always(readingOf(startAt = PAGE_START, endAt = PAGE_END))
+            val head = FakeExhibitionHeadPort(harness.monotonicClock)
+            head.always(head.readingOf(startAt = PAGE_START, endAt = PAGE_END))
             return harness to head
         }
 
         fun serviceOf(harness: AssemblyHarness, head: FakeExhibitionHeadPort): GetExhibitionService {
             return GetExhibitionService(
-                exhibitionHeadPort = head,
+                headConfirmationHandler = HeadConfirmationHandler(head, harness.monotonicClock, harness.policy),
                 exhibitionSnapshotPort = harness.snapshotPort,
                 assembleExhibitionHandler = harness.handler,
                 viewingPolicy = harness.policy,
@@ -64,10 +67,10 @@ class GetExhibitionServiceTest :
                 val (harness, head) = fixture()
                 val service = serviceOf(harness, head)
 
-                head.always(HeadReading(null, Duration.ZERO, Duration.ZERO))
+                head.always(head.absent())
                 shouldThrow<ExhibitionNotFoundException> { service(query) }
                 listOf(DisplayStatus.DRAFT, DisplayStatus.SUSPENDED).forEach { status ->
-                    head.always(readingOf(PAGE_START, PAGE_END, status = status))
+                    head.always(head.readingOf(PAGE_START, PAGE_END, status = status))
                     shouldThrow<ExhibitionNotFoundException> { service(query) }
                 }
 
@@ -80,11 +83,11 @@ class GetExhibitionServiceTest :
                 val now = harness.clock.instant()
                 val service = serviceOf(harness, head)
 
-                head.always(readingOf(startAt = now, endAt = now.plusSeconds(60)))
+                head.always(head.readingOf(startAt = now, endAt = now.plusSeconds(60)))
                 service(query).version shouldBe 7
-                head.always(readingOf(startAt = now.plusMillis(1), endAt = now.plusSeconds(60)))
+                head.always(head.readingOf(startAt = now.plusMillis(1), endAt = now.plusSeconds(60)))
                 shouldThrow<ExhibitionNotFoundException> { service(query) }
-                head.always(readingOf(startAt = now.minusSeconds(60), endAt = now))
+                head.always(head.readingOf(startAt = now.minusSeconds(60), endAt = now))
                 shouldThrow<ExhibitionNotFoundException> { service(query) }
             }
 
@@ -93,9 +96,9 @@ class GetExhibitionServiceTest :
                 val service = serviceOf(harness, head)
                 service(query)
 
-                head.always(readingOf(PAGE_START, PAGE_END, confirmedAge = Duration.ofMillis(10_001)))
+                head.always(head.readingOf(PAGE_START, PAGE_END, confirmedAge = Duration.ofMillis(10_001)))
                 shouldThrow<ExhibitionUnavailableException> { service(query) }
-                head.always(readingOf(PAGE_START, PAGE_END, confirmedAge = Duration.ofSeconds(10)))
+                head.always(head.readingOf(PAGE_START, PAGE_END, confirmedAge = Duration.ofSeconds(10)))
                 service(query).version shouldBe 7
                 head.failure = ExhibitionUnavailableException("db is down")
                 shouldThrow<ExhibitionUnavailableException> { service(query) }
@@ -105,11 +108,11 @@ class GetExhibitionServiceTest :
                 val (harness, head) = fixture()
                 val service = serviceOf(harness, head)
 
-                head.always(readingOf(PAGE_START, PAGE_END, clockOffset = Duration.ofMillis(1_001)))
+                head.always(head.readingOf(PAGE_START, PAGE_END, clockOffset = Duration.ofMillis(1_001)))
                 shouldThrow<ExhibitionUnavailableException> { service(query) }
-                head.always(readingOf(PAGE_START, PAGE_END, clockOffset = Duration.ofMillis(-1_001)))
+                head.always(head.readingOf(PAGE_START, PAGE_END, clockOffset = Duration.ofMillis(-1_001)))
                 shouldThrow<ExhibitionUnavailableException> { service(query) }
-                head.always(readingOf(PAGE_START, PAGE_END, clockOffset = Duration.ofMillis(1_000)))
+                head.always(head.readingOf(PAGE_START, PAGE_END, clockOffset = Duration.ofMillis(1_000)))
                 service(query).version shouldBe 7
             }
         }
@@ -119,7 +122,7 @@ class GetExhibitionServiceTest :
                 val (harness, head) = fixture()
                 val service = serviceOf(harness, head)
                 service(query)
-                head.always(readingOf(PAGE_START, PAGE_END, contentVersion = 10, minServeVersion = 10))
+                head.always(head.readingOf(PAGE_START, PAGE_END, contentVersion = 10, minServeVersion = 10))
                 harness.exhibitionExists(exhibitionOf(listOf(sectionOf(listOf(1))), version = 10))
                 harness.productCardPort.failOnCall = 2
 
@@ -131,7 +134,7 @@ class GetExhibitionServiceTest :
                 val (harness, head) = fixture()
                 val service = serviceOf(harness, head)
                 service(query)
-                head.always(readingOf(PAGE_START, PAGE_END, contentVersion = 8, minServeVersion = 1))
+                head.always(head.readingOf(PAGE_START, PAGE_END, contentVersion = 8, minServeVersion = 1))
                 harness.exhibitionExists(exhibitionOf(listOf(sectionOf(listOf(1, 2, 3))), version = 8))
                 harness.productCardPort.onSale(3)
 
@@ -179,8 +182,8 @@ class GetExhibitionServiceTest :
             it("조립을 기다리는 동안 철회되면 200을 확정하기 전에 다시 확인해 404다") {
                 val (harness, head) = fixture()
                 head.readings.clear()
-                head.readings += readingOf(PAGE_START, PAGE_END)
-                head.readings += readingOf(PAGE_START, PAGE_END, status = DisplayStatus.SUSPENDED)
+                head.readings += head.readingOf(PAGE_START, PAGE_END)
+                head.readings += head.readingOf(PAGE_START, PAGE_END, status = DisplayStatus.SUSPENDED)
                 head.reads = 0
 
                 shouldThrow<ExhibitionNotFoundException> { serviceOf(harness, head)(query) }
@@ -206,14 +209,14 @@ class GetExhibitionServiceTest :
                 val (harness, head) = fixture()
                 harness.snapshotPort.shared[1] =
                     ExhibitionSnapshotFixture.snapshotOf(version = version, observedAt = harness.clock.instant())
-                head.always(readingOf(PAGE_START, PAGE_END, contentVersion = 7, minServeVersion = 1))
+                head.always(head.readingOf(PAGE_START, PAGE_END, contentVersion = 7, minServeVersion = 1))
                 return harness to head
             }
 
             it("낡은 머리(v7)로 Redis의 새 카드(v10)를 승인하지 않고 쓰기 DB 머리를 다시 읽어 예약 시각 전이면 404다") {
                 val (harness, head) = withNewerShared(version = 10)
                 val now = harness.clock.instant()
-                head.freshReading = readingOf(
+                head.freshReading = head.readingOf(
                     startAt = now.plusSeconds(3_600),
                     endAt = PAGE_END,
                     contentVersion = 10,
@@ -227,7 +230,7 @@ class GetExhibitionServiceTest :
 
             it("다시 읽은 머리가 새 카드를 승인하면 200으로 낸다") {
                 val (harness, head) = withNewerShared(version = 10)
-                head.freshReading = readingOf(PAGE_START, PAGE_END, contentVersion = 10, minServeVersion = 10)
+                head.freshReading = head.readingOf(PAGE_START, PAGE_END, contentVersion = 10, minServeVersion = 10)
 
                 val result = serviceOf(harness, head)(query)
 
@@ -238,7 +241,7 @@ class GetExhibitionServiceTest :
 
             it("다시 읽어도 머리가 새 카드를 승인하지 못하면 503이다") {
                 val (harness, head) = withNewerShared(version = 10)
-                head.freshReading = readingOf(PAGE_START, PAGE_END, contentVersion = 7, minServeVersion = 1)
+                head.freshReading = head.readingOf(PAGE_START, PAGE_END, contentVersion = 7, minServeVersion = 1)
 
                 shouldThrow<ExhibitionUnavailableException> { serviceOf(harness, head)(query) }
             }
@@ -247,8 +250,8 @@ class GetExhibitionServiceTest :
                 val (harness, head) = fixture()
                 harness.snapshotPort.local[1] =
                     ExhibitionSnapshotFixture.snapshotOf(version = 10, observedAt = harness.clock.instant())
-                head.always(readingOf(PAGE_START, PAGE_END, contentVersion = 7, minServeVersion = 1))
-                head.freshReading = readingOf(PAGE_START, PAGE_END, contentVersion = 10, minServeVersion = 10)
+                head.always(head.readingOf(PAGE_START, PAGE_END, contentVersion = 7, minServeVersion = 1))
+                head.freshReading = head.readingOf(PAGE_START, PAGE_END, contentVersion = 10, minServeVersion = 10)
 
                 serviceOf(harness, head)(query).version shouldBe 10
 
@@ -261,6 +264,53 @@ class GetExhibitionServiceTest :
                 head.freshFailure = ExhibitionUnavailableException("db is down")
 
                 shouldThrow<ExhibitionUnavailableException> { serviceOf(harness, head)(query) }
+            }
+        }
+
+        describe("응답 확정 시점") {
+            fun whileAssembling(
+                harness: AssemblyHarness,
+                head: FakeExhibitionHeadPort,
+                meanwhile: () -> Unit,
+            ): CompletableFuture<GetExhibitionResult> {
+                harness.productCardPort.entered = CountDownLatch(1)
+                harness.productCardPort.gate = CountDownLatch(1)
+                val response = CompletableFuture.supplyAsync { serviceOf(harness, head)(query) }
+                harness.productCardPort.entered?.await()
+                meanwhile()
+                harness.productCardPort.gate?.countDown()
+                return response
+            }
+
+            it("조립을 기다리는 사이 지면 종료 시각을 넘기면 200을 확정하지 않고 404다") {
+                val (harness, head) = fixture()
+                head.always(head.readingOf(PAGE_START, harness.clock.instant().plusMillis(1_200)))
+
+                val response = whileAssembling(harness, head) { harness.clock.advance(Duration.ofMillis(1_400)) }
+
+                shouldThrow<ExecutionException> { response.get() }
+                    .cause
+                    .shouldBeInstanceOf<ExhibitionNotFoundException>()
+            }
+
+            it("조립을 기다리는 사이 머리 확인이 10초를 넘기면 200을 확정하지 않고 503이다") {
+                val (harness, head) = fixture()
+
+                val response =
+                    whileAssembling(harness, head) { harness.monotonicClock.advance(Duration.ofMillis(10_500)) }
+
+                shouldThrow<ExecutionException> { response.get() }
+                    .cause
+                    .shouldBeInstanceOf<ExhibitionUnavailableException>()
+            }
+
+            it("조립을 기다리는 사이 종료까지 1초가 안 남으면 200이어도 max-age는 0이라 no-store 대상이다") {
+                val (harness, head) = fixture()
+                head.always(head.readingOf(PAGE_START, harness.clock.instant().plusMillis(1_200)))
+
+                val response = whileAssembling(harness, head) { harness.clock.advance(Duration.ofMillis(400)) }
+
+                response.get().maxAge shouldBe Duration.ZERO
             }
         }
 
@@ -277,17 +327,17 @@ class GetExhibitionServiceTest :
 
             it("머리 확인 나이로 남은 유효 시간이 줄면 내림한 만큼이다") {
                 val (harness, head) = fixture()
-                head.always(readingOf(PAGE_START, PAGE_END, confirmedAge = Duration.ofMillis(8_500)))
+                head.always(head.readingOf(PAGE_START, PAGE_END, confirmedAge = Duration.ofMillis(8_500)))
 
                 maxAgeAt(harness, head) shouldBe 1
-                head.always(readingOf(PAGE_START, PAGE_END, confirmedAge = Duration.ofMillis(9_999)))
+                head.always(head.readingOf(PAGE_START, PAGE_END, confirmedAge = Duration.ofMillis(9_999)))
                 maxAgeAt(harness, head) shouldBe 0
             }
 
             it("지면 종료와 다음 구좌 경계가 가까우면 그만큼이다") {
                 val (harness, head) = fixture()
                 val now = harness.clock.instant()
-                head.always(readingOf(PAGE_START, now.plusMillis(2_400)))
+                head.always(head.readingOf(PAGE_START, now.plusMillis(2_400)))
 
                 maxAgeAt(harness, head) shouldBe 2
             }
@@ -301,6 +351,22 @@ class GetExhibitionServiceTest :
                 service(query).maxAge.seconds shouldBe 1
                 harness.clock.advance(Duration.ofMillis(1_100))
                 service(query).maxAge.seconds shouldBe 0
+            }
+
+            it("품절 값을 아는 마지막 구간에서는 60초 경계까지로 줄고 모르게 된 뒤에는 다시 3초다") {
+                val (harness, head) = fixture()
+                val service = serviceOf(harness, head)
+                service(query)
+                harness.productCardPort.failOnCall = 2
+
+                harness.clock.advance(Duration.ofMillis(57_500))
+                service(query).maxAge.seconds shouldBe 2
+                harness.clock.advance(Duration.ofMillis(1_500))
+                service(query).maxAge.seconds shouldBe 1
+                harness.clock.advance(Duration.ofMillis(600))
+                service(query).maxAge shouldBe Duration.ZERO
+                harness.clock.advance(Duration.ofMillis(1_000))
+                service(query).maxAge.seconds shouldBe 3
             }
 
             it("공개 중 지면이 통째로 비면 sections가 빈 200이다") {

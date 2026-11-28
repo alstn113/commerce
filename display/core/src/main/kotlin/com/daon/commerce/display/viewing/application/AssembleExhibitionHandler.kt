@@ -37,21 +37,25 @@ class AssembleExhibitionHandler(
     private val checked = ConcurrentHashMap<Long, ExhibitionSnapshot>()
 
     fun refreshInBackground(exhibitionId: Long, trigger: AssemblyTrigger, minVersion: Long) {
-        assemblyLaneHandler.submit(exhibitionId, trigger, singleFlight = true) {
-            assembleStored(exhibitionId, minVersion)
+        assemblyLaneHandler.submit(exhibitionId, trigger, singleFlight = true) { budget ->
+            assembleStored(exhibitionId, minVersion, budget)
         }
     }
 
     fun assembleAndWait(exhibitionId: Long, trigger: AssemblyTrigger, minVersion: Long): AssemblyOutcome {
-        val future = assemblyLaneHandler.submit(exhibitionId, trigger, singleFlight = true) {
-            assembleStored(exhibitionId, minVersion)
+        val future = assemblyLaneHandler.submit(exhibitionId, trigger, singleFlight = true) { budget ->
+            assembleStored(exhibitionId, minVersion, budget)
         }
         return await(future)
     }
 
     override fun check(exhibition: Exhibition): Int {
-        val future = assemblyLaneHandler.submit(exhibition.id, AssemblyTrigger.PUBLISH, singleFlight = false) {
-            assemble(exhibition, save = false)
+        val future = assemblyLaneHandler.submit(
+            exhibition.id,
+            AssemblyTrigger.PUBLISH,
+            singleFlight = false,
+        ) { budget ->
+            assemble(exhibition, save = false, budget = budget)
         }
         return when (val outcome = await(future)) {
             is AssemblyOutcome.Ready -> {
@@ -92,10 +96,16 @@ class AssembleExhibitionHandler(
         }
     }
 
-    private fun assembleStored(exhibitionId: Long, minVersion: Long): AssemblyOutcome {
+    private fun assembleStored(exhibitionId: Long, minVersion: Long, budget: AssemblyBudget): AssemblyOutcome {
+        if (budget.isExhausted()) {
+            return AssemblyOutcome.Failed(AssemblyFailure.EXPIRED)
+        }
         val adopted = adoptShared(exhibitionId, minVersion)
         if (adopted != null) {
             return AssemblyOutcome.Ready(adopted)
+        }
+        if (budget.isExhausted()) {
+            return AssemblyOutcome.Failed(AssemblyFailure.EXPIRED)
         }
         val exhibition = try {
             exhibitionRepository.find(exhibitionId)
@@ -106,7 +116,7 @@ class AssembleExhibitionHandler(
         if (exhibition == null || exhibition.status != DisplayStatus.PUBLISHED) {
             return AssemblyOutcome.NotFound
         }
-        return assemble(exhibition, save = true)
+        return assemble(exhibition, save = true, budget = budget)
     }
 
     private fun adoptShared(exhibitionId: Long, minVersion: Long): ExhibitionSnapshot? {
@@ -122,14 +132,14 @@ class AssembleExhibitionHandler(
         return shared
     }
 
-    private fun assemble(exhibition: Exhibition, save: Boolean): AssemblyOutcome {
+    private fun assemble(exhibition: Exhibition, save: Boolean, budget: AssemblyBudget): AssemblyOutcome {
         val observedAt = clock.instant()
         val cards = try {
-            lookupAll(exhibition.sections.flatMap { section -> section.productIds }.distinct())
+            lookupAll(exhibition.sections.flatMap { section -> section.productIds }.distinct(), budget)
         } catch (exception: ProductSourceUnavailableException) {
             log.warn("assembly could not read products: exhibition={}", exhibition.id)
             return AssemblyOutcome.Failed(AssemblyFailure.PRODUCTS_UNAVAILABLE)
-        }
+        } ?: return AssemblyOutcome.Failed(AssemblyFailure.EXPIRED)
         val snapshot = ExhibitionSnapshot.assemble(
             exhibition = exhibition,
             cards = cards,
@@ -142,10 +152,15 @@ class AssembleExhibitionHandler(
         return AssemblyOutcome.Ready(snapshot)
     }
 
-    private fun lookupAll(productIds: List<Long>): List<ProductCard> {
-        return productIds
-            .chunked(viewingPolicy.chunkSize)
-            .flatMap { chunk -> productCardPort.lookup(chunk) }
+    private fun lookupAll(productIds: List<Long>, budget: AssemblyBudget): List<ProductCard>? {
+        val cards = mutableListOf<ProductCard>()
+        for (chunk in productIds.chunked(viewingPolicy.chunkSize)) {
+            if (budget.isExhausted()) {
+                return null
+            }
+            cards += productCardPort.lookup(chunk)
+        }
+        return cards
     }
 
     private fun store(snapshot: ExhibitionSnapshot): Boolean {

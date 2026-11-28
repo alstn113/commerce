@@ -62,6 +62,33 @@ class DisplayOrderOutageIT : AbstractDisplayTest() {
     }
 
     @Test
+    fun `조립 기한이 지난 뒤 첫 청크가 늦게 끝나면 다음 청크로 order를 부르지 않고 만료로 센다`() {
+        orderStub.product(1)
+        val context = DisplayEnv.startApp(
+            TestClock,
+            Env.url("display_db"),
+            "--display.cache.assembly-deadline=1500ms",
+            "--display.order.read-timeout=5s",
+        )
+        try {
+            val api = Http { DisplayEnv.urlOf(context) }
+            val statistics = context.getBean(ViewingStatistics::class.java)
+            val id = insertExhibition(listOf(SectionFixture((1L..TWO_CHUNK_PRODUCTS).toList())))
+            orderStub.holdFirstLookup = CountDownLatch(1)
+
+            val response = inBackground { api.get("/display/exhibitions/$id") }
+            eventually { orderStub.lookupRequests.size shouldBe 1 }
+            response.get().status shouldBe 503
+            orderStub.holdFirstLookup?.countDown()
+
+            eventually { statistics.countOf(ViewingMetric.ASSEMBLIES, "cold", "expired") shouldBe 1 }
+            orderStub.lookupRequests.size shouldBe 1
+        } finally {
+            DisplayEnv.stopApp(context)
+        }
+    }
+
+    @Test
     fun `연속 실패하면 서킷이 열려 order로 보내지 않고 닫힌 뒤 반열림에서 복구한다`() {
         orderStub.product(1)
         val context = fastFailureApp()
@@ -99,5 +126,6 @@ class DisplayOrderOutageIT : AbstractDisplayTest() {
     companion object {
         private const val SLOW_MILLIS = 1_500L
         private const val CIRCUIT_CALLS = 6
+        private const val TWO_CHUNK_PRODUCTS = 101L
     }
 }

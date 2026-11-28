@@ -53,11 +53,11 @@ class LocalCachedExhibitionHeadAdapter(
         if (entry != null) {
             val age = monotonicClockPort.nanoTime() - entry.confirmedAtNanos
             if (age < exhibitionHeadProperties.refreshAfter.toNanos()) {
-                return hit(entry, age)
+                return hit(entry)
             }
             if (age < exhibitionHeadProperties.expireAfter.toNanos()) {
                 load(exhibitionId, known = true)
-                return hit(entry, age)
+                return hit(entry)
             }
         }
         return readThrough(exhibitionId, entry)
@@ -68,7 +68,7 @@ class LocalCachedExhibitionHeadAdapter(
         try {
             val loaded = loadStartedAfter(exhibitionId, requestedAt)
             viewingStatistics.count(ViewingMetric.CACHE_REQUESTS, LAYER_HEAD, RESULT_MISS)
-            return readingOf(loaded, 0L)
+            return readingOf(loaded)
         } catch (exception: TimeoutException) {
             throw unreadable(exhibitionId, exception)
         } catch (exception: ExecutionException) {
@@ -87,9 +87,9 @@ class LocalCachedExhibitionHeadAdapter(
         readExecutor.shutdownNow()
     }
 
-    private fun hit(entry: Entry, age: Long): HeadReading {
+    private fun hit(entry: Entry): HeadReading {
         viewingStatistics.count(ViewingMetric.CACHE_REQUESTS, LAYER_HEAD, RESULT_HIT)
-        return readingOf(entry, age)
+        return readingOf(entry)
     }
 
     private fun readThrough(exhibitionId: Long, previous: Entry?): HeadReading {
@@ -99,7 +99,7 @@ class LocalCachedExhibitionHeadAdapter(
                 TimeUnit.NANOSECONDS,
             )
             viewingStatistics.count(ViewingMetric.CACHE_REQUESTS, LAYER_HEAD, RESULT_MISS)
-            return readingOf(loaded, 0L)
+            return readingOf(loaded)
         } catch (exception: TimeoutException) {
             return fallback(exhibitionId, previous, exception)
         } catch (exception: ExecutionException) {
@@ -137,7 +137,7 @@ class LocalCachedExhibitionHeadAdapter(
         if (previous == null) {
             throw ExhibitionUnavailableException("head could not be read", cause)
         }
-        return readingOf(previous, monotonicClockPort.nanoTime() - previous.confirmedAtNanos)
+        return readingOf(previous)
     }
 
     private fun load(exhibitionId: Long, known: Boolean): CompletableFuture<Entry> {
@@ -190,10 +190,10 @@ class LocalCachedExhibitionHeadAdapter(
         return Entry(head = result.head, confirmedAtNanos = startedAt, clockOffset = clockOffset)
     }
 
-    private fun readingOf(entry: Entry, ageNanos: Long): HeadReading {
+    private fun readingOf(entry: Entry): HeadReading {
         return HeadReading(
             head = entry.head,
-            confirmedAge = Duration.ofNanos(ageNanos),
+            confirmedAtNanos = entry.confirmedAtNanos,
             clockOffset = entry.clockOffset,
         )
     }
