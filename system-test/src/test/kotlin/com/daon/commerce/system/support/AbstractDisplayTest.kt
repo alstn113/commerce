@@ -160,7 +160,7 @@ abstract class AbstractDisplayTest {
 
     companion object {
         const val PAGE_START_TEXT = "2026-11-25T00:00:00Z"
-        const val PAGE_END_TEXT = "2026-12-31T00:00:00Z"
+        const val PAGE_END_TEXT = "2036-12-31T00:00:00Z"
         private const val EVENTUAL_TIMEOUT_SECONDS = 20L
         private const val POLL_INTERVAL_MILLIS = 20L
     }

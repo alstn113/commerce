@@ -8,7 +8,7 @@ import java.time.ZoneOffset
 
 object DisplayFixtures {
     val PAGE_START: Instant = Instant.parse("2026-11-25T00:00:00Z")
-    val PAGE_END: Instant = Instant.parse("2026-12-31T00:00:00Z")
+    val PAGE_END: Instant = Instant.parse("2036-12-31T00:00:00Z")
 
     fun insertExhibition(
         database: JdbcClient,

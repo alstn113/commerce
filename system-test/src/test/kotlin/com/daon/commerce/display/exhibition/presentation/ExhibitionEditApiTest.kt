@@ -82,7 +82,7 @@ class ExhibitionEditApiTest : AbstractDisplayTest() {
         val tooManyInPage = (0..4).map { index ->
             sectionBody(((index * 50 + 1L)..(index * 50L + 50L)).toList(), sortOrder = index)
         }
-        val outsideWindow = listOf(sectionBody(listOf(1), endAt = "2027-01-01T00:00:00Z"))
+        val outsideWindow = listOf(sectionBody(listOf(1), endAt = "2037-01-01T00:00:00Z"))
         val duplicated = listOf(sectionBody(listOf(1, 1)))
 
         listOf(tooManySections, tooManyProducts, tooManyInPage, outsideWindow, duplicated).forEach { sections ->
@@ -158,6 +158,20 @@ class ExhibitionEditApiTest : AbstractDisplayTest() {
 
         response.status shouldBe 409
         response.map["code"] shouldBe "EXHIBITION_NOT_PUBLISHABLE"
+    }
+
+    @Test
+    fun `서비스 시계로는 아직 열려 있어도 DB 시각으로 이미 끝난 지면은 공개 커밋이 0행이라 409이고 공개되지 않는다`() {
+        orderStub.product(1)
+        val endedInDatabaseTime = "2026-11-26T04:00:00Z"
+        val id = createDraft(endAt = endedInDatabaseTime)
+        replace(id, 1, listOf(sectionBody(listOf(1), endAt = endedInDatabaseTime)), endAt = endedInDatabaseTime)
+
+        val response = publish(id, 2)
+
+        response.status shouldBe 409
+        response.map["code"] shouldBe "EXHIBITION_NOT_PUBLISHABLE"
+        pageRow(id) shouldBe mapOf("status" to "DRAFT", "version" to 2L, "floor" to 1L)
     }
 
     @Test

@@ -83,8 +83,6 @@ class ExhibitionPersistenceAdapter(
             id = exhibitionId,
             expectedVersion = expectedVersion,
             newVersion = newVersion,
-            published = DisplayStatus.PUBLISHED,
-            publishableStatuses = listOf(DisplayStatus.DRAFT, DisplayStatus.SUSPENDED),
         )
         return if (updated == 1) newVersion else null
     }

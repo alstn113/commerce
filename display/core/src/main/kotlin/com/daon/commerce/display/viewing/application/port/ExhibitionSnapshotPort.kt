@@ -8,5 +8,7 @@ interface ExhibitionSnapshotPort {
 
     fun findShared(exhibitionId: Long): ExhibitionSnapshot?
 
+    fun ensureStorable(snapshot: ExhibitionSnapshot)
+
     fun save(snapshot: ExhibitionSnapshot): SnapshotSaveOutcome
 }

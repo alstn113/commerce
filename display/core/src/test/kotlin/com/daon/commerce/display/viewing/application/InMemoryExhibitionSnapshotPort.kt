@@ -29,6 +29,12 @@ class InMemoryExhibitionSnapshotPort : ExhibitionSnapshotPort {
         return shared[exhibitionId]
     }
 
+    override fun ensureStorable(snapshot: ExhibitionSnapshot) {
+        if (tooLarge) {
+            throw SnapshotTooLargeException(snapshot.exhibitionId, bytes = 1)
+        }
+    }
+
     override fun save(snapshot: ExhibitionSnapshot): SnapshotSaveOutcome {
         if (tooLarge) {
             throw SnapshotTooLargeException(snapshot.exhibitionId, bytes = 1)

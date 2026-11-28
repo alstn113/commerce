@@ -1,5 +1,7 @@
 package com.daon.commerce.display.viewing.application
 
+import com.daon.commerce.display.exhibition.application.dto.ExhibitionCheckResult
+import com.daon.commerce.display.exhibition.application.exception.ExhibitionNotPublishableException
 import com.daon.commerce.display.exhibition.application.exception.ExhibitionProductsUnavailableException
 import com.daon.commerce.display.exhibition.application.port.ExhibitionAssemblyPort
 import com.daon.commerce.display.exhibition.application.port.ExhibitionRepository
@@ -19,7 +21,6 @@ import org.springframework.dao.DataAccessException
 import org.springframework.stereotype.Component
 import java.time.Clock
 import java.util.concurrent.CompletableFuture
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
@@ -34,7 +35,6 @@ class AssembleExhibitionHandler(
     private val clock: Clock,
 ) : ExhibitionAssemblyPort {
     private val log = LoggerFactory.getLogger(javaClass)
-    private val checked = ConcurrentHashMap<Long, ExhibitionSnapshot>()
 
     fun refreshInBackground(exhibitionId: Long, trigger: AssemblyTrigger, minVersion: Long) {
         assemblyLaneHandler.submit(exhibitionId, trigger, singleFlight = true) { budget ->
@@ -49,7 +49,7 @@ class AssembleExhibitionHandler(
         return await(future)
     }
 
-    override fun check(exhibition: Exhibition): Int {
+    override fun check(exhibition: Exhibition): ExhibitionCheckResult {
         val future = assemblyLaneHandler.submit(
             exhibition.id,
             AssemblyTrigger.PUBLISH,
@@ -58,29 +58,30 @@ class AssembleExhibitionHandler(
             assemble(exhibition, save = false, budget = budget)
         }
         return when (val outcome = await(future)) {
-            is AssemblyOutcome.Ready -> {
-                checked[exhibition.id] = outcome.snapshot
-                outcome.snapshot.cardCount
-            }
+            is AssemblyOutcome.Ready -> checkedOf(outcome.snapshot)
 
-            is AssemblyOutcome.NotFound -> 0
+            is AssemblyOutcome.NotFound -> ExhibitionCheckResult(cardCount = 0, storeCommitted = { })
 
             is AssemblyOutcome.Failed ->
                 throw ExhibitionProductsUnavailableException("assembly failed: ${outcome.failure}")
         }
     }
 
-    override fun storeChecked(exhibitionId: Long, checkedVersion: Long, newVersion: Long) {
-        val remembered = checked.remove(exhibitionId)
-        if (remembered != null && remembered.version == checkedVersion) {
-            store(remembered.withVersion(newVersion))
-            return
-        }
-        refreshInBackground(exhibitionId, AssemblyTrigger.PRIME, newVersion)
-    }
-
     override fun refresh(exhibitionId: Long, version: Long) {
         refreshInBackground(exhibitionId, AssemblyTrigger.PRIME, version)
+    }
+
+    private fun checkedOf(snapshot: ExhibitionSnapshot): ExhibitionCheckResult {
+        try {
+            exhibitionSnapshotPort.ensureStorable(snapshot)
+        } catch (exception: SnapshotTooLargeException) {
+            log.warn("exhibition snapshot is too large to publish: {}", exception.message)
+            throw ExhibitionNotPublishableException("exhibition ${snapshot.exhibitionId} snapshot is too large")
+        }
+        return ExhibitionCheckResult(
+            cardCount = snapshot.cardCount,
+            storeCommitted = { newVersion -> store(snapshot.withVersion(newVersion)) },
+        )
     }
 
     private fun await(future: CompletableFuture<AssemblyOutcome>): AssemblyOutcome {

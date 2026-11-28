@@ -36,19 +36,15 @@ interface ExhibitionPageJpaRepository : JpaRepository<ExhibitionPageEntity, Long
 
     @Modifying
     @Query(
-        """
-        UPDATE ExhibitionPageEntity page
-        SET page.status = :published, page.contentVersion = :newVersion, page.minServeVersion = :newVersion
-        WHERE page.id = :id AND page.contentVersion = :expectedVersion AND page.status IN :publishableStatuses
+        nativeQuery = true,
+        value = """
+            UPDATE display_pages
+            SET status = 'PUBLISHED', content_version = :newVersion, min_serve_version = :newVersion
+            WHERE id = :id AND content_version = :expectedVersion AND status IN ('DRAFT', 'SUSPENDED')
+              AND end_at > NOW(6)
         """,
     )
-    fun publish(
-        id: Long,
-        expectedVersion: Long,
-        newVersion: Long,
-        published: DisplayStatus,
-        publishableStatuses: Collection<DisplayStatus>,
-    ): Int
+    fun publish(id: Long, expectedVersion: Long, newVersion: Long): Int
 
     @Modifying
     @Query(

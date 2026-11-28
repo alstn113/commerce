@@ -1,5 +1,6 @@
 package com.daon.commerce.display.viewing.application
 
+import com.daon.commerce.display.exhibition.application.exception.ExhibitionNotPublishableException
 import com.daon.commerce.display.exhibition.application.exception.ExhibitionProductsUnavailableException
 import com.daon.commerce.display.exhibition.domain.DisplayStatus
 import com.daon.commerce.display.exhibition.domain.exhibitionOf
@@ -288,25 +289,41 @@ class AssembleExhibitionHandlerTest :
                 val exhibition =
                     exhibitionOf(listOf(sectionOf(listOf(1, 2))), status = DisplayStatus.DRAFT, version = 4)
 
-                harness.handler.check(exhibition) shouldBe 2
+                val checked = harness.handler.check(exhibition)
+
+                checked.cardCount shouldBe 2
                 harness.snapshotPort.local.isEmpty() shouldBe true
 
-                harness.handler.storeChecked(exhibitionId = 1, checkedVersion = 4, newVersion = 5)
+                checked.storeCommitted(5)
 
                 harness.snapshotPort.local[1]?.version shouldBe 5
                 harness.snapshotPort.shared[1]?.cardCount shouldBe 2
                 harness.productCardPort.calls.size shouldBe 1
             }
 
-            it("검사한 버전과 다르면 새 값을 백그라운드로 다시 만든다") {
+            it("겹친 두 검사는 각자 받은 결과로 게시하고 서로의 값을 덮지 않는다") {
+                val harness = harnessWith(listOf(1, 2))
+                val first = harness.handler.check(exhibitionOf(listOf(sectionOf(listOf(1, 2))), version = 4))
+                val second = harness.handler.check(exhibitionOf(listOf(sectionOf(listOf(1))), version = 5))
+
+                first.storeCommitted(5)
+                harness.snapshotPort.shared[1]?.cardCount shouldBe 2
+                second.storeCommitted(6)
+
+                harness.snapshotPort.shared[1]?.version shouldBe 6
+                harness.snapshotPort.shared[1]?.cardCount shouldBe 1
+            }
+
+            it("게시할 본문이 크기 한도를 넘으면 커밋 전에 공개를 거절하고 아무것도 저장하지 않는다") {
                 val harness = harnessWith(listOf(1))
-                harness.handler.check(exhibitionOf(listOf(sectionOf(listOf(1))), version = 4))
+                harness.snapshotPort.tooLarge = true
 
-                harness.handler.storeChecked(exhibitionId = 1, checkedVersion = 3, newVersion = 5)
+                shouldThrow<ExhibitionNotPublishableException> {
+                    harness.handler.check(exhibitionOf(listOf(sectionOf(listOf(1))), status = DisplayStatus.DRAFT))
+                }
 
-                harness.awaitUntil { harness.snapshotPort.local[1] != null }
-                harness.snapshotPort.local[1]?.version shouldBe 7
-                harness.productCardPort.calls.size shouldBe 2
+                harness.snapshotPort.local.isEmpty() shouldBe true
+                harness.snapshotPort.shared.isEmpty() shouldBe true
             }
 
             it("상품 원본을 못 읽으면 검사는 예외다") {

@@ -346,6 +346,7 @@ class GetExhibitionServiceTest :
                 val (harness, head) = fixture()
                 val service = serviceOf(harness, head)
                 service(query)
+                harness.productCardPort.failOnCall = 2
                 harness.clock.advance(Duration.ofMillis(118_500))
 
                 service(query).maxAge.seconds shouldBe 1

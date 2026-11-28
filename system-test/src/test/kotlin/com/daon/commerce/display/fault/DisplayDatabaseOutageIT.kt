@@ -101,7 +101,7 @@ class DisplayDatabaseOutageIT {
             "expectedVersion" to 3,
             "title" to "제목",
             "startAt" to "2026-11-25T00:00:00Z",
-            "endAt" to "2026-12-31T00:00:00Z",
+            "endAt" to "2036-12-31T00:00:00Z",
             "sections" to emptyList<Any>(),
         )
     }

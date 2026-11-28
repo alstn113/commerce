@@ -35,6 +35,10 @@ class ExhibitionSnapshotAdapter(
         return shared
     }
 
+    override fun ensureStorable(snapshot: ExhibitionSnapshot) {
+        redisExhibitionSnapshotStore.encode(snapshot)
+    }
+
     override fun save(snapshot: ExhibitionSnapshot): SnapshotSaveOutcome {
         val body = redisExhibitionSnapshotStore.encode(snapshot)
         localExhibitionSnapshotCache.put(snapshot)

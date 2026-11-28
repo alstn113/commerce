@@ -23,17 +23,14 @@ class PublishExhibitionService(
         val exhibition = exhibitionWriteHandler.guarded { exhibitionRepository.find(command.exhibitionId) }
             ?: throw ExhibitionNotFoundException(command.exhibitionId)
         requirePublishable(exhibition, command)
-        if (exhibitionAssemblyPort.check(exhibition) == 0) {
+        val checked = exhibitionAssemblyPort.check(exhibition)
+        if (checked.cardCount == 0) {
             throw ExhibitionNotPublishableException("exhibition ${exhibition.id} has no servable product")
         }
         val newVersion = exhibitionWriteHandler.inTransactionOrNull {
             exhibitionRepository.publish(command.exhibitionId, command.expectedVersion)
         } ?: throw conflictOf(command)
-        exhibitionAssemblyPort.storeChecked(
-            exhibitionId = command.exhibitionId,
-            checkedVersion = command.expectedVersion,
-            newVersion = newVersion,
-        )
+        checked.storeCommitted(newVersion)
         return ExhibitionVersionResult(newVersion)
     }
 
@@ -54,6 +51,9 @@ class PublishExhibitionService(
             ?: return ExhibitionNotFoundException(command.exhibitionId)
         if (current.version != command.expectedVersion) {
             return ExhibitionVersionConflictException("exhibition ${current.id} is at ${current.version}")
+        }
+        if (!current.endAt.isAfter(clock.instant())) {
+            return ExhibitionNotPublishableException("exhibition ${current.id} has ended")
         }
         return ExhibitionNotPublishableException("exhibition ${current.id} is ${current.status}")
     }
