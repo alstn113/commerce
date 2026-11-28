@@ -48,6 +48,32 @@ class DisplayClockAndInstanceIT : AbstractDisplayTest() {
     }
 
     @Test
+    fun `예약 경계는 시계가 1초 앞선 서버가 1초 일찍 열고 1초 일찍 닫으며 정각은 시작만 포함한다`() {
+        orderStub.product(1)
+        val now = TestClock.instant()
+        val start = now.plusSeconds(1)
+        val end = now.plusSeconds(3)
+        val id = insertExhibition(
+            sections = listOf(SectionFixture(listOf(1), startAt = start, endAt = end)),
+            startAt = start,
+            endAt = end,
+        )
+        DisplayEnv.secondApp
+        val path = "/display/exhibitions/$id"
+
+        displayApi.get(path).status shouldBe 404
+        secondDisplayApi.get(path).status shouldBe 200
+        TestClock.advance(Duration.ofSeconds(1))
+        displayApi.get(path).status shouldBe 200
+        secondDisplayApi.get(path).status shouldBe 200
+        TestClock.advance(Duration.ofSeconds(1))
+        displayApi.get(path).status shouldBe 200
+        secondDisplayApi.get(path).status shouldBe 404
+        TestClock.advance(Duration.ofSeconds(1))
+        displayApi.get(path).status shouldBe 404
+    }
+
+    @Test
     fun `display 한 대가 빠져도 남은 서버가 카드를 계속 주고 order 조회를 늘리지 않는다`() {
         orderStub.product(1)
         val id = insertExhibition(listOf(SectionFixture(listOf(1))))

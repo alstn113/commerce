@@ -4,6 +4,7 @@ import com.daon.commerce.display.common.application.port.MonotonicClockPort
 import com.daon.commerce.display.viewing.application.ViewingStatistics
 import com.daon.commerce.display.viewing.application.exception.ExhibitionUnavailableException
 import com.daon.commerce.display.viewing.application.port.ExhibitionHeadPort
+import com.daon.commerce.display.viewing.domain.ClockSample
 import com.daon.commerce.display.viewing.domain.ExhibitionHead
 import com.daon.commerce.display.viewing.domain.HeadReading
 import com.daon.commerce.display.viewing.domain.ViewingMetric
@@ -56,7 +57,7 @@ class LocalCachedExhibitionHeadAdapter(
                 return hit(entry)
             }
             if (age < exhibitionHeadProperties.expireAfter.toNanos()) {
-                load(exhibitionId, known = true)
+                load(exhibitionId, known = entry.head != null)
                 return hit(entry)
             }
         }
@@ -94,7 +95,7 @@ class LocalCachedExhibitionHeadAdapter(
 
     private fun readThrough(exhibitionId: Long, previous: Entry?): HeadReading {
         try {
-            val loaded = load(exhibitionId, known = previous != null).get(
+            val loaded = load(exhibitionId, known = previous?.head != null).get(
                 exhibitionHeadProperties.readDeadline.toNanos(),
                 TimeUnit.NANOSECONDS,
             )
@@ -121,7 +122,7 @@ class LocalCachedExhibitionHeadAdapter(
 
     private fun awaitLoad(exhibitionId: Long, requestedAt: Long): Entry {
         val remaining = exhibitionHeadProperties.readDeadline.toNanos() - (monotonicClockPort.nanoTime() - requestedAt)
-        return load(exhibitionId, known = entries.getIfPresent(exhibitionId) != null)
+        return load(exhibitionId, known = entries.getIfPresent(exhibitionId)?.head != null)
             .get(remaining.coerceAtLeast(1L), TimeUnit.NANOSECONDS)
     }
 
@@ -183,8 +184,9 @@ class LocalCachedExhibitionHeadAdapter(
 
     private fun readHead(exhibitionId: Long): Entry {
         val startedAt = monotonicClockPort.nanoTime()
+        val sentAt = clock.instant()
         val result = exhibitionHeadQueryRepository.findHead(exhibitionId)
-        val clockOffset = Duration.between(result.databaseNow, clock.instant())
+        val clockOffset = ClockSample(sentAt, clock.instant(), result.databaseNow).nearestOffset()
         headReadMeterBinder.record(monotonicClockPort.nanoTime() - startedAt)
         viewingStatistics.recordClockOffset(clockOffset)
         return Entry(head = result.head, confirmedAtNanos = startedAt, clockOffset = clockOffset)

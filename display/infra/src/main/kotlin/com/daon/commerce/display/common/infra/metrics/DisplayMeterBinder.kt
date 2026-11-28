@@ -43,7 +43,7 @@ class DisplayMeterBinder(
                 statistics.clockOffset().toMillis() /
                     MILLIS
             }
-            .description("인스턴스 시계 - DB NOW(6)(초)")
+            .description("인스턴스 시계 - DB NOW(6)(초). 왕복 지연 안에서 0에 가장 가까운 값")
             .baseUnit("seconds")
             .register(registry)
         Gauge
