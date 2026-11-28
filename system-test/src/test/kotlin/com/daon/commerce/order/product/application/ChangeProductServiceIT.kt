@@ -68,6 +68,22 @@ class ChangeProductServiceIT : AbstractIntegrationTest() {
 
         productVersion(productId) shouldBe 1
         priceOf(productId) shouldBe 10_000
+        skuStates(productId) shouldBe listOf(Triple(10_000L, "ON_SALE", "ON_SALE"))
+        pendingEventCount(productId) shouldBe 1
+
+        shouldThrow<DataIntegrityViolationException> {
+            changeProductService(
+                ChangeProductCommand(
+                    productId = productId,
+                    status = ProductStatus.SUSPENDED,
+                ),
+            )
+        }
+
+        orderDatabase.sql("SELECT status FROM products WHERE id = ?").param(productId)
+            .query(String::class.java).single() shouldBe "ON_SALE"
+        skuStates(productId) shouldBe listOf(Triple(10_000L, "ON_SALE", "ON_SALE"))
+        pendingEventCount(productId) shouldBe 1
     }
 
     @Test
@@ -175,6 +191,22 @@ class ChangeProductServiceIT : AbstractIntegrationTest() {
                 ),
             )
         }
+    }
+
+    private fun skuStates(productId: Long): List<Triple<Long, String, String>> {
+        return orderDatabase
+            .sql("SELECT price_amount, status, product_status FROM skus WHERE product_id = ? ORDER BY id")
+            .param(productId)
+            .query { resultSet, _ -> Triple(resultSet.getLong(1), resultSet.getString(2), resultSet.getString(3)) }
+            .list()
+    }
+
+    private fun pendingEventCount(productId: Long): Int {
+        return orderDatabase
+            .sql("SELECT COUNT(*) FROM product_events WHERE product_id = ? AND status = 'PENDING'")
+            .param(productId)
+            .query(Int::class.java)
+            .single()
     }
 
     private fun priceOf(productId: Long): Long {

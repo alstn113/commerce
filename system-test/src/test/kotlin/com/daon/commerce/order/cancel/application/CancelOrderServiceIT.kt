@@ -3,8 +3,11 @@ package com.daon.commerce.order.cancel.application
 import com.daon.commerce.order.cancel.application.dto.CancelOrderCommand
 import com.daon.commerce.order.cancel.application.exception.CancelNeedsReviewException
 import com.daon.commerce.order.cancel.application.exception.OrderNotCancelableException
+import com.daon.commerce.order.cart.application.dto.AddCartItemCommand
 import com.daon.commerce.order.common.domain.CancelFault
 import com.daon.commerce.order.ordering.application.dto.OrderQuery
+import com.daon.commerce.order.ordering.application.dto.PlaceOrderCommand
+import com.daon.commerce.order.product.application.dto.NewSku
 import com.daon.commerce.system.support.AbstractIntegrationTest
 import com.daon.commerce.system.support.Env
 import com.daon.commerce.system.support.SqlInterceptor
@@ -375,7 +378,17 @@ class CancelOrderServiceIT : AbstractIntegrationTest() {
 
     @Test
     fun `PG가 환불한 뒤 DB가 롤백되면 카운터는 그대로이고 같은 키로 다시 취소해야 한 번만 오른다`() {
-        val orderId = orderOf(1, product(1_000) to 3)
+        val created = productWithSkus(
+            skus = listOf(
+                NewSku(price = 1_000, stock = 100, firstOptionValue = "빨강"),
+                NewSku(price = 1_000, stock = 100, firstOptionValue = "파랑"),
+            ),
+            optionNames = listOf("색상"),
+        )
+        val (redSkuId, blueSkuId) = created.skuIds
+        addCartItemService(AddCartItemCommand(userId = 1, skuId = redSkuId, quantity = 3))
+        addCartItemService(AddCartItemCommand(userId = 1, skuId = blueSkuId, quantity = 1))
+        val orderId = placeOrderService(PlaceOrderCommand(userId = 1))
         val attemptId = pay(
             orderId = orderId,
             userId = 1,
@@ -412,6 +425,9 @@ class CancelOrderServiceIT : AbstractIntegrationTest() {
         units(orderId).count { unit -> unit.canceled } shouldBe 0
         listedOrder(orderId).canceledUnitCount shouldBe 0
         listedOrder(orderId).canceledAmount shouldBe 0L
+        skuStock(redSkuId) shouldBe 97
+        skuStock(blueSkuId) shouldBe 99
+        orderEventData(orderId = orderId, type = "ORDER_PARTIALLY_CANCELED").size shouldBe 0
 
         cancelOrderService(
             CancelOrderCommand(
@@ -426,6 +442,9 @@ class CancelOrderServiceIT : AbstractIntegrationTest() {
         canceledUnits.size shouldBe 2
         listedOrder(orderId).canceledUnitCount shouldBe canceledUnits.size
         listedOrder(orderId).canceledAmount shouldBe canceledUnits.sumOf { unit -> unit.paid }
+        skuStock(redSkuId) shouldBe 99
+        skuStock(blueSkuId) shouldBe 99
+        orderEventData(orderId = orderId, type = "ORDER_PARTIALLY_CANCELED").size shouldBe 1
     }
 
     @Test

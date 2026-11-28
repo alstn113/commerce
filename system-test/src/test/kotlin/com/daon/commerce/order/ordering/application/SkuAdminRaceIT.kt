@@ -67,7 +67,7 @@ class SkuAdminRaceIT : AbstractIntegrationTest() {
     }
 
     @Test
-    fun `관리자가 SKU 가격과 상품 이름을 함께 바꾸는 동안 들어온 주문은 둘 다 새 값으로 확정된다`() {
+    fun `관리자가 SKU 가격과 상품 이름·옵션 축 이름을 함께 바꾸는 동안 들어온 주문은 둘 다 새 값으로 확정된다`() {
         val created = productWithSkus(
             skus = listOf(NewSku(price = 10_000, stock = 5, firstOptionValue = "빨강", secondOptionValue = "M")),
         )
@@ -78,7 +78,13 @@ class SkuAdminRaceIT : AbstractIntegrationTest() {
         val pool = Executors.newFixedThreadPool(2)
         val changed = pool.submit<Unit> {
             transactionTemplate.execute {
-                changeProductService(ChangeProductCommand(productId = created.productId, name = "새 이름"))
+                changeProductService(
+                    ChangeProductCommand(
+                        productId = created.productId,
+                        name = "새 이름",
+                        optionNames = listOf("컬러", "크기"),
+                    ),
+                )
                 changeSkuService(ChangeSkuCommand(productId = created.productId, skuId = skuId, price = 15_000))
                 changing.countDown()
                 commit.await(30, TimeUnit.SECONDS)
@@ -100,7 +106,7 @@ class SkuAdminRaceIT : AbstractIntegrationTest() {
         order.totalAmount shouldBe 30_000L
         order.items.single().productName shouldBe "새 이름"
         order.items.single().unitPrice shouldBe 15_000L
-        order.items.single().optionSummary shouldBe "색상: 빨강 / 사이즈: M"
+        order.items.single().optionSummary shouldBe "컬러: 빨강 / 크기: M"
     }
 
     @Test
