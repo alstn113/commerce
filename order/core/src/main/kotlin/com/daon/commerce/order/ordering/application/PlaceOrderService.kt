@@ -1,6 +1,8 @@
 package com.daon.commerce.order.ordering.application
 
+import com.daon.commerce.order.cart.application.exception.CartLimitExceededException
 import com.daon.commerce.order.cart.application.port.CartRepository
+import com.daon.commerce.order.cart.domain.CartLimits
 import com.daon.commerce.order.common.application.PaymentPolicy
 import com.daon.commerce.order.ordering.application.dto.PlaceOrderCommand
 import com.daon.commerce.order.ordering.application.exception.CartEmptyException
@@ -21,12 +23,16 @@ class PlaceOrderService(
     @Transactional
     operator fun invoke(command: PlaceOrderCommand): Long {
         val userId = command.userId
+        cartRepository.lockOwner(userId)
+        val now = clock.instant()
+        val pendingOrderIds = orderRepository.lockPendingIds(userId)
         val cartEntries = cartRepository.lockEntries(userId)
         if (cartEntries.isEmpty()) {
             throw CartEmptyException()
         }
-        val now = clock.instant()
-        val pendingOrderIds = orderRepository.lockPendingIds(userId)
+        if (!CartLimits.isWithin(cartEntries.map { entry -> entry.quantity })) {
+            throw CartLimitExceededException()
+        }
         val returningQuantities = pendingOrderIds
             .flatMap { pendingOrderId -> orderRepository.activeUnits(pendingOrderId) }
             .groupingBy { unit -> unit.skuId }

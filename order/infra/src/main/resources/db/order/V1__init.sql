@@ -34,6 +34,10 @@ CREATE TABLE skus (
     )
 );
 
+CREATE TABLE carts (
+    user_id BIGINT PRIMARY KEY
+);
+
 CREATE TABLE cart_items (
     user_id  BIGINT NOT NULL,
     sku_id   BIGINT NOT NULL,

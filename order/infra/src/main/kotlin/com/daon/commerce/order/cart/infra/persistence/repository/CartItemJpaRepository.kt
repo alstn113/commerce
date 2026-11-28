@@ -13,6 +13,15 @@ interface CartItemJpaRepository : JpaRepository<CartItemEntity, CartItemId> {
     @Modifying
     @NativeQuery(
         """
+        INSERT INTO carts(user_id) VALUES (:userId)
+        ON DUPLICATE KEY UPDATE user_id = user_id
+        """,
+    )
+    fun lockOwner(userId: Long): Int
+
+    @Modifying
+    @NativeQuery(
+        """
         INSERT INTO cart_items(user_id, sku_id, quantity)
         VALUES (:userId, :skuId, :quantity)
         ON DUPLICATE KEY UPDATE quantity = quantity + VALUES(quantity)

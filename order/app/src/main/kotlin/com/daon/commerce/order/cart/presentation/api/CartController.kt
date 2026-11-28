@@ -11,6 +11,7 @@ import com.daon.commerce.order.cart.presentation.api.dto.CartLineResponse
 import com.daon.commerce.order.cart.presentation.api.dto.ChangeCartItemQuantityRequest
 import com.daon.commerce.order.common.presentation.api.CurrentUserId
 import com.daon.commerce.order.config.ApiOnly
+import jakarta.validation.Valid
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -33,7 +34,7 @@ class CartController(
     }
 
     @PostMapping("/cart/items/{skuId}")
-    fun add(@CurrentUserId userId: Long, @PathVariable skuId: Long, @RequestBody request: AddCartItemRequest) {
+    fun add(@CurrentUserId userId: Long, @PathVariable skuId: Long, @Valid @RequestBody request: AddCartItemRequest) {
         addCartItemService(
             request.toCommand(
                 userId = userId,

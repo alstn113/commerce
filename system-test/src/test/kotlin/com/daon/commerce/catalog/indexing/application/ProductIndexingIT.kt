@@ -105,6 +105,31 @@ class ProductIndexingIT : AbstractCatalogIntegrationTest() {
     }
 
     @Test
+    fun `옵션 SKU 목록이 실린 서명된 신형 사건은 대표가로 색인되고 늦게 온 구형 사건은 낮은 버전이라 덮지 못한다`() {
+        val current = fixture("PRODUCT_UPDATED")
+        ProductEvents.send(key = "42", value = current)
+        eventually {
+            refreshProducts()
+            idsIn("products") shouldBe listOf("42")
+        }
+        priceOf(42) shouldBe 299_000
+        versionOf(42) shouldBe 7
+
+        val lateLegacy = fixture("PRODUCT_UPDATED", legacy = true)
+            .replace("\"version\":7", "\"version\":5")
+            .replace("\"price\":299000", "\"price\":1000")
+        ProductEvents.send(key = "42", value = lateLegacy)
+        ProductEvents.sendEvent(productId = 43, version = 1)
+        eventually {
+            refreshProducts()
+            idsIn("products") shouldBe listOf("42", "43")
+        }
+
+        priceOf(42) shouldBe 299_000
+        versionOf(42) shouldBe 7
+    }
+
+    @Test
     fun `서명이 틀리거나 범위를 벗어나거나 읽을 수 없는 사건은 DLT로 가고 같은 배치의 정상 사건은 색인된다`() {
         TopicReader(ProductEventTopics.PRODUCT_EVENTS_DEAD_LETTER).use { deadLetters ->
             val tooHigh = 9_007_199_254_740_992L
@@ -189,6 +214,11 @@ class ProductIndexingIT : AbstractCatalogIntegrationTest() {
             versionOrNull(52) shouldBe 2
         }
         priceOf(52) shouldBe 52_000
+    }
+
+    private fun fixture(type: String, legacy: Boolean = false): String {
+        val directory = if (legacy) "legacy/" else ""
+        return checkNotNull(javaClass.getResource("/contracts/product-events/v1/$directory$type.json")).readText()
     }
 
     private fun versionOf(productId: Long): Long {

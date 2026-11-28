@@ -14,6 +14,10 @@ class CartPersistenceAdapter(
     private val cartItemJpaRepository: CartItemJpaRepository,
     private val cartItemQueryRepository: CartItemQueryRepository,
 ) : CartRepository {
+    override fun lockOwner(userId: Long) {
+        cartItemJpaRepository.lockOwner(userId)
+    }
+
     override fun add(userId: Long, skuId: Long, quantity: Int) {
         cartItemJpaRepository.addQuantity(
             userId = userId,
@@ -40,6 +44,11 @@ class CartPersistenceAdapter(
     @Transactional(readOnly = true)
     override fun lines(userId: Long): List<CartLine> {
         return cartItemQueryRepository.lines(userId)
+    }
+
+    @Transactional(readOnly = true)
+    override fun entries(userId: Long): List<CartEntry> {
+        return cartItemQueryRepository.entries(userId)
     }
 
     override fun lockEntries(userId: Long): List<CartEntry> {

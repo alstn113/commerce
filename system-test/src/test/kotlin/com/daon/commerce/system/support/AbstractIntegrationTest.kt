@@ -8,6 +8,7 @@ import com.daon.commerce.order.cancel.application.CancelOrderService
 import com.daon.commerce.order.cart.application.AddCartItemService
 import com.daon.commerce.order.cart.application.ChangeCartItemQuantityService
 import com.daon.commerce.order.cart.application.GetCartService
+import com.daon.commerce.order.cart.application.RemoveCartItemService
 import com.daon.commerce.order.cart.application.dto.AddCartItemCommand
 import com.daon.commerce.order.config.UsageKafkaConfig
 import com.daon.commerce.order.ordering.application.ExpireUnpaidOrdersService
@@ -102,6 +103,8 @@ abstract class AbstractIntegrationTest {
     @Autowired lateinit var addCartItemService: AddCartItemService
 
     @Autowired lateinit var changeCartItemQuantityService: ChangeCartItemQuantityService
+
+    @Autowired lateinit var removeCartItemService: RemoveCartItemService
 
     @Autowired lateinit var getCartService: GetCartService
 

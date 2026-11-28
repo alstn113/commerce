@@ -11,7 +11,12 @@ import com.daon.commerce.order.ordering.application.exception.CartEmptyException
 import com.daon.commerce.order.ordering.application.exception.OutOfStockException
 import com.daon.commerce.order.ordering.application.port.OrderRepository
 import com.daon.commerce.order.product.application.dto.ChangeProductCommand
+import com.daon.commerce.order.product.application.dto.ChangeSkuCommand
+import com.daon.commerce.order.product.application.dto.DeleteSkuCommand
+import com.daon.commerce.order.product.application.dto.NewSku
+import com.daon.commerce.order.product.application.exception.SkuUnavailableException
 import com.daon.commerce.order.product.domain.ProductStatus
+import com.daon.commerce.order.product.domain.SkuStatus
 import com.daon.commerce.system.support.AbstractIntegrationTest
 import com.daon.commerce.system.support.FaultyTossPayments.Fault
 import com.daon.commerce.system.support.TestClock
@@ -394,7 +399,7 @@ class PlaceOrderServiceIT : AbstractIntegrationTest() {
             ),
         )
 
-        shouldThrow<OutOfStockException> { placeOrderService(PlaceOrderCommand(userId = 1)) }
+        shouldThrow<SkuUnavailableException> { placeOrderService(PlaceOrderCommand(userId = 1)) }
 
         stock(productId) shouldBe 5
     }
@@ -416,7 +421,7 @@ class PlaceOrderServiceIT : AbstractIntegrationTest() {
             ),
         )
 
-        shouldThrow<OutOfStockException> { placeOrderService(PlaceOrderCommand(userId = 1)) }
+        shouldThrow<SkuUnavailableException> { placeOrderService(PlaceOrderCommand(userId = 1)) }
     }
 
     @Test
@@ -593,10 +598,90 @@ class PlaceOrderServiceIT : AbstractIntegrationTest() {
             pool.shutdownNow()
         }
 
-        placingFailure?.cause?.javaClass shouldBe OutOfStockException::class.java
+        placingFailure?.cause?.javaClass shouldBe SkuUnavailableException::class.java
         orderStatus(firstOrderId) shouldBe "PENDING"
         orderPage(userId = 1).items.map { item -> item.orderId } shouldBe listOf(firstOrderId)
         stock(productId) shouldBe 4
+    }
+
+    @Test
+    fun `줄 하나라도 판매 불가면 주문 전체를 거절하고 다른 줄의 재고도 그대로이며 판매 불가가 재고 부족보다 먼저다`() {
+        val created = productWithSkus(
+            skus = listOf(
+                NewSku(price = 1_000, stock = 5, firstOptionValue = "정상"),
+                NewSku(price = 1_000, stock = 5, firstOptionValue = "중지"),
+                NewSku(price = 1_000, stock = 0, firstOptionValue = "품절"),
+            ),
+            optionNames = listOf("옵션"),
+        )
+        val (fine, suspended, soldOut) = created.skuIds
+        listOf(fine, suspended).forEach { skuId ->
+            addCartItemService(AddCartItemCommand(userId = 1, skuId = skuId, quantity = 1))
+        }
+        changeSkuService(
+            ChangeSkuCommand(productId = created.productId, skuId = suspended, status = SkuStatus.SUSPENDED),
+        )
+
+        shouldThrow<SkuUnavailableException> { placeOrderService(PlaceOrderCommand(userId = 1)) }
+
+        skuStock(fine) shouldBe 5
+        skuStock(suspended) shouldBe 5
+        orderDatabase.sql("SELECT COUNT(*) FROM orders").query(Int::class.java).single() shouldBe 0
+        orderDatabase.sql("DELETE FROM cart_items WHERE user_id = 1 AND sku_id = ?").param(suspended).update()
+        orderDatabase.sql("INSERT INTO cart_items (user_id, sku_id, quantity) VALUES (1, ?, 1)").param(soldOut).update()
+        shouldThrow<OutOfStockException> { placeOrderService(PlaceOrderCommand(userId = 1)) }
+        deleteSkuService(DeleteSkuCommand(productId = created.productId, skuId = soldOut))
+        shouldThrow<SkuUnavailableException> { placeOrderService(PlaceOrderCommand(userId = 1)) }
+        skuStock(fine) shouldBe 5
+    }
+
+    @Test
+    fun `승인 거절로 PENDING이 여러 건이 돼도 다음 주문이 모두 대체하고 주문마다 자기 SKU 재고를 돌려준다`() {
+        val created = productWithSkus(
+            skus = listOf("a", "b", "c").map { value -> NewSku(price = 1_000, stock = 10, firstOptionValue = value) },
+            optionNames = listOf("옵션"),
+        )
+        val (skuA, skuB, skuC) = created.skuIds
+        fun cartOnly(vararg lines: Pair<Long, Int>) {
+            orderDatabase.sql("DELETE FROM cart_items WHERE user_id = 1").update()
+            lines.forEach { (skuId, quantity) ->
+                addCartItemService(AddCartItemCommand(userId = 1, skuId = skuId, quantity = quantity))
+            }
+        }
+        fun payingThenPending(orderId: Long, attemptId: String) {
+            transactionTemplate.execute {
+                orderRepository.startPaying(
+                    orderId = orderId,
+                    attemptId = attemptId,
+                    discount = 0,
+                    now = TestClock.instant(),
+                )
+            } shouldBe true
+        }
+        fun returnToPending(orderId: Long, attemptId: String) {
+            transactionTemplate.execute {
+                orderRepository.revertToPending(orderId = orderId, attemptId = attemptId)
+            } shouldBe true
+        }
+        cartOnly(skuA to 2)
+        val first = placeOrderService(PlaceOrderCommand(userId = 1))
+        payingThenPending(first, "attempt-1")
+        cartOnly(skuB to 3)
+        val second = placeOrderService(PlaceOrderCommand(userId = 1))
+        payingThenPending(second, "attempt-2")
+        cartOnly(skuC to 4)
+        val third = placeOrderService(PlaceOrderCommand(userId = 1))
+        returnToPending(first, "attempt-1")
+        returnToPending(second, "attempt-2")
+        listOf(first, second, third).map { orderId -> orderStatus(orderId) } shouldBe List(3) { "PENDING" }
+        listOf(skuA, skuB, skuC).map { skuId -> skuStock(skuId) } shouldBe listOf(8, 7, 6)
+        cartOnly(skuA to 1, skuC to 1)
+
+        val fourth = placeOrderService(PlaceOrderCommand(userId = 1))
+
+        listOf(first, second, third).map { orderId -> orderStatus(orderId) } shouldBe List(3) { "EXPIRED" }
+        orderStatus(fourth) shouldBe "PENDING"
+        listOf(skuA, skuB, skuC).map { skuId -> skuStock(skuId) } shouldBe listOf(9, 10, 9)
     }
 
     private fun cartQuantities(): List<Pair<Long, Int>> {

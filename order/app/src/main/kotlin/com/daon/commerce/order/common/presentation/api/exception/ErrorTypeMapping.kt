@@ -4,6 +4,7 @@ import com.daon.commerce.order.cancel.application.exception.BadCancelQuantityExc
 import com.daon.commerce.order.cancel.application.exception.CancelNeedsReviewException
 import com.daon.commerce.order.cancel.application.exception.NothingToCancelException
 import com.daon.commerce.order.cancel.application.exception.OrderNotCancelableException
+import com.daon.commerce.order.cart.application.exception.CartLimitExceededException
 import com.daon.commerce.order.common.application.exception.BaseException
 import com.daon.commerce.order.ordering.application.exception.CartEmptyException
 import com.daon.commerce.order.ordering.application.exception.InvalidOrderListQueryException
@@ -28,6 +29,7 @@ import com.daon.commerce.order.product.application.exception.ProductVersionConfl
 import com.daon.commerce.order.product.application.exception.SkuLimitExceededException
 import com.daon.commerce.order.product.application.exception.SkuNotFoundException
 import com.daon.commerce.order.product.application.exception.SkuOptionConflictException
+import com.daon.commerce.order.product.application.exception.SkuUnavailableException
 
 fun errorTypeOf(exception: BaseException): ErrorType {
     when (exception) {
@@ -50,6 +52,8 @@ fun errorTypeOf(exception: BaseException): ErrorType {
         is ProductSalesTimeoutException -> return ErrorType.PRODUCT_SALES_TIMEOUT
         is ProductNotFoundException -> return ErrorType.PRODUCT_NOT_FOUND
         is ProductVersionConflictException -> return ErrorType.PRODUCT_VERSION_CONFLICT
+        is SkuUnavailableException -> return ErrorType.SKU_UNAVAILABLE
+        is CartLimitExceededException -> return ErrorType.CART_LIMIT_EXCEEDED
         is InvalidSkuOptionsException -> return ErrorType.INVALID_SKU_OPTIONS
         is InvalidSkuStatusException -> return ErrorType.INVALID_SKU_STATUS
         is SkuNotFoundException -> return ErrorType.SKU_NOT_FOUND

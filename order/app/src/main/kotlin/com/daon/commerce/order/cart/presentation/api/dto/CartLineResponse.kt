@@ -1,6 +1,7 @@
 package com.daon.commerce.order.cart.presentation.api.dto
 
 import com.daon.commerce.order.cart.application.dto.CartLine
+import com.daon.commerce.order.cart.domain.CartUnavailableReason
 
 data class CartLineResponse(
     val skuId: Long,
@@ -9,6 +10,8 @@ data class CartLineResponse(
     val optionSummary: String,
     val price: Long,
     val quantity: Int,
+    val purchasable: Boolean,
+    val unavailableReason: CartUnavailableReason?,
 ) {
     companion object {
         fun from(line: CartLine): CartLineResponse {
@@ -19,6 +22,8 @@ data class CartLineResponse(
                 optionSummary = line.optionSummary,
                 price = line.price,
                 quantity = line.quantity,
+                purchasable = line.purchasable,
+                unavailableReason = line.unavailableReason,
             )
         }
     }

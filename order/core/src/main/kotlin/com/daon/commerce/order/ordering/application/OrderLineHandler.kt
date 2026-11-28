@@ -4,6 +4,7 @@ import com.daon.commerce.order.ordering.application.dto.OrderLine
 import com.daon.commerce.order.ordering.application.exception.OutOfStockException
 import com.daon.commerce.order.ordering.domain.service.StockAvailabilityPolicy
 import com.daon.commerce.order.ordering.domain.service.StockAvailabilityPolicy.Availability
+import com.daon.commerce.order.product.application.exception.SkuUnavailableException
 import com.daon.commerce.order.product.application.port.ProductRepository
 import com.daon.commerce.order.product.application.port.SkuRepository
 import com.daon.commerce.order.product.domain.Sku
@@ -63,8 +64,10 @@ class OrderLineHandler(private val skuRepository: SkuRepository, private val pro
             skus = skus,
             returning = returning,
         )
-        if (availability != Availability.AVAILABLE) {
-            throw OutOfStockException()
+        when (availability) {
+            Availability.AVAILABLE -> return
+            Availability.UNAVAILABLE -> throw SkuUnavailableException()
+            Availability.OUT_OF_STOCK -> throw OutOfStockException()
         }
     }
 }
