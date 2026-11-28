@@ -54,7 +54,7 @@ class ProductControllerApiTest : AbstractApiTest() {
     fun `관리자만 상품을 바꾸고 지울 수 있다`() {
         val productId = product(10_000)
         val path = "/products/$productId"
-        val body = mapOf("price" to 12_000)
+        val body = mapOf("name" to "새 이름")
 
         orderApi.patch(path, body).status shouldBe 401
         orderApi.delete(path).status shouldBe 401
@@ -65,8 +65,10 @@ class ProductControllerApiTest : AbstractApiTest() {
         val changed = orderApi.asAdmin().patch(path, body)
         changed.status shouldBe 200
         changed.map["version"] shouldBe 2
-        changed.map["price"] shouldBe 12_000
+        changed.map["name"] shouldBe "새 이름"
+        changed.map["price"] shouldBe 10_000
         changed.map["status"] shouldBe "ON_SALE"
+        (changed.map["skus"] as List<*>).size shouldBe 1
         orderApi.asAdmin().delete(path).status shouldBe 204
         productVersion(productId) shouldBe 3
     }
@@ -76,12 +78,12 @@ class ProductControllerApiTest : AbstractApiTest() {
         val productId = product(10_000)
         val admin = orderApi.asAdmin()
 
-        val conflict = admin.patch("/products/$productId", mapOf("expectedVersion" to 9, "price" to 12_000))
+        val conflict = admin.patch("/products/$productId", mapOf("expectedVersion" to 9, "name" to "새 이름"))
         conflict.status shouldBe 409
         conflict.map["code"] shouldBe "PRODUCT_VERSION_CONFLICT"
         productVersion(productId) shouldBe 1
 
-        admin.patch("/products/$productId", mapOf("expectedVersion" to 1, "price" to 12_000)).status shouldBe 200
+        admin.patch("/products/$productId", mapOf("expectedVersion" to 1, "name" to "새 이름")).status shouldBe 200
     }
 
     @Test
@@ -90,11 +92,11 @@ class ProductControllerApiTest : AbstractApiTest() {
         val admin = orderApi.asAdmin()
         admin.delete("/products/$productId").status shouldBe 204
 
-        val changeDeleted = admin.patch("/products/$productId", mapOf("price" to 12_000))
+        val changeDeleted = admin.patch("/products/$productId", mapOf("name" to "새 이름"))
         changeDeleted.status shouldBe 404
         changeDeleted.map["code"] shouldBe "PRODUCT_NOT_FOUND"
         admin.delete("/products/$productId").status shouldBe 404
-        admin.patch("/products/987654", mapOf("price" to 12_000)).status shouldBe 404
+        admin.patch("/products/987654", mapOf("name" to "새 이름")).status shouldBe 404
     }
 
     @Test
@@ -103,6 +105,7 @@ class ProductControllerApiTest : AbstractApiTest() {
         val admin = orderApi.asAdmin()
         val path = "/products/$productId"
 
+        admin.patch(path, mapOf("price" to 12_000)).status shouldBe 400
         admin.patch(path, mapOf("price" to 0)).status shouldBe 400
         admin.patch(path, mapOf("name" to " ")).status shouldBe 400
         admin.patch(path, mapOf("name" to "가".repeat(101))).status shouldBe 400

@@ -57,7 +57,7 @@ spring:
               uri: lb://order
               predicates:
                 - Method=POST
-                - Path=/products,/webhooks/toss
+                - Path=/products,/products/*/skus,/webhooks/toss
             - id: product-read
               uri: lb://order
               predicates:
@@ -72,7 +72,7 @@ spring:
               uri: lb://order
               predicates:
                 - Method=PATCH,DELETE
-                - Path=/products/*
+                - Path=/products/*,/products/*/skus/*
             - id: coupon-first-come
               uri: lb://coupon
               predicates:

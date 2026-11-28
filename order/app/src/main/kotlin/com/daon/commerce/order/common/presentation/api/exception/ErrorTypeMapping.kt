@@ -18,10 +18,16 @@ import com.daon.commerce.order.payment.application.exception.AttemptNotFoundExce
 import com.daon.commerce.order.payment.application.exception.OrderExpiredException
 import com.daon.commerce.order.payment.application.exception.OrderNotPayableException
 import com.daon.commerce.order.payment.application.exception.PgUnavailableException
+import com.daon.commerce.order.product.application.exception.InvalidSkuOptionsException
+import com.daon.commerce.order.product.application.exception.InvalidSkuStatusException
+import com.daon.commerce.order.product.application.exception.LastSkuRequiredException
 import com.daon.commerce.order.product.application.exception.ProductNotFoundException
 import com.daon.commerce.order.product.application.exception.ProductReadBusyException
 import com.daon.commerce.order.product.application.exception.ProductReadTimeoutException
 import com.daon.commerce.order.product.application.exception.ProductVersionConflictException
+import com.daon.commerce.order.product.application.exception.SkuLimitExceededException
+import com.daon.commerce.order.product.application.exception.SkuNotFoundException
+import com.daon.commerce.order.product.application.exception.SkuOptionConflictException
 
 fun errorTypeOf(exception: BaseException): ErrorType {
     when (exception) {
@@ -44,6 +50,12 @@ fun errorTypeOf(exception: BaseException): ErrorType {
         is ProductSalesTimeoutException -> return ErrorType.PRODUCT_SALES_TIMEOUT
         is ProductNotFoundException -> return ErrorType.PRODUCT_NOT_FOUND
         is ProductVersionConflictException -> return ErrorType.PRODUCT_VERSION_CONFLICT
+        is InvalidSkuOptionsException -> return ErrorType.INVALID_SKU_OPTIONS
+        is InvalidSkuStatusException -> return ErrorType.INVALID_SKU_STATUS
+        is SkuNotFoundException -> return ErrorType.SKU_NOT_FOUND
+        is SkuOptionConflictException -> return ErrorType.SKU_OPTION_CONFLICT
+        is SkuLimitExceededException -> return ErrorType.SKU_LIMIT_EXCEEDED
+        is LastSkuRequiredException -> return ErrorType.LAST_SKU_REQUIRED
         is ProductReadBusyException -> return ErrorType.PRODUCT_READ_BUSY
         is ProductReadTimeoutException -> return ErrorType.PRODUCT_READ_TIMEOUT
     }

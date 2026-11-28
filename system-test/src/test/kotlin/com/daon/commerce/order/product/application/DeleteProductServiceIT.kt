@@ -6,11 +6,8 @@ import com.daon.commerce.system.support.AbstractIntegrationTest
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
-import org.springframework.beans.factory.annotation.Autowired
 
 class DeleteProductServiceIT : AbstractIntegrationTest() {
-    @Autowired lateinit var deleteProductService: DeleteProductService
-
     @Test
     fun `삭제는 행을 지우지 않고 DELETED 상태로 바꾸고 DELETED 사건을 남긴다`() {
         val productId = product(10_000)

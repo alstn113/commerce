@@ -34,6 +34,15 @@ class SkuPersistenceAdapter(
     }
 
     @Transactional(readOnly = true)
+    override fun hasOption(productId: Long, firstOptionValue: String, secondOptionValue: String): Boolean {
+        return skuJpaRepository.existsByProductIdAndFirstOptionValueAndSecondOptionValue(
+            productId = productId,
+            firstOptionValue = firstOptionValue,
+            secondOptionValue = secondOptionValue,
+        )
+    }
+
+    @Transactional(readOnly = true)
     override fun findByProduct(productId: Long): List<Sku> {
         return skuQueryRepository.findByProduct(productId)
     }

@@ -211,8 +211,15 @@ class CommerceEndToEndTest {
 
         gateway.get(path).map["price"] shouldBe 20_000
         gateway.get("/products?size=5").status shouldBe 200
-        clientOf(userId).patch(path, mapOf("price" to 1_000)).status shouldBe 403
-        clientOf(operatorId).patch(path, mapOf("price" to 25_000)).status shouldBe 200
+        val skuPath = "$path/skus/${skuIds.getValue(productId)}"
+        clientOf(userId).patch(skuPath, mapOf("price" to 1_000)).status shouldBe 403
+        clientOf(userId).patch(path, mapOf("name" to "남의 상품")).status shouldBe 403
+        clientOf(userId).post("$path/skus", mapOf("price" to 1_000, "stock" to 1)).status shouldBe 403
+        clientOf(userId).delete(skuPath).status shouldBe 403
+        clientOf(operatorId).patch(skuPath, mapOf("price" to 25_000)).status shouldBe 200
+        val addedSku = clientOf(operatorId).post("$path/skus", mapOf("price" to 30_000, "stock" to 1))
+        addedSku.status shouldBe 409
+        clientOf(operatorId).delete("$path/skus/${(skuIds.getValue(productId))}").status shouldBe 409
         gateway.get(path).map["price"] shouldBe 25_000
         clientOf(operatorId).delete(path).status shouldBe 204
         gateway.get(path).status shouldBe 404
@@ -362,6 +369,68 @@ class CommerceEndToEndTest {
                 listOf("ORDER_EXPIRED" to "SENT")
         }
         consistent()
+    }
+
+    private fun optionProduct(): HttpResult {
+        return clientOf(operatorId).post(
+            path = "/products",
+            body = mapOf(
+                "name" to "5옵션 상품",
+                "optionNames" to listOf("색상", "사이즈"),
+                "skus" to listOf(
+                    mapOf("firstOptionValue" to "빨강", "secondOptionValue" to "M", "price" to 10_000, "stock" to 5),
+                    mapOf("firstOptionValue" to "파랑", "secondOptionValue" to "M", "price" to 12_000, "stock" to 5),
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun `앞문으로 옵션 상품을 만들고 두 SKU를 담아 결제한 뒤 한 SKU만 부분 취소하면 그 SKU 재고만 돌아온다`() {
+        val userId = newUser()
+        optionProduct().status shouldBe 200
+        val created = optionProduct()
+        created.status shouldBe 200
+        val productId = (created.map["productId"] as Number).toLong()
+        val (redMedium, blueMedium) = (created.map["skuIds"] as List<*>).map { skuId -> (skuId as Number).toLong() }
+        (redMedium != productId && blueMedium != productId) shouldBe true
+        listOf(redMedium to 1, blueMedium to 2).forEach { (skuId, quantity) ->
+            clientOf(userId).post("/cart/items/$skuId", mapOf("quantity" to quantity)).status shouldBe 200
+        }
+
+        val orderId = orderIdOf(clientOf(userId).post("/orders"))
+
+        skuStock(redMedium) shouldBe 4
+        skuStock(blueMedium) shouldBe 3
+        val ready = prepare(userId = userId, orderId = orderId)
+        ready.amount shouldBe 34_000L
+        confirm(userId = userId, orderId = orderId, ready = ready).status shouldBe 200
+        eventually { orderView(userId = userId, orderId = orderId)["status"] shouldBe "PAID" }
+        @Suppress("UNCHECKED_CAST")
+        val items = orderView(userId = userId, orderId = orderId)["items"] as List<Map<String, Any?>>
+        items.map { item -> (item["skuId"] as Number).toLong() } shouldBe listOf(redMedium, blueMedium)
+        items.map { item -> item["optionSummary"] } shouldBe listOf("색상: 빨강 / 사이즈: M", "색상: 파랑 / 사이즈: M")
+        val redItemId = (items.first()["itemId"] as Number).toLong()
+
+        val canceled = clientOf(userId).post("/orders/$orderId/cancel", mapOf("quantities" to mapOf("$redItemId" to 1)))
+
+        canceled.status shouldBe 200
+        skuStock(redMedium) shouldBe 5
+        skuStock(blueMedium) shouldBe 3
+        gateway.get("/products/$productId").map["soldOut"] shouldBe false
+        consistent()
+    }
+
+    private fun skuStock(skuId: Long): Int {
+        return DriverManager.getConnection(environment.mysql.jdbcUrl, "root", "root").use { connection ->
+            connection.prepareStatement("SELECT stock FROM skus WHERE id = ?").use { statement ->
+                statement.setLong(1, skuId)
+                statement.executeQuery().use { resultSet ->
+                    resultSet.next()
+                    resultSet.getInt(1)
+                }
+            }
+        }
     }
 
     companion object {

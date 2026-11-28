@@ -15,16 +15,17 @@ class CatalogSearchEndToEndTest {
         check(environment.catalogUrl.isNotBlank())
         val operator = gateway.withToken(operatorToken())
         val keyword = "3searchable${System.nanoTime()}"
-        val productId = (
-            operator
-                .post(path = "/products", body = mapOf("name" to keyword, "price" to 20_000, "stock" to INITIAL_STOCK))
-                .map["productId"] as Number
-            ).toLong()
+        val created = operator.post(
+            path = "/products",
+            body = mapOf("name" to keyword, "price" to 20_000, "stock" to INITIAL_STOCK),
+        )
+        val productId = (created.map["productId"] as Number).toLong()
+        val skuId = ((created.map["skuIds"] as List<*>).single() as Number).toLong()
 
         eventually(timeoutMs = SEARCH_TIMEOUT_MILLIS) { search(keyword) shouldBe listOf(productId) }
         eventually(timeoutMs = SEARCH_TIMEOUT_MILLIS) { search(keyword, "minPrice=24000") shouldBe emptyList() }
 
-        operator.patch("/products/$productId", mapOf("price" to 25_000)).status shouldBe 200
+        operator.patch("/products/$productId/skus/$skuId", mapOf("price" to 25_000)).status shouldBe 200
 
         eventually(timeoutMs = SEARCH_TIMEOUT_MILLIS) { search(keyword, "minPrice=24000") shouldBe listOf(productId) }
         gateway.get("/catalog/search?q=$keyword").map["items"].let { items ->

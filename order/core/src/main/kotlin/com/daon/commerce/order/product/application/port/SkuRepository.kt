@@ -6,6 +6,8 @@ import java.time.Instant
 interface SkuRepository {
     fun create(sku: Sku, now: Instant): Sku
 
+    fun hasOption(productId: Long, firstOptionValue: String, secondOptionValue: String): Boolean
+
     fun findByProduct(productId: Long): List<Sku>
 
     fun findAll(skuIds: Collection<Long>): List<Sku>

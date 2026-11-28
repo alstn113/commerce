@@ -7,6 +7,12 @@ import org.springframework.data.jpa.repository.NativeQuery
 import org.springframework.data.jpa.repository.Query
 
 interface SkuJpaRepository : JpaRepository<SkuEntity, Long> {
+    fun existsByProductIdAndFirstOptionValueAndSecondOptionValue(
+        productId: Long,
+        firstOptionValue: String,
+        secondOptionValue: String,
+    ): Boolean
+
     @NativeQuery(
         """
         SELECT id FROM skus FORCE INDEX (PRIMARY)

@@ -3,7 +3,7 @@ package com.daon.commerce.order.product.presentation.api.dto
 import com.daon.commerce.order.product.application.dto.ChangeProductCommand
 import com.daon.commerce.order.product.domain.Product
 import com.daon.commerce.order.product.domain.ProductStatus
-import jakarta.validation.constraints.Max
+import jakarta.validation.constraints.Null
 import jakarta.validation.constraints.Pattern
 import jakarta.validation.constraints.Positive
 import jakarta.validation.constraints.Size
@@ -17,10 +17,11 @@ data class ChangeProductRequest(
     @field:Pattern(regexp = NOT_BLANK)
     @field:Size(max = Product.MAX_CATEGORY_LENGTH)
     val category: String?,
-    @field:Positive
-    @field:Max(Product.MAX_PRICE)
-    val price: Long?,
+    @field:Size(max = Product.MAX_OPTION_AXES)
+    val optionNames: List<String>?,
     val status: ProductStatus?,
+    @field:Null
+    val price: Long? = null,
 ) {
     fun toCommand(productId: Long): ChangeProductCommand {
         return ChangeProductCommand(
@@ -28,7 +29,7 @@ data class ChangeProductRequest(
             expectedVersion = expectedVersion,
             name = name,
             category = category,
-            price = price,
+            optionNames = optionNames,
             status = status,
         )
     }

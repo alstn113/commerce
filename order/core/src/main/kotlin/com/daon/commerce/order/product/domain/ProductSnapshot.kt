@@ -30,6 +30,10 @@ data class ProductSnapshot(val product: Product, val skus: List<Sku>) {
         return copy(skus = skus.map { sku -> if (sku.id == skuId) changed else sku }).withRepresentativePrice()
     }
 
+    fun withAddedSku(sku: Sku): ProductSnapshot {
+        return copy(skus = skus + sku).withRepresentativePrice()
+    }
+
     fun withRepresentativePrice(): ProductSnapshot {
         return copy(product = product.copy(price = RepresentativePricePolicy.of(skus)))
     }

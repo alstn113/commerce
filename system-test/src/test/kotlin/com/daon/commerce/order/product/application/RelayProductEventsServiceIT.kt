@@ -1,6 +1,5 @@
 package com.daon.commerce.order.product.application
 
-import com.daon.commerce.order.product.application.dto.ChangeProductCommand
 import com.daon.commerce.order.product.application.port.ProductEventRepository
 import com.daon.commerce.order.product.infra.kafka.PRODUCT_EVENTS_TOPIC
 import com.daon.commerce.system.support.AbstractIntegrationTest
@@ -24,11 +23,9 @@ class RelayProductEventsServiceIT : AbstractIntegrationTest() {
     fun `상품 사건은 서명 헤더와 함께 상품 ID를 키로 product-events 토픽에 실린다`() {
         TopicReader(PRODUCT_EVENTS_TOPIC).use { reader ->
             val productId = product(10_000)
-            changeProductService(
-                ChangeProductCommand(
-                    productId = productId,
-                    price = 12_000,
-                ),
+            changePrice(
+                productId = productId,
+                price = 12_000,
             )
 
             relayProductEventsService() shouldBe 1
@@ -56,11 +53,9 @@ class RelayProductEventsServiceIT : AbstractIntegrationTest() {
     @Test
     fun `같은 상품의 앞 사건이 발행되기 전에는 뒤 사건을 집지 않는다`() {
         val productId = product(10_000)
-        changeProductService(
-            ChangeProductCommand(
-                productId = productId,
-                price = 12_000,
-            ),
+        changePrice(
+            productId = productId,
+            price = 12_000,
         )
         faultyProductEventPublisher.failNext.set(1)
 

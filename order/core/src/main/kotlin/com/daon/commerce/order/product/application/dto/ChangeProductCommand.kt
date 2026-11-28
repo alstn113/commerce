@@ -7,6 +7,6 @@ data class ChangeProductCommand(
     val expectedVersion: Long? = null,
     val name: String? = null,
     val category: String? = null,
-    val price: Long? = null,
+    val optionNames: List<String>? = null,
     val status: ProductStatus? = null,
 )

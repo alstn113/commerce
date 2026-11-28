@@ -31,12 +31,18 @@ import com.daon.commerce.order.payment.application.dto.ConfirmPaymentCommand
 import com.daon.commerce.order.payment.application.dto.PayOutcome
 import com.daon.commerce.order.payment.application.dto.PayResult
 import com.daon.commerce.order.payment.application.dto.PreparePaymentCommand
+import com.daon.commerce.order.product.application.AddSkuService
 import com.daon.commerce.order.product.application.ChangeProductService
+import com.daon.commerce.order.product.application.ChangeSkuService
 import com.daon.commerce.order.product.application.CreateProductService
+import com.daon.commerce.order.product.application.DeleteProductService
+import com.daon.commerce.order.product.application.DeleteSkuService
 import com.daon.commerce.order.product.application.RelayProductEventsService
+import com.daon.commerce.order.product.application.dto.ChangeSkuCommand
 import com.daon.commerce.order.product.application.dto.CreateProductCommand
 import com.daon.commerce.order.product.application.dto.CreatedProductResult
 import com.daon.commerce.order.product.application.dto.NewSku
+import com.daon.commerce.order.product.application.dto.ProductAdminResult
 import com.daon.commerce.order.reconciliation.application.ReconcilePaymentsService
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import io.kotest.assertions.withClue
@@ -84,6 +90,14 @@ abstract class AbstractIntegrationTest {
     @Autowired lateinit var createProductService: CreateProductService
 
     @Autowired lateinit var changeProductService: ChangeProductService
+
+    @Autowired lateinit var deleteProductService: DeleteProductService
+
+    @Autowired lateinit var addSkuService: AddSkuService
+
+    @Autowired lateinit var changeSkuService: ChangeSkuService
+
+    @Autowired lateinit var deleteSkuService: DeleteSkuService
 
     @Autowired lateinit var addCartItemService: AddCartItemService
 
@@ -233,6 +247,17 @@ abstract class AbstractIntegrationTest {
                 name = name,
                 skus = skus,
                 optionNames = optionNames,
+            ),
+        )
+    }
+
+    fun changePrice(productId: Long, price: Long, expectedVersion: Long? = null): ProductAdminResult {
+        return changeSkuService(
+            ChangeSkuCommand(
+                productId = productId,
+                skuId = skuOf(productId),
+                expectedVersion = expectedVersion,
+                price = price,
             ),
         )
     }

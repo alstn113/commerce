@@ -12,7 +12,7 @@ import com.daon.commerce.order.product.presentation.api.dto.ChangeProductRequest
 import com.daon.commerce.order.product.presentation.api.dto.CreateProductRequest
 import com.daon.commerce.order.product.presentation.api.dto.CreatedProductResponse
 import com.daon.commerce.order.product.presentation.api.dto.ListProductsParams
-import com.daon.commerce.order.product.presentation.api.dto.ProductDetailResponse
+import com.daon.commerce.order.product.presentation.api.dto.ProductAdminResponse
 import com.daon.commerce.order.product.presentation.api.dto.ProductListResponse
 import com.daon.commerce.order.product.presentation.api.dto.ProductResponse
 import jakarta.validation.Valid
@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 
@@ -44,14 +45,19 @@ class ProductController(
     fun changeProduct(
         @PathVariable productId: Long,
         @Valid @RequestBody request: ChangeProductRequest,
-    ): ProductDetailResponse {
-        return ProductDetailResponse.from(changeProductService(request.toCommand(productId)))
+    ): ProductAdminResponse {
+        return ProductAdminResponse.from(changeProductService(request.toCommand(productId)))
     }
 
     @DeleteMapping("/products/{productId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    fun deleteProduct(@PathVariable productId: Long) {
-        deleteProductService(DeleteProductCommand(productId))
+    fun deleteProduct(@PathVariable productId: Long, @RequestParam(required = false) expectedVersion: Long?) {
+        deleteProductService(
+            DeleteProductCommand(
+                productId = productId,
+                expectedVersion = expectedVersion,
+            ),
+        )
     }
 
     @GetMapping("/products/{productId}")

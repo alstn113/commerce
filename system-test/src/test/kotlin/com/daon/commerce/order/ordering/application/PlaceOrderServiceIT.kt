@@ -56,11 +56,9 @@ class PlaceOrderServiceIT : AbstractIntegrationTest() {
                 quantity = 2,
             ),
         )
-        changeProductService(
-            ChangeProductCommand(
-                productId = productId,
-                price = 12_000,
-            ),
+        changePrice(
+            productId = productId,
+            price = 12_000,
         )
 
         val orderId = placeOrderService(PlaceOrderCommand(userId = 1))
@@ -474,11 +472,9 @@ class PlaceOrderServiceIT : AbstractIntegrationTest() {
         val pool = Executors.newFixedThreadPool(2)
         val changed = pool.submit<Unit> {
             transactionTemplate.execute {
-                changeProductService(
-                    ChangeProductCommand(
-                        productId = productId,
-                        price = 15_000,
-                    ),
+                changePrice(
+                    productId = productId,
+                    price = 15_000,
                 )
                 changing.countDown()
                 commit.await()
@@ -511,12 +507,10 @@ class PlaceOrderServiceIT : AbstractIntegrationTest() {
         val pool = Executors.newFixedThreadPool(2)
         val changed = pool.submit<Unit> {
             transactionTemplate.execute {
-                changeProductService(
-                    ChangeProductCommand(
-                        productId = productId,
-                        name = "새 이름",
-                        price = 15_000,
-                    ),
+                changeProductService(ChangeProductCommand(productId = productId, name = "새 이름"))
+                changePrice(
+                    productId = productId,
+                    price = 15_000,
                 )
                 changing.countDown()
                 commit.await(30, TimeUnit.SECONDS)

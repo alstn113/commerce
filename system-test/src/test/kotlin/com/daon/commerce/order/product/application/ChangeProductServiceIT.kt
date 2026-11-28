@@ -20,22 +20,28 @@ class ChangeProductServiceIT : AbstractIntegrationTest() {
         val productId = product(10_000)
         productVersion(productId) shouldBe 1
 
-        val changed = changeProductService(
+        val renamed = changeProductService(
             ChangeProductCommand(
                 productId = productId,
                 name = "새 이름",
-                price = 12_000,
             ),
         )
+        val repriced = changePrice(
+            productId = productId,
+            price = 12_000,
+        )
 
-        changed.version shouldBe 2
-        changed.price shouldBe 12_000
-        productVersion(productId) shouldBe 2
+        renamed.product.version shouldBe 2
+        repriced.product.version shouldBe 3
+        repriced.product.price shouldBe 12_000
+        productVersion(productId) shouldBe 3
         val events = productEvents(productId)
-        events.map { event -> event["version"].asLong() } shouldBe listOf(1L, 2L)
-        events.map { event -> event["type"].asString() } shouldBe listOf("PRODUCT_CREATED", "PRODUCT_UPDATED")
+        events.map { event -> event["version"].asLong() } shouldBe listOf(1L, 2L, 3L)
+        events.map { event -> event["type"].asString() } shouldBe
+            listOf("PRODUCT_CREATED", "PRODUCT_UPDATED", "PRODUCT_UPDATED")
         events.last()["data"]["name"].asString() shouldBe "새 이름"
         events.last()["data"]["price"].asLong() shouldBe 12_000
+        events.last()["data"]["skus"][0]["price"].asLong() shouldBe 12_000
         events.last()["data"]["status"].asString() shouldBe "ON_SALE"
     }
 
@@ -54,11 +60,9 @@ class ChangeProductServiceIT : AbstractIntegrationTest() {
             .update()
 
         shouldThrow<DataIntegrityViolationException> {
-            changeProductService(
-                ChangeProductCommand(
-                    productId = productId,
-                    price = 12_000,
-                ),
+            changePrice(
+                productId = productId,
+                price = 12_000,
             )
         }
 
@@ -71,20 +75,19 @@ class ChangeProductServiceIT : AbstractIntegrationTest() {
         val productId = product(10_000)
 
         val changed = concurrently(THREAD_COUNT) { index ->
-            changeProductService(
-                ChangeProductCommand(
-                    productId = productId,
-                    price = 20_000L + index,
-                ),
+            changePrice(
+                productId = productId,
+                price = 20_000L + index,
             )
         }
 
-        changed.map { result -> result.version }.sorted() shouldBe (2L..THREAD_COUNT + 1L).toList()
+        changed.map { result -> result.product.version }.sorted() shouldBe (2L..THREAD_COUNT + 1L).toList()
         productVersion(productId) shouldBe THREAD_COUNT + 1L
         val events = productEvents(productId)
         events.map { event -> event["version"].asLong() } shouldBe (1L..THREAD_COUNT + 1L).toList()
         events.last()["data"]["price"].asLong() shouldBe priceOf(productId)
-        changed.single { result -> result.version == THREAD_COUNT + 1L }.price shouldBe priceOf(productId)
+        changed.single { result -> result.product.version == THREAD_COUNT + 1L }.product.price shouldBe
+            priceOf(productId)
     }
 
     @Test
@@ -92,39 +95,33 @@ class ChangeProductServiceIT : AbstractIntegrationTest() {
         val productId = product(10_000)
 
         shouldThrow<ProductVersionConflictException> {
-            changeProductService(
-                ChangeProductCommand(
-                    productId = productId,
-                    expectedVersion = 5,
-                    price = 12_000,
-                ),
+            changePrice(
+                productId = productId,
+                price = 12_000,
+                expectedVersion = 5,
             )
         }
 
         productVersion(productId) shouldBe 1
         priceOf(productId) shouldBe 10_000
         productEvents(productId).size shouldBe 1
-        changeProductService(
-            ChangeProductCommand(
-                productId = productId,
-                expectedVersion = 1,
-                price = 12_000,
-            ),
-        ).version shouldBe 2
+        changePrice(
+            productId = productId,
+            price = 12_000,
+            expectedVersion = 1,
+        ).product.version shouldBe 2
     }
 
     @Test
     fun `바뀐 값이 없으면 version을 올리지 않고 사건도 남기지 않는다`() {
         val productId = product(10_000)
 
-        val unchanged = changeProductService(
-            ChangeProductCommand(
-                productId = productId,
-                price = 10_000,
-            ),
+        val unchanged = changePrice(
+            productId = productId,
+            price = 10_000,
         )
 
-        unchanged.version shouldBe 1
+        unchanged.product.version shouldBe 1
         productVersion(productId) shouldBe 1
         productEvents(productId).size shouldBe 1
     }
@@ -174,7 +171,7 @@ class ChangeProductServiceIT : AbstractIntegrationTest() {
             changeProductService(
                 ChangeProductCommand(
                     productId = 987_654,
-                    price = 1_000,
+                    name = "없는 상품",
                 ),
             )
         }
