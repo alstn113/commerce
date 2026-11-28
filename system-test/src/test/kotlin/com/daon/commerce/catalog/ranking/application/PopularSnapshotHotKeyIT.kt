@@ -9,6 +9,7 @@ import com.daon.commerce.catalog.ranking.application.port.RankingBucketRepositor
 import com.daon.commerce.catalog.ranking.application.port.RankingLockPort
 import com.daon.commerce.catalog.ranking.application.port.RankingRebuildRepository
 import com.daon.commerce.catalog.ranking.domain.RankingLockName
+import com.daon.commerce.catalog.ranking.infra.redis.RankingKeys
 import com.daon.commerce.system.support.AbstractRankingTest
 import com.daon.commerce.system.support.CatalogEnv
 import com.daon.commerce.system.support.JitterOnlyCache
@@ -101,6 +102,33 @@ class PopularSnapshotHotKeyIT : AbstractRankingTest() {
             getPopularProductsService(query).stale shouldBe false
         }
         orderStub.lookupRequests.size shouldBe 1
+    }
+
+    @Test
+    fun `락이 만료될 만큼 느린 갱신은 늦게 끝나도 새 소유자의 락과 스냅샷을 건드리지 못한다`() {
+        publishSnapshot()
+        TestClock.advance(SOFT_EXPIRED)
+        orderStub.product(103)
+        val slowGate = CountDownLatch(1)
+        orderStub.lookupGate = slowGate
+        val slowRefresh = CompletableFuture.supplyAsync { popularSnapshotRefreshHandler.refresh(requireStale = true) }
+        eventually { orderStub.lookupRequests.size shouldBe 1 }
+        val lockKey = RankingKeys.lock(RankingLockName.REFRESH)
+        stringRedisTemplate.expire(lockKey, Duration.ofMillis(1))
+        eventually { stringRedisTemplate.hasKey(lockKey) shouldBe false }
+        orderStub.lookupGate = null
+        apply(items = listOf(103L to 9L))
+        otherServerHandler().refresh(requireStale = true) shouldBe RefreshPopularSnapshotResult.REFRESHED
+        val nextOwner = checkNotNull(
+            bean(RankingLockPort::class.java).acquire(RankingLockName.REFRESH, Duration.ofSeconds(15)),
+        )
+
+        slowGate.countDown()
+
+        slowRefresh.get(FUTURE_TIMEOUT_SECONDS, TimeUnit.SECONDS) shouldBe RefreshPopularSnapshotResult.LOCK_LOST
+        stringRedisTemplate.opsForValue().get(lockKey) shouldBe nextOwner
+        bean(PopularSnapshotRepository::class.java).find()?.items?.map { item -> item.productId } shouldBe
+            listOf(103L, 101L, 102L)
     }
 
     @Test
