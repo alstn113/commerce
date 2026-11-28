@@ -1,6 +1,6 @@
 # 모니터링
 
-SLO 6개, 알림 4개, 대시보드 2장이 전부입니다. Prometheus가 서비스 6개(order, coupon, notification, user, catalog, gateway)의 관리 포트를 15초마다 긁고, Grafana가 읽습니다. Alertmanager는 없어서 알림은 Prometheus·Grafana 화면으로만 봅니다.
+SLO 6개, 알림 4개, 대시보드 2장이 전부입니다. Prometheus는 서비스 6개(order, coupon, notification, user, catalog, gateway)의 관리 포트에서 15초마다 지표를 수집하고 Grafana는 그 지표를 읽습니다. Alertmanager는 없어서 알림은 Prometheus·Grafana 화면으로만 봅니다.
 
 ## 기동
 
@@ -23,9 +23,9 @@ docker compose down         # 데이터는 이름 있는 볼륨에 남습니다.
 
 서비스를 띄우는 셸에서는 `MANAGEMENT_SERVER_PORT`·`MANAGEMENT_SERVER_ADDRESS` 환경변수를 지우고(`unset`) 인수로만 줍니다. 다른 값이 남아 있으면 엉뚱한 포트가 열릴 수 있습니다(알려진 한계 참고).
 
-`load-test/run.sh up`은 서비스 네 개를 위 관리 포트(9080~9083)로 띄웁니다. catalog·gateway는 그 판에 없어서 생기는 알림은 알려진 한계에 적었습니다.
+`load-test/run.sh up`은 서비스 네 개를 위 관리 포트(9080~9083)로 띄웁니다. catalog·gateway를 띄우지 않아 발생하는 알림은 알려진 한계에 적었습니다.
 
-Docker Desktop은 컨테이너에서 `host.docker.internal`로 호스트의 루프백 바인딩 포트에 닿습니다(확인함). 안 닿는 환경이면 **주소를 풀지 말고** Prometheus·Grafana를 호스트 프로세스로 실행하고 `prometheus.yml`의 `host.docker.internal`을 `127.0.0.1`로 바꿉니다. gateway에는 보안 계층이 없어 루프백 바인딩이 유일한 보호입니다.
+Docker Desktop 컨테이너에서 `host.docker.internal`로 호스트의 루프백 포트에 접속할 수 있음을 확인했습니다. 안 닿는 환경이면 **주소를 풀지 말고** Prometheus·Grafana를 호스트 프로세스로 실행하고 `prometheus.yml`의 `host.docker.internal`을 `127.0.0.1`로 바꿉니다. gateway에는 보안 계층이 없어 루프백 바인딩이 유일한 보호입니다.
 
 Prometheus 보존 기간은 35일입니다(SLO 28일 창을 계산하려고). 컨테이너를 지워도 볼륨이 남아 있으면 창이 이어지고, 볼륨까지 지우면 처음부터 채워집니다.
 
@@ -53,7 +53,7 @@ Prometheus 보존 기간은 35일입니다(SLO 28일 창을 계산하려고). �
 
 모든 임계와 목표는 첫 값이라 2~4주 관측 뒤에 조정합니다. 429는 유효 요청에서 뺍니다. 신선도형은 필수 시리즈가 빠진 분을 나쁨으로 셉니다(서비스를 안 띄운 SLO는 나쁨). 한 pipeline을 api·worker가 둘 다 내면 인스턴스마다 임계를 먼저 비교하고 하나라도 넘거나 NaN이면 나쁨입니다.
 
-`index-lag`(마지막으로 색인한 상품 사건의 나이)은 SLO에 넣지 않았습니다. 상품 변경이 없으면 백로그가 비어 있어도 계속 늘어서 정상 상태에서 page가 울리기 때문입니다. 게이지는 남아 있고 「장애 확인」의 적체 나이 패널에서만 봅니다. 검색 반영이 늦다는 신고가 있으면 이 값과 `catalog` 로그를 같이 봅니다.
+`index-lag`(마지막으로 색인한 상품 사건의 나이)은 SLO에 넣지 않았습니다. 상품 변경이 없으면 적체가 없어도 나이가 계속 늘어나 정상 상태에서 page가 울립니다. 게이지는 남아 있고 「장애 확인」의 적체 나이 패널에서만 봅니다. 검색 반영이 늦다는 신고가 있으면 이 값과 `catalog` 로그를 같이 봅니다.
 
 `commerce_backlog_age_seconds{pipeline}`는 아직 끝나지 않은 가장 오래된 항목의 나이(초)입니다. 서비스마다 15초 주기로 DB(catalog는 OpenSearch·Redis)를 읽어 메모리에 두고, 스크레이프는 그 값으로 나이만 계산합니다. 갱신이 실패하면 나이가 계속 늘어납니다.
 
@@ -89,7 +89,7 @@ docker run --rm --entrypoint promtool -v "$PWD":/w -w /w prom/prometheus:v3.16.0
 | 초당 100, 상품 20개 | 4.03 | 94.9 (드롭 50) | 61ms·1.14s·392ms | 0·0 | 100% | 최대 10.3초, 끝에 5.8초 |
 | 초당 400, 상품 1개 | 7.10 | 97.9 (드롭 8,433) | 3.81s·5.63s·4.07s | 0·0 | 93.5% | 최대 22.4초, 끝에 3.4초 |
 
-- 두 판 모두 정합성 조회는 재고 불일치 0, 승인 없는 `PAID` 0, 실패 outbox 0이었습니다.
+- 정합성을 조회한 결과, 두 판 모두 재고 불일치 0, 승인 없는 `PAID` 0, 실패 outbox 0이었습니다.
 - 과부하 판에서 S1이 내려가고 신선도형 나이는 올랐다 내려왔습니다. 임계(120초)에는 닿지 않았습니다. 다른 작업이 CPU를 같이 써서 시작 부하가 높았으므로 숫자는 방향만 읽습니다.
 - 첫 몇 분의 신선도형 오류율(0.2~0.6)은 서비스를 띄우기 전 구간이 「나쁨」으로 기록된 것입니다.
 

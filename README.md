@@ -1,6 +1,6 @@
 # commerce — 장바구니에서 쿠폰 결제·취소까지, 상품 검색과 인기 순위
 
-주문·쿠폰·알림·사용자·catalog 다섯 서비스와 앞문 gateway, 모두 여섯 서비스로 된 작은 커머스입니다. 결제는 토스페이먼츠 승인 API 모양의 가짜 PG이고, catalog는 DB 없이 상품 검색(OpenSearch)과 인기 순위(Redis)만 맡는 읽기 전용 서비스입니다.
+주문·쿠폰·알림·사용자·catalog와 앞문 gateway까지 여섯 서비스로 이루어진 작은 커머스입니다. 결제는 토스페이먼츠 승인 API 모양의 가짜 PG이고, catalog는 DB 없이 상품 검색(OpenSearch)과 인기 순위(Redis)만 맡는 읽기 전용 서비스입니다.
 
 ```
 클라이언트 ──▶ gateway(8000: 라우팅, Redis 요청 제한, /internal 미노출)
@@ -15,13 +15,13 @@
                        OpenSearch(상품 색인) · 랭킹 전용 Redis · Kafka order-events 소비 · order 내부 API(가격·판매 상태 재확인)
 ```
 
-- 쿠폰 `reserve`는 동기 HTTP입니다. `confirm`·`release`·`restore`는 outbox 릴레이가 Kafka 명령(`coupon-usage-commands`)으로 보내고 쿠폰이 결과 사건(`coupon-usage-results`)으로 답합니다. 결과가 없으면 같은 명령을 다시 보내고 확정 전에 온 `restore`는 `RETRY` 결과로 미룹니다. 주문 사건도 Kafka로 보냅니다. [전송 계약](.harness/rules/architecture-messaging.md#현재-전송-계약)
-- 상품 검색: 상품 원본과 쓰기는 order에 있고 catalog는 읽기만 합니다. 상품 변경이 `product-events`로 나가면 catalog가 nori 형태소 분석을 쓰는 OpenSearch 인덱스(`products-v<N>` + 별칭, 외부 버전)에 색인하고, 검색 응답은 order에서 가격·판매 상태를 다시 확인해 만듭니다(확인할 수 없으면 `verified=false`). OpenSearch를 쓸 수 없을 때만 order 내부 검색(DB)으로 폴백하고, 전체 재색인은 소비를 멈추고 새 인덱스를 채운 뒤 별칭을 한 번에 바꿉니다.
+- 쿠폰 `reserve`는 동기 HTTP입니다. `confirm`·`release`·`restore`는 outbox 릴레이가 Kafka 명령(`coupon-usage-commands`)으로 보내고 쿠폰이 결과 사건(`coupon-usage-results`)으로 답합니다. 결과가 없으면 같은 명령을 재발행합니다. 확정 전 `restore`는 `RETRY` 결과로 미룹니다. 주문 사건도 Kafka로 보냅니다. [전송 계약](.harness/rules/architecture-messaging.md#현재-전송-계약)
+- 상품 검색: 상품 원본과 쓰기는 order에 있고 catalog는 읽기만 합니다. 상품 변경이 `product-events`로 나가면 catalog가 nori 형태소 분석을 쓰는 OpenSearch 인덱스(`products-v<N>` + 별칭, 외부 버전)에 색인하고, 검색 응답은 order에서 가격·판매 상태를 다시 확인해 만듭니다(확인할 수 없으면 `verified=false`). OpenSearch 장애 때만 order 내부 검색으로 DB 폴백합니다. 전체 재색인은 소비를 멈추고 새 인덱스를 채운 뒤 별칭을 한 번에 바꿉니다.
 - 인기 순위: `order-events`의 결제·취소를 랭킹 전용 Redis의 1시간 버킷 24개에 Lua로 멱등 집계해 5초마다 TOP 스냅샷을 만들고(주기 재구축은 order의 판매 집계 내부 API) `GET /catalog/popular`가 읽습니다.
 - 핫 키: 인기 스냅샷은 읽기가 한 키에 몰립니다. 논리 만료(10초) 뒤 갱신은 한 번만 하고(단일 비행 + 분산 락), 요청은 기다리지 않고 낡은 값을 받으며, 로컬 캐시 2초, 만든 지 60초가 지나면 503입니다. 지터만 넣으면 키 하나가 만료될 때 요청 수만큼 갱신한다는 것을 `PopularSnapshotHotKeyIT`가 보입니다.
 - 모니터링: 서비스 여섯 개가 Prometheus 지표를 관리 포트로 내고 SLO 6개·알림 4개·Grafana 대시보드 2장이 `monitoring/`에 있습니다. [모니터링 안내](monitoring/README.md)
 
-목적은 "흐름에서 무엇이 실패하고 어떻게 맞추나"를 코드와 테스트로 보는 것입니다. 설명은 `../굿폰-재설계/66-커머스-흐름에서-배운것.md`.
+목적은 "흐름에서 무엇이 실패하고 어떻게 맞추나"를 코드와 테스트로 보는 것입니다. 설명은 `../굿폰-재설계/66-커머스-흐름에서-배운것.md`에 있습니다.
 
 ## 실행
 
@@ -30,6 +30,8 @@
 ```
 
 Docker가 켜져 있어야 합니다(Testcontainers MySQL 8.4, Kafka 4.1, Redis 7.4 두 개(쿠폰용·랭킹용), OpenSearch 3.10.1). OpenSearch는 nori 플러그인을 넣은 이미지를 처음 한 번 빌드하므로 인터넷이 필요합니다. 단위 테스트는 각 모듈에, 서비스를 같은 JVM에 각자 포트로 띄우는 통합·API·인수·경계 규칙 테스트는 `system-test`에 있습니다.
+
+이전 Flyway 이력이 있는 로컬 DB는 데이터를 보존하고, 통합한 `V1__init.sql`로 초기화할 빈 로컬 DB에 연결합니다.
 
 ## 서비스·포트·토픽
 
@@ -85,7 +87,7 @@ java -jar gateway-service.jar   # 업스트림은 spring.cloud.discovery.client.
 
 - 모듈 구성은 각 모듈 `gradle.properties`의 `type=`(LINE build-recipe-plugin), 의존성 좌표는 `gradle/libs.versions.toml`에 있습니다([빌드 type](.harness/rules/architecture-build.md#빌드-type)).
 - core에는 Spring context·tx와 SLF4J가 있습니다. 모듈과 계층 경계는 [아키텍처 규칙](.harness/rules/architecture.md#서비스와-모듈)을 따릅니다.
-- 서비스끼리는 서로의 모듈을 의존하지 않습니다(HTTP·Kafka로만). 서버를 나눌 때 `order/*`만 떼어 가면 됩니다.
+- 서비스는 서로의 모듈에 의존하지 않고 HTTP·Kafka로만 통신합니다. 서버를 나눌 때 `order/*`만 떼어 가면 됩니다.
 
 ## 어디를 보면 되나
 
@@ -98,7 +100,7 @@ java -jar gateway-service.jar   # 업스트림은 spring.cloud.discovery.client.
 | `order/core/.../ordering/domain/Order.kt`, `order/core/.../payment/domain/service/DiscountAllocator.kt` | 주문 상태 판정과 할인 안분 |
 | `order/infra/.../payment/infra/tosspayments/TossPaymentsAdapter.kt` | 토스 오류 코드·조회 상태를 승인·최종 실패·결과 불명으로 변환 |
 | `order/infra/.../outbox/infra/coupon/CouponAdapter.kt` | 쿠폰 `reserve` HTTP 상태를 예약·거절·결과 불명으로 변환 |
-| `order/core/.../payment/application/ReceiveCouponReplyService.kt`, `order/app/.../payment/presentation/consumer/CouponReplyListener.kt` | 쿠폰 결과를 outbox 행에 조건부로 반영하고 후속 처리(해제 완료·보상 사건·보류) |
+| `order/core/.../payment/application/ReceiveCouponReplyService.kt`, `order/app/.../payment/presentation/consumer/CouponReplyListener.kt` | 쿠폰 결과를 `coupon_commands` 행에 조건부로 반영하고 후속 처리(해제 완료·보상 사건·보류) |
 | `order/core/.../product/application/ChangeProductService.kt`, `RelayProductEventsService.kt` | 상품 변경(버전·상태)과 같은 트랜잭션의 `product_events` 기록, `product-events` 발행 |
 | `order/app/.../product/presentation/api/InternalProductController.kt`, `order/app/.../ordering/presentation/api/InternalProductSalesController.kt` | catalog가 부르는 내부 읽기 API(서비스 토큰, 종류별 동시 실행 상한·쿼리 기한) |
 | `coupon/app/.../usage/presentation/consumer/UsageCommandListener.kt` | 서명 검증 → 확정·해제·복원 Service → 결과 발행 → ack |
@@ -117,7 +119,7 @@ java -jar gateway-service.jar   # 업스트림은 spring.cloud.discovery.client.
 
 주문 서비스의 대사·만료·보류 취소·사건 정리 배치는 MySQL `GET_LOCK`으로 한 인스턴스에서 실행합니다. 릴레이는 여러 인스턴스가 임대로 작업을 나눕니다.
 
-E2E는 `./gradlew e2eTest`(gateway bootJar를 별도 프로세스로 띄우고 주문 서버 2대·쿠폰·알림·사용자·catalog를 스케줄러를 켠 채 띄워 가입 → 로그인 → 주문 → 결제 → 쿠폰 → 알림과 상품 검색·인기 순위를 gateway 앞문으로 HTTP만 써서 확인, 429와 `/internal` 차단도 확인, `check`에 포함). `./gradlew test`는 E2E를 뺍니다.
+E2E는 `./gradlew e2eTest`로 실행합니다. gateway bootJar는 별도 프로세스로, 주문 서버 2대·쿠폰·알림·사용자·catalog는 스케줄러를 켜고 띄웁니다. gateway를 거쳐 HTTP로만 가입 → 로그인 → 주문 → 결제 → 쿠폰 → 알림과 상품 검색·인기 순위, 429와 `/internal` 차단을 확인합니다. E2E는 `check`에 포함되고 `./gradlew test`에서는 빠집니다.
 
 포트 인터페이스는 타입마다 파일을 둡니다. [코드 작성 규칙](.harness/rules/code-style.md)
 
