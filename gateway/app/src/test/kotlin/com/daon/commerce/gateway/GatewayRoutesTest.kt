@@ -56,16 +56,25 @@ class GatewayRoutesTest :
                     listOf("Method" to listOf("GET"), "Path" to listOf("/catalog/search", "/catalog/popular"))
             }
 
-            it("상품 조회 라우트는 읽기만, 변경 라우트는 PATCH와 DELETE만 order로 보낸다") {
+            it("상품 조회 라우트는 읽기만, 변경 라우트는 POST·PATCH·DELETE만 상품과 SKU 경로로 order에 보낸다") {
                 val readRoute = routes.single { route -> route.id == "product-read" }
+                val createRoute = routes.single { route -> route.id == "order-product-webhook" }
                 val adminRoute = routes.single { route -> route.id == "order-product-admin" }
 
                 readRoute.uri.toString() shouldBe "lb://order"
                 readRoute.predicates.map { predicate -> predicate.name to predicate.args.values.toList() } shouldBe
                     listOf("Method" to listOf("GET"), "Path" to listOf("/products", "/products/*"))
+                createRoute.predicates.map { predicate -> predicate.name to predicate.args.values.toList() } shouldBe
+                    listOf(
+                        "Method" to listOf("POST"),
+                        "Path" to listOf("/products", "/products/*/skus", "/webhooks/toss"),
+                    )
                 adminRoute.uri.toString() shouldBe "lb://order"
                 adminRoute.predicates.map { predicate -> predicate.name to predicate.args.values.toList() } shouldBe
-                    listOf("Method" to listOf("PATCH", "DELETE"), "Path" to listOf("/products/*"))
+                    listOf(
+                        "Method" to listOf("PATCH", "DELETE"),
+                        "Path" to listOf("/products/*", "/products/*/skus/*"),
+                    )
             }
 
             it("선착순 입장이 쿠폰 전체 라우트보다 앞에 있다") {
