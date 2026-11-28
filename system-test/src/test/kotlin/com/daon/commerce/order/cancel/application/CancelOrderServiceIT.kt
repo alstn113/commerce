@@ -378,72 +378,35 @@ class CancelOrderServiceIT : AbstractIntegrationTest() {
 
     @Test
     fun `PG가 환불한 뒤 DB가 롤백되면 카운터는 그대로이고 같은 키로 다시 취소해야 한 번만 오른다`() {
-        val created = productWithSkus(
-            skus = listOf(
-                NewSku(price = 1_000, stock = 100, firstOptionValue = "빨강"),
-                NewSku(price = 1_000, stock = 100, firstOptionValue = "파랑"),
-            ),
-            optionNames = listOf("색상"),
-        )
-        val (redSkuId, blueSkuId) = created.skuIds
-        addCartItemService(AddCartItemCommand(userId = 1, skuId = redSkuId, quantity = 3))
-        addCartItemService(AddCartItemCommand(userId = 1, skuId = blueSkuId, quantity = 1))
-        val orderId = placeOrderService(PlaceOrderCommand(userId = 1))
-        val attemptId = pay(
+        val order = paidOrderOfTwoSkus()
+        val orderId = order.orderId
+        val redItemId = units(orderId).first().itemId
+        val command = CancelOrderCommand(
             orderId = orderId,
             userId = 1,
-        ).attemptId!!
-        val itemId = units(orderId).first().itemId
-        orderDatabase
-            .sql(
-                """
-                CREATE TRIGGER fail_cancel_events BEFORE INSERT ON order_events
-                FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'forced rollback'
-                """.trimIndent(),
-            ).update()
-        val failure = try {
-            shouldThrow<RuntimeException> {
-                cancelOrderService(
-                    CancelOrderCommand(
-                        orderId = orderId,
-                        userId = 1,
-                        quantities = mapOf(itemId to 2),
-                        fault = CancelFault.CUSTOMER,
-                    ),
-                )
-            }
-        } finally {
-            orderDatabase.sql("DROP TRIGGER fail_cancel_events").update()
-        }
-        generateSequence<Throwable>(failure) { cause -> cause.cause }
-            .filterIsInstance<SQLException>()
-            .any { cause -> cause.sqlState == "45000" && cause.message?.contains("forced rollback") == true } shouldBe
-            true
+            quantities = mapOf(redItemId to 2),
+            fault = CancelFault.CUSTOMER,
+        )
 
-        fakeTossPayments.canceledAmount(attemptId) shouldBe 2_000L
+        cancelWithForcedRollback(command)
+
+        fakeTossPayments.canceledAmount(order.attemptId) shouldBe 2_000L
         orderStatus(orderId) shouldBe "PAID"
         units(orderId).count { unit -> unit.canceled } shouldBe 0
         listedOrder(orderId).canceledUnitCount shouldBe 0
         listedOrder(orderId).canceledAmount shouldBe 0L
-        skuStock(redSkuId) shouldBe 97
-        skuStock(blueSkuId) shouldBe 99
+        skuStock(order.redSkuId) shouldBe 97
+        skuStock(order.blueSkuId) shouldBe 99
         orderEventData(orderId = orderId, type = "ORDER_PARTIALLY_CANCELED").size shouldBe 0
 
-        cancelOrderService(
-            CancelOrderCommand(
-                orderId = orderId,
-                userId = 1,
-                quantities = mapOf(itemId to 2),
-                fault = CancelFault.CUSTOMER,
-            ),
-        ) shouldBe 2_000L
-        fakeTossPayments.canceledAmount(attemptId) shouldBe 2_000L
+        cancelOrderService(command) shouldBe 2_000L
+        fakeTossPayments.canceledAmount(order.attemptId) shouldBe 2_000L
         val canceledUnits = units(orderId).filter { unit -> unit.canceled }
         canceledUnits.size shouldBe 2
         listedOrder(orderId).canceledUnitCount shouldBe canceledUnits.size
         listedOrder(orderId).canceledAmount shouldBe canceledUnits.sumOf { unit -> unit.paid }
-        skuStock(redSkuId) shouldBe 99
-        skuStock(blueSkuId) shouldBe 99
+        skuStock(order.redSkuId) shouldBe 99
+        skuStock(order.blueSkuId) shouldBe 99
         orderEventData(orderId = orderId, type = "ORDER_PARTIALLY_CANCELED").size shouldBe 1
     }
 
@@ -481,23 +444,14 @@ class CancelOrderServiceIT : AbstractIntegrationTest() {
         ).attemptId!!
         val redItemId = units(orderId).first().itemId
         val blueItemId = units(orderId).last().itemId
-        val pool = Executors.newSingleThreadExecutor()
-        val orderRowLock = Regex("from orders .*for update", RegexOption.IGNORE_CASE)
-        // 왜: 첫 잠금은 의도 기록 트랜잭션이고 두 번째 잠금이 실행 트랜잭션이라, 그 사이에 다른 취소를 끝낸다.
-        SqlInterceptor.beforeNext(orderRowLock) {
-            SqlInterceptor.beforeNext(orderRowLock) {
-                pool.submit<Long> {
-                    cancelOrderService(
-                        CancelOrderCommand(
-                            orderId = orderId,
-                            userId = 1,
-                            quantities = mapOf(redItemId to 1),
-                            fault = CancelFault.CUSTOMER,
-                        ),
-                    )
-                }.get(30, TimeUnit.SECONDS) shouldBe 1_000L
-            }
-        }
+        cancelBetweenPlanAndExecution(
+            CancelOrderCommand(
+                orderId = orderId,
+                userId = 1,
+                quantities = mapOf(redItemId to 1),
+                fault = CancelFault.CUSTOMER,
+            ),
+        )
 
         shouldThrow<OrderNotCancelableException> {
             cancelOrderService(
@@ -509,7 +463,6 @@ class CancelOrderServiceIT : AbstractIntegrationTest() {
                 ),
             )
         }
-        pool.shutdown()
 
         fakeTossPayments.canceledAmount(attemptId) shouldBe 1_000L
         units(orderId).count { unit -> unit.canceled } shouldBe 1
@@ -517,10 +470,7 @@ class CancelOrderServiceIT : AbstractIntegrationTest() {
         skuStock(skuOf(blueProductId)) shouldBe 98
         listedOrder(orderId).canceledUnitCount shouldBe 1
         orderEventData(orderId = orderId, type = "ORDER_PARTIALLY_CANCELED").size shouldBe 1
-        orderDatabase
-            .sql("SELECT COUNT(*) FROM pg_cancel_requests WHERE completed_at IS NULL")
-            .query(Int::class.java)
-            .single() shouldBe 1
+        unfinishedCancelRequests() shouldBe 1
 
         cancelOrderService(
             CancelOrderCommand(
@@ -532,10 +482,74 @@ class CancelOrderServiceIT : AbstractIntegrationTest() {
         ) shouldBe 2_000L
         fakeTossPayments.canceledAmount(attemptId) shouldBe 3_000L
         skuStock(skuOf(blueProductId)) shouldBe 99
-        orderDatabase
+        unfinishedCancelRequests() shouldBe 0
+    }
+
+    private fun unfinishedCancelRequests(): Int {
+        return orderDatabase
             .sql("SELECT COUNT(*) FROM pg_cancel_requests WHERE completed_at IS NULL")
             .query(Int::class.java)
-            .single() shouldBe 0
+            .single()
+    }
+
+    private data class PaidTwoSkuOrder(
+        val orderId: Long,
+        val attemptId: String,
+        val redSkuId: Long,
+        val blueSkuId: Long,
+    )
+
+    private fun paidOrderOfTwoSkus(): PaidTwoSkuOrder {
+        val created = productWithSkus(
+            skus = listOf(
+                NewSku(price = 1_000, stock = 100, firstOptionValue = "빨강"),
+                NewSku(price = 1_000, stock = 100, firstOptionValue = "파랑"),
+            ),
+            optionNames = listOf("색상"),
+        )
+        val (redSkuId, blueSkuId) = created.skuIds
+        addCartItemService(AddCartItemCommand(userId = 1, skuId = redSkuId, quantity = 3))
+        addCartItemService(AddCartItemCommand(userId = 1, skuId = blueSkuId, quantity = 1))
+        val orderId = placeOrderService(PlaceOrderCommand(userId = 1))
+        val attemptId = pay(
+            orderId = orderId,
+            userId = 1,
+        ).attemptId!!
+        return PaidTwoSkuOrder(orderId, attemptId, redSkuId, blueSkuId)
+    }
+
+    private fun cancelWithForcedRollback(command: CancelOrderCommand) {
+        orderDatabase
+            .sql(
+                """
+                CREATE TRIGGER fail_cancel_events BEFORE INSERT ON order_events
+                FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'forced rollback'
+                """.trimIndent(),
+            ).update()
+        val failure = try {
+            shouldThrow<RuntimeException> { cancelOrderService(command) }
+        } finally {
+            orderDatabase.sql("DROP TRIGGER fail_cancel_events").update()
+        }
+        generateSequence<Throwable>(failure) { cause -> cause.cause }
+            .filterIsInstance<SQLException>()
+            .any { cause -> cause.sqlState == "45000" && cause.message?.contains("forced rollback") == true } shouldBe
+            true
+    }
+
+    private fun cancelBetweenPlanAndExecution(competing: CancelOrderCommand) {
+        val orderRowLock = Regex("from orders .*for update", RegexOption.IGNORE_CASE)
+        // 왜: 첫 잠금은 의도 기록 트랜잭션이고 두 번째 잠금이 실행 트랜잭션이라, 그 사이에 다른 취소를 끝낸다.
+        SqlInterceptor.beforeNext(orderRowLock) {
+            SqlInterceptor.beforeNext(orderRowLock) {
+                val pool = Executors.newSingleThreadExecutor()
+                try {
+                    pool.submit<Long> { cancelOrderService(competing) }.get(30, TimeUnit.SECONDS)
+                } finally {
+                    pool.shutdown()
+                }
+            }
+        }
     }
 
     private fun cancelAll(orderId: Long, fault: CancelFault): Long {
