@@ -6,6 +6,7 @@ import com.daon.commerce.order.common.application.exception.BaseException
 import com.daon.commerce.order.common.domain.CancelFault
 import com.daon.commerce.order.ordering.application.dto.OrderQuery
 import com.daon.commerce.order.ordering.application.dto.PlaceOrderCommand
+import com.daon.commerce.order.ordering.application.exception.OutOfStockException
 import com.daon.commerce.order.product.application.dto.ChangeProductCommand
 import com.daon.commerce.order.product.application.dto.ChangeSkuCommand
 import com.daon.commerce.order.product.application.dto.NewSku
@@ -168,6 +169,34 @@ class SkuAdminRaceIT : AbstractIntegrationTest() {
         stock(created.productId) shouldBe 1
         orderDatabase.sql("SELECT COUNT(*) FROM orders").query(Int::class.java).single() shouldBe 0
         mismatchedStatuses() shouldBe 0
+    }
+
+    @Test
+    fun `품절된 SKU의 주문 요청은 SKU 행 잠금을 기다리지 않고 바로 거절된다`() {
+        val created = productWithSkus(skus = listOf(NewSku(price = 1_000, stock = 0)), optionNames = emptyList())
+        val skuId = created.skuIds.single()
+        add(userId = 1, skuId = skuId)
+        val holding = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val pool = Executors.newFixedThreadPool(2)
+        val admin = pool.submit<Unit> {
+            transactionTemplate.execute {
+                changeSkuService(ChangeSkuCommand(productId = created.productId, skuId = skuId, price = 2_000))
+                holding.countDown()
+                release.await(30, TimeUnit.SECONDS)
+            }
+        }
+        holding.await()
+        val failure = try {
+            runCatching { pool.submit<Long> { place(userId = 1) }.get(10, TimeUnit.SECONDS) }.exceptionOrNull()
+        } finally {
+            release.countDown()
+        }
+
+        admin.get(30, TimeUnit.SECONDS)
+        pool.shutdown()
+        failure?.cause?.javaClass shouldBe OutOfStockException::class.java
+        lockWaiters("skus") shouldBe 0
     }
 
     @Test

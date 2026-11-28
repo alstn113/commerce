@@ -18,6 +18,7 @@
 | 저장 시각·만료·업무 판정에는 주입한 UTC `Clock`을 쓰고 통합 테스트는 `TestClock`으로 업무 시간을 움직입니다(Redis 만료 계산도 같은 시계). 경과 시간·시간 제한은 `System.nanoTime()` 등 단조 시계입니다. | 만료 경계 테스트, `ArchitectureTest`(main의 `now()` 직접 호출, `@Bean` 밖의 `Clock.systemUTC()`), 리뷰 |
 | 비동기 테스트에는 `eventually`처럼 제한 시간과 실패 진단이 있는 공용 대기 함수를 씁니다. 고정 `Thread.sleep`은 두지 않습니다. 공용 폴링은 준비 상태를 조건으로 확인합니다. | `ArchitectureTest`(`system-test`의 `Thread.sleep`은 `POLLING_HELPERS`에 적은 함수에서만 허용, 새 대기 함수는 거기에 추가), 모듈 단위 테스트는 리뷰 |
 | 동시성 결함은 고치기 전에 실패하는 테스트로 재현합니다. 배리어·래치로 실행을 맞추고 필요하면 DB 잠금 대기를 확인하며, 승자 수·패자의 부수 효과·롤백·재시도 결과를 검증합니다. | 실DB 통합 테스트 |
+| 상품·SKU를 쓰는 시험은 상품 id와 SKU id가 다른 데이터로 돌립니다(`AbstractIntegrationTest`가 SKU id 시작값을 띄우고, `product()`는 기본 SKU 하나, `productWithSkus()`는 옵션 SKU 여러 개를 만듦). 잠금 SQL의 접근 순서는 `SqlInterceptor.recordingFirst`로 실제 생성된 SQL을 잡아 `EXPLAIN`(`PRIMARY` range, filesort 없음)으로 확인하고, 관리자·주문 경합은 `lockWaiters("skus")`로 대기를 확인한 뒤 커밋합니다. | `SkuLockPlanIT`, `SkuAdminRaceIT`, 리뷰 |
 | 모듈에서만 쓰는 fixture는 가까운 `src/test/`에, 서비스 조립과 테스트 더블은 `system-test/…/system/support/`에, 공유 직렬화 계약 fixture는 `system-test/src/test/resources/contracts/<토픽>/v1/`에 둡니다. | 리뷰, 생산자·소비자 계약 테스트 |
 | 테스트마다 공유 DB·Redis·시계·더블을 초기화합니다(`AbstractIntegrationTest`는 주문 ID 범위도 나눠 이전 사건의 늦은 소비가 섞이지 않게 함). 같은 상태를 공유하는 테스트는 순차 실행하고, 병렬화하려면 상태를 테스트마다 격리합니다. | 초기화 코드와 병렬 설정 리뷰 |
 | 통합·API 테스트의 토큰은 `Http.asUser(userId)`·`Http.asAdmin()`이 `TestTokens`로 user 앱의 서명 키를 써서 발급합니다(클레임을 직접 정할 때는 `TestTokens.signed(claims)`). 서버들이 실제 시각으로 만료를 검사하므로 이 토큰에는 `TestClock`을 쓰지 않습니다. 테스트 앱은 `test` 프로필을 씁니다. 값은 `system-test/src/test/resources/*-test.yml`에 둡니다. | 리뷰 |

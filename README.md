@@ -17,6 +17,7 @@
 
 - 쿠폰 `reserve`는 동기 HTTP입니다. `confirm`·`release`·`restore`는 outbox 릴레이가 Kafka 명령(`coupon-usage-commands`)으로 보내고 쿠폰이 결과 사건(`coupon-usage-results`)으로 답합니다. 결과가 없으면 같은 명령을 재발행합니다. 확정 전 `restore`는 `RETRY` 결과로 미룹니다. 주문 사건도 Kafka로 보냅니다. [전송 계약](.harness/rules/architecture-messaging.md#현재-전송-계약)
 - 상품 검색: 상품 원본과 쓰기는 order에 있고 catalog는 읽기만 합니다. 상품 변경이 `product-events`로 나가면 catalog가 nori 형태소 분석을 쓰는 OpenSearch 인덱스(`products-v<N>` + 별칭, 외부 버전)에 색인하고, 검색 응답은 order에서 가격·판매 상태를 다시 확인해 만듭니다(확인할 수 없으면 `verified=false`). OpenSearch 장애 때만 order 내부 검색으로 DB 폴백합니다. 전체 재색인은 소비를 멈추고 새 인덱스를 채운 뒤 별칭을 한 번에 바꿉니다.
+- 구매 단위(SKU): 장바구니·주문·재고·가격은 `skuId` 기준이고 상품은 이름·옵션 축 이름·판매 상태·대표가(판매중 SKU 최저가)만 가집니다. 상품 상태는 `skus.product_status`에 같은 트랜잭션으로 복제해 주문이 SKU 행 하나로 판매 가능 여부와 재고를 판정하고, SKU 행은 모든 경로가 PK 오름차순으로만 잠급니다(관리자만 상품 행을 맨 앞에 잡음). 장바구니는 줄 50·줄당 100·전체 300개로 제한하고 사용자별 `carts` 행 잠금 아래에서 검사합니다. 설계와 근거는 [잠금 순서](.harness/rules/architecture.md#도메인-이벤트와-잠금-순서)입니다.
 - 인기 순위: `order-events`의 결제·취소를 랭킹 전용 Redis의 1시간 버킷 24개에 Lua로 멱등 집계해 5초마다 TOP 스냅샷을 만들고(주기 재구축은 order의 판매 집계 내부 API) `GET /catalog/popular`가 읽습니다.
 - 핫 키: 인기 스냅샷은 읽기가 한 키에 몰립니다. 논리 만료(10초) 뒤 갱신은 한 번만 하고(단일 비행 + 분산 락), 요청은 기다리지 않고 낡은 값을 받으며, 로컬 캐시 2초, 만든 지 60초가 지나면 503입니다. 지터만 넣으면 키 하나가 만료될 때 요청 수만큼 갱신한다는 것을 `PopularSnapshotHotKeyIT`가 보입니다.
 - 모니터링: 서비스 여섯 개가 Prometheus 지표를 관리 포트로 내고 SLO 6개·알림 4개·Grafana 대시보드 2장이 `monitoring/`에 있습니다. [모니터링 안내](monitoring/README.md)
@@ -37,7 +38,7 @@ Docker가 켜져 있어야 합니다(Testcontainers MySQL 8.4, Kafka 4.1, Redis 
 
 | 서비스 | 포트(관리 포트) | 저장소 |
 |---|---|---|
-| order | 8080(9080) | MySQL `order_db`(상품 원본·주문·결제·outbox) |
+| order | 8080(9080) | MySQL `order_db`(상품·SKU 원본·주문·결제·outbox) |
 | coupon | 8081(9081) | MySQL `coupon_db`, Redis(선착순) |
 | notification | 8082(9082) | MySQL `notification_db` |
 | user | 8083(9083) | MySQL `user_db` |
@@ -102,7 +103,7 @@ java -jar gateway-service.jar   # 업스트림은 spring.cloud.discovery.client.
 | `order/infra/.../payment/infra/tosspayments/TossPaymentsAdapter.kt` | 토스 오류 코드·조회 상태를 승인·최종 실패·결과 불명으로 변환 |
 | `order/infra/.../outbox/infra/coupon/CouponAdapter.kt` | 쿠폰 `reserve` HTTP 상태를 예약·거절·결과 불명으로 변환 |
 | `order/core/.../payment/application/ReceiveCouponReplyService.kt`, `order/app/.../payment/presentation/consumer/CouponReplyListener.kt` | 쿠폰 결과를 `coupon_commands` 행에 조건부로 반영하고 후속 처리(해제 완료·보상 사건·보류) |
-| `order/core/.../product/application/ChangeProductService.kt`, `RelayProductEventsService.kt` | 상품 변경(버전·상태)과 같은 트랜잭션의 `product_events` 기록, `product-events` 발행 |
+| `order/core/.../product/application/ProductChangeHandler.kt`, `AddSkuService.kt`·`ChangeSkuService.kt`·`DeleteSkuService.kt`, `RelayProductEventsService.kt` | 상품·SKU 변경(상품 행 → 모든 SKU 행 PK 순 잠금, 상태 복제·대표가·한도·버전)과 같은 트랜잭션의 `product_events` 기록, `product-events` 발행 |
 | `order/app/.../product/presentation/api/InternalProductController.kt`, `order/app/.../ordering/presentation/api/InternalProductSalesController.kt` | catalog가 부르는 내부 읽기 API(서비스 토큰, 종류별 동시 실행 상한·쿼리 기한) |
 | `coupon/app/.../usage/presentation/consumer/UsageCommandListener.kt` | 서명 검증 → 확정·해제·복원 Service → 결과 발행 → ack |
 | `coupon/core/.../usage/application/ReserveCouponService.kt` 외 `*UsageService.kt` | reserve·confirm·release·restore, 명령 기록, 묘비 |

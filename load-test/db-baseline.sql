@@ -2,7 +2,7 @@
 -- 실행: docker exec -i <mysql 컨테이너> mysql -uroot -proot --default-character-set=utf8mb4 order_db < load-test/db-baseline.sql
 --       반복 수 조절: (echo "SET @repetitions = 100;"; cat load-test/db-baseline.sql) | docker exec -i ... mysql ...
 -- 쿼리 모양은 order의 ProductQueryRepository(LIKE·FULLTEXT·카테고리 필터)와 같고, 행을 클라이언트로 보내지 않고 세기만 합니다.
--- 재고 조건은 판매중 SKU 중 재고가 있는 것이 하나라도 있는지(EXISTS)이고, 가격은 대표가(representative_amount)입니다.
+-- 재고 조건은 판매중 SKU의 최대 재고가 0보다 큰지(상품마다 SKU의 UK 앞 컬럼으로 찾는 집계 스칼라 비교, EXISTS는 SKU를 바깥으로 도는 세미조인으로 풀림)이고, 가격은 대표가(representative_amount)입니다.
 -- 낱말 부류: common=상위 낱말(합쳐 약 35%), mid=약 1.3%, rare=약 0.004%, absent=0건.
 SET @repetitions = IFNULL(@repetitions, 250);
 ANALYZE TABLE products;
@@ -40,7 +40,7 @@ BEGIN
 END//
 DELIMITER ;
 
-SET @sellable = 'EXISTS (SELECT 1 FROM skus WHERE skus.product_id = products.id AND skus.status = ''ON_SALE'' AND skus.stock > 0)';
+SET @sellable = '(SELECT MAX(skus.stock) FROM skus WHERE skus.product_id = products.id AND skus.status = ''ON_SALE'') > 0';
 SET @page = 'SELECT COUNT(*) INTO @bench_rows FROM (SELECT id, name, category, representative_amount, status, version FROM products WHERE ';
 SET @tail = ' ORDER BY id DESC LIMIT 20) AS page';
 SET @like_sql = CONCAT(@page, 'status = ''ON_SALE'' AND ', @sellable, ' AND name LIKE CONCAT(''%'', ?, ''%'')', @tail);
@@ -99,20 +99,20 @@ GROUP BY kind, keyword_class
 ORDER BY FIELD(kind, 'like', 'fulltext', 'prefix', 'category_price'), FIELD(keyword_class, 'common', 'mid', 'rare', 'absent');
 
 SELECT 'rows_found_common_like' AS label, COUNT(*) AS value
-FROM (SELECT id FROM products WHERE status = 'ON_SALE' AND EXISTS (SELECT 1 FROM skus WHERE skus.product_id = products.id AND skus.status = 'ON_SALE' AND skus.stock > 0) AND name LIKE '%노트북%') AS matched;
+FROM (SELECT id FROM products WHERE status = 'ON_SALE' AND (SELECT MAX(skus.stock) FROM skus WHERE skus.product_id = products.id AND skus.status = 'ON_SALE') > 0 AND name LIKE '%노트북%') AS matched;
 SELECT 'rows_found_rare_like' AS label, COUNT(*) AS value
-FROM (SELECT id FROM products WHERE status = 'ON_SALE' AND EXISTS (SELECT 1 FROM skus WHERE skus.product_id = products.id AND skus.status = 'ON_SALE' AND skus.stock > 0) AND name LIKE '%칼림바%') AS matched;
+FROM (SELECT id FROM products WHERE status = 'ON_SALE' AND (SELECT MAX(skus.stock) FROM skus WHERE skus.product_id = products.id AND skus.status = 'ON_SALE') > 0 AND name LIKE '%칼림바%') AS matched;
 
 EXPLAIN ANALYZE SELECT id, name, category, representative_amount, status, version FROM products
-WHERE status = 'ON_SALE' AND EXISTS (SELECT 1 FROM skus WHERE skus.product_id = products.id AND skus.status = 'ON_SALE' AND skus.stock > 0) AND name LIKE '%노트북%' ORDER BY id DESC LIMIT 20;
+WHERE status = 'ON_SALE' AND (SELECT MAX(skus.stock) FROM skus WHERE skus.product_id = products.id AND skus.status = 'ON_SALE') > 0 AND name LIKE '%노트북%' ORDER BY id DESC LIMIT 20;
 EXPLAIN ANALYZE SELECT id, name, category, representative_amount, status, version FROM products
-WHERE status = 'ON_SALE' AND EXISTS (SELECT 1 FROM skus WHERE skus.product_id = products.id AND skus.status = 'ON_SALE' AND skus.stock > 0) AND name LIKE '%존재하지않는낱말%' ORDER BY id DESC LIMIT 20;
+WHERE status = 'ON_SALE' AND (SELECT MAX(skus.stock) FROM skus WHERE skus.product_id = products.id AND skus.status = 'ON_SALE') > 0 AND name LIKE '%존재하지않는낱말%' ORDER BY id DESC LIMIT 20;
 EXPLAIN ANALYZE SELECT id, name, category, representative_amount, status, version FROM products
-WHERE MATCH(name) AGAINST ('"노트북"' IN BOOLEAN MODE) AND status = 'ON_SALE' AND EXISTS (SELECT 1 FROM skus WHERE skus.product_id = products.id AND skus.status = 'ON_SALE' AND skus.stock > 0) ORDER BY id DESC LIMIT 20;
+WHERE MATCH(name) AGAINST ('"노트북"' IN BOOLEAN MODE) AND status = 'ON_SALE' AND (SELECT MAX(skus.stock) FROM skus WHERE skus.product_id = products.id AND skus.status = 'ON_SALE') > 0 ORDER BY id DESC LIMIT 20;
 EXPLAIN ANALYZE SELECT id, name, category, representative_amount, status, version FROM products
-WHERE status = 'ON_SALE' AND EXISTS (SELECT 1 FROM skus WHERE skus.product_id = products.id AND skus.status = 'ON_SALE' AND skus.stock > 0) AND name LIKE '삼성%' ORDER BY id DESC LIMIT 20;
+WHERE status = 'ON_SALE' AND (SELECT MAX(skus.stock) FROM skus WHERE skus.product_id = products.id AND skus.status = 'ON_SALE') > 0 AND name LIKE '삼성%' ORDER BY id DESC LIMIT 20;
 EXPLAIN ANALYZE SELECT id, name, category, representative_amount, status, version FROM products
-WHERE status = 'ON_SALE' AND category = 'cat-017' AND representative_amount BETWEEN 50000 AND 500000 AND EXISTS (SELECT 1 FROM skus WHERE skus.product_id = products.id AND skus.status = 'ON_SALE' AND skus.stock > 0)
+WHERE status = 'ON_SALE' AND category = 'cat-017' AND representative_amount BETWEEN 50000 AND 500000 AND (SELECT MAX(skus.stock) FROM skus WHERE skus.product_id = products.id AND skus.status = 'ON_SALE') > 0
 ORDER BY id DESC LIMIT 20;
 DROP PROCEDURE run_bench;
 DROP TABLE bench_result;
