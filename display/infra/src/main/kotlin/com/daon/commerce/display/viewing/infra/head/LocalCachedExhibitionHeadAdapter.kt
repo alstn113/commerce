@@ -31,6 +31,7 @@ class LocalCachedExhibitionHeadAdapter(
     private val clock: Clock,
     private val viewingStatistics: ViewingStatistics,
     private val exhibitionHeadProperties: ExhibitionHeadProperties,
+    private val headReadMeterBinder: HeadReadMeterBinder,
 ) : ExhibitionHeadPort,
     DisposableBean {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -128,10 +129,13 @@ class LocalCachedExhibitionHeadAdapter(
         try {
             val startedAt = monotonicClockPort.nanoTime()
             val result = exhibitionHeadQueryRepository.findHead(exhibitionId)
+            val clockOffset = Duration.between(result.databaseNow, clock.instant())
+            headReadMeterBinder.record(monotonicClockPort.nanoTime() - startedAt)
+            viewingStatistics.recordClockOffset(clockOffset)
             val entry = Entry(
                 head = result.head,
                 confirmedAtNanos = startedAt,
-                clockOffset = Duration.between(result.databaseNow, clock.instant()),
+                clockOffset = clockOffset,
             )
             entries.put(exhibitionId, entry)
             flight.complete(entry)

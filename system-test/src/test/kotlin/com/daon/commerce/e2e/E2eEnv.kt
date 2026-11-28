@@ -2,9 +2,11 @@ package com.daon.commerce.e2e
 
 import com.daon.commerce.catalog.CatalogApplication
 import com.daon.commerce.coupon.CouponApplication
+import com.daon.commerce.display.DisplayApplication
 import com.daon.commerce.notification.NotificationApplication
 import com.daon.commerce.order.OrderApplication
 import com.daon.commerce.system.support.CatalogContainers
+import com.daon.commerce.system.support.DisplayContainers
 import com.daon.commerce.system.support.FaultyTossPayments
 import com.daon.commerce.system.support.Http
 import com.daon.commerce.user.UserApplication
@@ -29,6 +31,7 @@ object E2eEnv {
     private const val REDIS_PORT = 6379
     private const val ORDER_EVENT_PARTITIONS = 3
     private const val ORDER_SERVER_COUNT = 2
+    private const val DISPLAY_SERVER_COUNT = 2
     private const val OPEN_RATE = 1_000
     private const val STRICT_REPLENISH_RATE = 1
     private const val STRICT_BURST_CAPACITY = 2
@@ -110,6 +113,27 @@ object E2eEnv {
                     "--commerce.reconcile-after=2s",
                     "--commerce.relay-workers=2",
                     "--spring.security.oauth2.resourceserver.jwt.jwk-set-uri=$jwkSetUri",
+                ) as ServletWebServerApplicationContext,
+        )
+    }
+
+    private val displayRedis: GenericContainer<*> = DisplayContainers.displayRedis().also { container ->
+        container.start()
+    }
+
+    val displayUrls: List<String> = (1..DISPLAY_SERVER_COUNT).map {
+        baseUrlOf(
+            SpringApplicationBuilder(DisplayApplication::class.java)
+                .properties("spring.config.name=display")
+                .profiles(TEST_PROFILE)
+                .run(
+                    "--server.port=0",
+                    "--spring.datasource.url=${url("display_db")}",
+                    "--spring.security.oauth2.resourceserver.jwt.jwk-set-uri=$jwkSetUri",
+                    "--commerce.internal-service-token=$internalServiceToken",
+                    "--display.order.base-url=${orderUrls.first()}",
+                    "--spring.data.redis.host=${displayRedis.host}",
+                    "--spring.data.redis.port=${displayRedis.getMappedPort(DisplayContainers.DISPLAY_REDIS_PORT)}",
                 ) as ServletWebServerApplicationContext,
         )
     }
@@ -217,6 +241,9 @@ object E2eEnv {
         val orderInstances = orderUrls.mapIndexed { index, orderUrl ->
             "--spring.cloud.discovery.client.simple.instances.order[$index].uri=$orderUrl"
         }
+        val displayInstances = displayUrls.mapIndexed { index, displayUrl ->
+            "--spring.cloud.discovery.client.simple.instances.display[$index].uri=$displayUrl"
+        }
         val command = listOf(
             File(System.getProperty("java.home"), "bin/java").path,
             "-jar",
@@ -238,7 +265,7 @@ object E2eEnv {
             "--spring.cloud.discovery.client.simple.instances.coupon[0].uri=$couponUrl",
             "--spring.cloud.discovery.client.simple.instances.notification[0].uri=$notificationUrl",
             "--spring.cloud.discovery.client.simple.instances.catalog[0].uri=http://localhost:$catalogPort",
-        ) + orderInstances
+        ) + orderInstances + displayInstances
         val processBuilder = ProcessBuilder(command)
             .redirectErrorStream(true)
             .redirectOutput(File("build/e2e-$name.log"))

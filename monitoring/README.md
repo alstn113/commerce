@@ -70,6 +70,23 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:9080/actuator/env   # 
 - 운영 JDBC URL에는 드라이버의 `connectTimeout`·`socketTimeout`을 둡니다. 기본 URL에는 없어서 응답이 멈춘 DB에서는 적체 나이 갱신 읽기가 인터럽트로 끊기지 않습니다. 갱신기는 pipeline마다 이전 읽기가 끝나기 전에는 새 읽기를 시작하지 않으므로 남는 연결은 pipeline당 하나입니다.
 - gateway는 보안 계층이 없어 루프백 바인딩과 `ManagementLoopbackGuard`가 보호의 전부입니다. 관리 포트를 열 때는 위 명령으로 바인딩 주소를 꼭 확인합니다.
 
+## display 지표
+
+SLO·알림은 아직 없고(새 SLO는 운영 목표가 생길 때 `display-request`로 추가) 합격선은 `load-test/display.js`의 임계값과 설계 문서 121의 10절 측정 계획과 `load-test/README.md`에서 봅니다. 인스턴스마다 관리 포트(`9085`·`9185`)에서 긁습니다.
+
+| 지표 | 라벨 | 볼 때 |
+|---|---|---|
+| `display_exhibition_responses_total` | `outcome` = served·stale·not_visible·unavailable·empty | 오류율(unavailable), 낡은 카드(stale), 빈 지면(empty) |
+| `display_cache_requests_total` | `layer` = head·value·redis, `result` = hit·miss·error | 적중률, Redis 오류 |
+| `display_order_lookups_total` | `result` = ok·busy·timeout·error·circuit_open | order 원본 조회량(합격선 평균 5회/s) |
+| `display_assembly_total` | `trigger` = cold·soft·version·prime·prewarm·publish, `result` = ok·fail·expired | 조립 횟수와 만료 |
+| `display_head_read_seconds` | — | 머리 읽기 시간(`histogram_quantile`로 p99) |
+| `display_value_age_seconds` | — | 서빙 중인 카드의 최대 나이(120초 대비) |
+| `display_clock_offset_seconds` | — | 인스턴스 시계 - DB `NOW(6)`(±1초 검사) |
+| `display_assembly_queue` | — | 조립 대기열 길이(상한 32) |
+
+order 쪽 포화는 `http_server_requests_seconds_count{uri="/internal/display/products",status="503"}`이고, 조립이 연달아 실패하거나 값이 128KB를 넘으면 `ALERT` 로그가 남습니다. `display.edit.visible.lag`과 `display.response.bytes`는 만들지 않았습니다(편집 반영 지연은 M4가 두 인스턴스를 직접 폴링해서 재고, 응답 크기는 값 크기 검사가 막습니다).
+
 ## 규칙 검증
 
 ```bash

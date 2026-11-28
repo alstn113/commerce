@@ -38,12 +38,15 @@ class GetExhibitionService(
         try {
             val result = serve(query.exhibitionId, now)
             viewingStatistics.count(ViewingMetric.EXHIBITION_RESPONSES, outcomeOf(result))
+            viewingStatistics.recordServedAge(query.exhibitionId, Duration.between(result.asOf, now))
             return result
         } catch (exception: ExhibitionNotFoundException) {
             viewingStatistics.count(ViewingMetric.EXHIBITION_RESPONSES, OUTCOME_NOT_VISIBLE)
+            viewingStatistics.clearServedAge(query.exhibitionId)
             throw exception
         } catch (exception: ExhibitionUnavailableException) {
             viewingStatistics.count(ViewingMetric.EXHIBITION_RESPONSES, OUTCOME_UNAVAILABLE)
+            viewingStatistics.clearServedAge(query.exhibitionId)
             throw exception
         }
     }
