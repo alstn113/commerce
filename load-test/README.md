@@ -226,3 +226,49 @@ load-test/display.sh down
 | M6 공유 예산 | 주문 흐름 30/s 기준값 3회 vs display 5,000/s(콜드 포함) 추가 | 주문 p99 331·324·323ms → 330ms(+1%), display 쪽 4,978/s·오류 0.042%·order 조회 1.05/s | 주문 p99 +10% 이내: **통과(부분)** |
 
 못 한 것: M5 「order 한 대 중지」(order 앞 라운드 로빈 프록시를 만들지 않음)와 「order 지연 700ms」(지연 주입 수단 없음, 대신 SIGSTOP 정지), M6의 catalog 검색 50/s·인기 1,000/s 기준값(catalog·OpenSearch 미기동), 부하 발생기를 분리한 5,000/s 확인, 풀 대기 지표(`hikaricp.connections.pending`)와 order 풀 24 판정. M5 order의 오류율 33.9%는 카드 120초가 지난 뒤의 503이 설계대로 나온 것이고 합격선의 「상태 표의 503 전환 제외」 대상입니다.
+
+## display 전용 Redis·`display_db` 기동과 연결
+
+display는 order의 MySQL·Redis와 따로 MySQL `display_db`와 전시 전용 Redis(`allkeys-lru`, 카드 캐시라 잃어도 무해)를 씁니다. `monitoring/docker-compose.yml`은 관측 도구용이라 이 둘을 띄우지 않고, 지금까지는 `load-test/display.sh up`과 시험(Testcontainers)에만 들어 있었습니다. 스크립트 없이 한 대를 직접 띄울 때의 명령입니다(스키마는 기동 때 Flyway가 `classpath:db/display`로 만듭니다).
+
+```bash
+docker run -d --name display-mysql -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=display_db \
+  -p 127.0.0.1:3308:3306 mysql:8.4 --max-connections=200
+docker run -d --name display-redis -p 127.0.0.1:16381:6379 redis:7.4-alpine \
+  redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru
+./gradlew :display:app:bootJar
+java -jar display/app/build/libs/display-service.jar --spring.profiles.active=local --server.address=127.0.0.1 \
+  --spring.datasource.url="jdbc:mysql://localhost:3308/display_db?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&connectTimeout=1000&socketTimeout=3000" \
+  --spring.data.redis.host=localhost --spring.data.redis.port=16381 \
+  --display.order.base-url=http://localhost:8080 \
+  --spring.security.oauth2.resourceserver.jwt.jwk-set-uri=http://localhost:8083/.well-known/jwks.json
+```
+
+| 항목 | 값 |
+|---|---|
+| DB 연결 옵션 | `connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true`는 시각을 UTC로 맞추고, `connectTimeout=1000&socketTimeout=3000`은 DB가 멈출 때 요청이 소켓에 매달리지 않게 합니다. 빼면 머리 확인 10초 계약이 어긋납니다 |
+| Redis | `display.yml` 기본은 `localhost:6381`입니다. 위 명령은 호스트 포트 16381(`display.sh`와 같음)이라 `--spring.data.redis.port`로 맞춥니다 |
+| order | `--display.order.base-url`(기본 `http://localhost:8080`)과 서비스 토큰(`local` 프로필이면 `local-internal-service-token`, 아니면 `INTERNAL_SERVICE_TOKEN`) |
+| 관리 포트 | `--management.server.port=9085`로 켜면 `/actuator/prometheus`가 루프백에 열립니다 |
+
+연결 확인:
+
+```bash
+docker exec display-mysql mysql -uroot -proot display_db -e "SELECT id, status, content_version, min_serve_version FROM display_pages"
+docker exec display-redis redis-cli --scan --pattern 'display:exhibition:*'
+curl -s -o /dev/null -w '%{http_code}\n' localhost:8085/display/exhibitions/1   # 404면 정상(지면이 없음), 503이면 DB·Redis·order 연결 확인, 000이면 기동 전
+```
+
+## 두 대 운영 배포 조건
+
+저장소의 기본 설정(`gateway.yml`의 display 주소 하나, 헬스 체크 없음)은 로컬용이라 아래는 **배포 설정에서 따로 정해야 하고** 이 저장소의 시험이 검증하지 않는 것입니다(코드 리뷰 125의 9). 측정 M3의 롤링과 `DisplayClockAndInstanceIT`의 한 대 이탈은 남은 서버를 직접 부르므로 gateway가 내려간 서버로 요청을 보내는 경우를 보지 않습니다.
+
+| 조건 | 정할 것 | 근거·확인 |
+|---|---|---|
+| display 두 대의 등록과 헬스 제외 | gateway·LB에 display 주소 두 개를 등록하고, 응답하지 않는 서버는 헬스 체크로 뺍니다. 새 서버는 첫 읽기가 머리 읽기 기한(300ms)을 넘어 503이 나는 기동 직후 1초를 지나도록 예열 요청 뒤에 넣습니다 | 헬스 체크가 없으면 죽은 서버도 몫을 받습니다(`architecture-edge.md`의 알려진 한계). gateway 경유 롤링으로 오류율을 봅니다 |
+| 롤링 `maxSurge = 0`과 대수 상한 | 롤링 중 추가 프로세스를 만들지 않고 오토스케일 상한을 2로 둡니다. 더 늘리려면 order 대수나 order의 display 몫(`commerce.product-read.display-concurrency`, 기본 2)을 먼저 올립니다 | 대수 계약 `D_peak × 1 ≤ (O − 1) × 2`(121의 9절, `D_peak` = 오토스케일 상한 + 롤링 추가 프로세스, `O` = order 대수). order 2대면 `D_peak ≤ 2`입니다 |
+| order 앞 LB | `display.order.base-url`은 주소 하나라 order 두 대 이상은 앞단 LB나 서비스 주소가 맡고, 죽은 order는 LB 헬스 체크로 뺍니다 | order 한 대가 빠져도 남은 한 대의 display 몫 2칸 안에 들어야 합니다. 어기면 order가 503 `PRODUCT_READ_BUSY`로 자기를 지키고 display는 카드 기한(120초) 안에서 낡은 카드를 씁니다 |
+| order 세마포어와 Hikari 풀 공유 | display 몫 2칸은 일반 상품 조회 6칸과 따로 세지만 DB 커넥션 풀(`order.yml` 기본 20)은 같이 씁니다. 기본의 읽기 동시 실행 합 15(6 + 1 + 3 + 2 + 판매 집계 3) < 20은 설정 합계 검사일 뿐이라, 피크에 주문·배치가 쓸 여유와 오토스케일로 order 주소가 늘 때의 주소별 포화는 따로 확인합니다 | `hikaricp.connections.pending`, `http_server_requests{uri="/internal/display/products",status="503"}`, `display_order_lookups_total{result="busy"}`를 봅니다. display 조회는 상품 읽기 1초 + SKU 합계 1초의 SQL 상한을 가집니다 |
+| 시계 | 인스턴스 시계를 NTP로 맞춥니다. DB와 1초(왕복 지연을 뺀 범위 기준)를 넘게 어긋나면 그 서버는 503이고 예약 경계는 서버마다 최대 1초 일찍·늦게 갈립니다 | `display_clock_offset_seconds`, `DisplayClockAndInstanceIT` |
+| 노출 범위 | 서비스 포트를 바깥에 열지 않고 gateway만 공개합니다. `/internal/display/products`는 gateway에 라우트가 없고 서비스 토큰이 필요합니다 | `DisplayExhibitionEndToEndTest` |
+| 철회 종단 시간 | 캐시(`Cache-Control: max-age` 최대 3초)를 포함한 철회 → 마지막 200 시간은 배포 환경에서 재야 합니다 | 목표 6초, 계약 10초 |
