@@ -27,6 +27,8 @@ spring:
               - uri: http://localhost:8082
             catalog:
               - uri: http://localhost:8084
+            display:
+              - uri: http://localhost:8085
     gateway:
       server:
         webflux:
@@ -106,6 +108,20 @@ spring:
                   args:
                     redis-rate-limiter.replenishRate: ${commerce.rate-limit.catalog.replenish-rate:20}
                     redis-rate-limiter.burstCapacity: ${commerce.rate-limit.catalog.burst-capacity:40}
+            - id: display-exhibition
+              uri: lb://display
+              predicates:
+                - Method=GET
+                - Path=/display/exhibitions/*
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    redis-rate-limiter.replenishRate: ${commerce.rate-limit.display.replenish-rate:20}
+                    redis-rate-limiter.burstCapacity: ${commerce.rate-limit.display.burst-capacity:40}
+            - id: display-admin
+              uri: lb://display
+              predicates:
+                - Path=/display/admin/**
 management:
   server:
     port: -1   # 관리 포트를 켤 때는 실행 인수 --management.server.port=9000. 루프백에만 바인딩(gateway는 보안 계층이 없음)

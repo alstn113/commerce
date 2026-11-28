@@ -185,6 +185,7 @@ object E2eEnv {
             connection.createStatement().execute("CREATE DATABASE coupon_db")
             connection.createStatement().execute("CREATE DATABASE notification_db")
             connection.createStatement().execute("CREATE DATABASE user_db")
+            connection.createStatement().execute("CREATE DATABASE display_db")
         }
     }
 
@@ -231,6 +232,8 @@ object E2eEnv {
             "--commerce.rate-limit.first-come.burst-capacity=$burstCapacity",
             "--commerce.rate-limit.catalog.replenish-rate=$replenishRate",
             "--commerce.rate-limit.catalog.burst-capacity=$burstCapacity",
+            "--commerce.rate-limit.display.replenish-rate=$replenishRate",
+            "--commerce.rate-limit.display.burst-capacity=$burstCapacity",
             "--spring.cloud.discovery.client.simple.instances.user[0].uri=$userUrl",
             "--spring.cloud.discovery.client.simple.instances.coupon[0].uri=$couponUrl",
             "--spring.cloud.discovery.client.simple.instances.notification[0].uri=$notificationUrl",

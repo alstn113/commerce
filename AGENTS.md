@@ -2,7 +2,7 @@
 
 # commerce 작업 규칙
 
-장바구니에서 쿠폰 결제·취소까지 다루는 주문·쿠폰·알림 서비스, 가입·로그인으로 JWT를 발급하는 사용자 서비스, 상품 검색·인기 순위를 읽기 전용으로 내는 catalog 서비스, 앞단의 gateway로 이루어진 Kotlin Gradle 멀티 모듈입니다. 결제는 토스페이먼츠 승인 API 모양의 가짜 PG를 씁니다. MySQL·Kafka·Redis·OpenSearch를 쓰고 버전은 `gradle/libs.versions.toml`에 있습니다.
+장바구니에서 쿠폰 결제·취소까지 다루는 주문·쿠폰·알림 서비스, 가입·로그인으로 JWT를 발급하는 사용자 서비스, 상품 검색·인기 순위를 읽기 전용으로 내는 catalog 서비스, 전시 기획전을 편집하고 고객에게 내는 display 서비스, 앞단의 gateway로 이루어진 Kotlin Gradle 멀티 모듈입니다. 결제는 토스페이먼츠 승인 API 모양의 가짜 PG를 씁니다. MySQL·Kafka·Redis·OpenSearch를 쓰고 버전은 `gradle/libs.versions.toml`에 있습니다.
 
 ## 먼저 지킬 것
 

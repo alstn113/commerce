@@ -1,6 +1,6 @@
 # commerce — 장바구니에서 쿠폰 결제·취소까지, 상품 검색과 인기 순위
 
-주문·쿠폰·알림·사용자·catalog와 앞문 gateway까지 여섯 서비스로 이루어진 작은 커머스입니다. 결제는 토스페이먼츠 승인 API 모양의 가짜 PG이고, catalog는 DB 없이 상품 검색(OpenSearch)과 인기 순위(Redis)만 맡는 읽기 전용 서비스입니다.
+주문·쿠폰·알림·사용자·catalog·display와 앞문 gateway까지 일곱 서비스로 이루어진 작은 커머스입니다. 결제는 토스페이먼츠 승인 API 모양의 가짜 PG이고, catalog는 DB 없이 상품 검색(OpenSearch)과 인기 순위(Redis)만 맡는 읽기 전용 서비스입니다.
 
 ```
 클라이언트 ──▶ gateway(8000: 라우팅, Redis 요청 제한, /internal 미노출)
@@ -43,6 +43,7 @@ Docker가 켜져 있어야 합니다(Testcontainers MySQL 8.4, Kafka 4.1, Redis 
 | notification | 8082(9082) | MySQL `notification_db` |
 | user | 8083(9083) | MySQL `user_db` |
 | catalog | 8084(9084) | DB 없음. OpenSearch(기본 9200), 랭킹 전용 Redis(기본 6380, `noeviction`) |
+| display | 8085(9085) | MySQL `display_db`(전시 지면·구좌·편성), 전시 전용 Redis(기본 6381, `allkeys-lru`) |
 | gateway | 8000(9000) | Redis(요청 제한) |
 
 관리 포트는 실행 인수 `--management.server.port`로 켤 때만 열립니다.
@@ -65,6 +66,7 @@ coupon/       core · infra(JPA·Querydsl·Kafka·Redis) · app(coupon-service.j
 notification/ core · infra(JPA·Querydsl·가짜 업체) · app(Kafka 소비자, notification-service.jar)
 user/         core · infra(JPA·BCrypt·JWT 서명) · app(가입·로그인·JWKS, user-service.jar, 포트 8083)
 catalog/      core(search·indexing·ranking) · infra(OpenSearch·Redis·Kafka·order HTTP 클라이언트) · app(검색·인기 API, 색인·랭킹 소비자와 스케줄러, catalog-service.jar, 포트 8084)
+display/      core(exhibition·viewing) · infra(JPA·Redis·Caffeine·order HTTP 클라이언트) · app(전시 관리 API·고객 조회 API, display-service.jar, 포트 8085)
 gateway/      app(Spring Cloud Gateway WebFlux: 바깥 API 라우팅·Redis 요청 제한, gateway-service.jar, 포트 8000)
 system-test/  통합·API·인수 테스트, LayerRuleTest
 monitoring/   Prometheus 규칙(SLO·알림)·Grafana 대시보드·compose, 실행과 화면 읽는 법은 monitoring/README.md

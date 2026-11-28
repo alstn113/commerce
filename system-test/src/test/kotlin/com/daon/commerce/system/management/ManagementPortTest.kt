@@ -2,10 +2,13 @@ package com.daon.commerce.system.management
 
 import com.daon.commerce.catalog.CatalogApplication
 import com.daon.commerce.coupon.CouponApplication
+import com.daon.commerce.display.DisplayApplication
 import com.daon.commerce.notification.NotificationApplication
 import com.daon.commerce.order.OrderApplication
 import com.daon.commerce.system.support.CatalogContainers
 import com.daon.commerce.system.support.CatalogEnv
+import com.daon.commerce.system.support.DisplayContainers
+import com.daon.commerce.system.support.DisplayEnv
 import com.daon.commerce.system.support.Env
 import com.daon.commerce.system.support.TestTokens
 import com.daon.commerce.system.support.TextHttp
@@ -89,6 +92,17 @@ class ManagementPortTest {
             "--catalog.ranking.consumer-group=catalog-ranking-management-${UUID.randomUUID()}",
             "--spring.data.redis.host=${CatalogEnv.rankingRedis.host}",
             "--spring.data.redis.port=${CatalogEnv.rankingRedis.getMappedPort(CatalogContainers.RANKING_REDIS_PORT)}",
+        ).use { context -> assertOnlyPrometheusIsOpen(context, accessToken = null) }
+    }
+
+    @Test
+    fun `display는 관리 포트에서 prometheus만 익명으로 열고 주 포트에는 actuator가 없다`() {
+        start(
+            application = DisplayApplication::class.java,
+            configName = "display",
+            "--spring.datasource.url=${Env.url("display_db")}",
+            "--spring.data.redis.host=${DisplayEnv.redis.host}",
+            "--spring.data.redis.port=${DisplayEnv.redis.getMappedPort(DisplayContainers.DISPLAY_REDIS_PORT)}",
         ).use { context -> assertOnlyPrometheusIsOpen(context, accessToken = null) }
     }
 

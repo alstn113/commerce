@@ -1,6 +1,6 @@
 # 모니터링
 
-SLO 6개, 알림 4개, 대시보드 2장이 전부입니다. Prometheus는 서비스 6개(order, coupon, notification, user, catalog, gateway)의 관리 포트에서 15초마다 지표를 수집하고 Grafana는 그 지표를 읽습니다. Alertmanager는 없어서 알림은 Prometheus·Grafana 화면으로만 봅니다.
+SLO 6개, 알림 4개, 대시보드 2장이 전부입니다. Prometheus는 서비스 7개(order, coupon, notification, user, catalog, display, gateway)의 관리 포트에서 15초마다 지표를 수집하고 Grafana는 그 지표를 읽습니다. Alertmanager는 없어서 알림은 Prometheus·Grafana 화면으로만 봅니다.
 
 ## 기동
 
@@ -13,6 +13,7 @@ SLO 6개, 알림 4개, 대시보드 2장이 전부입니다. Prometheus는 서�
 | notification | 8082 | `--management.server.port=9082` |
 | user | 8083 | `--management.server.port=9083` |
 | catalog | 8084 | `--management.server.port=9084` |
+| display | 8085 | `--management.server.port=9085`(두 번째 인스턴스는 8185·`9185`) |
 | gateway | 8000 | `--management.server.port=9000` |
 
 ```bash

@@ -20,5 +20,9 @@ scrape_configs:
         labels: {application: user, role: all}
       - targets: ["host.docker.internal:9084"]
         labels: {application: catalog, role: all}
+      - targets: ["host.docker.internal:9085"]
+        labels: {application: display, role: all, instance_name: display-1}
+      - targets: ["host.docker.internal:9185"]
+        labels: {application: display, role: all, instance_name: display-2}
       - targets: ["host.docker.internal:9000"]
         labels: {application: gateway, role: all}

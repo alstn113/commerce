@@ -385,9 +385,9 @@ class ArchitectureTest :
         }
     })
 
-private val SERVICES = listOf("order", "coupon", "notification", "user", "catalog")
+private val SERVICES = listOf("order", "coupon", "notification", "user", "catalog", "display")
 
-private val SERVICES_WITH_COMMON = listOf("order", "coupon", "catalog")
+private val SERVICES_WITH_COMMON = listOf("order", "coupon", "catalog", "display")
 
 private val ROLE_SERVICES = listOf("order", "coupon", "catalog")
 

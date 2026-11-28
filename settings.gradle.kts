@@ -20,6 +20,10 @@ include(":catalog:core")
 include(":catalog:infra")
 include(":catalog:app")
 
+include(":display:core")
+include(":display:infra")
+include(":display:app")
+
 include(":gateway:app")
 
 include(":system-test")

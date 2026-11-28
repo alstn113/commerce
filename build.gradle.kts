@@ -20,7 +20,7 @@ plugins {
 
 val catalog = libs
 
-val services = listOf("order", "coupon", "notification", "user", "catalog")
+val services = listOf("order", "coupon", "notification", "user", "catalog", "display")
 
 configureByTypePrefix("kotlin") {
     group = if (parent == rootProject) "com.daon.commerce" else "com.daon.commerce.${parent!!.name}"

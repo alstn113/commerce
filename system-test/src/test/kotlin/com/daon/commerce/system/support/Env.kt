@@ -111,6 +111,7 @@ object Env {
             connection.createStatement().execute("CREATE DATABASE coupon_db")
             connection.createStatement().execute("CREATE DATABASE notification_db")
             connection.createStatement().execute("CREATE DATABASE user_db")
+            connection.createStatement().execute("CREATE DATABASE display_db")
         }
     }
 

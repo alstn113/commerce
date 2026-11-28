@@ -38,6 +38,8 @@ class GatewayRoutesTest :
                     "coupon-mine",
                     "notification",
                     "catalog",
+                    "display-exhibition",
+                    "display-admin",
                 )
             }
 
@@ -75,6 +77,19 @@ class GatewayRoutesTest :
                         "Method" to listOf("PATCH", "DELETE"),
                         "Path" to listOf("/products/*", "/products/*/skus/*"),
                     )
+            }
+
+            it("전시 라우트는 공개 읽기 한 경로와 관리 경로만 display 서비스로 보낸다") {
+                val readRoute = routes.single { route -> route.id == "display-exhibition" }
+                val adminRoute = routes.single { route -> route.id == "display-admin" }
+
+                readRoute.uri.toString() shouldBe "lb://display"
+                readRoute.predicates.map { predicate -> predicate.name to predicate.args.values.toList() } shouldBe
+                    listOf("Method" to listOf("GET"), "Path" to listOf("/display/exhibitions/*"))
+                readRoute.filters.map { filter -> filter.name } shouldBe listOf("RequestRateLimiter")
+                adminRoute.uri.toString() shouldBe "lb://display"
+                adminRoute.predicates.map { predicate -> predicate.name to predicate.args.values.toList() } shouldBe
+                    listOf("Path" to listOf("/display/admin/**"))
             }
 
             it("선착순 입장이 쿠폰 전체 라우트보다 앞에 있다") {
