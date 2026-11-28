@@ -178,7 +178,7 @@ class RelayCouponCommandsServiceIT : AbstractIntegrationTest() {
         orderDatabase
             .sql(
                 """
-                INSERT INTO outbox(order_id, command, usage_id, payload, status, next_attempt_at, created_at)
+                INSERT INTO coupon_commands(order_id, command, usage_id, payload, status, next_attempt_at, created_at)
                 VALUES (?, 'release', ?, '{"reason":"PAYMENT_FAILED","seq":3}', 'PENDING', ?, ?)
                 """,
             ).params(orderId, usageId, TestClock.instant().toTimestamp(), TestClock.instant().toTimestamp())
@@ -203,7 +203,7 @@ class RelayCouponCommandsServiceIT : AbstractIntegrationTest() {
         orderDatabase
             .sql(
                 """
-                UPDATE outbox SET status = 'SENDING', lease_token = 'dead', lease_until = ?
+                UPDATE coupon_commands SET status = 'SENDING', lease_token = 'dead', lease_until = ?
                 WHERE command = 'confirm'
                 """,
             ).param(TestClock.instant().plusSeconds(30).toTimestamp())
@@ -257,7 +257,7 @@ class RelayCouponCommandsServiceIT : AbstractIntegrationTest() {
         orderDatabase
             .sql(
                 """
-                INSERT INTO outbox(order_id, command, usage_id, payload, status, next_attempt_at, created_at)
+                INSERT INTO coupon_commands(order_id, command, usage_id, payload, status, next_attempt_at, created_at)
                 VALUES (?, 'confirm', ?, '{"discountAmount":1,"seq":2}', 'PENDING', ?, ?)
                 """,
             ).params(
@@ -287,7 +287,7 @@ class RelayCouponCommandsServiceIT : AbstractIntegrationTest() {
         orderDatabase
             .sql(
                 """
-                INSERT INTO outbox(order_id, command, usage_id, payload, status, next_attempt_at, created_at)
+                INSERT INTO coupon_commands(order_id, command, usage_id, payload, status, next_attempt_at, created_at)
                 VALUES (?, 'release', 'x_1', '{"reason":"NEW_REASON_FROM_NEWER_VERSION","seq":3}', 'PENDING', ?, ?)
                 """,
             ).params(orderId, earlier, earlier)
@@ -295,7 +295,7 @@ class RelayCouponCommandsServiceIT : AbstractIntegrationTest() {
         relayAll()
         couponStatus(userCouponId) shouldBe "USED"
         orderDatabase
-            .sql("SELECT status FROM outbox WHERE usage_id = 'x_1'")
+            .sql("SELECT status FROM coupon_commands WHERE usage_id = 'x_1'")
             .query(String::class.java)
             .single() shouldBe "FAILED"
     }
@@ -362,7 +362,9 @@ class RelayCouponCommandsServiceIT : AbstractIntegrationTest() {
 
     private fun outboxState(command: String): OutboxState {
         return orderDatabase
-            .sql("SELECT status, attempts, next_attempt_at, lease_until, last_result FROM outbox WHERE command = ?")
+            .sql(
+                "SELECT status, attempts, next_attempt_at, lease_until, last_result FROM coupon_commands WHERE command = ?",
+            )
             .param(command)
             .query { resultSet, _ ->
                 OutboxState(

@@ -28,7 +28,7 @@ class CouponCommandContractIT : AbstractIntegrationTest() {
             javaClass.getResource("/contracts/coupon-usage-commands/v1/$fixture.json"),
         ).readText()
         val commandId = objectMapper.readTree(expected)["commandId"].asLong()
-        orderDatabase.sql("ALTER TABLE outbox AUTO_INCREMENT = $commandId").update()
+        orderDatabase.sql("ALTER TABLE coupon_commands AUTO_INCREMENT = $commandId").update()
         couponOutboxRepository.enqueue(
             orderId = FIXTURE_ORDER_ID,
             usageId = FIXTURE_USAGE_ID,

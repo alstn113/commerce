@@ -44,7 +44,7 @@ class PaymentAttemptQueryRepository(private val queryFactory: JPAQueryFactory) {
             queryFactory
                 .update(attempt)
                 .set(attempt.status, AttemptStatus.READY)
-                .set(attempt.discount, discount)
+                .set(attempt.discountAmount, discount)
                 .set(attempt.amount, amount)
                 .set(attempt.updatedAt, now)
                 .where(attempt.id.eq(id), attempt.status.eq(AttemptStatus.RESERVING))
@@ -133,7 +133,7 @@ class PaymentAttemptQueryRepository(private val queryFactory: JPAQueryFactory) {
 
     private fun canceledPaid(canceled: BooleanExpression): Expression<Long> {
         return JPAExpressions
-            .select(unit.paid.sumLong())
+            .select(unit.paidAmount.sumLong())
             .from(order, unit)
             .where(unit.orderId.eq(order.id), order.activeAttemptId.eq(attempt.id), canceled)
     }

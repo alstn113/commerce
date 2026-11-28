@@ -24,7 +24,7 @@ interface OrderJpaRepository : JpaRepository<OrderEntity, Long> {
 
     @Query(
         value = """
-        SELECT id FROM orders FORCE INDEX (ix_user_status)
+        SELECT id FROM orders FORCE INDEX (idx_orders_user_id_status)
         WHERE user_id = :userId AND status = 'PENDING'
         ORDER BY id
         FOR UPDATE

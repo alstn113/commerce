@@ -20,7 +20,7 @@ class PaymentAttemptEntity(
     var paymentKey: String? = null,
     var userCouponId: Long?,
     var usageId: String?,
-    var discount: Long = 0,
+    var discountAmount: Long = 0,
     var amount: Long? = null,
     var createdAt: Instant,
     var updatedAt: Instant,
@@ -33,7 +33,7 @@ class PaymentAttemptEntity(
             status = status,
             userCouponId = userCouponId,
             usageId = usageId,
-            discount = discount,
+            discount = discountAmount,
             amount = amount,
         )
     }

@@ -4,19 +4,19 @@ enum class BacklogPipeline(val tag: String, val queries: List<String>, val idleW
     COUPON_COMMAND(
         tag = "coupon-command",
         queries = listOf(
-            "SELECT created_at FROM outbox FORCE INDEX (ix_status_id) WHERE status = 'PENDING' ORDER BY id LIMIT 1",
-            "SELECT created_at FROM outbox FORCE INDEX (ix_status_id) WHERE status = 'SENDING' ORDER BY id LIMIT 1",
+            "SELECT created_at FROM coupon_commands FORCE INDEX (idx_coupon_commands_status_id) WHERE status = 'PENDING' ORDER BY id LIMIT 1",
+            "SELECT created_at FROM coupon_commands FORCE INDEX (idx_coupon_commands_status_id) WHERE status = 'SENDING' ORDER BY id LIMIT 1",
         ),
     ),
     ORDER_EVENT(
         tag = "order-event",
         queries = listOf(
             """
-            SELECT created_at FROM order_events FORCE INDEX (ix_status_id)
+            SELECT created_at FROM order_events FORCE INDEX (idx_order_events_status_id)
             WHERE status = 'PENDING' ORDER BY id LIMIT 1
             """.trimIndent(),
             """
-            SELECT created_at FROM order_events FORCE INDEX (ix_status_id)
+            SELECT created_at FROM order_events FORCE INDEX (idx_order_events_status_id)
             WHERE status = 'SENDING' ORDER BY id LIMIT 1
             """.trimIndent(),
         ),
@@ -25,11 +25,11 @@ enum class BacklogPipeline(val tag: String, val queries: List<String>, val idleW
         tag = "payment-recheck",
         queries = listOf(
             """
-            SELECT updated_at FROM payment_attempts FORCE INDEX (ix_status)
+            SELECT updated_at FROM payment_attempts FORCE INDEX (idx_payment_attempts_status_updated_at)
             WHERE status = 'PAYING' ORDER BY updated_at LIMIT 1
             """.trimIndent(),
             """
-            SELECT updated_at FROM payment_attempts FORCE INDEX (ix_status)
+            SELECT updated_at FROM payment_attempts FORCE INDEX (idx_payment_attempts_status_updated_at)
             WHERE status = 'UNKNOWN' ORDER BY updated_at LIMIT 1
             """.trimIndent(),
         ),

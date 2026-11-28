@@ -76,7 +76,7 @@ class OrderPersistenceAdapter(
                     itemId = itemId,
                     productId = line.productId,
                     unitPrice = line.price,
-                    paid = line.price,
+                    paidAmount = line.price,
                 ),
             )
         }

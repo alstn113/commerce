@@ -2,6 +2,7 @@ package com.daon.commerce.order.product.presentation.api.dto
 
 import com.daon.commerce.order.product.application.dto.CreateProductCommand
 import com.daon.commerce.order.product.domain.Product
+import jakarta.validation.constraints.Max
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Positive
 import jakarta.validation.constraints.PositiveOrZero
@@ -12,6 +13,7 @@ data class CreateProductRequest(
     @field:Size(max = Product.MAX_NAME_LENGTH)
     val name: String,
     @field:Positive
+    @field:Max(Product.MAX_PRICE)
     val price: Long,
     @field:PositiveOrZero
     val stock: Int,

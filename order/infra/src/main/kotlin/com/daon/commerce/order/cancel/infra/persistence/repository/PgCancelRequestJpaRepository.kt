@@ -11,8 +11,8 @@ interface PgCancelRequestJpaRepository : JpaRepository<PgCancelRequestEntity, St
     @Modifying
     @NativeQuery(
         """
-        INSERT INTO pg_cancel_requests(idempotency_key, attempt_id, payment_key, amount, reason, first_sent_at)
-        VALUES (:key, :attemptId, :paymentKey, :amount, :reason, :firstSentAt)
+        INSERT INTO pg_cancel_requests(idempotency_key, attempt_id, payment_key, amount, reason, requested_at)
+        VALUES (:key, :attemptId, :paymentKey, :amount, :reason, :requestedAt)
         ON DUPLICATE KEY UPDATE idempotency_key = idempotency_key
         """,
     )
@@ -22,7 +22,7 @@ interface PgCancelRequestJpaRepository : JpaRepository<PgCancelRequestEntity, St
         paymentKey: String,
         amount: Long,
         reason: String,
-        firstSentAt: Instant,
+        requestedAt: Instant,
     ): Int
 
     @Modifying

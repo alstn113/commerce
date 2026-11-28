@@ -352,12 +352,12 @@ abstract class AbstractIntegrationTest {
         orderDatabase
             .sql(
                 """
-                INSERT INTO outbox(order_id, command, usage_id, payload, status, next_attempt_at, created_at)
+                INSERT INTO coupon_commands(order_id, command, usage_id, payload, status, next_attempt_at, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?)
                 """,
             ).params(orderId, command, usageId, payload, status, now.toTimestamp(), now.toTimestamp())
             .update()
-        return orderDatabase.sql("SELECT MAX(id) FROM outbox").query(Long::class.java).single()
+        return orderDatabase.sql("SELECT MAX(id) FROM coupon_commands").query(Long::class.java).single()
     }
 
     fun usageResult(
@@ -424,7 +424,7 @@ abstract class AbstractIntegrationTest {
 
     fun outboxStatus(id: Long): String {
         return orderDatabase
-            .sql("SELECT status FROM outbox WHERE id = ?")
+            .sql("SELECT status FROM coupon_commands WHERE id = ?")
             .param(id)
             .query(String::class.java)
             .single()
@@ -432,7 +432,7 @@ abstract class AbstractIntegrationTest {
 
     fun outboxCount(status: String): Int {
         return orderDatabase
-            .sql("SELECT COUNT(*) FROM outbox WHERE status = ?")
+            .sql("SELECT COUNT(*) FROM coupon_commands WHERE status = ?")
             .param(status)
             .query(Int::class.java)
             .single()
@@ -538,7 +538,7 @@ abstract class AbstractIntegrationTest {
 
     fun inbox(orderId: Long): List<String?> {
         return Env.notificationDatabase
-            .sql("SELECT type FROM inbox WHERE order_id = ? ORDER BY seq")
+            .sql("SELECT type FROM inbox WHERE order_id = ? ORDER BY received_at, occurred_at")
             .param(orderId)
             .query(String::class.java)
             .list()
@@ -655,7 +655,7 @@ abstract class AbstractIntegrationTest {
 
     fun outboxRows(): List<Triple<String, String, Int>> {
         return orderDatabase
-            .sql("SELECT command, status, attempts FROM outbox ORDER BY id")
+            .sql("SELECT command, status, attempts FROM coupon_commands ORDER BY id")
             .query { resultSet, _ -> Triple(resultSet.getString(1), resultSet.getString(2), resultSet.getInt(3)) }
             .list()
     }

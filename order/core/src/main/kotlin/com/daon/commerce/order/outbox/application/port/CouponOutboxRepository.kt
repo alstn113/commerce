@@ -50,4 +50,6 @@ interface CouponOutboxRepository {
     ): Boolean
 
     fun attemptsOf(id: Long): Int?
+
+    fun purgeClosed(before: Instant, limit: Int): Int
 }

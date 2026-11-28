@@ -6,7 +6,7 @@
 -- 시드는 사건을 만들지 않으므로 끝난 뒤 catalog 전체 재색인이 필요합니다(catalog.indexing.scheduled-reindex-enabled=true).
 SET @seed_rows = IFNULL(@seed_rows, 500000);
 SET SESSION cte_max_recursion_depth = 1000000;
-ALTER TABLE products DROP INDEX ft_name;
+ALTER TABLE products DROP INDEX ft_products_name;
 INSERT INTO products (name, price, stock, category, status, version)
 WITH RECURSIVE seq (n) AS (
     SELECT 1
@@ -39,5 +39,5 @@ SELECT /*+ NO_MERGE(draw) */
     CASE WHEN status_roll < 0.6 THEN 'ON_SALE' WHEN status_roll < 0.9 THEN 'SUSPENDED' ELSE 'DELETED' END,
     1
 FROM draw;
-ALTER TABLE products ADD FULLTEXT KEY ft_name (name) WITH PARSER ngram;
+ALTER TABLE products ADD FULLTEXT KEY ft_products_name (name) WITH PARSER ngram;
 SELECT COUNT(*) AS products, SUM(status = 'ON_SALE') AS on_sale, COUNT(DISTINCT category) AS categories FROM products;

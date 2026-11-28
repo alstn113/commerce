@@ -136,7 +136,7 @@ class CancelHeldOrdersServiceIT : AbstractIntegrationTest() {
 
     private fun replaceConfirmDiscount(discountAmount: Long) {
         orderDatabase
-            .sql("UPDATE outbox SET payload = ? WHERE command = 'confirm'")
+            .sql("UPDATE coupon_commands SET payload = ? WHERE command = 'confirm'")
             .param("{\"discountAmount\":$discountAmount,\"seq\":2}")
             .update()
     }

@@ -15,7 +15,7 @@ class PgCancelRequestEntity(
     var paymentKey: String,
     var amount: Long,
     var reason: String,
-    var firstSentAt: Instant,
+    var requestedAt: Instant,
     var completedAt: Instant?,
 ) {
     fun toRequest(): PgCancelRequest {
@@ -25,7 +25,7 @@ class PgCancelRequestEntity(
             paymentKey = paymentKey,
             amount = amount,
             reason = reason,
-            firstSentAt = firstSentAt,
+            requestedAt = requestedAt,
         )
     }
 }

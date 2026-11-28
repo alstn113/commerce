@@ -1,11 +1,20 @@
+-- 왜: 외래 키를 두지 않습니다. 자식 행을 쓸 때 부모 행에 공유 잠금이 걸려 주문, 결제 시도, 상품 순서의 잠금이 어긋납니다
 CREATE TABLE products (
-    id    BIGINT AUTO_INCREMENT PRIMARY KEY,
-    name  VARCHAR(100) NOT NULL,
-    price BIGINT       NOT NULL,
-    stock INT          NOT NULL
+    id         BIGINT AUTO_INCREMENT PRIMARY KEY,
+    name       VARCHAR(100) NOT NULL,
+    category   VARCHAR(40)  NOT NULL DEFAULT 'uncategorized',
+    price      BIGINT       NOT NULL,
+    stock      INT          NOT NULL,
+    status     VARCHAR(10)  NOT NULL DEFAULT 'ON_SALE',
+    version    BIGINT       NOT NULL DEFAULT 1,
+    updated_at DATETIME(6)  NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    CONSTRAINT chk_products_price CHECK (price > 0),
+    CONSTRAINT chk_products_stock CHECK (stock >= 0),
+    KEY idx_products_status_id (status, id),
+    KEY idx_products_status_category_id (status, category, id),
+    FULLTEXT KEY ft_products_name (name) WITH PARSER ngram
 );
 
--- 장바구니에는 가격을 저장하지 않습니다. 가격은 주문을 만들 때 상품에서 다시 읽습니다.
 CREATE TABLE cart_items (
     user_id    BIGINT NOT NULL,
     product_id BIGINT NOT NULL,
@@ -16,69 +25,148 @@ CREATE TABLE cart_items (
 CREATE TABLE orders (
     id                  BIGINT AUTO_INCREMENT PRIMARY KEY,
     user_id             BIGINT      NOT NULL,
-    status              VARCHAR(20) NOT NULL, -- PENDING / PAYING / PAID / HOLD / CANCELED / EXPIRED
+    status              VARCHAR(20) NOT NULL,
     total_amount        BIGINT      NOT NULL,
     discount_amount     BIGINT      NOT NULL DEFAULT 0,
     paid_amount         BIGINT      NOT NULL DEFAULT 0,
-    active_attempt_id   VARCHAR(64) NULL,     -- PAYING 전이와 함께 고정
+    active_attempt_id   VARCHAR(64) NULL,
     pay_deadline        DATETIME(6) NOT NULL,
     created_at          DATETIME(6) NOT NULL,
     cancel_completed_at DATETIME(6) NULL,
     cancel_fault        VARCHAR(10) NULL,
-    coupon_result       VARCHAR(20) NULL,     -- restore 응답(RESTORED / NOT_RESTORED / COMPENSATED / RELEASED)
-    KEY ix_status_deadline (status, pay_deadline)
+    coupon_result       VARCHAR(20) NULL,
+    CONSTRAINT chk_orders_amounts CHECK (total_amount >= 0 AND discount_amount >= 0 AND paid_amount >= 0),
+    KEY idx_orders_status_pay_deadline (status, pay_deadline),
+    KEY idx_orders_user_id_status (user_id, status),
+    KEY idx_orders_active_attempt_id (active_attempt_id)
 );
 
 CREATE TABLE order_items (
     id         BIGINT AUTO_INCREMENT PRIMARY KEY,
     order_id   BIGINT NOT NULL,
     product_id BIGINT NOT NULL,
-    unit_price BIGINT NOT NULL, -- 주문 시점 가격 스냅샷
+    unit_price BIGINT NOT NULL,
     quantity   INT    NOT NULL,
-    KEY ix_order (order_id)
+    CONSTRAINT chk_order_items_quantity CHECK (quantity > 0),
+    KEY idx_order_items_order_id (order_id)
 );
 
--- 수량 하나 = 한 행. 부분 취소는 이 행에 저장된 실결제액(paid)만 환불합니다.
 CREATE TABLE order_units (
-    id          BIGINT AUTO_INCREMENT PRIMARY KEY,
-    order_id    BIGINT      NOT NULL,
-    item_id     BIGINT      NOT NULL,
-    product_id  BIGINT      NOT NULL,
-    unit_price  BIGINT      NOT NULL,
-    discount    BIGINT      NOT NULL DEFAULT 0,
-    paid        BIGINT      NOT NULL,
-    canceled_at DATETIME(6) NULL,
-    KEY ix_order (order_id)
+    id              BIGINT AUTO_INCREMENT PRIMARY KEY,
+    order_id        BIGINT      NOT NULL,
+    item_id         BIGINT      NOT NULL,
+    product_id      BIGINT      NOT NULL,
+    unit_price      BIGINT      NOT NULL,
+    discount_amount BIGINT      NOT NULL DEFAULT 0,
+    paid_amount     BIGINT      NOT NULL,
+    canceled_at     DATETIME(6) NULL,
+    KEY idx_order_units_order_id (order_id),
+    KEY idx_order_units_canceled_at (canceled_at)
 );
 
--- 결제 시도. id = paymentAttemptId = 토스 orderId = PG 멱등키.
 CREATE TABLE payment_attempts (
-    id             VARCHAR(64)  PRIMARY KEY,
-    order_id       BIGINT       NOT NULL,
-    status         VARCHAR(20)  NOT NULL, -- RESERVING / READY / PAYING / UNKNOWN / APPROVED / RELEASING / CLOSED / CANCELED / MANUAL_REVIEW
-    payment_key    VARCHAR(200) NULL,     -- 토스 결제창 성공 뒤 받은 키. PAYING 전이 때 저장
-    user_coupon_id BIGINT       NULL,
-    usage_id       VARCHAR(140) NULL,
-    discount       BIGINT       NOT NULL DEFAULT 0,
-    amount         BIGINT       NULL,     -- 승인 요청 금액, PAYING 전이 때 고정
-    created_at     DATETIME(6)  NOT NULL,
-    updated_at     DATETIME(6)  NOT NULL,
-    KEY ix_order (order_id),
-    KEY ix_usage (usage_id),
-    KEY ix_status (status, updated_at)
+    id              VARCHAR(64)  PRIMARY KEY,
+    order_id        BIGINT       NOT NULL,
+    status          VARCHAR(20)  NOT NULL,
+    payment_key     VARCHAR(200) NULL,
+    user_coupon_id  BIGINT       NULL,
+    usage_id        VARCHAR(140) NULL,
+    discount_amount BIGINT       NOT NULL DEFAULT 0,
+    amount          BIGINT       NULL,
+    approved_at     DATETIME(6)  NULL,
+    created_at      DATETIME(6)  NOT NULL,
+    updated_at      DATETIME(6)  NOT NULL,
+    KEY idx_payment_attempts_order_id (order_id),
+    KEY idx_payment_attempts_usage_id (usage_id),
+    KEY idx_payment_attempts_status_updated_at (status, updated_at),
+    KEY idx_payment_attempts_approved_at (approved_at)
 );
 
--- 쿠폰 서비스로 보낼 명령. 주문 상태 변경과 같은 트랜잭션에 씁니다.
-CREATE TABLE outbox (
+CREATE TABLE pg_cancel_requests (
+    idempotency_key VARCHAR(100) PRIMARY KEY,
+    attempt_id      VARCHAR(64)  NOT NULL,
+    payment_key     VARCHAR(200) NOT NULL,
+    amount          BIGINT       NOT NULL,
+    reason          VARCHAR(200) NOT NULL,
+    requested_at    DATETIME(6)  NOT NULL,
+    completed_at    DATETIME(6)  NULL
+);
+
+CREATE TABLE coupon_commands (
     id              BIGINT AUTO_INCREMENT PRIMARY KEY,
     order_id        BIGINT       NOT NULL,
-    command         VARCHAR(10)  NOT NULL, -- confirm / release / restore
+    command         VARCHAR(10)  NOT NULL,
     usage_id        VARCHAR(140) NOT NULL,
     payload         TEXT         NOT NULL,
-    status          VARCHAR(10)  NOT NULL, -- PENDING / DONE / FAILED
+    status          VARCHAR(10)  NOT NULL,
     attempts        INT          NOT NULL DEFAULT 0,
     next_attempt_at DATETIME(6)  NOT NULL,
     last_result     VARCHAR(200) NULL,
+    lease_token     VARCHAR(36)  NULL,
+    lease_until     DATETIME(6)  NULL,
     created_at      DATETIME(6)  NOT NULL,
-    KEY ix_pending (status, next_attempt_at)
+    KEY idx_coupon_commands_status_next_attempt_at (status, next_attempt_at),
+    KEY idx_coupon_commands_status_id (status, id)
+);
+
+CREATE TABLE order_events (
+    id              BIGINT AUTO_INCREMENT PRIMARY KEY,
+    event_id        CHAR(36)    NOT NULL,
+    order_id        BIGINT      NOT NULL,
+    user_id         BIGINT      NOT NULL,
+    type            VARCHAR(40) NOT NULL,
+    payload         TEXT        NOT NULL,
+    status          VARCHAR(10) NOT NULL,
+    attempts        INT         NOT NULL DEFAULT 0,
+    next_attempt_at DATETIME(6) NOT NULL,
+    lease_token     VARCHAR(36) NULL,
+    lease_until     DATETIME(6) NULL,
+    created_at      DATETIME(6) NOT NULL,
+    UNIQUE KEY uk_order_events_event_id (event_id),
+    KEY idx_order_events_order_id_status_id (order_id, status, id),
+    KEY idx_order_events_status_next_attempt_at (status, next_attempt_at),
+    KEY idx_order_events_status_id (status, id)
+);
+
+-- 왜: 같은 상품의 사건은 상품 행 잠금 아래에서 기록되어 id 순서와 version 순서가 같고, UNIQUE가 같은 버전의 두 번 기록을 막습니다
+CREATE TABLE product_events (
+    id              BIGINT AUTO_INCREMENT PRIMARY KEY,
+    event_id        CHAR(36)    NOT NULL,
+    product_id      BIGINT      NOT NULL,
+    version         BIGINT      NOT NULL,
+    type            VARCHAR(30) NOT NULL,
+    payload         TEXT        NOT NULL,
+    status          VARCHAR(10) NOT NULL,
+    attempts        INT         NOT NULL DEFAULT 0,
+    next_attempt_at DATETIME(6) NOT NULL,
+    lease_token     VARCHAR(36) NULL,
+    lease_until     DATETIME(6) NULL,
+    created_at      DATETIME(6) NOT NULL,
+    UNIQUE KEY uk_product_events_event_id (event_id),
+    UNIQUE KEY uk_product_events_product_id_version (product_id, version),
+    KEY idx_product_events_product_id_status_id (product_id, status, id),
+    KEY idx_product_events_status_id (status, id)
+);
+
+CREATE TABLE reconciliation_runs (
+    id               BIGINT AUTO_INCREMENT PRIMARY KEY,
+    kind             VARCHAR(20)  NOT NULL,
+    window_from      DATETIME(6)  NOT NULL,
+    window_to        DATETIME(6)  NOT NULL,
+    started_at       DATETIME(6)  NOT NULL,
+    finished_at      DATETIME(6)  NULL,
+    checked_count    INT          NULL,
+    mismatched_count INT          NULL,
+    summary          VARCHAR(500) NULL
+);
+
+CREATE TABLE reconciliation_items (
+    id                BIGINT AUTO_INCREMENT PRIMARY KEY,
+    run_id            BIGINT       NOT NULL,
+    attempt_id        VARCHAR(64)  NOT NULL,
+    issue             VARCHAR(30)  NOT NULL,
+    internal_snapshot VARCHAR(500) NOT NULL,
+    pg_snapshot       VARCHAR(500) NOT NULL,
+    action            VARCHAR(200) NOT NULL,
+    created_at        DATETIME(6)  NOT NULL
 );

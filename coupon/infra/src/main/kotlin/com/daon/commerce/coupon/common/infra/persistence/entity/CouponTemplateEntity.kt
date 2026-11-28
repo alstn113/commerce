@@ -23,7 +23,7 @@ class CouponTemplateEntity(
     var maxIssueCount: Int,
     var validDays: Int,
     var firstCome: Boolean,
-    var createdAt: Instant?,
+    var createdAt: Instant,
     var waitingRoom: Boolean,
 ) {
     fun toDomain(): CouponTemplate {

@@ -123,14 +123,14 @@ class BacklogAgeMeterBinder(private val dataSource: DataSource, private val cloc
         private val QUERIES = listOf(
             """
             SELECT COALESCE(notification.occurred_at, inbox.occurred_at)
-            FROM notifications notification FORCE INDEX (ix_status_id)
+            FROM notifications notification FORCE INDEX (idx_notifications_status_id)
             LEFT JOIN inbox ON inbox.event_id = notification.event_id
             WHERE notification.status = 'PENDING'
             ORDER BY notification.id LIMIT 1
             """.trimIndent(),
             """
             SELECT COALESCE(notification.occurred_at, inbox.occurred_at)
-            FROM notifications notification FORCE INDEX (ix_status_id)
+            FROM notifications notification FORCE INDEX (idx_notifications_status_id)
             LEFT JOIN inbox ON inbox.event_id = notification.event_id
             WHERE notification.status = 'SENDING'
             ORDER BY notification.id LIMIT 1

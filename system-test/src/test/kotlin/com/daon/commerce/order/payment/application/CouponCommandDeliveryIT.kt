@@ -225,7 +225,7 @@ class CouponCommandDeliveryIT : AbstractIntegrationTest() {
         ).code shouldBe "READY"
         TestClock.advance(Duration.ofMinutes(16))
         expireUnpaidOrdersService()
-        val rowCount = orderDatabase.sql("SELECT COUNT(*) FROM outbox").query(Int::class.java).single()
+        val rowCount = orderDatabase.sql("SELECT COUNT(*) FROM coupon_commands").query(Int::class.java).single()
         rowCount shouldBe 4
 
         whileCouponStopped {
@@ -267,7 +267,7 @@ class CouponCommandDeliveryIT : AbstractIntegrationTest() {
 
     private fun outboxRowsOf(orderId: Long): List<Row> {
         return orderDatabase
-            .sql("SELECT command, status, attempts, last_result FROM outbox WHERE order_id = ? ORDER BY id")
+            .sql("SELECT command, status, attempts, last_result FROM coupon_commands WHERE order_id = ? ORDER BY id")
             .param(orderId)
             .query { resultSet, _ ->
                 Row(
@@ -291,7 +291,7 @@ class CouponCommandDeliveryIT : AbstractIntegrationTest() {
 
     private fun restoreCommandId(orderId: Long): Long {
         return orderDatabase
-            .sql("SELECT id FROM outbox WHERE order_id = ? AND command = 'restore'")
+            .sql("SELECT id FROM coupon_commands WHERE order_id = ? AND command = 'restore'")
             .param(orderId)
             .query(Long::class.java)
             .single()
@@ -323,7 +323,7 @@ class CouponCommandDeliveryIT : AbstractIntegrationTest() {
 
     private fun commandLogCount(usageId: String, sequence: Int): Int {
         return Env.couponDatabase
-            .sql("SELECT COUNT(*) FROM coupon_usage_commands WHERE usage_id = ? AND seq = ?")
+            .sql("SELECT COUNT(*) FROM coupon_usage_commands WHERE usage_id = ? AND sequence = ?")
             .params(usageId, sequence)
             .query(Int::class.java)
             .single()

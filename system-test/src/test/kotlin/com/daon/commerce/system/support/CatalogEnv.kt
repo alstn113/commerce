@@ -3,9 +3,11 @@ package com.daon.commerce.system.support
 import com.daon.commerce.catalog.indexing.domain.ProductEventTopics
 import org.apache.kafka.clients.admin.AdminClient
 import org.apache.kafka.clients.admin.NewTopic
+import org.apache.kafka.common.errors.TopicExistsException
 import org.opensearch.client.opensearch.OpenSearchClient
 import org.testcontainers.containers.GenericContainer
 import java.util.UUID
+import java.util.concurrent.ExecutionException
 
 object CatalogEnv {
     private const val PRODUCT_EVENT_PARTITIONS = 3
@@ -16,10 +18,16 @@ object CatalogEnv {
 
     val productEventsTopic: String by lazy {
         AdminClient.create(mapOf<String, Any>("bootstrap.servers" to Env.kafka.bootstrapServers)).use { admin ->
-            admin
-                .createTopics(listOf(NewTopic(ProductEventTopics.PRODUCT_EVENTS, PRODUCT_EVENT_PARTITIONS, 1)))
-                .all()
-                .get()
+            try {
+                admin
+                    .createTopics(listOf(NewTopic(ProductEventTopics.PRODUCT_EVENTS, PRODUCT_EVENT_PARTITIONS, 1)))
+                    .all()
+                    .get()
+            } catch (exception: ExecutionException) {
+                if (exception.cause !is TopicExistsException) {
+                    throw exception
+                }
+            }
         }
         ProductEventTopics.PRODUCT_EVENTS
     }

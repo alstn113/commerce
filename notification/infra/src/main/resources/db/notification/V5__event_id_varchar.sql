@@ -1,2 +1,0 @@
-ALTER TABLE inbox MODIFY event_id VARCHAR(36) NOT NULL;
-ALTER TABLE notifications MODIFY event_id VARCHAR(36) NOT NULL;

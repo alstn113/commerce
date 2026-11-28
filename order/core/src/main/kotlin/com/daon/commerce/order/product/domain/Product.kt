@@ -25,7 +25,7 @@ data class Product(
         change.category?.let { newCategory ->
             require(newCategory.isNotBlank() && newCategory.length <= MAX_CATEGORY_LENGTH)
         }
-        change.price?.let { newPrice -> require(newPrice > 0) }
+        change.price?.let { newPrice -> require(newPrice in 1..MAX_PRICE) }
         return copy(
             name = change.name ?: name,
             category = change.category ?: category,
@@ -36,6 +36,7 @@ data class Product(
 
     companion object {
         const val MAX_NAME_LENGTH = 100
+        const val MAX_PRICE = 100_000_000L
         const val MAX_CATEGORY_LENGTH = 40
         const val DEFAULT_CATEGORY = "uncategorized"
     }

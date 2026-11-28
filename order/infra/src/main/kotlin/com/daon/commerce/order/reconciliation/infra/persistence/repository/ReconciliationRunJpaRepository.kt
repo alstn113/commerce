@@ -30,7 +30,7 @@ interface ReconciliationRunJpaRepository : JpaRepository<ReconciliationRunEntity
     @Query(
         """
         update ReconciliationRunEntity run
-        set run.finishedAt = :now, run.checked = :checked, run.mismatched = :mismatched, run.summary = :summary
+        set run.finishedAt = :now, run.checkedCount = :checked, run.mismatchedCount = :mismatched, run.summary = :summary
         where run.id = :id
         """,
     )

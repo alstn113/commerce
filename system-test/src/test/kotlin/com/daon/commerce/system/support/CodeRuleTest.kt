@@ -11,6 +11,7 @@ class CodeRuleTest :
         val rootDirectory = findRootDirectory()
         val sourceFiles = findSourceFiles(rootDirectory)
         val buildScripts = findBuildScripts(rootDirectory)
+        val migrationScripts = findMigrationScripts(rootDirectory)
 
         describe("코드 규칙") {
             it("읽을 소스가 있다") {
@@ -21,12 +22,32 @@ class CodeRuleTest :
                 buildScripts.size shouldBeGreaterThan 0
             }
 
-            it("주석이 없다") {
+            it("마이그레이션 SQL을 읽었다") {
+                migrationScripts.size shouldBeGreaterThan 3
+            }
+
+            it("마이그레이션 SQL의 주석은 줄 전체를 쓰는 왜 한 줄뿐이고 파일마다 두 개까지다") {
+                val violations = migrationScripts.flatMap { migrationScript ->
+                    findCommentViolations(
+                        path = migrationScript.path,
+                        lines = migrationScript.lines,
+                        containsCommentToken = ::containsSqlComment,
+                        allowedPrefix = ALLOWED_SQL_COMMENT_PREFIX,
+                    )
+                }
+                violations.shouldBeEmpty()
+            }
+
+            it("마이그레이션의 인덱스와 제약 이름은 종류와 테이블 이름으로 시작한다") {
+                val violations = migrationScripts.flatMap { migrationScript ->
+                    findConstraintNameViolations(migrationScript)
+                }
+                violations.shouldBeEmpty()
+            }
+
+            it("주석은 줄 전체를 쓰는 왜 한 줄뿐이고 파일마다 두 개까지다") {
                 val violations = (sourceFiles + buildScripts).flatMap { sourceFile ->
-                    sourceFile.lines
-                        .withIndex()
-                        .filter { indexedLine -> containsComment(indexedLine.value) }
-                        .map { indexedLine -> "${sourceFile.path}:${indexedLine.index + 1}" }
+                    findCommentViolations(sourceFile.path, sourceFile.lines)
                 }
                 violations.shouldBeEmpty()
             }
@@ -201,8 +222,51 @@ class CodeRuleTest :
                 val lines = blankRawStrings(listOf("val query = \"\"\"SELECT 1\"\"\" // 이유"))
                 lines.filter { line -> containsComment(line) }.size shouldBe 1
             }
+
+            it("줄 전체를 쓰는 왜 주석은 허용한다") {
+                val lines = listOf("    // 왜: 상품 ID 순으로 잠가 교착을 피합니다")
+                findCommentViolations("Sample.kt", lines).shouldBeEmpty()
+            }
+
+            it("왜 주석이 아닌 주석과 KDoc과 줄 끝 주석과 본문 없는 왜 주석은 위반이다") {
+                val lines = listOf(
+                    "// 주문을 만든다",
+                    "/** 설명 */",
+                    "val quantity = 1 // 왜: 줄 끝",
+                    "// 왜: ",
+                )
+                findCommentViolations("Sample.kt", lines).size shouldBe 4
+            }
+
+            it("왜 주석은 파일마다 두 개를 넘으면 위반이다") {
+                val lines = List(3) { "// 왜: 이유" }
+                findCommentViolations("Sample.kt", lines).size shouldBe 1
+            }
+
+            it("SQL은 줄 전체를 쓰는 왜 주석만 허용하고 줄 끝 주석과 블록 주석은 위반이다") {
+                val lines = listOf(
+                    "-- 왜: 이유",
+                    "-- 설명",
+                    "status VARCHAR(10) NOT NULL, -- PENDING / SENT",
+                    "/* 블록 */",
+                    "INSERT INTO notes VALUES ('--')",
+                )
+                val violations = findCommentViolations(
+                    path = "V1__sample.sql",
+                    lines = lines,
+                    containsCommentToken = ::containsSqlComment,
+                    allowedPrefix = ALLOWED_SQL_COMMENT_PREFIX,
+                )
+                violations.size shouldBe 3
+            }
         }
     })
+
+private const val ALLOWED_COMMENT_PREFIX = "// 왜: "
+
+private const val ALLOWED_SQL_COMMENT_PREFIX = "-- 왜: "
+
+private const val MAX_ALLOWED_COMMENTS_PER_FILE = 2
 
 private val SOURCE_SETS = listOf("src/main/kotlin", "src/test/kotlin")
 
@@ -305,6 +369,41 @@ private fun findBuildScripts(rootDirectory: File): List<SourceFile> {
         .toList()
 }
 
+private val CREATE_TABLE_PATTERN = Regex("""^\s*CREATE TABLE (\w+)""")
+private val CONSTRAINT_NAME_PATTERNS = listOf(
+    Regex("""^\s*UNIQUE KEY (\w+)""") to "uk",
+    Regex("""^\s*FULLTEXT KEY (\w+)""") to "ft",
+    Regex("""^\s*KEY (\w+)""") to "idx",
+    Regex("""^\s*CONSTRAINT (\w+)""") to "chk",
+)
+
+private fun findConstraintNameViolations(migrationScript: SourceFile): List<String> {
+    var tableName = ""
+    val violations = mutableListOf<String>()
+    migrationScript.lines.forEachIndexed { lineIndex, line ->
+        CREATE_TABLE_PATTERN.find(line)?.let { match -> tableName = match.groupValues[1] }
+        CONSTRAINT_NAME_PATTERNS.forEach { (pattern, prefix) ->
+            val name = pattern.find(line)?.groupValues?.get(1)
+            if (name != null && !name.startsWith("${prefix}_${tableName}_")) {
+                violations += "${migrationScript.path}:${lineIndex + 1} $name"
+            }
+        }
+    }
+    return violations
+}
+
+private fun findMigrationScripts(rootDirectory: File): List<SourceFile> {
+    return rootDirectory
+        .walkTopDown()
+        .onEnter { directory ->
+            directory == rootDirectory ||
+                directory.name !in setOf("build", ".gradle", ".git", "node_modules")
+        }
+        .filter { file -> file.extension == "sql" && file.invariantSeparatorsPath.contains("/src/main/resources/db/") }
+        .map { file -> SourceFile(path = file.relativeTo(rootDirectory).path, lines = file.readLines()) }
+        .toList()
+}
+
 private fun readSourceFile(rootDirectory: File, file: File): SourceFile {
     return SourceFile(
         path = file.relativeTo(rootDirectory).path,
@@ -347,6 +446,33 @@ private fun containsComment(line: String): Boolean {
         return true
     }
     return code.contains(Regex("(?<!:)//")) || code.contains("/*")
+}
+
+private fun containsSqlComment(line: String): Boolean {
+    val code = line.replace(Regex("'(?:''|[^'])*'"), "''")
+    return code.contains("--") || code.contains("/*") || code.trimStart().startsWith("#")
+}
+
+private fun isAllowedComment(line: String, allowedPrefix: String): Boolean {
+    val trimmed = line.trimStart()
+    return trimmed.startsWith(allowedPrefix) && trimmed.removePrefix(allowedPrefix).isNotBlank()
+}
+
+private fun findCommentViolations(
+    path: String,
+    lines: List<String>,
+    containsCommentToken: (String) -> Boolean = ::containsComment,
+    allowedPrefix: String = ALLOWED_COMMENT_PREFIX,
+): List<String> {
+    val commentLines = lines.withIndex().filter { indexedLine -> containsCommentToken(indexedLine.value) }
+    val forbiddenComments = commentLines
+        .filterNot { indexedLine -> isAllowedComment(indexedLine.value, allowedPrefix) }
+        .map { indexedLine -> "$path:${indexedLine.index + 1}" }
+    val allowedCount = commentLines.size - forbiddenComments.size
+    if (allowedCount > MAX_ALLOWED_COMMENTS_PER_FILE) {
+        return forbiddenComments + "$path: 왜 주석 ${allowedCount}개(최대 ${MAX_ALLOWED_COMMENTS_PER_FILE}개)"
+    }
+    return forbiddenComments
 }
 
 private fun findExpressionBodyLines(lines: List<String>): List<Int> {

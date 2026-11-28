@@ -3,6 +3,7 @@ package com.daon.commerce.order.product.presentation.api.dto
 import com.daon.commerce.order.product.application.dto.ChangeProductCommand
 import com.daon.commerce.order.product.domain.Product
 import com.daon.commerce.order.product.domain.ProductStatus
+import jakarta.validation.constraints.Max
 import jakarta.validation.constraints.Pattern
 import jakarta.validation.constraints.Positive
 import jakarta.validation.constraints.Size
@@ -17,6 +18,7 @@ data class ChangeProductRequest(
     @field:Size(max = Product.MAX_CATEGORY_LENGTH)
     val category: String?,
     @field:Positive
+    @field:Max(Product.MAX_PRICE)
     val price: Long?,
     val status: ProductStatus?,
 ) {

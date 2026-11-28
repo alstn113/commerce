@@ -368,7 +368,7 @@ class UsageCommandListenerIT : AbstractIntegrationTest() {
 
     private fun commandLogCount(usageId: String, sequence: Int): Int {
         return Env.couponDatabase
-            .sql("SELECT COUNT(*) FROM coupon_usage_commands WHERE usage_id = ? AND seq = ?")
+            .sql("SELECT COUNT(*) FROM coupon_usage_commands WHERE usage_id = ? AND sequence = ?")
             .params(usageId, sequence)
             .query(Int::class.java)
             .single()

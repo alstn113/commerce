@@ -31,17 +31,17 @@ class PgCancelHandler(
                 paymentKey = paymentKey,
                 amount = amount,
                 reason = reason,
-                firstSentAt = clock.instant(),
+                requestedAt = clock.instant(),
             ),
         )
     }
 
     fun send(request: PgCancelRequest) {
-        if (request.firstSentAt.isBefore(clock.instant().minus(SAFE_RETRY))) {
+        if (request.requestedAt.isBefore(clock.instant().minus(SAFE_RETRY))) {
             log.error(
                 "ALERT cancel {} first sent at {}: idempotency key may have expired, not resending (check PG cancels)",
                 request.key,
-                request.firstSentAt,
+                request.requestedAt,
             )
             throw CancelNeedsReviewException()
         }

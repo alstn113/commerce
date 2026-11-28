@@ -27,7 +27,9 @@ class CouponOutboxPersistenceAdapterIT : AbstractIntegrationTest() {
             )
         }
         orderDatabase
-            .sql("UPDATE outbox SET status = 'SENDING', lease_token = 'dead', lease_until = ? WHERE usage_id = ?")
+            .sql(
+                "UPDATE coupon_commands SET status = 'SENDING', lease_token = 'dead', lease_until = ? WHERE usage_id = ?",
+            )
             .param(now.minus(Duration.ofSeconds(1)))
             .param("usage-expired")
             .update()
@@ -60,7 +62,7 @@ class CouponOutboxPersistenceAdapterIT : AbstractIntegrationTest() {
         statusOf(sendingId) shouldBe "DONE"
         statusOf(pendingId) shouldBe "FAILED"
         orderDatabase
-            .sql("SELECT last_result FROM outbox WHERE id = ?")
+            .sql("SELECT last_result FROM coupon_commands WHERE id = ?")
             .param(sendingId)
             .query(String::class.java)
             .single() shouldBe "OK"
@@ -92,7 +94,7 @@ class CouponOutboxPersistenceAdapterIT : AbstractIntegrationTest() {
 
         postpone(sendingId) shouldBe true
         orderDatabase
-            .sql("SELECT status, attempts, lease_token, last_result FROM outbox WHERE id = ?")
+            .sql("SELECT status, attempts, lease_token, last_result FROM coupon_commands WHERE id = ?")
             .param(sendingId)
             .query { resultSet, _ ->
                 listOf(
@@ -127,7 +129,7 @@ class CouponOutboxPersistenceAdapterIT : AbstractIntegrationTest() {
 
         couponOutboxRepository.awaitResult(id = sendingId, token = "mine", resultDeadline = deadline) shouldBe true
         orderDatabase
-            .sql("SELECT status, attempts, lease_until FROM outbox WHERE id = ?")
+            .sql("SELECT status, attempts, lease_until FROM coupon_commands WHERE id = ?")
             .param(sendingId)
             .query { resultSet, _ ->
                 Triple(resultSet.getString(1), resultSet.getInt(2), resultSet.getTimestamp(3).toInstant())
@@ -145,9 +147,9 @@ class CouponOutboxPersistenceAdapterIT : AbstractIntegrationTest() {
             command = CouponCommand.Confirm(1000),
             now = now,
         )
-        val id = orderDatabase.sql("SELECT MAX(id) FROM outbox").query(Long::class.java).single()
+        val id = orderDatabase.sql("SELECT MAX(id) FROM coupon_commands").query(Long::class.java).single()
         orderDatabase
-            .sql("UPDATE outbox SET status = ?, attempts = ?, lease_token = ?, lease_until = ? WHERE id = ?")
+            .sql("UPDATE coupon_commands SET status = ?, attempts = ?, lease_token = ?, lease_until = ? WHERE id = ?")
             .param(status)
             .param(attempts)
             .param(token)
@@ -187,7 +189,7 @@ class CouponOutboxPersistenceAdapterIT : AbstractIntegrationTest() {
 
     private fun statusOf(id: Long): String {
         return orderDatabase
-            .sql("SELECT status FROM outbox WHERE id = ?")
+            .sql("SELECT status FROM coupon_commands WHERE id = ?")
             .param(id)
             .query(String::class.java)
             .single()

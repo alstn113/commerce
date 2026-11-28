@@ -14,7 +14,6 @@ class CouponUsageCommandEntity(
     @Id
     var usageId: String,
     @Id
-    @Column(name = "seq")
     var sequence: Int,
     var command: String,
     @Column(columnDefinition = "CHAR(64)")

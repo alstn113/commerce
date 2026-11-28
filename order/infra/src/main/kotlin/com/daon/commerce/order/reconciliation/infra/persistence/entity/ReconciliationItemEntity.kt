@@ -2,7 +2,6 @@ package com.daon.commerce.order.reconciliation.infra.persistence.entity
 
 import com.daon.commerce.order.reconciliation.application.dto.ReconciliationItem
 import com.daon.commerce.order.reconciliation.domain.ReconciliationIssue
-import jakarta.persistence.Column
 import jakarta.persistence.Entity
 import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
@@ -22,9 +21,7 @@ class ReconciliationItemEntity(
     var attemptId: String,
     @Enumerated(EnumType.STRING)
     var issue: ReconciliationIssue,
-    @Column(name = "ours")
     var internalSnapshot: String,
-    @Column(name = "pg")
     var pgSnapshot: String,
     var action: String,
     var createdAt: Instant,

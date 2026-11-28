@@ -13,7 +13,7 @@ interface OrderUnitJpaRepository : JpaRepository<OrderUnitEntity, Long> {
 
     @Query(
         """
-        select coalesce(sum(orderUnit.paid), 0) from OrderUnitEntity orderUnit
+        select coalesce(sum(orderUnit.paidAmount), 0) from OrderUnitEntity orderUnit
         where orderUnit.orderId = :orderId and orderUnit.canceledAt is null
         """,
     )
@@ -23,7 +23,7 @@ interface OrderUnitJpaRepository : JpaRepository<OrderUnitEntity, Long> {
     @Query(
         """
         update OrderUnitEntity orderUnit
-        set orderUnit.discount = 0, orderUnit.paid = orderUnit.unitPrice
+        set orderUnit.discountAmount = 0, orderUnit.paidAmount = orderUnit.unitPrice
         where orderUnit.orderId = :orderId
         """,
     )
@@ -33,7 +33,7 @@ interface OrderUnitJpaRepository : JpaRepository<OrderUnitEntity, Long> {
     @Query(
         """
         update OrderUnitEntity orderUnit
-        set orderUnit.discount = :discount, orderUnit.paid = orderUnit.unitPrice - :discount
+        set orderUnit.discountAmount = :discount, orderUnit.paidAmount = orderUnit.unitPrice - :discount
         where orderUnit.id = :id
         """,
     )

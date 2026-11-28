@@ -19,7 +19,7 @@ class PgCancelRequestPersistenceAdapter(private val pgCancelRequestJpaRepository
             paymentKey = request.paymentKey,
             amount = request.amount,
             reason = request.reason,
-            firstSentAt = request.firstSentAt,
+            requestedAt = request.requestedAt,
         )
         val stored = pgCancelRequestJpaRepository.findByIdOrNull(request.key)
         return checkNotNull(stored) { "pg cancel request ${request.key}" }.toRequest()

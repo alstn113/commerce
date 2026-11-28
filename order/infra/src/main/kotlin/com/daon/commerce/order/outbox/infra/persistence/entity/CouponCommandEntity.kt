@@ -11,8 +11,8 @@ import jakarta.persistence.Table
 import java.time.Instant
 
 @Entity
-@Table(name = "outbox")
-class OutboxEntity(
+@Table(name = "coupon_commands")
+class CouponCommandEntity(
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     var id: Long? = null,
@@ -22,7 +22,7 @@ class OutboxEntity(
     @Column(columnDefinition = "TEXT")
     var payload: String,
     @Enumerated(EnumType.STRING)
-    var status: OutboxStatus,
+    var status: CouponCommandStatus,
     var attempts: Int = 0,
     var nextAttemptAt: Instant,
     var lastResult: String? = null,

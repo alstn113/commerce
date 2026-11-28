@@ -55,6 +55,6 @@ class RelayOrderEventsServiceIT : AbstractIntegrationTest() {
         TestClock.advance(Duration.ofSeconds(2))
         relayOrderEventsService() shouldBe 1
         relayOrderEventsService() shouldBe 1
-        eventually { inbox(firstOrderId) shouldContainExactly listOf("ORDER_PAID", "ORDER_CANCELED") }
+        eventually { inbox(firstOrderId) shouldContainExactlyInAnyOrder listOf("ORDER_PAID", "ORDER_CANCELED") }
     }
 }

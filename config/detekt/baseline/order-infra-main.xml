@@ -2,7 +2,7 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>LongParameterList:OutboxQueryRepository.kt:OutboxQueryRepository$fun finish: Boolean</ID>
-    <ID>LongParameterList:OutboxQueryRepository.kt:OutboxQueryRepository$fun postpone: Boolean</ID>
+    <ID>LongParameterList:CouponCommandQueryRepository.kt:CouponCommandQueryRepository$fun finish: Boolean</ID>
+    <ID>LongParameterList:CouponCommandQueryRepository.kt:CouponCommandQueryRepository$fun postpone: Boolean</ID>
   </CurrentIssues>
 </SmellBaseline>

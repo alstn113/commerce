@@ -30,8 +30,8 @@ class DevController(private val fakeTossPayments: FakeTossPayments, private val 
         return DevConsistencyResponse(
             orders = countByStatus("SELECT status, COUNT(*) FROM orders GROUP BY status"),
             attempts = countByStatus("SELECT status, COUNT(*) FROM payment_attempts GROUP BY status"),
-            outboxPending = count("SELECT COUNT(*) FROM outbox WHERE status = 'PENDING'"),
-            outboxFailed = count("SELECT COUNT(*) FROM outbox WHERE status = 'FAILED'"),
+            outboxPending = count("SELECT COUNT(*) FROM coupon_commands WHERE status = 'PENDING'"),
+            outboxFailed = count("SELECT COUNT(*) FROM coupon_commands WHERE status = 'FAILED'"),
             stockMismatch = count(STOCK_MISMATCH_SQL),
             paidWithoutApproval = count(PAID_WITHOUT_APPROVAL_SQL),
             fakePgConfirmCalls = fakeTossPayments.confirmCalls.get(),
@@ -63,8 +63,8 @@ class DevController(private val fakeTossPayments: FakeTossPayments, private val 
         """
         const val PAID_WITHOUT_APPROVAL_SQL = """
             SELECT COUNT(*) FROM orders customer_order
-            JOIN payment_attempts attempt ON attempt.id = customer_order.active_attempt_id
-            WHERE customer_order.status = 'PAID' AND attempt.status <> 'APPROVED'
+            LEFT JOIN payment_attempts attempt ON attempt.id = customer_order.active_attempt_id
+            WHERE customer_order.status = 'PAID' AND (attempt.id IS NULL OR attempt.status <> 'APPROVED')
         """
     }
 }

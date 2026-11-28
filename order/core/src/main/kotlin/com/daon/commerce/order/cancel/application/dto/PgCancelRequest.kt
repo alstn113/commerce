@@ -8,5 +8,5 @@ data class PgCancelRequest(
     val paymentKey: String,
     val amount: Long,
     val reason: String,
-    val firstSentAt: Instant,
+    val requestedAt: Instant,
 )

@@ -151,7 +151,7 @@ class CouponReplyListenerIT : AbstractIntegrationTest() {
     fun `대기로 돌아간 복원 행에 보상 결과가 와도 반영하고 같은 결과가 또 와도 후속 처리는 한 번이다`() {
         val target = targetOf("RESTORE-COMPENSATED")
         rowOf(target.rowId).status shouldBe "SENDING"
-        orderDatabase.sql("UPDATE outbox SET status = 'PENDING' WHERE id = ?").param(target.rowId).update()
+        orderDatabase.sql("UPDATE coupon_commands SET status = 'PENDING' WHERE id = ?").param(target.rowId).update()
         val body = fixtureResult("RESTORE-COMPENSATED", target)
 
         sendUsageResult(target.orderId, body)
@@ -284,7 +284,7 @@ class CouponReplyListenerIT : AbstractIntegrationTest() {
                 outboxIdOf(orderId, "restore")
             }
         }
-        orderDatabase.sql("UPDATE outbox SET status = 'SENDING' WHERE id = ?").param(rowId).update()
+        orderDatabase.sql("UPDATE coupon_commands SET status = 'SENDING' WHERE id = ?").param(rowId).update()
         return Target(
             orderId = orderId,
             usageId = usageId,
@@ -344,7 +344,7 @@ class CouponReplyListenerIT : AbstractIntegrationTest() {
 
     private fun rowOf(id: Long): Row {
         return orderDatabase
-            .sql("SELECT status, attempts, last_result, lease_token FROM outbox WHERE id = ?")
+            .sql("SELECT status, attempts, last_result, lease_token FROM coupon_commands WHERE id = ?")
             .param(id)
             .query { resultSet, _ ->
                 Row(
@@ -358,7 +358,7 @@ class CouponReplyListenerIT : AbstractIntegrationTest() {
 
     private fun outboxIdOf(orderId: Long, command: String): Long {
         return orderDatabase
-            .sql("SELECT id FROM outbox WHERE order_id = ? AND command = ?")
+            .sql("SELECT id FROM coupon_commands WHERE order_id = ? AND command = ?")
             .params(orderId, command)
             .query(Long::class.java)
             .single()

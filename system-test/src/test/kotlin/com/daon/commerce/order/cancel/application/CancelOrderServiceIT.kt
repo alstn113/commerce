@@ -76,7 +76,7 @@ class CancelOrderServiceIT : AbstractIntegrationTest() {
         getOrderService(OrderQuery(orderId = orderId)).couponResult shouldBe "COMPENSATED"
 
         val payload = orderDatabase
-            .sql("SELECT payload FROM outbox WHERE command = 'restore'")
+            .sql("SELECT payload FROM coupon_commands WHERE command = 'restore'")
             .query(String::class.java)
             .single()
 
@@ -253,7 +253,7 @@ class CancelOrderServiceIT : AbstractIntegrationTest() {
         orderDatabase
             .sql(
                 """
-                INSERT INTO pg_cancel_requests(idempotency_key, attempt_id, payment_key, amount, reason, first_sent_at)
+                INSERT INTO pg_cancel_requests(idempotency_key, attempt_id, payment_key, amount, reason, requested_at)
                 VALUES (?, ?, ?, 10000, '고객 요청', ?)
                 """,
             ).params(

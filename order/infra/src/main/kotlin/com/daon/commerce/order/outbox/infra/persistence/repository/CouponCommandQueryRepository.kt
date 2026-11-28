@@ -1,21 +1,21 @@
 package com.daon.commerce.order.outbox.infra.persistence.repository
 
-import com.daon.commerce.order.outbox.infra.persistence.entity.OutboxStatus
-import com.daon.commerce.order.outbox.infra.persistence.entity.QOutboxEntity
+import com.daon.commerce.order.outbox.infra.persistence.entity.CouponCommandStatus
+import com.daon.commerce.order.outbox.infra.persistence.entity.QCouponCommandEntity
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
 import java.time.Instant
 
 @Repository
-class OutboxQueryRepository(private val queryFactory: JPAQueryFactory) {
-    private val entry = QOutboxEntity.outboxEntity
+class CouponCommandQueryRepository(private val queryFactory: JPAQueryFactory) {
+    private val entry = QCouponCommandEntity.couponCommandEntity
 
     fun awaitResult(id: Long, token: String, resultDeadline: Instant): Boolean {
         val updated = queryFactory
             .update(entry)
             .set(entry.attempts, entry.attempts.add(1))
             .set(entry.leaseUntil, resultDeadline)
-            .where(entry.id.eq(id), entry.status.eq(OutboxStatus.SENDING), entry.leaseToken.eq(token))
+            .where(entry.id.eq(id), entry.status.eq(CouponCommandStatus.SENDING), entry.leaseToken.eq(token))
             .execute()
         return updated == 1L
     }
@@ -28,12 +28,12 @@ class OutboxQueryRepository(private val queryFactory: JPAQueryFactory) {
     ): Boolean {
         val updated = queryFactory
             .update(entry)
-            .set(entry.status, OutboxStatus.PENDING)
+            .set(entry.status, CouponCommandStatus.PENDING)
             .set(entry.attempts, entry.attempts.add(1))
             .set(entry.nextAttemptAt, nextAttemptAt)
             .set(entry.lastResult, why)
             .setNull(entry.leaseToken)
-            .where(entry.id.eq(id), entry.status.eq(OutboxStatus.SENDING), entry.leaseToken.eq(token))
+            .where(entry.id.eq(id), entry.status.eq(CouponCommandStatus.SENDING), entry.leaseToken.eq(token))
             .execute()
         return updated == 1L
     }
@@ -41,10 +41,10 @@ class OutboxQueryRepository(private val queryFactory: JPAQueryFactory) {
     fun fail(id: Long, token: String, result: String): Boolean {
         val updated = queryFactory
             .update(entry)
-            .set(entry.status, OutboxStatus.FAILED)
+            .set(entry.status, CouponCommandStatus.FAILED)
             .set(entry.lastResult, result)
             .setNull(entry.leaseToken)
-            .where(entry.id.eq(id), entry.status.eq(OutboxStatus.SENDING), entry.leaseToken.eq(token))
+            .where(entry.id.eq(id), entry.status.eq(CouponCommandStatus.SENDING), entry.leaseToken.eq(token))
             .execute()
         return updated == 1L
     }
@@ -54,7 +54,7 @@ class OutboxQueryRepository(private val queryFactory: JPAQueryFactory) {
         orderId: Long,
         usageId: String,
         command: String,
-        status: OutboxStatus,
+        status: CouponCommandStatus,
         result: String,
     ): Boolean {
         val updated = queryFactory
@@ -67,7 +67,7 @@ class OutboxQueryRepository(private val queryFactory: JPAQueryFactory) {
                 entry.orderId.eq(orderId),
                 entry.usageId.eq(usageId),
                 entry.command.eq(command),
-                entry.status.`in`(OutboxStatus.SENDING, OutboxStatus.PENDING),
+                entry.status.`in`(CouponCommandStatus.SENDING, CouponCommandStatus.PENDING),
             ).execute()
         return updated == 1L
     }
@@ -82,7 +82,7 @@ class OutboxQueryRepository(private val queryFactory: JPAQueryFactory) {
     ): Boolean {
         val updated = queryFactory
             .update(entry)
-            .set(entry.status, OutboxStatus.PENDING)
+            .set(entry.status, CouponCommandStatus.PENDING)
             .set(entry.nextAttemptAt, nextAttemptAt)
             .set(entry.lastResult, why)
             .setNull(entry.leaseToken)
@@ -91,7 +91,7 @@ class OutboxQueryRepository(private val queryFactory: JPAQueryFactory) {
                 entry.orderId.eq(orderId),
                 entry.usageId.eq(usageId),
                 entry.command.eq(command),
-                entry.status.eq(OutboxStatus.SENDING),
+                entry.status.eq(CouponCommandStatus.SENDING),
             ).execute()
         return updated == 1L
     }

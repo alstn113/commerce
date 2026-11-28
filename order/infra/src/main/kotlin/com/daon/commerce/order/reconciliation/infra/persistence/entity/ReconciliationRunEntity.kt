@@ -22,7 +22,7 @@ class ReconciliationRunEntity(
     var windowTo: Instant,
     var startedAt: Instant,
     var finishedAt: Instant? = null,
-    var checked: Int? = null,
-    var mismatched: Int? = null,
+    var checkedCount: Int? = null,
+    var mismatchedCount: Int? = null,
     var summary: String? = null,
 )

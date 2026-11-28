@@ -1,15 +1,14 @@
 #!/usr/bin/env bash
-# E5: 옛 집기 쿼리(OR + ORDER BY id LIMIT 50, V4 인덱스 없음)를 발행 끝난 행 1만·10만 뒤에 EXPLAIN ANALYZE.
+# E5: 옛 집기 쿼리(OR + ORDER BY id LIMIT 50, (status, id) 인덱스 없음)를 발행 끝난 행 1만·10만 뒤에 EXPLAIN ANALYZE.
 # SQL만이라 MySQL 컨테이너 하나. 같은 쿼리를 7번 재서 중앙값(웜 캐시)을 봄. 새 쿼리((status,id) 인덱스·상태별 두 쿼리)도 같이 잼.
 source "$(dirname "$0")/lib.sh"
-PEND=${PEND:-3000} # 발행 끝난 행 뒤에 쌓인 PENDING 백로그 수(옵티마이저는 이 값에 따라 PK 순 훑기와 ix_pending 범위 훑기 중 고름)
+PEND=${PEND:-3000} # 발행 끝난 행 뒤에 쌓인 PENDING 백로그 수(옵티마이저는 이 값에 따라 PK 순 훑기와 idx_order_events_status_next_attempt_at 범위 훑기 중 고름)
 D=$OUT/e5-pend$PEND; mkdir -p $D
 trap 'docker rm -f e-checks-mysql >/dev/null 2>&1' EXIT
 docker rm -f e-checks-mysql >/dev/null 2>&1
-docker run -d --name e-checks-mysql -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=order_db -p 3307:3306 mysql:8.4 --max-connections=100 >/dev/null
+docker run -d --name e-checks-mysql -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=order_db -p 127.0.0.1:3307:3306 mysql:8.4 --max-connections=100 >/dev/null
 until q -e "SELECT 1" >/dev/null; do sleep 2; done; sleep 5
-V3=$SRC/order/infra/src/main/resources/db/order/V3__order_events.sql
-V4=$SRC/order/infra/src/main/resources/db/order/V4__claim_indexes.sql
+SCHEMA=$SRC/order/infra/src/main/resources/db/order/V1__init.sql
 OLD="SELECT e.id, e.order_id, e.payload, e.attempts FROM order_events e
  WHERE ((e.status = 'PENDING' AND e.next_attempt_at <= NOW(6)) OR (e.status = 'SENDING' AND e.lease_until <= NOW(6)))
  AND NOT EXISTS (SELECT 1 FROM order_events p WHERE p.order_id = e.order_id AND p.id < e.id AND p.status <> 'PUBLISHED')
@@ -20,7 +19,8 @@ NEWP="SELECT e.id, e.order_id, e.payload, e.attempts FROM order_events e
  ORDER BY e.id LIMIT 50 FOR UPDATE SKIP LOCKED"
 for N in 10000 100000; do
   q order_db -e "DROP TABLE IF EXISTS order_events" 
-  docker exec -i e-checks-mysql mysql -uroot -proot order_db < $V3 2>/dev/null
+  awk '/^CREATE TABLE order_events/,/^\);/' $SCHEMA | docker exec -i e-checks-mysql mysql -uroot -proot order_db 2>/dev/null
+  q order_db -e "ALTER TABLE order_events DROP INDEX idx_order_events_status_id"
   q order_db -e "SET SESSION cte_max_recursion_depth = 200000;
     INSERT INTO order_events (event_id, order_id, user_id, type, payload, status, attempts, next_attempt_at, created_at)
     WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < $N)
@@ -30,7 +30,7 @@ for N in 10000 100000; do
     SELECT UUID(), $N + i, i, 'PAYMENT_COMPLETED', REPEAT('x', 200), 'PENDING', 0, NOW(6) - INTERVAL 1 SECOND, NOW(6) FROM n;
     ANALYZE TABLE order_events;"
   for pass in old new; do
-    [ $pass = new ] && q order_db -e "ALTER TABLE order_events ADD KEY ix_status_id (status, id)" 
+    [ $pass = new ] && q order_db -e "ALTER TABLE order_events ADD KEY idx_order_events_status_id (status, id)" 
     : > $D/n$N-$pass.txt
     for r in 1 2 3 4 5 6 7; do
       if [ $pass = old ]; then SQLTXT="$OLD"; else SQLTXT="$NEWP"; fi

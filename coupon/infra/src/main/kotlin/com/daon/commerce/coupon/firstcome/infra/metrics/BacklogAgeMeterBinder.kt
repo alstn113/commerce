@@ -122,7 +122,7 @@ class BacklogAgeMeterBinder(private val dataSource: DataSource, private val cloc
         const val THREAD_NAME = "coupon-backlog-age"
         private val QUERIES = listOf(
             """
-            SELECT accepted_at FROM first_come_entries FORCE INDEX (ix_status_accepted)
+            SELECT accepted_at FROM first_come_entries FORCE INDEX (idx_first_come_entries_status_accepted_at)
             WHERE status = 'ACCEPTED' AND accepted_at IS NOT NULL
             ORDER BY accepted_at LIMIT 1
             """.trimIndent(),

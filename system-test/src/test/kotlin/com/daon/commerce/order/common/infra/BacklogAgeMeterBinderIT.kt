@@ -223,7 +223,7 @@ class BacklogAgeMeterBinderIT : AbstractIntegrationTest() {
         orderDatabase
             .sql(
                 """
-                INSERT INTO outbox (order_id, command, usage_id, payload, status, next_attempt_at, created_at)
+                INSERT INTO coupon_commands (order_id, command, usage_id, payload, status, next_attempt_at, created_at)
                 VALUES (1, 'confirm', 'usage', '{}', :status, :createdAt, :createdAt)
                 """.trimIndent(),
             ).param("status", status)

@@ -19,8 +19,8 @@ class OrderUnitEntity(
     var itemId: Long,
     var productId: Long,
     var unitPrice: Long,
-    var discount: Long = 0,
-    var paid: Long,
+    var discountAmount: Long = 0,
+    var paidAmount: Long,
     var canceledAt: Instant? = null,
 ) {
     fun toDomain(): OrderUnit {
@@ -29,7 +29,7 @@ class OrderUnitEntity(
             itemId = itemId,
             productId = productId,
             price = unitPrice,
-            paid = paid,
+            paid = paidAmount,
         )
     }
 
@@ -38,8 +38,8 @@ class OrderUnitEntity(
             unitId = checkNotNull(id),
             itemId = itemId,
             unitPrice = unitPrice,
-            discount = discount,
-            paid = paid,
+            discount = discountAmount,
+            paid = paidAmount,
             canceled = canceledAt != null,
         )
     }
