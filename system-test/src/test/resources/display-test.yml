@@ -1,6 +1,10 @@
 commerce:
   internal-service-token: test-internal-service-token
 display:
+  jobs-enabled: false
+  head:
+    refresh-after: 50ms
+    expire-after: 250ms
   cache:
     assembly-deadline: 5s
   clock:

@@ -1,0 +1,162 @@
+package com.daon.commerce.display.viewing.infra.head
+
+import com.daon.commerce.display.common.application.port.MonotonicClockPort
+import com.daon.commerce.display.viewing.application.ViewingStatistics
+import com.daon.commerce.display.viewing.application.exception.ExhibitionUnavailableException
+import com.daon.commerce.display.viewing.application.port.ExhibitionHeadPort
+import com.daon.commerce.display.viewing.domain.ExhibitionHead
+import com.daon.commerce.display.viewing.domain.HeadReading
+import com.daon.commerce.display.viewing.domain.ViewingMetric
+import com.daon.commerce.display.viewing.infra.head.config.ExhibitionHeadProperties
+import com.daon.commerce.display.viewing.infra.persistence.repository.ExhibitionHeadQueryRepository
+import com.github.benmanes.caffeine.cache.Caffeine
+import org.slf4j.LoggerFactory
+import org.springframework.beans.factory.DisposableBean
+import org.springframework.stereotype.Component
+import java.time.Clock
+import java.time.Duration
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.Semaphore
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
+
+@Component
+class LocalCachedExhibitionHeadAdapter(
+    private val exhibitionHeadQueryRepository: ExhibitionHeadQueryRepository,
+    private val monotonicClockPort: MonotonicClockPort,
+    private val clock: Clock,
+    private val viewingStatistics: ViewingStatistics,
+    private val exhibitionHeadProperties: ExhibitionHeadProperties,
+) : ExhibitionHeadPort,
+    DisposableBean {
+    private val log = LoggerFactory.getLogger(javaClass)
+    private val entries = Caffeine
+        .newBuilder()
+        .maximumSize(exhibitionHeadProperties.maxEntries)
+        .build<Long, Entry>()
+    private val flights = ConcurrentHashMap<Long, CompletableFuture<Entry>>()
+    private val knownSlots = Semaphore(exhibitionHeadProperties.knownReadConcurrency)
+    private val unknownSlots = Semaphore(exhibitionHeadProperties.unknownReadConcurrency)
+    private val readExecutor = Executors.newFixedThreadPool(
+        exhibitionHeadProperties.knownReadConcurrency + exhibitionHeadProperties.unknownReadConcurrency,
+    ) { task ->
+        Thread(task, "display-head-read").apply { isDaemon = true }
+    }
+
+    override fun read(exhibitionId: Long): HeadReading {
+        val entry = entries.getIfPresent(exhibitionId)
+        if (entry != null) {
+            val age = monotonicClockPort.nanoTime() - entry.confirmedAtNanos
+            if (age < exhibitionHeadProperties.refreshAfter.toNanos()) {
+                return hit(entry, age)
+            }
+            if (age < exhibitionHeadProperties.expireAfter.toNanos()) {
+                load(exhibitionId, known = true)
+                return hit(entry, age)
+            }
+        }
+        return readThrough(exhibitionId, entry)
+    }
+
+    fun clear() {
+        entries.invalidateAll()
+    }
+
+    override fun destroy() {
+        readExecutor.shutdownNow()
+    }
+
+    private fun hit(entry: Entry, age: Long): HeadReading {
+        viewingStatistics.count(ViewingMetric.CACHE_REQUESTS, LAYER_HEAD, RESULT_HIT)
+        return readingOf(entry, age)
+    }
+
+    private fun readThrough(exhibitionId: Long, previous: Entry?): HeadReading {
+        try {
+            val loaded = load(exhibitionId, known = previous != null).get(
+                exhibitionHeadProperties.readDeadline.toNanos(),
+                TimeUnit.NANOSECONDS,
+            )
+            viewingStatistics.count(ViewingMetric.CACHE_REQUESTS, LAYER_HEAD, RESULT_MISS)
+            return readingOf(loaded, 0L)
+        } catch (exception: TimeoutException) {
+            return fallback(exhibitionId, previous, exception)
+        } catch (exception: ExecutionException) {
+            return fallback(exhibitionId, previous, exception)
+        } catch (exception: InterruptedException) {
+            Thread.currentThread().interrupt()
+            return fallback(exhibitionId, previous, exception)
+        }
+    }
+
+    private fun fallback(exhibitionId: Long, previous: Entry?, cause: Exception): HeadReading {
+        viewingStatistics.count(ViewingMetric.CACHE_REQUESTS, LAYER_HEAD, RESULT_ERROR)
+        log.warn("head read failed: exhibition={} {}", exhibitionId, cause.javaClass.simpleName)
+        if (previous == null) {
+            throw ExhibitionUnavailableException("head could not be read", cause)
+        }
+        return readingOf(previous, monotonicClockPort.nanoTime() - previous.confirmedAtNanos)
+    }
+
+    private fun load(exhibitionId: Long, known: Boolean): CompletableFuture<Entry> {
+        val created = CompletableFuture<Entry>()
+        val existing = flights.putIfAbsent(exhibitionId, created)
+        if (existing != null) {
+            return existing
+        }
+        val slots = if (known) knownSlots else unknownSlots
+        if (!slots.tryAcquire()) {
+            flights.remove(exhibitionId, created)
+            created.completeExceptionally(IllegalStateException("head read slots are full"))
+            return created
+        }
+        try {
+            readExecutor.execute { fetch(exhibitionId, created, slots) }
+        } catch (exception: RejectedExecutionException) {
+            slots.release()
+            flights.remove(exhibitionId, created)
+            created.completeExceptionally(exception)
+        }
+        return created
+    }
+
+    private fun fetch(exhibitionId: Long, flight: CompletableFuture<Entry>, slots: Semaphore) {
+        try {
+            val startedAt = monotonicClockPort.nanoTime()
+            val result = exhibitionHeadQueryRepository.findHead(exhibitionId)
+            val entry = Entry(
+                head = result.head,
+                confirmedAtNanos = startedAt,
+                clockOffset = Duration.between(result.databaseNow, clock.instant()),
+            )
+            entries.put(exhibitionId, entry)
+            flight.complete(entry)
+        } catch (exception: Exception) {
+            flight.completeExceptionally(exception)
+        } finally {
+            slots.release()
+            flights.remove(exhibitionId, flight)
+        }
+    }
+
+    private fun readingOf(entry: Entry, ageNanos: Long): HeadReading {
+        return HeadReading(
+            head = entry.head,
+            confirmedAge = Duration.ofNanos(ageNanos),
+            clockOffset = entry.clockOffset,
+        )
+    }
+
+    private class Entry(val head: ExhibitionHead?, val confirmedAtNanos: Long, val clockOffset: Duration)
+
+    companion object {
+        private const val LAYER_HEAD = "head"
+        private const val RESULT_HIT = "hit"
+        private const val RESULT_MISS = "miss"
+        private const val RESULT_ERROR = "error"
+    }
+}

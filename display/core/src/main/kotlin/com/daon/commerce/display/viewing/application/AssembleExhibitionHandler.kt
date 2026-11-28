@@ -75,8 +75,8 @@ class AssembleExhibitionHandler(
         refreshInBackground(exhibitionId, AssemblyTrigger.PRIME, newVersion)
     }
 
-    override fun refresh(exhibitionId: Long) {
-        refreshInBackground(exhibitionId, AssemblyTrigger.PRIME, 0L)
+    override fun refresh(exhibitionId: Long, version: Long) {
+        refreshInBackground(exhibitionId, AssemblyTrigger.PRIME, version)
     }
 
     private fun await(future: CompletableFuture<AssemblyOutcome>): AssemblyOutcome {

@@ -8,8 +8,13 @@ import org.springframework.context.support.GenericApplicationContext
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.jdbc.datasource.DriverManagerDataSource
 import org.testcontainers.containers.GenericContainer
+import java.time.Clock
+import java.time.Duration
+import java.util.concurrent.CopyOnWriteArrayList
 
 object DisplayEnv {
+    private val SECOND_SERVER_OFFSET: Duration = Duration.ofSeconds(1)
+
     val orderStub = OrderDisplayStub()
 
     val redis: GenericContainer<*> by lazy {
@@ -20,21 +25,31 @@ object DisplayEnv {
         JdbcClient.create(DriverManagerDataSource(Env.url("display_db"), "root", "root"))
     }
 
-    val app: ServletWebServerApplicationContext by lazy { startApp() }
+    val startedApps = CopyOnWriteArrayList<ServletWebServerApplicationContext>()
 
-    val url: String by lazy { "http://localhost:${app.webServer!!.port}" }
+    val app: ServletWebServerApplicationContext by lazy { startApp(TestClock) }
+
+    val secondApp: ServletWebServerApplicationContext by lazy { startApp(OffsetClock(TestClock, SECOND_SERVER_OFFSET)) }
+
+    val url: String by lazy { urlOf(app) }
+
+    val secondUrl: String by lazy { urlOf(secondApp) }
+
+    fun urlOf(context: ServletWebServerApplicationContext): String {
+        return "http://localhost:${context.webServer!!.port}"
+    }
 
     fun flushRedis() {
         redis.execInContainer("redis-cli", "FLUSHALL")
     }
 
-    private fun startApp(): ServletWebServerApplicationContext {
-        return SpringApplicationBuilder(DisplayApplication::class.java)
+    fun startApp(clock: Clock, vararg extraArguments: String): ServletWebServerApplicationContext {
+        val context = SpringApplicationBuilder(DisplayApplication::class.java)
             .properties("spring.config.name=display")
             .profiles(Env.TEST_PROFILE)
             .initializers(
                 ApplicationContextInitializer<GenericApplicationContext> { applicationContext ->
-                    applicationContext.beanFactory.registerSingleton("clock", TestClock)
+                    applicationContext.beanFactory.registerSingleton("clock", clock)
                 },
             ).run(
                 "--server.port=0",
@@ -44,6 +59,9 @@ object DisplayEnv {
                 "--display.order.base-url=${orderStub.url}",
                 "--spring.data.redis.host=${redis.host}",
                 "--spring.data.redis.port=${redis.getMappedPort(DisplayContainers.DISPLAY_REDIS_PORT)}",
+                *extraArguments,
             ) as ServletWebServerApplicationContext
+        startedApps += context
+        return context
     }
 }

@@ -13,7 +13,7 @@ class AssemblyHarness(queueCapacity: Int = 32, chunkSize: Int = 100) {
     val snapshotPort = InMemoryExhibitionSnapshotPort()
     val statistics = ViewingStatistics()
     val exhibitionRepository = mockk<ExhibitionRepository>()
-    private val policy = viewingPolicyOf(queueCapacity = queueCapacity, chunkSize = chunkSize)
+    val policy = viewingPolicyOf(queueCapacity = queueCapacity, chunkSize = chunkSize)
     val lane = AssemblyLaneHandler(monotonicClock, policy, statistics)
     val handler = AssembleExhibitionHandler(
         assemblyLaneHandler = lane,

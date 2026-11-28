@@ -10,6 +10,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 class OrderDisplayStub : AutoCloseable {
@@ -30,6 +31,10 @@ class OrderDisplayStub : AutoCloseable {
     val url: String
 
     @Volatile var gate: CountDownLatch? = null
+
+    @Volatile var holdFirstLookup: CountDownLatch? = null
+
+    private val firstLookupHeld = AtomicBoolean(false)
 
     @Volatile var status: Int = STATUS_OK
 
@@ -52,6 +57,9 @@ class OrderDisplayStub : AutoCloseable {
         rejectedTokens.set(0)
         gate?.countDown()
         gate = null
+        holdFirstLookup?.countDown()
+        holdFirstLookup = null
+        firstLookupHeld.set(false)
         status = STATUS_OK
         errorCode = "BROKEN"
         delayMillis = 0
@@ -94,6 +102,9 @@ class OrderDisplayStub : AutoCloseable {
         val ids = queryOf(exchange)["ids"].orEmpty().split(",").filter { text -> text.isNotBlank() }.map { it.toLong() }
         lookupRequests += ids
         gate?.await(GATE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        if (holdFirstLookup != null && firstLookupHeld.compareAndSet(false, true)) {
+            holdFirstLookup?.await(GATE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        }
         if (delayMillis > 0) {
             CountDownLatch(1).await(delayMillis, TimeUnit.MILLISECONDS)
         }

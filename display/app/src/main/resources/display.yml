@@ -41,6 +41,7 @@ spring:
 commerce:
   internal-service-token: ${INTERNAL_SERVICE_TOKEN:}
 display:
+  jobs-enabled: true
   head:
     lease: 10s
   cache:

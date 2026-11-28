@@ -28,7 +28,7 @@ class ReplaceExhibitionService(
             throw InvalidExhibitionException(violation)
         }
         val newVersion = exhibitionWriteHandler.inTransaction { replace(command) }
-        exhibitionAssemblyPort.refresh(command.exhibitionId)
+        exhibitionAssemblyPort.refresh(command.exhibitionId, newVersion)
         return ExhibitionVersionResult(newVersion)
     }
 

@@ -3,6 +3,7 @@ package com.daon.commerce.display.common.presentation.api.exception
 import com.daon.commerce.display.common.application.exception.BaseException
 import com.daon.commerce.display.common.presentation.api.dto.ErrorResponse
 import org.slf4j.LoggerFactory
+import org.springframework.http.CacheControl
 import org.springframework.http.ResponseEntity
 import org.springframework.http.converter.HttpMessageNotReadableException
 import org.springframework.validation.BindException
@@ -43,6 +44,9 @@ class ApiExceptionHandler {
     }
 
     private fun respond(errorType: ErrorType): ResponseEntity<ErrorResponse> {
-        return ResponseEntity.status(errorType.status).body(ErrorResponse(errorType.code))
+        return ResponseEntity
+            .status(errorType.status)
+            .cacheControl(CacheControl.noStore())
+            .body(ErrorResponse(errorType.code))
     }
 }

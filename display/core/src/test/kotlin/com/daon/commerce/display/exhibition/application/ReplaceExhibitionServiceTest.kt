@@ -58,7 +58,7 @@ class ReplaceExhibitionServiceTest :
 
                 result.version shouldBe 8
                 floor.captured shouldBe 3
-                verify(exactly = 1) { assembly.refresh(1) }
+                verify(exactly = 1) { assembly.refresh(1, 8) }
             }
 
             it("노출이 줄면 min_serve_version을 새 버전으로 올린다") {
@@ -102,7 +102,7 @@ class ReplaceExhibitionServiceTest :
                 shouldThrow<ExhibitionVersionConflictException> { service(commandOf(previousSections)) }
 
                 verify(exactly = 0) { repository.overwrite(any(), any()) }
-                verify(exactly = 0) { assembly.refresh(any()) }
+                verify(exactly = 0) { assembly.refresh(any(), any()) }
             }
 
             it("없는 지면은 404다") {
@@ -134,7 +134,7 @@ class ReplaceExhibitionServiceTest :
 
                 shouldThrow<ExhibitionStoreUnavailableException> { service(commandOf(previousSections)) }
 
-                verify(exactly = 0) { assembly.refresh(any()) }
+                verify(exactly = 0) { assembly.refresh(any(), any()) }
             }
         }
     })

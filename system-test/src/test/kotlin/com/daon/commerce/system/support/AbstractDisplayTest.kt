@@ -2,12 +2,18 @@ package com.daon.commerce.system.support
 
 import com.daon.commerce.display.viewing.application.AssemblyLaneHandler
 import com.daon.commerce.display.viewing.infra.cache.LocalExhibitionSnapshotCache
+import com.daon.commerce.display.viewing.infra.head.LocalCachedExhibitionHeadAdapter
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
+import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.BeforeEach
 import java.time.Duration
+import java.time.Instant
+import java.util.concurrent.CompletableFuture
 
 abstract class AbstractDisplayTest {
     val displayApi by lazy { Http { DisplayEnv.url } }
+
+    val secondDisplayApi by lazy { Http { DisplayEnv.secondUrl } }
 
     val displayDatabase by lazy { DisplayEnv.database }
 
@@ -23,9 +29,14 @@ abstract class AbstractDisplayTest {
         DisplayEnv.flushRedis()
         orderStub.reset()
         TestClock.reset()
-        bean(LocalExhibitionSnapshotCache::class.java).clear()
-        bean(AssemblyLaneHandler::class.java).clearFailures()
-        bean(CircuitBreakerRegistry::class.java).allCircuitBreakers.forEach { circuitBreaker -> circuitBreaker.reset() }
+        DisplayEnv.startedApps.forEach { context ->
+            context.getBean(LocalExhibitionSnapshotCache::class.java).clear()
+            context.getBean(LocalCachedExhibitionHeadAdapter::class.java).clear()
+            context.getBean(AssemblyLaneHandler::class.java).clearFailures()
+            context.getBean(CircuitBreakerRegistry::class.java).allCircuitBreakers.forEach { circuitBreaker ->
+                circuitBreaker.reset()
+            }
+        }
     }
 
     val adminApi by lazy { displayApi.asAdmin() }
@@ -106,6 +117,8 @@ abstract class AbstractDisplayTest {
         status: String = "PUBLISHED",
         version: Long = 1,
         minServeVersion: Long = 1,
+        startAt: Instant = DisplayFixtures.PAGE_START,
+        endAt: Instant = DisplayFixtures.PAGE_END,
     ): Long {
         return DisplayFixtures.insertExhibition(
             database = displayDatabase,
@@ -113,7 +126,18 @@ abstract class AbstractDisplayTest {
             status = status,
             version = version,
             minServeVersion = minServeVersion,
+            startAt = startAt,
+            endAt = endAt,
         )
+    }
+
+    fun <T> inBackground(call: () -> T): CompletableFuture<T> {
+        return CompletableFuture.supplyAsync { call() }
+    }
+
+    fun awaitElapsed(duration: Duration) {
+        val deadline = System.nanoTime() + duration.toNanos()
+        eventually(timeout = duration.plusSeconds(1)) { (System.nanoTime() >= deadline) shouldBe true }
     }
 
     fun <T : Any> bean(type: Class<T>): T {

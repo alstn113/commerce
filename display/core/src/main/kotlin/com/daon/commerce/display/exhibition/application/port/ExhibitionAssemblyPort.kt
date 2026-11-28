@@ -7,5 +7,5 @@ interface ExhibitionAssemblyPort {
 
     fun storeChecked(exhibitionId: Long, checkedVersion: Long, newVersion: Long)
 
-    fun refresh(exhibitionId: Long)
+    fun refresh(exhibitionId: Long, version: Long)
 }

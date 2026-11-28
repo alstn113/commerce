@@ -28,6 +28,13 @@ data class ExhibitionSnapshot(
         return !now.isBefore(softUntil)
     }
 
+    fun nextBoundaryAfter(now: Instant): Instant? {
+        return sections
+            .flatMap { section -> listOf(section.startAt, section.endAt) }
+            .filter { boundary -> boundary.isAfter(now) }
+            .minOrNull()
+    }
+
     fun withVersion(newVersion: Long): ExhibitionSnapshot {
         return copy(version = newVersion)
     }
