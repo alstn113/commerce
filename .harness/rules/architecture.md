@@ -43,6 +43,7 @@
 | 경합의 승자를 가리는 상태 전이와 재고 차감은 포트의 조건부 UPDATE나 비관 잠금으로 처리하고 application은 갱신 성공 여부를 분기합니다. `startPaying`·`expire`처럼 경쟁하는 전이를 단순 조회 후 저장으로 바꾸면 승자 보장이 깨집니다. | 실DB 경합 테스트로 승자 수와 패자의 부수 효과 확인 |
 | 도메인 모델과 JPA 엔티티는 분리하고 어댑터 안에서 `toDomain()`·`from(...)`으로 변환하며 도메인 변경은 포트 호출로 저장합니다. 일반 저장은 Spring Data JPA, 동적 쿼리는 Querydsl, `SKIP LOCKED`·`GET_LOCK` 등 MySQL 기능은 네이티브 쿼리입니다. Flyway가 스키마를 관리하고 JPA는 `ddl-auto: validate`로 검증합니다. | `LayerRuleTest`, DB 통합 테스트, 리뷰 |
 | Flyway가 스키마를 관리합니다(서비스마다 `V1__init.sql` 하나, 배포 전이라 처음 모양을 직접 고칩니다). 이름은 사람이 읽고 쓰는 대로 정합니다. 테이블은 복수형 snake_case, 컬럼은 엔티티 속성의 snake_case와 같게 둡니다(`@Column(name=…)`으로 어긋나게 하지 않음). 금액은 `*_amount`, 시각은 `*_at`, 개수는 `*_count`입니다. 인덱스는 `idx_<테이블>_<컬럼들>`, 유일 키는 `uk_<테이블>_<컬럼들>`, 전문 검색은 `ft_<테이블>_<컬럼>`, 검사 제약은 `chk_<테이블>_<무엇>`입니다. 외래 키는 두지 않고(잠금 순서) 금액·재고 범위와 키 필수 조건은 `CHECK`, 중복은 `UNIQUE`로 DB가 지킵니다. | `CodeRuleTest`(마이그레이션의 인덱스·제약 이름), 리뷰 |
+| 목록 읽기용 주문 행 컬럼(`representative_name`·`item_count`·`canceled_unit_count`·`canceled_amount`)은 주문 생성(`insert`)과 취소 경로(`cancelUnits`)에서만 쓰고, `GET /orders`의 `findPage`는 이 컬럼과 기존 금액·상태만 읽어 줄·수량 크기와 무관합니다. 카운터는 취소 수량 행과 같은 트랜잭션·같은 주문 행 잠금 안에서만 올립니다. 거래·정산 대사의 기간별 취소 금액은 계속 `order_units.canceled_at`을 씁니다. | `ListOrdersServiceIT`, `CancelOrderServiceIT`, `OrderListExplainIT` |
 | 같은 행의 관리 엔티티 변경과 벌크·JDBC 갱신은 한 작업에서 섞지 않습니다. 섞으면 변경을 먼저 `flush`하고 갱신 뒤 `clear` 후 재조회하거나 `refresh`합니다. 갱신 전 스냅샷만 필요하면 값으로 먼저 변환하고 기존 엔티티를 다시 쓰지 않으며, 신규 행의 중복 충돌을 바로 드러내야 하면 `persist` 후 `flush`합니다. | 쓴 뒤 다시 읽는 통합 테스트, 중복 삽입 경합 테스트, 리뷰 |
 
 ## 도메인 이벤트와 잠금 순서
@@ -53,10 +54,11 @@
 
 | 흐름 | 현재 잠금·쓰기 순서 | 검사 방법 |
 |---|---|---|
-| `PlaceOrderService` | 사용자 장바구니 행 → 기존 PENDING 주문 행 → 새 주문·품목 삽입 → 복구·차감 대상 상품 행을 ID 순으로 잠금 → 이전 주문 만료 → 재고 조건부 차감. 장바구니 행이 같은 사용자의 요청을 직렬화합니다. 기존 PENDING 주문은 `FORCE INDEX (idx_orders_user_id_status)`로 그 사용자의 행만 잠가야 합니다. 옵티마이저가 `idx_orders_status_pay_deadline`을 고르면 모든 사용자의 PENDING 행을 잠그고, 주문 PK를 먼저 잠근 뒤 상태 인덱스를 고치는 승인 시작과 교착합니다. | `PlaceOrderServiceIT`(다른 사용자의 승인 시작과 동시 실행), SQL·격리 설정 리뷰 |
+| `PlaceOrderService` | 사용자 장바구니 행 → 기존 PENDING 주문 행 → 재고 판정(잠금 없는 읽기) → 복구·차감 대상 상품 행을 ID 순으로 잠금 → **잠금 직후 상품 이름·가격을 한 번에 읽어 품목 확정** → 새 주문·품목 삽입(대표 이름·줄 수·품목 이름 포함) → 이전 주문 만료(대체) → 재고 조건부 차감(실패하면 새 주문과 대체를 함께 롤백). 장바구니 행이 같은 사용자의 요청을 직렬화합니다. 잠금 전에 읽은 이름과 잠금 뒤에 읽은 가격을 섞으면 관리자의 이름·가격 동시 변경과 경합할 때 한 주문에 옛 이름과 새 가격이 남습니다. 기존 PENDING 주문은 `FORCE INDEX (idx_orders_user_id_status)`로 그 사용자의 행만 잠가야 합니다. 옵티마이저가 `idx_orders_status_pay_deadline`을 고르면 모든 사용자의 PENDING 행을 잠그고, 주문 PK를 먼저 잠근 뒤 상태 인덱스를 고치는 승인 시작과 교착합니다. | `PlaceOrderServiceIT`(다른 사용자의 승인 시작과 동시 실행, 이름·가격 동시 변경 경합), SQL·격리 설정 리뷰 |
 | `OrderExpiryHandler` | 주문 조건부 전이 → 상품 재고 복구(ID 순) → 주문 사건 기록 → 결제 시도 조건부 갱신 → 쿠폰 해제 outbox 기록. 주문 대체 흐름에서는 주문·상품 잠금을 앞 단계에서 확보합니다. | 만료와 승인 시작의 실DB 경합 테스트, 롤백 리뷰 |
 | `ConfirmPaymentService`·`PaymentResultHandler` | 승인 시작: 주문 → 결제 시도 → 수량별 할인 갱신. 승인 결과: 주문 → 결제 시도 → 상태·쿠폰 outbox·주문 사건 기록 → 장바구니 갱신. 거절 결과: 주문을 PENDING으로 되돌리고 시도 해제와 사건을 기록. | `ConfirmPaymentServiceIT`, 주문 생성과 결제 반영의 동시 실행 |
-| `CancelOrderService` | 첫 트랜잭션: 주문 → PG 취소 의도 기록. 둘째: 주문 재잠금 → 취소 기록 조회·PG 호출·완료 기록 → 수량 갱신 → 상품 재고 복구(ID 순) → 마지막 수량이면 결제 시도·쿠폰 복원 outbox 갱신 → 주문 사건 기록. | `CancelOrderServiceIT`, 실패 후 재시도와 동시 실행 |
+| `CancelOrderService` | 첫 트랜잭션: 주문 → PG 취소 의도 기록. 둘째: 주문 재잠금 → 활성 수량 다시 선정 → 취소 기록 조회·PG 호출·완료 기록 → 수량 행 취소와 주문의 취소 카운터(`canceled_unit_count`·`canceled_amount`) 증가를 한 호출로 → 상품 재고 복구(ID 순) → 마지막 수량이면 결제 시도·쿠폰 복원 outbox 갱신 → 주문 사건 기록. 카운터는 DB에 커밋된 취소 수량 행만 세므로 PG 성공 뒤 DB가 롤백되면 함께 롤백됩니다. | `CancelOrderServiceIT`(부분·전체·환불액 0 수량·PG 성공 뒤 DB 롤백과 재시도·같은 주문 동시 취소) |
+| `CancelHeldOrdersService` | 첫 트랜잭션: 보류 주문 → PG 취소 의도 기록. 둘째: 주문 재잠금 → PG 취소 → 남은 활성 수량의 재고 복구(ID 순) → 수량 행 취소와 카운터 증가 → 주문 CANCELED 전이 → 결제 시도 해제·쿠폰 해제 outbox → 주문 사건 기록. 만료·대체(`OrderExpiryHandler`)는 수량 행을 취소하지 않으므로 카운터를 0으로 둡니다. | `CancelHeldOrdersServiceIT` |
 
 잠금·이벤트 경계를 바꾸면 같은 행을 만지는 두 흐름을 함께 실행해 결과와 롤백을 확인합니다. 주문 서비스의 대사·만료·보류 취소·사건 정리 배치는 MySQL `GET_LOCK`을 쓰고, 릴레이는 여러 인스턴스가 임대로 작업을 나눕니다.
 
