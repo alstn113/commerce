@@ -454,6 +454,109 @@ class PlaceOrderServiceIT : AbstractIntegrationTest() {
         getOrderService(OrderQuery(orderId = orderId)).totalAmount shouldBe 30_000L
     }
 
+    @Test
+    fun `관리자가 이름과 가격을 함께 바꾸면 품목 이름과 대표 이름과 가격이 모두 새 값이다`() {
+        val productId = product(price = 10_000, name = "옛 이름")
+        addCartItemService(
+            AddCartItemCommand(
+                userId = 1,
+                productId = productId,
+                quantity = 2,
+            ),
+        )
+        val changing = CountDownLatch(1)
+        val commit = CountDownLatch(1)
+        val pool = Executors.newFixedThreadPool(2)
+        val changed = pool.submit<Unit> {
+            transactionTemplate.execute {
+                changeProductService(
+                    ChangeProductCommand(
+                        productId = productId,
+                        name = "새 이름",
+                        price = 15_000,
+                    ),
+                )
+                changing.countDown()
+                commit.await()
+            }
+        }
+        changing.await()
+        val placing = pool.submit<Long> { placeOrderService(PlaceOrderCommand(userId = 1)) }
+        eventually(10_000) { (lockWaiters("products") > 0) shouldBe true }
+        commit.countDown()
+
+        changed.get(30, TimeUnit.SECONDS)
+        val orderId = placing.get(30, TimeUnit.SECONDS)
+        pool.shutdown()
+
+        val order = getOrderService(OrderQuery(orderId = orderId))
+        order.totalAmount shouldBe 30_000L
+        order.items.single().productName shouldBe "새 이름"
+        order.items.single().unitPrice shouldBe 15_000L
+        listedOrder(orderId).representativeName shouldBe "새 이름"
+    }
+
+    @Test
+    fun `대체 주문도 주문 시점의 이름을 새로 확정하고 옛 주문의 이름은 그대로다`() {
+        val productId = product(price = 10_000, name = "처음 이름")
+        val firstOrderId = orderOf(1, productId to 1)
+        changeProductService(
+            ChangeProductCommand(
+                productId = productId,
+                name = "바뀐 이름",
+            ),
+        )
+
+        val secondOrderId = orderOf(1, productId to 1)
+
+        orderStatus(firstOrderId) shouldBe "EXPIRED"
+        getOrderService(OrderQuery(orderId = firstOrderId)).items.single().productName shouldBe "처음 이름"
+        getOrderService(OrderQuery(orderId = secondOrderId)).items.single().productName shouldBe "바뀐 이름"
+        listedOrder(firstOrderId).representativeName shouldBe "처음 이름"
+        listedOrder(secondOrderId).representativeName shouldBe "바뀐 이름"
+    }
+
+    @Test
+    fun `상품 잠금을 기다리는 사이 판매중지되면 새 주문도 기존 주문의 대체도 함께 롤백된다`() {
+        val productId = product(price = 10_000, stock = 5)
+        val firstOrderId = orderOf(1, productId to 1)
+        addCartItemService(
+            AddCartItemCommand(
+                userId = 1,
+                productId = productId,
+                quantity = 1,
+            ),
+        )
+        val suspending = CountDownLatch(1)
+        val commit = CountDownLatch(1)
+        val pool = Executors.newFixedThreadPool(2)
+        val suspended = pool.submit<Unit> {
+            transactionTemplate.execute {
+                changeProductService(
+                    ChangeProductCommand(
+                        productId = productId,
+                        status = ProductStatus.SUSPENDED,
+                    ),
+                )
+                suspending.countDown()
+                commit.await()
+            }
+        }
+        suspending.await()
+        val placing = pool.submit<Long> { placeOrderService(PlaceOrderCommand(userId = 1)) }
+        eventually(10_000) { (lockWaiters("products") > 0) shouldBe true }
+        commit.countDown()
+
+        suspended.get(30, TimeUnit.SECONDS)
+        val placingFailure = runCatching { placing.get(30, TimeUnit.SECONDS) }.exceptionOrNull()
+        pool.shutdown()
+
+        placingFailure?.cause?.javaClass shouldBe OutOfStockException::class.java
+        orderStatus(firstOrderId) shouldBe "PENDING"
+        orderPage(userId = 1).items.map { item -> item.orderId } shouldBe listOf(firstOrderId)
+        stock(productId) shouldBe 4
+    }
+
     private fun cartQuantities(): List<Pair<Long, Int>> {
         return getCartService(CartQuery(userId = 1)).map { line -> line.productId to line.quantity }
     }

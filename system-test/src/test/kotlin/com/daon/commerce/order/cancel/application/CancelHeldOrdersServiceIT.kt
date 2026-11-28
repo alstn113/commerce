@@ -134,6 +134,45 @@ class CancelHeldOrdersServiceIT : AbstractIntegrationTest() {
         fakeTossPayments.canceledAmount(attemptId) shouldBe 17_000L
     }
 
+    @Test
+    fun `보류 취소는 남은 수량까지 카운터에 더해 전체와 같게 한다`() {
+        val userCouponId = issued(
+            templateId = template(value = 3_000),
+            userId = 1,
+        )
+        val orderId = orderOf(1, product(10_000) to 3)
+        faultyCouponCommandPublisher.fail(CouponCommandType.CONFIRM)
+        pay(
+            orderId = orderId,
+            userId = 1,
+            userCouponId = userCouponId,
+        )
+        relayAll()
+        cancelOrderService(
+            CancelOrderCommand(
+                orderId = orderId,
+                userId = 1,
+                quantities = mapOf(units(orderId).first().itemId to 1),
+                fault = CancelFault.CUSTOMER,
+            ),
+        ) shouldBe 9_000L
+        listedOrder(orderId).canceledUnitCount shouldBe 1
+        listedOrder(orderId).canceledAmount shouldBe 9_000L
+        replaceConfirmDiscount(1)
+        TestClock.advance(Duration.ofMinutes(1))
+        relayAll()
+        orderStatus(orderId) shouldBe "HOLD"
+        listedOrder(orderId).canceledUnitCount shouldBe 1
+
+        cancelHeldOrdersService()
+
+        val listed = listedOrder(orderId)
+        listed.status shouldBe "CANCELED"
+        listed.canceledUnitCount shouldBe 3
+        listed.canceledAmount shouldBe 27_000L
+        listed.paidAmount shouldBe 27_000L
+    }
+
     private fun replaceConfirmDiscount(discountAmount: Long) {
         orderDatabase
             .sql("UPDATE coupon_commands SET payload = ? WHERE command = 'confirm'")

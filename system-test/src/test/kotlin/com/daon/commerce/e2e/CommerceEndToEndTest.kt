@@ -214,6 +214,41 @@ class CommerceEndToEndTest {
         gateway.get("/internal/products?ids=$productId").status shouldBe 404
     }
 
+    @Suppress("UNCHECKED_CAST")
+    private fun listedOrderIds(response: HttpResult): List<Long> {
+        val items = response.map["items"] as List<Map<String, Any?>>
+        return items.map { item -> (item["orderId"] as Number).toLong() }
+    }
+
+    @Test
+    fun `앞문으로 내 주문 목록을 읽으면 다른 사용자의 before와 userId와 위조 헤더를 보내도 토큰 소유자의 주문만 보인다`() {
+        val buyerId = newUser()
+        val strangerId = newUser()
+        val productId = product(price = 12_000, stock = 10)
+        val buyerOrderId = orderIdOf(placeOrder(userId = buyerId, productId = productId, quantity = 2))
+        val strangerOrderId = orderIdOf(placeOrder(userId = strangerId, productId = productId, quantity = 1))
+
+        val own = clientOf(buyerId).get("/orders")
+        own.status shouldBe 200
+        listedOrderIds(own) shouldBe listOf(buyerOrderId)
+        val item = (own.map["items"] as List<*>).single() as Map<*, *>
+        item["status"] shouldBe "PENDING"
+        item["totalAmount"] shouldBe 24_000
+        item["itemCount"] shouldBe 1
+        item["representativeName"] shouldBe "10"
+        own.map["nextBefore"] shouldBe null
+
+        val probing = clientOf(buyerId)
+            .withHeader("X-User-Id", strangerId.toString())
+            .get("/orders?before=${strangerOrderId + 1}&userId=$strangerId&size=50")
+        probing.status shouldBe 200
+        listedOrderIds(probing) shouldBe listOf(buyerOrderId)
+        listedOrderIds(clientOf(strangerId).get("/orders")) shouldBe listOf(strangerOrderId)
+        gateway.get("/orders").status shouldBe 401
+        gateway.get("/orders?size=0").status shouldBe 401
+        clientOf(buyerId).get("/orders?size=0").map["code"] shouldBe "INVALID_ORDER_LIST_QUERY"
+    }
+
     @Test
     fun `결제한 주문을 취소하면 환불·재고·쿠폰 복원·취소 알림까지 끝난다`() {
         val userId = newUser()

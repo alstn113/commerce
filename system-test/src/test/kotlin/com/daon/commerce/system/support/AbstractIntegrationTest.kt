@@ -12,11 +12,16 @@ import com.daon.commerce.order.cart.application.dto.AddCartItemCommand
 import com.daon.commerce.order.config.UsageKafkaConfig
 import com.daon.commerce.order.ordering.application.ExpireUnpaidOrdersService
 import com.daon.commerce.order.ordering.application.GetOrderService
+import com.daon.commerce.order.ordering.application.ListOrdersService
 import com.daon.commerce.order.ordering.application.PlaceOrderService
+import com.daon.commerce.order.ordering.application.dto.ListOrdersQuery
+import com.daon.commerce.order.ordering.application.dto.OrderListItemResult
+import com.daon.commerce.order.ordering.application.dto.OrderPageResult
 import com.daon.commerce.order.ordering.application.dto.OrderQuery
 import com.daon.commerce.order.ordering.application.dto.OrderUnitResult
 import com.daon.commerce.order.ordering.application.dto.PaymentAttemptResult
 import com.daon.commerce.order.ordering.application.dto.PlaceOrderCommand
+import com.daon.commerce.order.ordering.domain.OrderStatus
 import com.daon.commerce.order.outbox.application.RelayOrderEventsService
 import com.daon.commerce.order.outbox.infra.coupon.RestCouponClient
 import com.daon.commerce.order.payment.application.ConfirmPaymentService
@@ -83,6 +88,8 @@ abstract class AbstractIntegrationTest {
     @Autowired lateinit var placeOrderService: PlaceOrderService
 
     @Autowired lateinit var getOrderService: GetOrderService
+
+    @Autowired lateinit var listOrdersService: ListOrdersService
 
     @Autowired lateinit var expireUnpaidOrdersService: ExpireUnpaidOrdersService
 
@@ -219,6 +226,29 @@ abstract class AbstractIntegrationTest {
             )
         }
         return placeOrderService(PlaceOrderCommand(userId = userId))
+    }
+
+    fun orderPage(
+        userId: Long,
+        before: Long? = null,
+        size: Int = 20,
+        status: OrderStatus? = null,
+    ): OrderPageResult {
+        return listOrdersService(
+            ListOrdersQuery(
+                userId = userId,
+                before = before,
+                size = size,
+                status = status,
+            ),
+        )
+    }
+
+    fun listedOrder(orderId: Long, userId: Long = 1): OrderListItemResult {
+        return orderPage(
+            userId = userId,
+            size = ListOrdersQuery.MAX_SIZE,
+        ).items.single { item -> item.orderId == orderId }
     }
 
     fun template(

@@ -2,6 +2,7 @@ package com.daon.commerce.order.cancel.application
 
 import com.daon.commerce.order.cancel.application.dto.CancelOrderCommand
 import com.daon.commerce.order.cancel.application.exception.CancelNeedsReviewException
+import com.daon.commerce.order.cancel.application.exception.OrderNotCancelableException
 import com.daon.commerce.order.common.domain.CancelFault
 import com.daon.commerce.order.ordering.application.dto.OrderQuery
 import com.daon.commerce.system.support.AbstractIntegrationTest
@@ -305,6 +306,141 @@ class CancelOrderServiceIT : AbstractIntegrationTest() {
         start.countDown()
         jobs.map { job -> job.get(60, TimeUnit.SECONDS) } shouldBe List(orderIds.size) { 1_000L }
         pool.shutdown()
+    }
+
+    @Test
+    fun `부분 취소는 취소한 수량 행 수와 안분 금액을 올리고 전부 취소하면 전체와 같다`() {
+        val bigProductId = product(101)
+        val smallProductId = product(1)
+        val userCouponId = issued(
+            templateId = template(type = "RATE", value = 50, min = 0),
+            userId = 1,
+        )
+        val (orderId, _) = paidOrder(userCouponId, bigProductId to 3, smallProductId to 1)
+        val bigItemId = units(orderId).first().itemId
+        listedOrder(orderId).canceledUnitCount shouldBe 0
+        listedOrder(orderId).canceledAmount shouldBe 0L
+
+        cancelOrderService(
+            CancelOrderCommand(
+                orderId = orderId,
+                userId = 1,
+                quantities = mapOf(bigItemId to 1),
+                fault = CancelFault.CUSTOMER,
+            ),
+        ) shouldBe 51L
+        val partial = listedOrder(orderId)
+        partial.status shouldBe "PAID"
+        partial.canceledUnitCount shouldBe 1
+        partial.canceledAmount shouldBe 51L
+
+        cancelAll(orderId = orderId, fault = CancelFault.CUSTOMER) shouldBe 101L
+        val canceled = listedOrder(orderId)
+        canceled.status shouldBe "CANCELED"
+        canceled.canceledUnitCount shouldBe 4
+        canceled.canceledAmount shouldBe 152L
+        canceled.paidAmount shouldBe 152L
+        canceled.itemCount shouldBe 2
+    }
+
+    @Test
+    fun `환불액이 0인 수량도 취소한 개수에 들어가고 금액에는 0을 더한다`() {
+        val bigProductId = product(1_000)
+        val freeProductId = product(1)
+        val userCouponId = issued(
+            templateId = template(value = 1_000, min = 0),
+            userId = 1,
+        )
+        val (orderId, _) = paidOrder(userCouponId, bigProductId to 1, freeProductId to 1)
+        val orderUnits = units(orderId)
+        orderUnits.map { unit -> unit.paid } shouldBe listOf(1L, 0L)
+
+        cancelOrderService(
+            CancelOrderCommand(
+                orderId = orderId,
+                userId = 1,
+                quantities = mapOf(orderUnits.last().itemId to 1),
+                fault = CancelFault.CUSTOMER,
+            ),
+        ) shouldBe 0L
+
+        val listed = listedOrder(orderId)
+        listed.status shouldBe "PAID"
+        listed.canceledUnitCount shouldBe 1
+        listed.canceledAmount shouldBe 0L
+        listed.paidAmount shouldBe 1L
+    }
+
+    @Test
+    fun `PG가 환불한 뒤 DB가 롤백되면 카운터는 그대로이고 같은 키로 다시 취소해야 한 번만 오른다`() {
+        val orderId = orderOf(1, product(1_000) to 3)
+        val attemptId = pay(
+            orderId = orderId,
+            userId = 1,
+        ).attemptId!!
+        val itemId = units(orderId).first().itemId
+        orderDatabase
+            .sql(
+                """
+                CREATE TRIGGER fail_cancel_events BEFORE INSERT ON order_events
+                FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'forced rollback'
+                """.trimIndent(),
+            ).update()
+        try {
+            shouldThrow<RuntimeException> {
+                cancelOrderService(
+                    CancelOrderCommand(
+                        orderId = orderId,
+                        userId = 1,
+                        quantities = mapOf(itemId to 2),
+                        fault = CancelFault.CUSTOMER,
+                    ),
+                )
+            }
+        } finally {
+            orderDatabase.sql("DROP TRIGGER fail_cancel_events").update()
+        }
+
+        fakeTossPayments.canceledAmount(attemptId) shouldBe 2_000L
+        orderStatus(orderId) shouldBe "PAID"
+        units(orderId).count { unit -> unit.canceled } shouldBe 0
+        listedOrder(orderId).canceledUnitCount shouldBe 0
+        listedOrder(orderId).canceledAmount shouldBe 0L
+
+        cancelOrderService(
+            CancelOrderCommand(
+                orderId = orderId,
+                userId = 1,
+                quantities = mapOf(itemId to 2),
+                fault = CancelFault.CUSTOMER,
+            ),
+        ) shouldBe 2_000L
+        fakeTossPayments.canceledAmount(attemptId) shouldBe 2_000L
+        listedOrder(orderId).canceledUnitCount shouldBe 2
+        listedOrder(orderId).canceledAmount shouldBe 2_000L
+    }
+
+    @Test
+    fun `같은 주문을 동시에 전부 취소하면 하나만 이기고 카운터는 한 번만 오른다`() {
+        val orderId = orderOf(1, product(1_000) to 3)
+        val attemptId = pay(
+            orderId = orderId,
+            userId = 1,
+        ).attemptId!!
+
+        val results = concurrently(4) {
+            runCatching { cancelAll(orderId = orderId, fault = CancelFault.CUSTOMER) }
+        }
+
+        results.count { result -> result.isSuccess } shouldBe 1
+        results.mapNotNull { result -> result.exceptionOrNull() }.forEach { failure ->
+            failure.javaClass shouldBe OrderNotCancelableException::class.java
+        }
+        fakeTossPayments.canceledAmount(attemptId) shouldBe 3_000L
+        val listed = listedOrder(orderId)
+        listed.status shouldBe "CANCELED"
+        listed.canceledUnitCount shouldBe 3
+        listed.canceledAmount shouldBe 3_000L
     }
 
     private fun cancelAll(orderId: Long, fault: CancelFault): Long {
