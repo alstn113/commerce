@@ -14,6 +14,7 @@ import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import tools.jackson.module.kotlin.jacksonObjectMapper
+import java.sql.SQLException
 import java.time.Duration
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -386,7 +387,7 @@ class CancelOrderServiceIT : AbstractIntegrationTest() {
                 FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'forced rollback'
                 """.trimIndent(),
             ).update()
-        try {
+        val failure = try {
             shouldThrow<RuntimeException> {
                 cancelOrderService(
                     CancelOrderCommand(
@@ -400,6 +401,10 @@ class CancelOrderServiceIT : AbstractIntegrationTest() {
         } finally {
             orderDatabase.sql("DROP TRIGGER fail_cancel_events").update()
         }
+        generateSequence<Throwable>(failure) { cause -> cause.cause }
+            .filterIsInstance<SQLException>()
+            .any { cause -> cause.sqlState == "45000" && cause.message?.contains("forced rollback") == true } shouldBe
+            true
 
         fakeTossPayments.canceledAmount(attemptId) shouldBe 2_000L
         orderStatus(orderId) shouldBe "PAID"
@@ -416,8 +421,10 @@ class CancelOrderServiceIT : AbstractIntegrationTest() {
             ),
         ) shouldBe 2_000L
         fakeTossPayments.canceledAmount(attemptId) shouldBe 2_000L
-        listedOrder(orderId).canceledUnitCount shouldBe 2
-        listedOrder(orderId).canceledAmount shouldBe 2_000L
+        val canceledUnits = units(orderId).filter { unit -> unit.canceled }
+        canceledUnits.size shouldBe 2
+        listedOrder(orderId).canceledUnitCount shouldBe canceledUnits.size
+        listedOrder(orderId).canceledAmount shouldBe canceledUnits.sumOf { unit -> unit.paid }
     }
 
     @Test

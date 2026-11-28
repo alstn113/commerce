@@ -26,6 +26,7 @@ class OrderListExplainIT : AbstractIntegrationTest() {
     private data class Scenario(
         val label: String,
         val userId: Long,
+        val expectedReturned: Int,
         val before: Long? = null,
         val status: OrderStatus? = null,
     )
@@ -143,7 +144,10 @@ class OrderListExplainIT : AbstractIntegrationTest() {
                 status = scenario.status,
             )
         }
-        return measure(label = scenario.label, sql = sql)
+        return measure(label = scenario.label, sql = sql).also { measured ->
+            measured.plan.key shouldBe if (scenario.status == null) USER_ID_ID_INDEX else USER_ID_STATUS_INDEX
+            measured.returnedRows shouldBe scenario.expectedReturned
+        }
     }
 
     private fun writeReport(name: String) {
@@ -159,6 +163,93 @@ class OrderListExplainIT : AbstractIntegrationTest() {
         }
     }
 
+    private fun unfilteredScenarios(evenOldest: Long, deep: Long): List<Scenario> {
+        return listOf(
+            Scenario(label = "① 상태 없음, 첫 쪽(사용자 1)", userId = EVEN_USER, expectedReturned = FULL_PAGE),
+            Scenario(
+                label = "① 상태 없음, 깊은 쪽(사용자 1)",
+                userId = EVEN_USER,
+                expectedReturned = FULL_PAGE,
+                before = deep,
+            ),
+            Scenario(
+                label = "① 상태 없음, 빈 쪽(사용자 1)",
+                userId = EVEN_USER,
+                expectedReturned = 0,
+                before = evenOldest,
+            ),
+        )
+    }
+
+    private fun paidScenarios(evenOldest: Long, deep: Long): List<Scenario> {
+        return listOf(
+            Scenario(
+                label = "② PAID, 첫 쪽(사용자 1)",
+                userId = EVEN_USER,
+                expectedReturned = FULL_PAGE,
+                status = OrderStatus.PAID,
+            ),
+            Scenario(
+                label = "② PAID, 깊은 쪽(사용자 1)",
+                userId = EVEN_USER,
+                expectedReturned = FULL_PAGE,
+                before = deep,
+                status = OrderStatus.PAID,
+            ),
+            Scenario(
+                label = "② PAID, 빈 쪽(사용자 1)",
+                userId = EVEN_USER,
+                expectedReturned = 0,
+                before = evenOldest,
+                status = OrderStatus.PAID,
+            ),
+        )
+    }
+
+    private fun rareStatusScenarios(evenOldest: Long, clusteredOldest: Long, deep: Long): List<Scenario> {
+        return listOf(
+            Scenario(
+                label = "② HOLD 고르게, 첫 쪽(사용자 1)",
+                userId = EVEN_USER,
+                expectedReturned = FULL_PAGE,
+                status = OrderStatus.HOLD,
+            ),
+            Scenario(
+                label = "② HOLD 고르게, 깊은 쪽(사용자 1)",
+                userId = EVEN_USER,
+                expectedReturned = HOLD_IN_DEEP_RANGE,
+                before = deep,
+                status = OrderStatus.HOLD,
+            ),
+            Scenario(
+                label = "② HOLD 고르게, 빈 쪽(사용자 1)",
+                userId = EVEN_USER,
+                expectedReturned = 0,
+                before = evenOldest,
+                status = OrderStatus.HOLD,
+            ),
+            Scenario(
+                label = "② HOLD 오래된 ID에 몰림, 첫 쪽(사용자 2)",
+                userId = CLUSTERED_USER,
+                expectedReturned = FULL_PAGE,
+                status = OrderStatus.HOLD,
+            ),
+            Scenario(
+                label = "② HOLD 오래된 ID에 몰림, 빈 쪽(사용자 2)",
+                userId = CLUSTERED_USER,
+                expectedReturned = 0,
+                before = clusteredOldest,
+                status = OrderStatus.HOLD,
+            ),
+            Scenario(
+                label = "② PENDING 없음, 빈 쪽(사용자 2)",
+                userId = CLUSTERED_USER,
+                expectedReturned = 0,
+                status = OrderStatus.PENDING,
+            ),
+        )
+    }
+
     @Test
     fun `목록 쿼리는 filesort 없이 반환한 행 수만큼만 읽는다`() {
         seed()
@@ -168,41 +259,40 @@ class OrderListExplainIT : AbstractIntegrationTest() {
         val clusteredOldest = minIdOf(CLUSTERED_USER)
         val deep = evenOldest + DEEP_OFFSET
 
-        val unfiltered = listOf(
-            Scenario(label = "① 상태 없음, 첫 쪽(사용자 1)", userId = EVEN_USER),
-            Scenario(label = "① 상태 없음, 깊은 쪽(사용자 1)", userId = EVEN_USER, before = deep),
-            Scenario(label = "① 상태 없음, 빈 쪽(사용자 1)", userId = EVEN_USER, before = evenOldest),
-        ).map { scenario -> page(scenario) }
-        val filtered = listOf(
-            Scenario(label = "② PAID, 첫 쪽(사용자 1)", userId = EVEN_USER, status = OrderStatus.PAID),
-            Scenario(label = "② PAID, 깊은 쪽(사용자 1)", userId = EVEN_USER, before = deep, status = OrderStatus.PAID),
-            Scenario(label = "② PAID, 빈 쪽(사용자 1)", userId = EVEN_USER, before = evenOldest, status = OrderStatus.PAID),
-            Scenario(label = "② HOLD 고르게, 첫 쪽(사용자 1)", userId = EVEN_USER, status = OrderStatus.HOLD),
-            Scenario(label = "② HOLD 고르게, 깊은 쪽(사용자 1)", userId = EVEN_USER, before = deep, status = OrderStatus.HOLD),
-            Scenario(
-                label = "② HOLD 고르게, 빈 쪽(사용자 1)",
-                userId = EVEN_USER,
-                before = evenOldest,
-                status = OrderStatus.HOLD,
-            ),
-            Scenario(label = "② HOLD 오래된 ID에 몰림, 첫 쪽(사용자 2)", userId = CLUSTERED_USER, status = OrderStatus.HOLD),
-            Scenario(
-                label = "② HOLD 오래된 ID에 몰림, 빈 쪽(사용자 2)",
-                userId = CLUSTERED_USER,
-                before = clusteredOldest,
-                status = OrderStatus.HOLD,
-            ),
-            Scenario(label = "② PENDING 없음, 빈 쪽(사용자 2)", userId = CLUSTERED_USER, status = OrderStatus.PENDING),
-        ).map { scenario -> page(scenario) }
+        val unfiltered = unfilteredScenarios(evenOldest = evenOldest, deep = deep).map { scenario -> page(scenario) }
+        val filtered = (
+            paidScenarios(evenOldest = evenOldest, deep = deep) +
+                rareStatusScenarios(evenOldest = evenOldest, clusteredOldest = clusteredOldest, deep = deep)
+            ).map { scenario -> page(scenario) }
         val rowsSql = generatedSelect(including = "%from orders%", excluding = "%force index%") {
             orderPage(userId = EVEN_USER, size = PAGE_SIZE)
         }
-        measure(label = "행 읽기(위 쪽의 PK 조회)", sql = rowsSql)
+        val rows = measure(label = "행 읽기(위 쪽의 PK 조회)", sql = rowsSql)
         writeReport("order-list-explain.md")
 
+        rows.plan.key shouldBe "PRIMARY"
+        rows.returnedRows shouldBe FULL_PAGE
+        (rows.accessedRows <= FULL_PAGE) shouldBe true
+
         unfiltered.forEach { measure -> measure.shouldReadOnlyWhatItReturns(1) }
-        unfiltered.first().returnedRows shouldBe PAGE_SIZE + 1
         filtered.forEach { measure -> measure.shouldReadOnlyWhatItReturns(2) }
+    }
+
+    @Test
+    fun `목록의 두 SQL 모두 토큰 소유자 조건을 건다`() {
+        val productId = product(1_000)
+        orderOf(OWNER, productId to 1)
+        orderOf(STRANGER, productId to 1)
+        val idSql = generatedSelect(including = "%force index%") {
+            orderPage(userId = OWNER, size = PAGE_SIZE, status = OrderStatus.PENDING)
+        }
+        val rowsSql = generatedSelect(including = "%from orders%", excluding = "%force index%") {
+            orderPage(userId = OWNER, size = PAGE_SIZE)
+        }
+
+        val ownerCondition = Regex("user_id\\s*=\\s*$OWNER\\b")
+        ownerCondition.containsMatchIn(idSql) shouldBe true
+        ownerCondition.containsMatchIn(rowsSql) shouldBe true
     }
 
     @Test
@@ -250,5 +340,11 @@ class OrderListExplainIT : AbstractIntegrationTest() {
         private const val DEEP_OFFSET = 1_000L
         private const val EMPTY_PAGE_LIMIT = 10L
         private const val EXPIRY_LIMIT = 500
+        private const val FULL_PAGE = PAGE_SIZE + 1
+        private const val HOLD_IN_DEEP_RANGE = 10
+        private const val OWNER = 7L
+        private const val STRANGER = 8L
+        private const val USER_ID_ID_INDEX = "idx_orders_user_id_id"
+        private const val USER_ID_STATUS_INDEX = "idx_orders_user_id_status"
     }
 }

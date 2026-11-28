@@ -247,6 +247,7 @@ configureByTypeHaving("systemtest") {
         "testImplementation"(catalog.spring.boot.starter.test)
         "testImplementation"(catalog.spring.boot.starter.webmvc)
         "testImplementation"(catalog.spring.boot.starter.jdbc)
+        "testImplementation"(catalog.spring.boot.starter.data.jpa)
         "testImplementation"(catalog.spring.boot.starter.kafka)
         "testImplementation"(catalog.spring.boot.starter.data.redis)
         "testImplementation"(catalog.jackson.module.kotlin)

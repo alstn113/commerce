@@ -13,6 +13,13 @@ class LogCapture(loggerType: Class<*>) : AutoCloseable {
         logger.addAppender(listAppender)
     }
 
+    val infos: List<String>
+        get() {
+            return appender.list
+                .filter { event -> event.level == Level.INFO }
+                .map { event -> event.formattedMessage }
+        }
+
     val warnings: List<String>
         get() {
             return appender.list

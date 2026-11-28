@@ -477,17 +477,20 @@ class PlaceOrderServiceIT : AbstractIntegrationTest() {
                     ),
                 )
                 changing.countDown()
-                commit.await()
+                commit.await(30, TimeUnit.SECONDS)
             }
         }
         changing.await()
         val placing = pool.submit<Long> { placeOrderService(PlaceOrderCommand(userId = 1)) }
-        eventually(10_000) { (lockWaiters("products") > 0) shouldBe true }
-        commit.countDown()
-
-        changed.get(30, TimeUnit.SECONDS)
-        val orderId = placing.get(30, TimeUnit.SECONDS)
-        pool.shutdown()
+        val orderId = try {
+            eventually(10_000) { (lockWaiters("products") > 0) shouldBe true }
+            commit.countDown()
+            changed.get(30, TimeUnit.SECONDS)
+            placing.get(30, TimeUnit.SECONDS)
+        } finally {
+            commit.countDown()
+            pool.shutdownNow()
+        }
 
         val order = getOrderService(OrderQuery(orderId = orderId))
         order.totalAmount shouldBe 30_000L
@@ -539,17 +542,20 @@ class PlaceOrderServiceIT : AbstractIntegrationTest() {
                     ),
                 )
                 suspending.countDown()
-                commit.await()
+                commit.await(30, TimeUnit.SECONDS)
             }
         }
         suspending.await()
         val placing = pool.submit<Long> { placeOrderService(PlaceOrderCommand(userId = 1)) }
-        eventually(10_000) { (lockWaiters("products") > 0) shouldBe true }
-        commit.countDown()
-
-        suspended.get(30, TimeUnit.SECONDS)
-        val placingFailure = runCatching { placing.get(30, TimeUnit.SECONDS) }.exceptionOrNull()
-        pool.shutdown()
+        val placingFailure = try {
+            eventually(10_000) { (lockWaiters("products") > 0) shouldBe true }
+            commit.countDown()
+            suspended.get(30, TimeUnit.SECONDS)
+            runCatching { placing.get(30, TimeUnit.SECONDS) }.exceptionOrNull()
+        } finally {
+            commit.countDown()
+            pool.shutdownNow()
+        }
 
         placingFailure?.cause?.javaClass shouldBe OutOfStockException::class.java
         orderStatus(firstOrderId) shouldBe "PENDING"

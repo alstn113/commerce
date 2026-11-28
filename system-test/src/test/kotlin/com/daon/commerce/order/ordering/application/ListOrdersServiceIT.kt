@@ -9,11 +9,14 @@ import com.daon.commerce.order.payment.application.dto.PreparePaymentCommand
 import com.daon.commerce.order.product.application.dto.ChangeProductCommand
 import com.daon.commerce.system.support.AbstractIntegrationTest
 import com.daon.commerce.system.support.FaultyTossPayments.Fault
+import com.daon.commerce.system.support.SqlInterceptor
 import com.daon.commerce.system.support.TestClock
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import java.time.Duration
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 class ListOrdersServiceIT : AbstractIntegrationTest() {
     private fun ordersOf(userId: Long, count: Int): List<Long> {
@@ -213,6 +216,52 @@ class ListOrdersServiceIT : AbstractIntegrationTest() {
             size = 5,
             status = OrderStatus.PAID,
         ) shouldContainExactly listOf(later, paidOrderIds[2], paidOrderIds[0])
+    }
+
+    @Test
+    fun `후보를 고른 뒤 행을 읽기 전에 취소가 커밋돼도 같은 스냅샷이라 응답 상태와 다음 커서가 일관된다`() {
+        val productId = product(1_000)
+        val paidOrderIds = (1..4).map {
+            val orderId = orderOf(1, productId to 1)
+            pay(
+                orderId = orderId,
+                userId = 1,
+            ).code shouldBe "PAID"
+            orderId
+        }
+        val pool = Executors.newSingleThreadExecutor()
+        SqlInterceptor.beforeNext(Regex(" in \\(")) {
+            pool.submit {
+                cancelOrderService(
+                    CancelOrderCommand(
+                        orderId = paidOrderIds[2],
+                        userId = 1,
+                        quantities = null,
+                        fault = CancelFault.CUSTOMER,
+                    ),
+                )
+            }.get(30, TimeUnit.SECONDS)
+        }
+
+        val page = orderPage(
+            userId = 1,
+            size = 2,
+            status = OrderStatus.PAID,
+        )
+        pool.shutdown()
+
+        listedOrder(paidOrderIds[2]).status shouldBe "CANCELED"
+        page.items.map { item -> item.orderId to item.status } shouldContainExactly listOf(
+            paidOrderIds[3] to "PAID",
+            paidOrderIds[2] to "PAID",
+        )
+        page.nextCursor shouldBe paidOrderIds[2]
+        idsOf(
+            userId = 1,
+            size = 5,
+            before = page.nextCursor,
+            status = OrderStatus.PAID,
+        ) shouldContainExactly listOf(paidOrderIds[1], paidOrderIds[0])
     }
 
     @Test

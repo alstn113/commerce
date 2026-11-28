@@ -1,12 +1,18 @@
 package com.daon.commerce.order.ordering.presentation
 
 import com.daon.commerce.order.ordering.application.dto.OrderQuery
+import com.daon.commerce.order.ordering.presentation.api.OrderController
 import com.daon.commerce.system.support.AbstractApiTest
+import com.daon.commerce.system.support.Env
 import com.daon.commerce.system.support.HttpResult
+import com.daon.commerce.system.support.LogCapture
 import com.daon.commerce.system.support.TestTokens
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import org.junit.jupiter.api.Test
+import java.sql.DriverManager
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -28,6 +34,17 @@ class OrderListControllerApiTest : AbstractApiTest() {
     private fun ordersOf(userId: Long, count: Int): List<Long> {
         val productId = product(1_000)
         return (1..count).map { orderOf(userId, productId to 1) }
+    }
+
+    private fun lockOrdersTable(block: () -> Unit) {
+        DriverManager.getConnection(Env.url("order_db"), "root", "root").use { connection ->
+            connection.createStatement().use { statement -> statement.execute("LOCK TABLES orders WRITE") }
+            try {
+                block()
+            } finally {
+                connection.createStatement().use { statement -> statement.execute("UNLOCK TABLES") }
+            }
+        }
     }
 
     @Test
@@ -74,13 +91,46 @@ class OrderListControllerApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `잘못된 쿼리를 거절하면 작업명과 사용자 ID와 틀린 필드 이름만 INFO로 남기고 입력 원문은 남기지 않는다`() {
+        LogCapture(OrderController::class.java).use { capture ->
+            orderApi.asUser(7).get("/orders?before=raw-input-zzz").status shouldBe 400
+            orderApi.asUser(7).get("/orders?size=999").status shouldBe 400
+
+            val (bindingFailure, rangeFailure) = capture.infos.filter { info -> info.contains("list-orders") }
+            bindingFailure shouldContain "userId=7"
+            bindingFailure shouldContain "invalidFields=[before]"
+            bindingFailure shouldNotContain "raw-input-zzz"
+            rangeFailure shouldContain "userId=7"
+            rangeFailure shouldContain "invalidFields=[size]"
+            rangeFailure shouldNotContain "999"
+        }
+    }
+
+    @Test
+    fun `조회가 기한을 넘기면 503과 ORDER_LIST_TIMEOUT을 주고 풀리면 다시 200이다`() {
+        ordersOf(userId = 1, count = 1)
+
+        lockOrdersTable {
+            val startedAt = System.nanoTime()
+            val response = orderApi.asUser(1).get("/orders")
+            val elapsed = Duration.ofNanos(System.nanoTime() - startedAt)
+
+            response.status shouldBe 503
+            response.map shouldBe mapOf("code" to "ORDER_LIST_TIMEOUT")
+            (elapsed < SHORTER_THAN_READ_TIMEOUT) shouldBe true
+        }
+
+        orderApi.asUser(1).get("/orders").status shouldBe 200
+    }
+
+    @Test
     fun `size를 생략하면 20개이고 1과 50은 허용한다`() {
-        val orderIds = ordersOf(userId = 1, count = 21)
+        val orderIds = ordersOf(userId = 1, count = 51)
 
         val byDefault = orderApi.asUser(1).get("/orders")
         byDefault.status shouldBe 200
         orderIdsOf(byDefault) shouldContainExactly orderIds.reversed().take(20)
-        nextBeforeOf(byDefault) shouldBe orderIds[1]
+        nextBeforeOf(byDefault) shouldBe orderIds[31]
 
         val smallest = orderApi.asUser(1).get("/orders?size=1")
         smallest.status shouldBe 200
@@ -89,24 +139,31 @@ class OrderListControllerApiTest : AbstractApiTest() {
 
         val largest = orderApi.asUser(1).get("/orders?size=50")
         largest.status shouldBe 200
-        orderIdsOf(largest) shouldContainExactly orderIds.reversed()
-        nextBeforeOf(largest) shouldBe null
+        orderIdsOf(largest) shouldContainExactly orderIds.reversed().take(50)
+        nextBeforeOf(largest) shouldBe orderIds[1]
     }
 
     @Test
     fun `nextBefore로 이어 읽으면 중복과 누락 없이 모두 읽는다`() {
         val orderIds = ordersOf(userId = 1, count = 5)
         val read = mutableListOf<Long>()
+        val cursors = mutableListOf<Long>()
         var before: Long? = null
         do {
+            (cursors.size < MAX_PAGES) shouldBe true
             val query = if (before == null) "size=2" else "size=2&before=$before"
             val page = orderApi.asUser(1).get("/orders?$query")
             page.status shouldBe 200
             read += orderIdsOf(page)
             before = nextBeforeOf(page)
+            before?.let { next ->
+                cursors.lastOrNull()?.let { previous -> (next < previous) shouldBe true }
+                cursors += next
+            }
         } while (before != null)
 
         read shouldContainExactly orderIds.reversed()
+        cursors.size shouldBe 2
     }
 
     @Test
@@ -244,5 +301,10 @@ class OrderListControllerApiTest : AbstractApiTest() {
         itemBody["unitPrice"] shouldBe 10_000
         itemBody["quantity"] shouldBe 2
         orderApi.asUser(2).get("/orders/$orderId").status shouldBe 404
+    }
+
+    companion object {
+        private const val MAX_PAGES = 5
+        private val SHORTER_THAN_READ_TIMEOUT = Duration.ofSeconds(5)
     }
 }

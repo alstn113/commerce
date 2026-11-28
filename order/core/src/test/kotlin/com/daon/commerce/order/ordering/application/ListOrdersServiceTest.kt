@@ -2,13 +2,16 @@ package com.daon.commerce.order.ordering.application
 
 import com.daon.commerce.order.ordering.application.dto.ListOrdersQuery
 import com.daon.commerce.order.ordering.application.dto.OrderListItemResult
+import com.daon.commerce.order.ordering.application.exception.OrderListTimeoutException
 import com.daon.commerce.order.ordering.application.port.OrderRepository
 import com.daon.commerce.order.ordering.domain.OrderStatus
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import org.springframework.dao.QueryTimeoutException
 import java.time.Instant
 
 class ListOrdersServiceTest :
@@ -60,6 +63,26 @@ class ListOrdersServiceTest :
                         limit = 3,
                     )
                 }
+            }
+
+            it("조회 기한을 넘기면 공개 코드를 가진 목록 시간 초과로 바꿔 던진다") {
+                val orderRepository = mockk<OrderRepository>()
+                val timeout = QueryTimeoutException("query timed out")
+                every { orderRepository.findPage(any(), any(), any(), any()) } throws timeout
+                val listOrdersService = ListOrdersService(orderRepository)
+
+                val failure = shouldThrow<OrderListTimeoutException> {
+                    listOrdersService(
+                        ListOrdersQuery(
+                            userId = 7,
+                            before = null,
+                            size = 20,
+                            status = null,
+                        ),
+                    )
+                }
+
+                failure.cause shouldBe timeout
             }
         }
     })

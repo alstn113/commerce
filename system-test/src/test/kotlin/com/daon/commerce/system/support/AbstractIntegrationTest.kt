@@ -68,7 +68,11 @@ import java.util.concurrent.atomic.AtomicLong
 @SpringBootTest(
     classes = [OrderApplication::class],
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    properties = ["spring.config.name=order", "commerce.jobs-enabled=false"],
+    properties = [
+        "spring.config.name=order",
+        "commerce.jobs-enabled=false",
+        "${SqlInterceptor.PROPERTY}=com.daon.commerce.system.support.SqlInterceptor",
+    ],
 )
 @Import(TestBeans::class)
 @ActiveProfiles(Env.TEST_PROFILE)
@@ -188,6 +192,7 @@ abstract class AbstractIntegrationTest {
         DataCleaner.clean(Env.userDatabase)
         Env.redis.execInContainer("redis-cli", "FLUSHALL")
         TestClock.reset()
+        SqlInterceptor.clear()
         faultyCouponClient.reset()
         faultyCouponCommandPublisher.reset()
         faultyUsageResultPublisher.reset()
