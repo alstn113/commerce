@@ -80,6 +80,35 @@ class CartControllerApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `수량 한도와 SKU 문제가 함께 있으면 POST와 PUT 모두 없는 SKU, 판매 불가, 한도 초과 순으로 답한다`() {
+        val created = productWithSkus(
+            skus = listOf(
+                NewSku(price = 1_000, stock = 5, firstOptionValue = "정상"),
+                NewSku(price = 1_000, stock = 5, firstOptionValue = "중지"),
+            ),
+            optionNames = listOf("옵션"),
+        )
+        val (fine, suspended) = created.skuIds
+        changeSkuService(
+            ChangeSkuCommand(productId = created.productId, skuId = suspended, status = SkuStatus.SUSPENDED),
+        )
+        val user = orderApi.asUser(1)
+        val overLimit = mapOf("quantity" to 101)
+
+        listOf(
+            user.post("/cart/items/987654", overLimit) to ("SKU_NOT_FOUND" to 404),
+            user.put("/cart/items/987654", overLimit) to ("SKU_NOT_FOUND" to 404),
+            user.post("/cart/items/$suspended", overLimit) to ("SKU_UNAVAILABLE" to 409),
+            user.put("/cart/items/$suspended", overLimit) to ("SKU_UNAVAILABLE" to 409),
+            user.post("/cart/items/$fine", overLimit) to ("CART_LIMIT_EXCEEDED" to 409),
+            user.put("/cart/items/$fine", overLimit) to ("CART_LIMIT_EXCEEDED" to 409),
+        ).forEach { (response, expected) ->
+            response.map["code"] shouldBe expected.first
+            response.status shouldBe expected.second
+        }
+    }
+
+    @Test
     fun `장바구니와 주문은 토큰 없이 쓸 수 없고 남의 장바구니는 보이지 않는다`() {
         val created = productWithSkus(skus = listOf(NewSku(price = 1_000, stock = 5)), optionNames = emptyList())
         val skuId = created.skuIds.single()

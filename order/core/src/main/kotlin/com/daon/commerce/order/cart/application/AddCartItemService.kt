@@ -15,12 +15,12 @@ class AddCartItemService(private val cartRepository: CartRepository, private val
     @Transactional
     operator fun invoke(command: AddCartItemCommand) {
         require(command.quantity > 0)
-        if (command.quantity > CartLimits.MAX_QUANTITY_PER_LINE) {
-            throw CartLimitExceededException()
-        }
         val sku = skuRepository.findAll(listOf(command.skuId)).singleOrNull() ?: throw SkuNotFoundException()
         if (!sku.isPurchasable) {
             throw SkuUnavailableException()
+        }
+        if (command.quantity > CartLimits.MAX_QUANTITY_PER_LINE) {
+            throw CartLimitExceededException()
         }
         cartRepository.lockOwner(command.userId)
         val quantities = cartRepository

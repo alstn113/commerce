@@ -24,12 +24,12 @@ class ChangeCartItemQuantityService(
             )
             return
         }
-        if (command.quantity > CartLimits.MAX_QUANTITY_PER_LINE) {
-            throw CartLimitExceededException()
-        }
         val sku = skuRepository.findAll(listOf(command.skuId)).singleOrNull() ?: throw SkuNotFoundException()
         if (!sku.isPurchasable) {
             throw SkuUnavailableException()
+        }
+        if (command.quantity > CartLimits.MAX_QUANTITY_PER_LINE) {
+            throw CartLimitExceededException()
         }
         cartRepository.lockOwner(command.userId)
         val quantities = cartRepository
