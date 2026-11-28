@@ -7,6 +7,7 @@ import com.daon.commerce.order.common.domain.CancelFault
 import com.daon.commerce.order.ordering.application.dto.OrderQuery
 import com.daon.commerce.system.support.AbstractIntegrationTest
 import com.daon.commerce.system.support.Env
+import com.daon.commerce.system.support.SqlInterceptor
 import com.daon.commerce.system.support.TestClock
 import com.daon.commerce.system.support.toTimestamp
 import io.kotest.assertions.throwables.shouldThrow
@@ -448,6 +449,74 @@ class CancelOrderServiceIT : AbstractIntegrationTest() {
         listed.status shouldBe "CANCELED"
         listed.canceledUnitCount shouldBe 3
         listed.canceledAmount shouldBe 3_000L
+    }
+
+    @Test
+    fun `계획한 수량 행 하나를 다른 취소가 먼저 가져가면 나머지만 환불하지 않고 PG 호출 전에 409로 끝낸다`() {
+        val redProductId = product(1_000)
+        val blueProductId = product(2_000)
+        val orderId = orderOf(1, redProductId to 1, blueProductId to 2)
+        val attemptId = pay(
+            orderId = orderId,
+            userId = 1,
+        ).attemptId!!
+        val redItemId = units(orderId).first().itemId
+        val blueItemId = units(orderId).last().itemId
+        val pool = Executors.newSingleThreadExecutor()
+        val orderRowLock = Regex("from orders .*for update", RegexOption.IGNORE_CASE)
+        // 왜: 첫 잠금은 의도 기록 트랜잭션이고 두 번째 잠금이 실행 트랜잭션이라, 그 사이에 다른 취소를 끝낸다.
+        SqlInterceptor.beforeNext(orderRowLock) {
+            SqlInterceptor.beforeNext(orderRowLock) {
+                pool.submit<Long> {
+                    cancelOrderService(
+                        CancelOrderCommand(
+                            orderId = orderId,
+                            userId = 1,
+                            quantities = mapOf(redItemId to 1),
+                            fault = CancelFault.CUSTOMER,
+                        ),
+                    )
+                }.get(30, TimeUnit.SECONDS) shouldBe 1_000L
+            }
+        }
+
+        shouldThrow<OrderNotCancelableException> {
+            cancelOrderService(
+                CancelOrderCommand(
+                    orderId = orderId,
+                    userId = 1,
+                    quantities = mapOf(redItemId to 1, blueItemId to 1),
+                    fault = CancelFault.CUSTOMER,
+                ),
+            )
+        }
+        pool.shutdown()
+
+        fakeTossPayments.canceledAmount(attemptId) shouldBe 1_000L
+        units(orderId).count { unit -> unit.canceled } shouldBe 1
+        skuStock(skuOf(redProductId)) shouldBe 100
+        skuStock(skuOf(blueProductId)) shouldBe 98
+        listedOrder(orderId).canceledUnitCount shouldBe 1
+        orderEventData(orderId = orderId, type = "ORDER_PARTIALLY_CANCELED").size shouldBe 1
+        orderDatabase
+            .sql("SELECT COUNT(*) FROM pg_cancel_requests WHERE completed_at IS NULL")
+            .query(Int::class.java)
+            .single() shouldBe 1
+
+        cancelOrderService(
+            CancelOrderCommand(
+                orderId = orderId,
+                userId = 1,
+                quantities = mapOf(blueItemId to 1),
+                fault = CancelFault.CUSTOMER,
+            ),
+        ) shouldBe 2_000L
+        fakeTossPayments.canceledAmount(attemptId) shouldBe 3_000L
+        skuStock(skuOf(blueProductId)) shouldBe 99
+        orderDatabase
+            .sql("SELECT COUNT(*) FROM pg_cancel_requests WHERE completed_at IS NULL")
+            .query(Int::class.java)
+            .single() shouldBe 0
     }
 
     private fun cancelAll(orderId: Long, fault: CancelFault): Long {

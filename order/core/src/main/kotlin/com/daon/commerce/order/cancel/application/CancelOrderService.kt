@@ -83,7 +83,7 @@ class CancelOrderService(
         ) ?: throw OrderNotCancelableException()
         val activeUnits = orderRepository.activeUnits(command.orderId)
         val chosenUnits = activeUnits.filter { unit -> unit.id in plannedUnitIds }
-        if (chosenUnits.isEmpty()) {
+        if (chosenUnits.size != plannedUnitIds.size) {
             throw OrderNotCancelableException()
         }
         chosenUnits
