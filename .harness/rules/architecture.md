@@ -36,7 +36,7 @@
 |---|---|
 | 단일 DB 작업은 Spring 프록시를 거쳐 호출되는 `@Transactional` 진입점에서 시작합니다. 같은 객체 안에서 직접 호출하면 프록시를 거치지 않습니다. | 리뷰, 롤백 통합 테스트 |
 | 중간 커밋이 필요한 결제 승인·릴레이는 `TransactionTemplate`으로 의도 기록 또는 임대 → 외부 호출 → 결과 기록을 나눕니다. 기본 `REQUIRED`는 바깥 트랜잭션에 참여하므로 흐름 전체를 감싸면 중간 커밋이 사라집니다. 흐름마다 경계 소유자, 전파, 격리 수준 전제, 롤백·재시도 단위를 명시합니다. | PG 호출 전 의도 커밋, 발송 중 DB 작업 종료, 결과 기록 실패 후 재시도를 통합 테스트로 확인 |
-| Handler는 호출자의 트랜잭션에 참여하는지 직접 여는지 선언합니다. `OrderExpiryHandler`·`AttemptReleaseHandler`는 호출자 경계에 참여하고 `PaymentResultHandler`는 `TransactionTemplate`을 씁니다. | 리뷰, 롤백 통합 테스트 |
+| Handler는 호출자의 트랜잭션에 참여하는지 직접 여는지 선언합니다. `OrderExpiryHandler`·`AttemptReleaseHandler`는 호출자 경계에 참여하고 `PaymentResultHandler`는 `TransactionTemplate`을 씁니다. `ProductReadLimitHandler`는 동시 실행 상한을 확인한 뒤 읽기 전용 `REPEATABLE_READ` 트랜잭션을 직접 열어(거절된 요청은 커넥션을 쓰지 않음) 후보 선정부터 응답 조립까지 한 스냅샷을 읽고, 상품 상세(`GetProductService`)는 같은 격리의 `@Transactional(readOnly = true)`로 상품 행과 SKU 목록을 한 번씩만 읽어 재고 합·품절을 그 목록에서 계산합니다. | 리뷰, 롤백 통합 테스트, `ProductReadSnapshotIT`, `ProductReadLimitHandlerTest` |
 | PG 취소(사용자 취소·보류 주문 승인 취소·대사 망취소)는 명시적 예외입니다. 먼저 취소 의도를 커밋하고, 다음 트랜잭션에서 주문 행을 다시 잠가 PG 호출과 결과 반영을 직렬화합니다. `PgCancelHandler`는 최초에 저장한 키·금액·사유로 보냅니다. PG 취소 요청 시각부터 14일이 넘으면 재전송을 멈춥니다. 잠금 밖으로 옮기려면 결제별 진행 상태와 복구 경로를 먼저 마련하고 동시 부분 취소와 PG 성공 후 DB 커밋 실패를 검증합니다. | `CancelOrderServiceIT`, 변경 시 해당 실패 경로의 실DB 테스트와 리뷰 |
 | JPA 어댑터의 클래스 단위 `@Transactional`은 호출자의 트랜잭션에 참여합니다. 무결성 예외를 잡아도 이미 rollback-only일 수 있습니다. 이때 같은 트랜잭션에서 다시 쓰면 커밋 때 `UnexpectedRollbackException`이 납니다. 중복 키 경합은 원자적으로 처리하거나 실패한 경계가 롤백된 뒤 새 트랜잭션에서 재시도합니다. | 중복 삽입 경합·재시도 통합 테스트, 리뷰 |
 | 도메인 모델에 자기 상태의 규칙을 둡니다. 여러 값이 필요한 할인 안분·사용 판정은 상태와 외부 의존이 없는 도메인 서비스에 두고, application이 값을 조회해 전달하며 순서를 조율합니다. | 단위 테스트, `LayerRuleTest`, 리뷰 |

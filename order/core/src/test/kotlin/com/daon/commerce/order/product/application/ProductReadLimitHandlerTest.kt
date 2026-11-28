@@ -5,7 +5,12 @@ import com.daon.commerce.order.product.application.exception.ProductReadTimeoutE
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
+import io.mockk.every
+import io.mockk.mockk
 import org.springframework.dao.QueryTimeoutException
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.TransactionDefinition
+import org.springframework.transaction.TransactionStatus
 import java.time.Duration
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -17,15 +22,17 @@ class ProductReadLimitHandlerTest :
             lookupConcurrency: Int = 2,
             scanConcurrency: Int = 1,
             searchConcurrency: Int = 1,
+            transactionManager: PlatformTransactionManager = mockk<PlatformTransactionManager>(relaxed = true),
         ): ProductReadLimitHandler {
             return ProductReadLimitHandler(
-                ProductReadPolicy(
+                productReadPolicy = ProductReadPolicy(
                     lookupConcurrency = lookupConcurrency,
                     scanConcurrency = scanConcurrency,
                     searchConcurrency = searchConcurrency,
                     queryTimeout = Duration.ofSeconds(3),
                     lookupQueryTimeout = Duration.ofSeconds(1),
                 ),
+                transactionManager = transactionManager,
             )
         }
 
@@ -84,6 +91,37 @@ class ProductReadLimitHandlerTest :
                 }
 
                 handler.runSearch { 5 } shouldBe 5
+            }
+
+            it("읽기는 읽기 전용 REPEATABLE_READ 트랜잭션 하나에서 돌고 거절된 요청은 트랜잭션을 열지 않는다") {
+                val opened = mutableListOf<TransactionDefinition>()
+                val transactionManager = mockk<PlatformTransactionManager>(relaxed = true)
+                every { transactionManager.getTransaction(capture(opened)) } returns
+                    mockk<TransactionStatus>(relaxed = true)
+                val handler = handlerOf(
+                    lookupConcurrency = 1,
+                    transactionManager = transactionManager,
+                )
+                val started = CountDownLatch(1)
+                val release = CountDownLatch(1)
+                val pool = Executors.newSingleThreadExecutor()
+                val running = pool.submit<Int> {
+                    handler.runLookup {
+                        started.countDown()
+                        release.await()
+                        1
+                    }
+                }
+                started.await(5, TimeUnit.SECONDS) shouldBe true
+
+                shouldThrow<ProductReadBusyException> { handler.runLookup { 2 } }
+                opened.size shouldBe 1
+                release.countDown()
+                running.get(5, TimeUnit.SECONDS)
+                pool.shutdown()
+
+                opened.single().isReadOnly shouldBe true
+                opened.single().isolationLevel shouldBe TransactionDefinition.ISOLATION_REPEATABLE_READ
             }
 
             it("다른 예외로 실패해도 자리를 돌려준다") {

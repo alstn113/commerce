@@ -9,6 +9,7 @@ import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
+import org.springframework.transaction.PlatformTransactionManager
 import java.time.Duration
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -27,13 +28,14 @@ class ListProductsServiceTest :
                     emptyList()
                 }
                 val productReadLimitHandler = ProductReadLimitHandler(
-                    ProductReadPolicy(
+                    productReadPolicy = ProductReadPolicy(
                         lookupConcurrency = 1,
                         scanConcurrency = 1,
                         searchConcurrency = 1,
                         queryTimeout = Duration.ofSeconds(3),
                         lookupQueryTimeout = Duration.ofSeconds(1),
                     ),
+                    transactionManager = mockk<PlatformTransactionManager>(relaxed = true),
                 )
                 val service = ListProductsService(
                     productRepository = productRepository,
