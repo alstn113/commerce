@@ -13,6 +13,7 @@ import com.daon.commerce.order.product.presentation.api.dto.CreateProductRequest
 import com.daon.commerce.order.product.presentation.api.dto.CreatedProductResponse
 import com.daon.commerce.order.product.presentation.api.dto.ListProductsParams
 import com.daon.commerce.order.product.presentation.api.dto.ProductAdminResponse
+import com.daon.commerce.order.product.presentation.api.dto.ProductDetailResponse
 import com.daon.commerce.order.product.presentation.api.dto.ProductListResponse
 import com.daon.commerce.order.product.presentation.api.dto.ProductResponse
 import jakarta.validation.Valid
@@ -61,8 +62,8 @@ class ProductController(
     }
 
     @GetMapping("/products/{productId}")
-    fun getProduct(@PathVariable productId: Long): ProductResponse {
-        return ProductResponse.from(getProductService(ProductQuery(productId)))
+    fun getProduct(@PathVariable productId: Long): ProductDetailResponse {
+        return ProductDetailResponse.from(getProductService(ProductQuery(productId)))
     }
 
     @GetMapping("/products")

@@ -1,4 +1,4 @@
--- 검색 측정용 상품 시드(order_db.products). 기본 500,000건, 한글 상품명 {브랜드} {명사} {수식어} {순번}.
+-- 검색 측정용 상품 시드(order_db.products + 상품마다 기본 SKU 하나 order_db.skus). 기본 500,000건, 한글 상품명 {브랜드} {명사} {수식어} {순번}.
 -- 실행: docker exec -i commerce-k6-mysql mysql -uroot -proot order_db < load-test/seed-products.sql
 --       건수 조절: (echo "SET @seed_rows = 2000;"; cat load-test/seed-products.sql) | docker exec -i commerce-k6-mysql mysql -uroot -proot order_db
 -- 분포 [가정]: 판매중 60%(그중 재고 0이 10%)·판매중지 30%·삭제 10%, 카테고리 cat-001~cat-200, 가격은 1천원~약 3천만원 로그 분포.
@@ -7,14 +7,14 @@
 SET @seed_rows = IFNULL(@seed_rows, 500000);
 SET SESSION cte_max_recursion_depth = 1000000;
 ALTER TABLE products DROP INDEX ft_products_name;
-INSERT INTO products (name, price, stock, category, status, version)
+INSERT INTO products (name, representative_amount, category, status, version)
 WITH RECURSIVE seq (n) AS (
     SELECT 1
     UNION ALL
     SELECT n + 1 FROM seq WHERE n < @seed_rows
 ),
 draw AS (
-    SELECT n, RAND() AS status_roll, RAND() AS stock_roll, RAND() AS rare_roll FROM seq
+    SELECT n, RAND() AS status_roll, RAND() AS rare_roll FROM seq
 )
 SELECT /*+ NO_MERGE(draw) */
     CONCAT(
@@ -34,10 +34,12 @@ SELECT /*+ NO_MERGE(draw) */
         n
     ),
     1000 * ROUND(POW(10, 0.5 + RAND() * 3.5)),
-    IF(stock_roll < 0.1, 0, 1 + FLOOR(RAND() * 100)),
     CONCAT('cat-', LPAD(1 + (n * 7 + FLOOR(POW(RAND(), 3) * 200)) % 200, 3, '0')),
     CASE WHEN status_roll < 0.6 THEN 'ON_SALE' WHEN status_roll < 0.9 THEN 'SUSPENDED' ELSE 'DELETED' END,
     1
 FROM draw;
 ALTER TABLE products ADD FULLTEXT KEY ft_products_name (name) WITH PARSER ngram;
-SELECT COUNT(*) AS products, SUM(status = 'ON_SALE') AS on_sale, COUNT(DISTINCT category) AS categories FROM products;
+-- 상품마다 옵션 없는 기본 SKU 하나: 판매중이면 10%가 재고 0, 나머지는 1~100. 판매중지·삭제 상품의 SKU는 상품 상태를 복제한다.
+INSERT INTO skus (product_id, price_amount, stock, status, product_status)
+SELECT id, representative_amount, IF(RAND() < 0.1, 0, 1 + FLOOR(RAND() * 100)), 'ON_SALE', status FROM products;
+SELECT COUNT(*) AS products, SUM(status = 'ON_SALE') AS on_sale, COUNT(DISTINCT category) AS categories, (SELECT COUNT(*) FROM skus) AS skus FROM products;

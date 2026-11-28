@@ -1,5 +1,9 @@
 package com.daon.commerce.order.product.presentation
 
+import com.daon.commerce.order.product.application.dto.ChangeSkuCommand
+import com.daon.commerce.order.product.application.dto.DeleteSkuCommand
+import com.daon.commerce.order.product.application.dto.NewSku
+import com.daon.commerce.order.product.domain.SkuStatus
 import com.daon.commerce.system.support.AbstractApiTest
 import com.daon.commerce.system.support.HttpResult
 import io.kotest.matchers.shouldBe
@@ -132,6 +136,16 @@ class ProductControllerApiTest : AbstractApiTest() {
             "category" to "uncategorized",
             "price" to 10_000,
             "soldOut" to false,
+            "optionNames" to emptyList<String>(),
+            "skus" to listOf(
+                mapOf(
+                    "skuId" to skuOf(onSaleId).toInt(),
+                    "firstOptionValue" to "",
+                    "secondOptionValue" to "",
+                    "price" to 10_000,
+                    "soldOut" to false,
+                ),
+            ),
         )
         orderApi.get("/products/$soldOutId").map["soldOut"] shouldBe true
         orderApi.get("/products/$suspendedId").status shouldBe 404
@@ -189,5 +203,33 @@ class ProductControllerApiTest : AbstractApiTest() {
 
     private fun productCount(): Int {
         return orderDatabase.sql("SELECT COUNT(*) FROM products").query(Int::class.java).single()
+    }
+
+    @Test
+    fun `옵션 상품 상세는 판매중인 SKU만 id 순서로 보여 주고 대표가와 SKU별 품절을 알려 준다`() {
+        val created = productWithSkus(
+            skus = listOf(
+                NewSku(price = 12_000, stock = 0, firstOptionValue = "파랑", secondOptionValue = "M"),
+                NewSku(price = 10_000, stock = 3, firstOptionValue = "빨강", secondOptionValue = "M"),
+                NewSku(price = 9_000, stock = 3, firstOptionValue = "초록", secondOptionValue = "M"),
+                NewSku(price = 8_000, stock = 3, firstOptionValue = "노랑", secondOptionValue = "M"),
+            ),
+        )
+        val (blue, red, green, yellow) = created.skuIds
+        changeSkuService(ChangeSkuCommand(productId = created.productId, skuId = green, status = SkuStatus.SUSPENDED))
+        deleteSkuService(DeleteSkuCommand(productId = created.productId, skuId = yellow))
+
+        val detail = orderApi.get("/products/${created.productId}")
+
+        detail.status shouldBe 200
+        detail.map["price"] shouldBe 10_000
+        detail.map["soldOut"] shouldBe false
+        detail.map["optionNames"] shouldBe listOf("색상", "사이즈")
+        @Suppress("UNCHECKED_CAST")
+        val skus = detail.map["skus"] as List<Map<String, Any?>>
+        skus.map { sku -> (sku["skuId"] as Number).toLong() } shouldBe listOf(blue, red)
+        skus.map { sku -> sku["soldOut"] } shouldBe listOf(true, false)
+        skus.map { sku -> sku["firstOptionValue"] } shouldBe listOf("파랑", "빨강")
+        skus.first().keys shouldBe setOf("skuId", "firstOptionValue", "secondOptionValue", "price", "soldOut")
     }
 }

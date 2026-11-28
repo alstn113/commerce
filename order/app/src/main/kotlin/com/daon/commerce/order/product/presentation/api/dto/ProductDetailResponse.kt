@@ -1,27 +1,26 @@
 package com.daon.commerce.order.product.presentation.api.dto
 
-import com.daon.commerce.order.product.application.dto.ProductResult
-import com.daon.commerce.order.product.domain.ProductStatus
+import com.daon.commerce.order.product.application.dto.ProductDetailResult
 
 data class ProductDetailResponse(
     val productId: Long,
     val name: String,
     val category: String,
     val price: Long,
-    val stock: Int,
-    val status: ProductStatus,
-    val version: Long,
+    val soldOut: Boolean,
+    val optionNames: List<String>,
+    val skus: List<ProductSkuResponse>,
 ) {
     companion object {
-        fun from(result: ProductResult): ProductDetailResponse {
+        fun from(result: ProductDetailResult): ProductDetailResponse {
             return ProductDetailResponse(
-                productId = result.id,
-                name = result.name,
-                category = result.category,
-                price = result.price,
-                stock = result.stock,
-                status = result.status,
-                version = result.version,
+                productId = result.product.id,
+                name = result.product.name,
+                category = result.product.category,
+                price = result.product.price,
+                soldOut = result.product.stock <= 0,
+                optionNames = result.optionNames,
+                skus = result.skus.map { sku -> ProductSkuResponse.from(sku) },
             )
         }
     }

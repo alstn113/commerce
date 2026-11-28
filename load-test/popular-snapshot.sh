@@ -7,7 +7,7 @@ set -euo pipefail
 REDIS=$1; MYSQL=$2; AGE=${3:-0}; SOFT=${4:-600}; HARD_TTL=${5:-60}
 KEY='catalog:ranking:{popular}:snapshot'
 BODY=$(docker exec "$MYSQL" mysql -uroot -proot -N -B --default-character-set=utf8mb4 order_db -e \
-  "SELECT JSON_ARRAYAGG(JSON_OBJECT('productId', id, 'name', name, 'price', price)) FROM (SELECT id, name, price FROM products WHERE status = 'ON_SALE' ORDER BY id LIMIT 100) AS top" 2>/dev/null)
+  "SELECT JSON_ARRAYAGG(JSON_OBJECT('productId', id, 'name', name, 'price', price)) FROM (SELECT id, name, representative_amount AS price FROM products WHERE status = 'ON_SALE' ORDER BY id LIMIT 100) AS top" 2>/dev/null)
 NOW_MS=$(($(date +%s) * 1000))
 BUILT=$((NOW_MS - AGE * 1000))
 SOFT_UNTIL=$((BUILT + SOFT * 1000))

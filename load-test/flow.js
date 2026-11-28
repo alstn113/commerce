@@ -50,13 +50,13 @@ export function setup() {
   const admin = login(__ENV.ADMIN_EMAIL || 'admin@load.test');
   if (!admin) abort('관리자 로그인 실패: run.sh up이 관리자 계정을 만들었는지 확인하세요');
   const A = auth(admin);
-  const products = [], templates = [];
+  const skus = [], templates = [];
   for (let i = 0; i < 20; i++) {
-    // 상품 이름에 처음 재고를 적어 두면 /dev/consistency가 재고 대조에 씁니다.
+    // 상품 이름에 처음 재고를 적어 두면 /dev/consistency가 재고 대조에 씁니다(SKU마다 처음 재고가 같을 때는 ?initialStock=도 됩니다).
     const stock = +(__ENV.STOCK || 1000000); // 적은 재고 + HOT이면 "선착순 한정 재고"
     const r = http.post(`${O}/products`, JSON.stringify({ name: `${stock}`, price: 10000, stock }), A);
     if (r.status !== 200) abort(`상품 생성 실패 ${r.status}`);
-    products.push(r.json('productId'));
+    skus.push(r.json('skuIds')[0]); // 장바구니·주문은 SKU 기준입니다. 상품은 SKU 하나(옵션 없음)로 만듭니다.
   }
   for (let i = 0; i < TEMPLATES; i++) {
     const r = http.post(`${C}/coupon-templates`, JSON.stringify({
@@ -65,7 +65,7 @@ export function setup() {
     if (r.status !== 200) abort(`템플릿 생성 실패 ${r.status}`);
     templates.push(r.json('templateId'));
   }
-  return { products, templates };
+  return { skus, templates };
 }
 
 const tokens = {}; // VU 안에서만 씀(사용자 칸 → 토큰)
@@ -84,14 +84,14 @@ export default function (d) {
   const token = userToken(slot);
   if (!token) return fail.add(1, { step: 'user', status: 'register-or-login' });
   const T = auth(token);
-  const p = HOT ? d.products[0] : d.products[(__VU + __ITER) % d.products.length];
+  const sku = HOT ? d.skus[0] : d.skus[(__VU + __ITER) % d.skus.length];
   const t = d.templates[__ITER % d.templates.length];
 
   let r = http.post(`${C}/coupon-templates/${t}/issue`, null, T);
   if (r.status !== 200) return fail.add(1, { step: 'issue', status: `${r.status}` });
   const couponId = r.json('userCouponId');
 
-  http.post(`${O}/cart/items/${p}`, JSON.stringify({ quantity: 1 }), T);
+  http.post(`${O}/cart/items/${sku}`, JSON.stringify({ quantity: 1 }), T);
   r = http.post(`${O}/orders`, null, T);
   step.order.add(r.timings.duration);
   if (r.status !== 200) return fail.add(1, { step: 'order', status: `${r.status}` }); // 품절(409)도 여기

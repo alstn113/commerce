@@ -1,6 +1,10 @@
 package com.daon.commerce.order.product.presentation
 
 import com.daon.commerce.order.config.InternalServiceAuthorizationManager.Companion.INTERNAL_SERVICE_TOKEN_HEADER
+import com.daon.commerce.order.product.application.dto.ChangeSkuCommand
+import com.daon.commerce.order.product.application.dto.DeleteSkuCommand
+import com.daon.commerce.order.product.application.dto.NewSku
+import com.daon.commerce.order.product.domain.SkuStatus
 import com.daon.commerce.system.support.AbstractApiTest
 import com.daon.commerce.system.support.Env
 import com.daon.commerce.system.support.Http
@@ -174,6 +178,35 @@ class InternalProductControllerApiTest : AbstractApiTest() {
         internalApi.get("/internal/products?ids=101,102").body shouldBe fixture("lookup-response")
         internalApi.get("/internal/products/scan?afterId=0&size=2").body shouldBe fixture("scan-response")
         internalApi.get("/internal/products/search?q=워치&size=1").body shouldBe fixture("search-response")
+    }
+
+    @Test
+    fun `다중 SKU 상품의 재고는 판매중 SKU의 합이고 가격은 대표가이며 폴백 검색은 재고가 있는 SKU가 하나라도 있으면 찾는다`() {
+        val created = productWithSkus(
+            name = "옵션 키보드",
+            skus = listOf(
+                NewSku(price = 30_000, stock = 4, firstOptionValue = "빨강", secondOptionValue = "M"),
+                NewSku(price = 10_000, stock = 0, firstOptionValue = "파랑", secondOptionValue = "M"),
+                NewSku(price = 20_000, stock = 5, firstOptionValue = "초록", secondOptionValue = "M"),
+                NewSku(price = 5_000, stock = 9, firstOptionValue = "노랑", secondOptionValue = "M"),
+            ),
+        )
+        val (red, _, green, yellow) = created.skuIds
+        changeSkuService(ChangeSkuCommand(productId = created.productId, skuId = green, status = SkuStatus.SUSPENDED))
+        deleteSkuService(DeleteSkuCommand(productId = created.productId, skuId = yellow))
+
+        val lookup = items(internalApi.get("/internal/products?ids=${created.productId}")).single()
+        val searched = internalApi.get("/internal/products/search?q=키보드&strategy=LIKE")
+
+        lookup["stock"] shouldBe 4
+        lookup["price"] shouldBe 10_000
+        lookup["version"] shouldBe 3
+        items(searched).map { item -> item["productId"] } shouldBe listOf(created.productId.toInt())
+        items(internalApi.get("/internal/products/search?q=키보드&strategy=LIKE&maxPrice=10000")).size shouldBe 1
+        items(internalApi.get("/internal/products/search?q=키보드&strategy=LIKE&minPrice=10001")).size shouldBe 0
+        orderDatabase.sql("UPDATE skus SET stock = 0 WHERE id = ?").param(red).update()
+        items(internalApi.get("/internal/products/search?q=키보드&strategy=LIKE")).size shouldBe 0
+        items(internalApi.get("/internal/products?ids=${created.productId}")).single()["stock"] shouldBe 0
     }
 
     private fun items(response: HttpResult): List<Map<*, *>> {
