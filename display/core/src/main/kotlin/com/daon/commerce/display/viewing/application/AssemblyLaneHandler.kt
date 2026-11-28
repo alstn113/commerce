@@ -88,7 +88,13 @@ class AssemblyLaneHandler(
         enqueue(exhibitionId, trigger) { budget -> task(flight.startRun(), budget) }
             .whenComplete { outcome, failure ->
                 val result = if (failure == null) outcome else AssemblyOutcome.Failed(AssemblyFailure.UNEXPECTED)
-                concludeFlight(flight, exhibitionId, task, previous, result)
+                try {
+                    concludeFlight(flight, exhibitionId, task, previous, result)
+                } catch (exception: Exception) {
+                    log.error("ALERT assembly flight could not conclude: exhibition={}", exhibitionId, exception)
+                    flights.remove(exhibitionId, flight)
+                    flight.future.complete(AssemblyOutcome.Failed(AssemblyFailure.UNEXPECTED))
+                }
             }
     }
 
@@ -101,12 +107,16 @@ class AssemblyLaneHandler(
     ) {
         val outcome = if (previous != null && result is AssemblyOutcome.Failed) previous else result
         val remaining = flights.compute(exhibitionId) { _, current ->
-            if (current === flight && previous == null && flight.isBehind(outcome)) current else null
+            when {
+                current !== flight -> current
+                previous == null && flight.isBehind(outcome) -> current
+                else -> null
+            }
         }
-        if (remaining == null) {
-            flight.future.complete(outcome)
-        } else {
+        if (remaining === flight) {
             runFlight(flight, exhibitionId, AssemblyTrigger.VERSION, task, previous = outcome)
+        } else {
+            flight.future.complete(outcome)
         }
     }
 
