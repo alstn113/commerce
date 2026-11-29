@@ -36,7 +36,7 @@ paths:
 | 나누는 기준 | 트래픽 모양이 달라 따로 늘려야 할 때, 한쪽이 죽어도 다른 쪽이 살아야 할 때, 보안 경계가 다를 때. 같은 트랜잭션·잠금으로 묶인 것은 나누지 않습니다 |
 | 호출 방식 | 동기 내부 호출은 REST이고 쿠폰 `reserve` 하나입니다(동기 호출이 여러 갈래로 늘거나 내부 지연이 p99를 좌우하면 gRPC를 검토). 비동기는 Kafka이고 쿠폰 확정 계열은 Kafka 명령입니다 |
 | gateway | Spring Cloud Gateway Server WebFlux(포트 8000, 버전은 [빌드 type](architecture-build.md#빌드-type)). Redis 요청 제한이 WebFlux에만 내장이라 골랐습니다. 라우트는 `gateway.yml`의 바깥 API뿐이고(catalog는 GET `/catalog/search`·`/catalog/popular`만) 경로 우회는 `PathGuardFilter`가 400으로 막습니다. 업스트림은 `lb://`로 가리키고 order는 라운드 로빈이며 `Retry` 필터는 두지 않습니다(결제 승인 POST). 외부에는 gateway만 열고 서비스 포트는 사설 네트워크에 둡니다 |
-| 요청 제한 | gateway는 접속 주소를 키로 요청을 제한합니다. 가입·로그인(`POST /users`, `POST /auth/tokens`)은 초당 2·버스트 10, 선착순 입장·대기열(`/coupon-templates/*/entries/**`·`queue/**`)과 상품 읽기·catalog 검색·인기·전시 조회(`GET /display/exhibitions/*`)는 초당 20·버스트 40이며 넘으면 429입니다(`commerce.rate-limit.*`, 전시는 `display.*`). Redis가 죽거나 멈추면(타임아웃 200ms) 제한 없이 통과하고 `X-Forwarded-For`는 믿지 않습니다. 쿠폰의 서버별 상한(`LocalRateLimitConfig`)은 그대로 둡니다 |
+| 요청 제한 | gateway는 접속 주소를 키로 요청을 제한합니다. 가입·로그인(`POST /users`, `POST /auth/tokens`)은 초당 2·버스트 10, 선착순 입장·대기열(`/coupon-templates/*/entries/**`·`queue/**`)과 상품 읽기·catalog 검색·인기·전시 조회(`GET /display/exhibitions/*`)는 초당 20·버스트 40이며 넘으면 429입니다(`commerce.rate-limit.*`, 전시는 `commerce.rate-limit.display.replenish-rate`·`burst-capacity`). Redis가 죽거나 멈추면(타임아웃 200ms) 제한 없이 통과하고 `X-Forwarded-For`는 믿지 않습니다. 쿠폰의 서버별 상한(`LocalRateLimitConfig`)은 그대로 둡니다 |
 | 인증 | 서비스마다 JWT를 검증하고 gateway는 검증하지 않습니다. `Authorization`과 서비스 토큰은 그대로 전달됩니다 |
 | 한계 | 토큰 발급을 직접 구현했습니다(운영이라면 IdP나 Spring Authorization Server). refresh 토큰·로그아웃·키 회전은 없습니다 |
 
