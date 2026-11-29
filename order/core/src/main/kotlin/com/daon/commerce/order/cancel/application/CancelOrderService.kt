@@ -40,15 +40,14 @@ class CancelOrderService(
                 recordCancelRequests(command = command, reason = reason)
             },
         )
-        return checkNotNull(
-            transactionTemplate.execute {
-                sendAndApply(
-                    command = command,
-                    reason = reason,
-                    plannedUnitIds = plannedUnitIds,
-                )
-            },
-        )
+        val refund = transactionTemplate.execute {
+            sendAndApply(
+                command = command,
+                reason = reason,
+                plannedUnitIds = plannedUnitIds,
+            )
+        }
+        return refund ?: throw OrderNotCancelableException()
     }
 
     private fun recordCancelRequests(command: CancelOrderCommand, reason: String): Set<Long> {
@@ -76,7 +75,7 @@ class CancelOrderService(
         return chosenUnits.map { unit -> unit.id }.toSet()
     }
 
-    private fun sendAndApply(command: CancelOrderCommand, reason: String, plannedUnitIds: Set<Long>): Long {
+    private fun sendAndApply(command: CancelOrderCommand, reason: String, plannedUnitIds: Set<Long>): Long? {
         val paidOrder = orderRepository.lockPaid(
             orderId = command.orderId,
             userId = command.userId,
@@ -84,7 +83,8 @@ class CancelOrderService(
         val activeUnits = orderRepository.activeUnits(command.orderId)
         val chosenUnits = activeUnits.filter { unit -> unit.id in plannedUnitIds }
         if (chosenUnits.size != plannedUnitIds.size) {
-            throw OrderNotCancelableException()
+            pgCancelHandler.discardUnsent(plannedUnitIds.map { unitId -> cancelKey(unitId) })
+            return null
         }
         chosenUnits
             .filter { unit -> unit.paid > 0 }
@@ -103,16 +103,7 @@ class CancelOrderService(
             units = chosenUnits,
             now = now,
         )
-        chosenUnits
-            .groupingBy { unit -> unit.skuId }
-            .eachCount()
-            .toSortedMap()
-            .forEach { (skuId, quantity) ->
-                skuRepository.increaseStock(
-                    skuId = skuId,
-                    quantity = quantity,
-                )
-            }
+        restoreStock(chosenUnits)
         val canceledQuantities = chosenUnits
             .groupingBy { unit -> unit.productId }
             .eachCount()
@@ -185,11 +176,28 @@ class CancelOrderService(
 
     private fun recordUnitCancel(unit: OrderUnit, paidOrder: PaidOrder, reason: String): PgCancelRequest {
         return pgCancelHandler.record(
-            key = "cancel:${unit.id}",
+            key = cancelKey(unit.id),
             attemptId = paidOrder.attemptId,
             paymentKey = paidOrder.paymentKey,
             amount = unit.paid,
             reason = reason,
         )
+    }
+
+    private fun restoreStock(units: List<OrderUnit>) {
+        units
+            .groupingBy { unit -> unit.skuId }
+            .eachCount()
+            .toSortedMap()
+            .forEach { (skuId, quantity) ->
+                skuRepository.increaseStock(
+                    skuId = skuId,
+                    quantity = quantity,
+                )
+            }
+    }
+
+    private fun cancelKey(unitId: Long): String {
+        return "cancel:$unitId"
     }
 }

@@ -31,4 +31,11 @@ class PgCancelRequestPersistenceAdapter(private val pgCancelRequestJpaRepository
             now = now,
         )
     }
+
+    override fun discardUnsent(keys: Collection<String>) {
+        if (keys.isEmpty()) {
+            return
+        }
+        pgCancelRequestJpaRepository.deleteUnsent(keys)
+    }
 }

@@ -129,7 +129,8 @@ CREATE TABLE pg_cancel_requests (
     amount          BIGINT       NOT NULL,
     reason          VARCHAR(200) NOT NULL,
     requested_at    DATETIME(6)  NOT NULL,
-    completed_at    DATETIME(6)  NULL
+    completed_at    DATETIME(6)  NULL,
+    record_count    INT          NOT NULL DEFAULT 1
 );
 
 CREATE TABLE coupon_commands (

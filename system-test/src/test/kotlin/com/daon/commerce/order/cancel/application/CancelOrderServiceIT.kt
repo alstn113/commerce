@@ -470,7 +470,7 @@ class CancelOrderServiceIT : AbstractIntegrationTest() {
         skuStock(skuOf(blueProductId)) shouldBe 98
         listedOrder(orderId).canceledUnitCount shouldBe 1
         orderEventData(orderId = orderId, type = "ORDER_PARTIALLY_CANCELED").size shouldBe 1
-        unfinishedCancelRequests() shouldBe 1
+        unfinishedCancelRequests() shouldBe 0
 
         cancelOrderService(
             CancelOrderCommand(
@@ -483,6 +483,96 @@ class CancelOrderServiceIT : AbstractIntegrationTest() {
         fakeTossPayments.canceledAmount(attemptId) shouldBe 3_000L
         skuStock(skuOf(blueProductId)) shouldBe 99
         unfinishedCancelRequests() shouldBe 0
+    }
+
+    @Test
+    fun `경합에서 진 취소가 남긴 기록은 14일이 지나도 다른 단위의 정상 취소를 막지 않는다`() {
+        val redProductId = product(10_000)
+        val blueProductId = product(20_000)
+        val userCouponId = issued(
+            templateId = template(),
+            userId = 1,
+        )
+        val (orderId, _) = paidOrder(userCouponId, redProductId to 1, blueProductId to 1)
+        val attemptId = orderDatabase
+            .sql("SELECT id FROM payment_attempts WHERE order_id = ?")
+            .param(orderId)
+            .query(String::class.java)
+            .single()
+        val redUnit = units(orderId).first()
+        val blueUnit = units(orderId).last()
+        cancelBetweenPlanAndExecution(
+            CancelOrderCommand(
+                orderId = orderId,
+                userId = 1,
+                quantities = mapOf(redUnit.itemId to 1),
+                fault = CancelFault.CUSTOMER,
+            ),
+        )
+        shouldThrow<OrderNotCancelableException> {
+            cancelOrderService(
+                CancelOrderCommand(
+                    orderId = orderId,
+                    userId = 1,
+                    quantities = mapOf(redUnit.itemId to 1, blueUnit.itemId to 1),
+                    fault = CancelFault.CUSTOMER,
+                ),
+            )
+        }
+        fakeTossPayments.canceledAmount(attemptId) shouldBe redUnit.paid
+
+        TestClock.advance(PgCancelHandler.SAFE_RETRY.plusDays(1))
+        cancelOrderService(
+            CancelOrderCommand(
+                orderId = orderId,
+                userId = 1,
+                quantities = mapOf(blueUnit.itemId to 1),
+                fault = CancelFault.CUSTOMER,
+            ),
+        ) shouldBe blueUnit.paid
+
+        fakeTossPayments.canceledAmount(attemptId) shouldBe redUnit.paid + blueUnit.paid
+        skuStock(skuOf(blueProductId)) shouldBe 100
+        listedOrder(orderId).canceledUnitCount shouldBe 2
+        listedOrder(orderId).status shouldBe "CANCELED"
+        relayAll()
+        getOrderService(OrderQuery(orderId = orderId)).couponResult shouldBe "RESTORED"
+        couponStatus(userCouponId) shouldBe "ISSUED"
+    }
+
+    @Test
+    fun `보내지 않은 취소 기록 정리는 다른 호출이 다시 기록했거나 끝난 행을 지우지 않는다`() {
+        val orderId = orderOf(1, product(10_000) to 1)
+        val attemptId = pay(
+            orderId = orderId,
+            userId = 1,
+        ).attemptId!!
+        val paymentKey = paymentKey(attemptId)
+        listOf("cancel:fresh", "cancel:touched", "cancel:touched").forEach { key ->
+            pgCancelHandler.record(
+                key = key,
+                attemptId = attemptId,
+                paymentKey = paymentKey,
+                amount = 1_000,
+                reason = "고객 요청",
+            )
+        }
+        pgCancelHandler.send(
+            pgCancelHandler.record(
+                key = "cancel:done",
+                attemptId = attemptId,
+                paymentKey = paymentKey,
+                amount = 1_000,
+                reason = "고객 요청",
+            ),
+        )
+
+        pgCancelHandler.discardUnsent(listOf("cancel:fresh", "cancel:touched", "cancel:done"))
+
+        orderDatabase
+            .sql("SELECT idempotency_key FROM pg_cancel_requests ORDER BY idempotency_key")
+            .query(String::class.java)
+            .list() shouldBe listOf("cancel:done", "cancel:touched")
     }
 
     private fun unfinishedCancelRequests(): Int {

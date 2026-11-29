@@ -57,6 +57,10 @@ class PgCancelHandler(
         )
     }
 
+    fun discardUnsent(keys: Collection<String>) {
+        pgCancelRequestRepository.discardUnsent(keys)
+    }
+
     companion object {
         val SAFE_RETRY: Duration = Duration.ofDays(14)
     }

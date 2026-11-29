@@ -13,7 +13,7 @@ interface PgCancelRequestJpaRepository : JpaRepository<PgCancelRequestEntity, St
         """
         INSERT INTO pg_cancel_requests(idempotency_key, attempt_id, payment_key, amount, reason, requested_at)
         VALUES (:key, :attemptId, :paymentKey, :amount, :reason, :requestedAt)
-        ON DUPLICATE KEY UPDATE idempotency_key = idempotency_key
+        ON DUPLICATE KEY UPDATE record_count = record_count + 1
         """,
     )
     fun insert(
@@ -34,4 +34,14 @@ interface PgCancelRequestJpaRepository : JpaRepository<PgCancelRequestEntity, St
         """,
     )
     fun markDone(key: String, now: Instant): Int
+
+    // 왜: 기록한 호출이 하나뿐이고 끝나지 않은 행만 지웁니다. 둘 이상이 기록했으면 PG에 보냈는지 알 수 없어 14일 가드를 남깁니다.
+    @Modifying
+    @NativeQuery(
+        """
+        DELETE FROM pg_cancel_requests
+        WHERE idempotency_key IN (:keys) AND completed_at IS NULL AND record_count = 1
+        """,
+    )
+    fun deleteUnsent(keys: Collection<String>): Int
 }
