@@ -20,6 +20,7 @@ spring:
     hikari:
       transaction-isolation: TRANSACTION_READ_COMMITTED
       maximum-pool-size: 20 # 기본 10. 한 대만 도는 배치가 잠금용 커넥션을 하나씩 쥐므로(MySqlJobLock) 요청 몫을 남김
+      connection-timeout: 3000 # 기본 30초. 풀이 차면 조회가 호출자(display 700ms·catalog 폴백 600ms)보다 오래 연결을 기다리며 슬롯을 쥐지 않게 3초에 끊음
   flyway:
     locations: classpath:db/order
   security:

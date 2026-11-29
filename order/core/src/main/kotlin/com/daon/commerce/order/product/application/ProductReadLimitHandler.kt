@@ -4,6 +4,7 @@ import com.daon.commerce.order.product.application.exception.ProductReadBusyExce
 import com.daon.commerce.order.product.application.exception.ProductReadTimeoutException
 import org.springframework.dao.QueryTimeoutException
 import org.springframework.stereotype.Component
+import org.springframework.transaction.CannotCreateTransactionException
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.support.TransactionTemplate
@@ -43,6 +44,8 @@ class ProductReadLimitHandler(productReadPolicy: ProductReadPolicy, transactionM
         try {
             return checkNotNull(snapshotTransaction.execute { block() })
         } catch (exception: QueryTimeoutException) {
+            throw ProductReadTimeoutException(exception)
+        } catch (exception: CannotCreateTransactionException) {
             throw ProductReadTimeoutException(exception)
         } finally {
             slots.release()

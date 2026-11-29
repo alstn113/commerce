@@ -8,6 +8,7 @@ import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
 import org.springframework.dao.QueryTimeoutException
+import org.springframework.transaction.CannotCreateTransactionException
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.TransactionStatus
@@ -144,6 +145,27 @@ class ProductReadLimitHandlerTest :
                 }
 
                 handler.runSearch { 5 } shouldBe 5
+            }
+
+            it("트랜잭션을 열 연결을 못 얻으면 쿼리를 시작하기 전이어도 시간 초과로 바꾸고 자리를 돌려준다") {
+                val transactionManager = mockk<PlatformTransactionManager>(relaxed = true)
+                every { transactionManager.getTransaction(any()) } throws
+                    CannotCreateTransactionException("pool exhausted")
+                val handler = handlerOf(
+                    displayConcurrency = 1,
+                    transactionManager = transactionManager,
+                )
+                var ran = false
+
+                shouldThrow<ProductReadTimeoutException> {
+                    handler.runDisplayLookup {
+                        ran = true
+                        1
+                    }
+                }
+                shouldThrow<ProductReadTimeoutException> { handler.runDisplayLookup { 2 } }
+
+                ran shouldBe false
             }
 
             it("읽기는 읽기 전용 REPEATABLE_READ 트랜잭션 하나에서 돌고 거절된 요청은 트랜잭션을 열지 않는다") {
