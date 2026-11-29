@@ -8,6 +8,8 @@ import com.daon.commerce.system.support.Env
 import com.daon.commerce.system.support.Http
 import com.daon.commerce.system.support.SectionFixture
 import com.daon.commerce.system.support.TestClock
+import com.daon.commerce.system.support.TestMonotonicClock
+import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import org.springframework.data.redis.core.StringRedisTemplate
@@ -22,41 +24,54 @@ class ExhibitionRepublishIT : AbstractDisplayTest() {
         val id = insertExhibition(listOf(SectionFixture(listOf(1, 2))), version = 7)
         DisplayEnv.secondApp
         val operator = secondDisplayApi.asAdmin()
-        orderStub.holdFirstLookup = CountDownLatch(1)
+        val fillServer = DisplayEnv.startApp(
+            TestClock,
+            Env.url("display_db"),
+            "--display.order.read-timeout=$HELD_ORDER_READ_TIMEOUT",
+        )
+        try {
+            val fillApi = Http { DisplayEnv.urlOf(fillServer) }
+            orderStub.holdFirstLookup = CountDownLatch(1)
 
-        val slowFill = inBackground { displayApi.get("/display/exhibitions/$id") }
-        eventually { orderStub.lookupRequests.size shouldBe 1 }
-        operator.post("/display/admin/exhibitions/$id/withdraw").map["version"] shouldBe 8
-        operator
-            .put(
-                "/display/admin/exhibitions/$id",
-                mapOf(
-                    "expectedVersion" to 8,
-                    "title" to "겨울 맞이 기획전",
-                    "startAt" to PAGE_START_TEXT,
-                    "endAt" to PAGE_END_TEXT,
-                    "sections" to listOf(sectionBody(listOf(1))),
-                ),
-            ).map["version"] shouldBe 9
-        operator
-            .post("/display/admin/exhibitions/$id/publish", mapOf("expectedVersion" to 9))
-            .map["version"] shouldBe 10
-        bean(StringRedisTemplate::class.java).delete(ExhibitionRedisKeys.snapshot(id))
-        awaitElapsed(Duration.ofMillis(400))
-        orderStub.holdFirstLookup?.countDown()
+            val slowFill = inBackground { fillApi.get("/display/exhibitions/$id") }
+            eventually { orderStub.lookupRequests.size shouldBe 1 }
+            operator.post("/display/admin/exhibitions/$id/withdraw").map["version"] shouldBe 8
+            operator
+                .put(
+                    "/display/admin/exhibitions/$id",
+                    mapOf(
+                        "expectedVersion" to 8,
+                        "title" to "겨울 맞이 기획전",
+                        "startAt" to PAGE_START_TEXT,
+                        "endAt" to PAGE_END_TEXT,
+                        "sections" to listOf(sectionBody(listOf(1))),
+                    ),
+                ).map["version"] shouldBe 9
+            operator
+                .post("/display/admin/exhibitions/$id/publish", mapOf("expectedVersion" to 9))
+                .map["version"] shouldBe 10
+            bean(StringRedisTemplate::class.java).delete(ExhibitionRedisKeys.snapshot(id))
+            TestMonotonicClock.skip(HEAD_EXPIRY_SKIP)
+            orderStub.holdFirstLookup?.countDown()
 
-        val lateV7 = slowFill.get()
+            val lateV7 = slowFill.get()
 
-        lateV7.status shouldBe 503
-        bean(StringRedisTemplate::class.java)
-            .opsForHash<String, String>()
-            .get(ExhibitionRedisKeys.snapshot(id), "version") shouldBe "7"
-        val onFirst = displayApi.get("/display/exhibitions/$id")
-        val onSecond = secondDisplayApi.get("/display/exhibitions/$id")
-        listOf(onFirst, onSecond).forEach { response ->
-            response.status shouldBe 200
-            response.map["version"] shouldBe 10
-            productIdsOf(response.map) shouldBe listOf(1)
+            withClue("늦은 v7이 Redis에 저장되기 전에 조립이 끝났습니다(order 읽기 제한에 걸렸을 수 있음)") {
+                bean(StringRedisTemplate::class.java)
+                    .opsForHash<String, String>()
+                    .get(ExhibitionRedisKeys.snapshot(id), "version") shouldBe "7"
+            }
+            lateV7.status shouldBe 503
+            val onFirst = fillApi.get("/display/exhibitions/$id")
+            val onSecond = secondDisplayApi.get("/display/exhibitions/$id")
+            listOf(onFirst, onSecond).forEach { response ->
+                response.status shouldBe 200
+                response.map["version"] shouldBe 10
+                productIdsOf(response.map) shouldBe listOf(1)
+            }
+        } finally {
+            orderStub.holdFirstLookup?.countDown()
+            DisplayEnv.stopApp(fillServer)
         }
     }
 
@@ -127,6 +142,8 @@ class ExhibitionRepublishIT : AbstractDisplayTest() {
 
     companion object {
         private const val SCHEDULED_START_TEXT = "2026-12-05T00:00:00Z"
+        private const val HELD_ORDER_READ_TIMEOUT = "30s"
+        private val HEAD_EXPIRY_SKIP: Duration = Duration.ofMillis(400)
         private const val SCHEDULED_AFTER_DAYS = 10L
     }
 }
