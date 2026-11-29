@@ -13,6 +13,8 @@ import org.springframework.web.bind.annotation.RestController
 class SearchController(private val searchProductsService: SearchProductsService) {
     @GetMapping("/catalog/search")
     fun search(@Valid params: SearchParams): SearchResponse {
-        return SearchResponse.from(searchProductsService(params.toQuery()))
+        val query = params.toQuery()
+        val result = searchProductsService(query)
+        return SearchResponse.from(result)
     }
 }

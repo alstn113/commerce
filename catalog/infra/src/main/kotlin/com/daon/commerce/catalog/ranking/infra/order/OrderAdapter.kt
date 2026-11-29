@@ -1,9 +1,9 @@
 package com.daon.commerce.catalog.ranking.infra.order
 
 import com.daon.commerce.catalog.common.domain.ProductStatus
+import com.daon.commerce.catalog.ranking.application.ProductSalesReader
+import com.daon.commerce.catalog.ranking.application.ProductStatusReader
 import com.daon.commerce.catalog.ranking.application.exception.OrderUnavailableException
-import com.daon.commerce.catalog.ranking.application.port.ProductSalesPort
-import com.daon.commerce.catalog.ranking.application.port.ProductStatusPort
 import com.daon.commerce.catalog.ranking.domain.ProductSalesPage
 import com.daon.commerce.catalog.ranking.domain.ProductStatusSnapshot
 import com.daon.commerce.catalog.ranking.domain.SoldItem
@@ -19,8 +19,8 @@ class OrderAdapter(
     private val orderClient: OrderClient,
     circuitBreakerRegistry: CircuitBreakerRegistry,
     orderClientProperties: OrderClientProperties,
-) : ProductSalesPort,
-    ProductStatusPort {
+) : ProductSalesReader,
+    ProductStatusReader {
     private val circuitBreaker = circuitBreakerRegistry.circuitBreaker(CIRCUIT_BREAKER)
     private val lookupSlots = Semaphore(orderClientProperties.maxConcurrentLookups)
     private val salesPageSlots = Semaphore(orderClientProperties.maxConcurrentSalesPages)

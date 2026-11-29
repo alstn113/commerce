@@ -2,7 +2,6 @@ package com.daon.commerce.order.product.application
 
 import com.daon.commerce.order.product.application.dto.LookupProductsQuery
 import com.daon.commerce.order.product.application.dto.ProductResult
-import com.daon.commerce.order.product.application.port.ProductRepository
 import org.springframework.stereotype.Service
 
 @Service

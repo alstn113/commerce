@@ -3,9 +3,9 @@ package com.daon.commerce.catalog.indexing.presentation.consumer
 import com.daon.commerce.catalog.config.IndexingKafkaConfig
 import com.daon.commerce.catalog.config.WorkerOnly
 import com.daon.commerce.catalog.indexing.application.IndexProductEventsService
+import com.daon.commerce.catalog.indexing.application.MessageSigner
 import com.daon.commerce.catalog.indexing.application.dto.IndexProductEventsCommand
 import com.daon.commerce.catalog.indexing.application.exception.InvalidProductEventException
-import com.daon.commerce.catalog.indexing.application.port.MessageSignerPort
 import com.daon.commerce.catalog.indexing.domain.ProductEventOrigin
 import com.daon.commerce.catalog.indexing.domain.ProductEventRecord
 import com.daon.commerce.catalog.indexing.domain.ProductEventTopics
@@ -23,7 +23,7 @@ import java.security.MessageDigest
 @WorkerOnly
 class ProductEventListener(
     private val indexProductEventsService: IndexProductEventsService,
-    private val messageSignerPort: MessageSignerPort,
+    private val messageSigner: MessageSigner,
     private val objectMapper: ObjectMapper,
 ) {
     @KafkaListener(
@@ -56,7 +56,7 @@ class ProductEventListener(
         val key = record.key() ?: throw InvalidProductEventException("event has no key")
         val body = record.value() ?: throw InvalidProductEventException("event has no body")
         val presented = record.headers().lastHeader(ProductEventTopics.SIGNATURE_HEADER)?.value()
-        val expected = messageSignerPort.sign(topic = record.topic(), key = key, value = body)
+        val expected = messageSigner.sign(topic = record.topic(), key = key, value = body)
         if (presented == null || !MessageDigest.isEqual(expected.toByteArray(Charsets.UTF_8), presented)) {
             throw InvalidProductEventException("event signature is missing or wrong")
         }

@@ -1,8 +1,8 @@
 package com.daon.commerce.order.cart.infra.persistence
 
+import com.daon.commerce.order.cart.application.CartRepository
 import com.daon.commerce.order.cart.application.dto.CartEntry
 import com.daon.commerce.order.cart.application.dto.CartLine
-import com.daon.commerce.order.cart.application.port.CartRepository
 import com.daon.commerce.order.cart.infra.persistence.repository.CartItemJpaRepository
 import com.daon.commerce.order.cart.infra.persistence.repository.CartItemQueryRepository
 import org.springframework.stereotype.Repository

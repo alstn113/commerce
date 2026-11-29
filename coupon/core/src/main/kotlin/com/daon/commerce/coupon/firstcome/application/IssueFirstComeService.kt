@@ -1,11 +1,10 @@
 package com.daon.commerce.coupon.firstcome.application
 
-import com.daon.commerce.coupon.common.application.port.TemplateRepository
-import com.daon.commerce.coupon.common.application.port.UserCouponRepository
+import com.daon.commerce.coupon.common.application.TemplateRepository
+import com.daon.commerce.coupon.common.application.UserCouponRepository
 import com.daon.commerce.coupon.common.domain.CouponSource
 import com.daon.commerce.coupon.common.domain.issueKeyOf
 import com.daon.commerce.coupon.firstcome.application.dto.IssueFirstComeCommand
-import com.daon.commerce.coupon.firstcome.application.port.FirstComeEntryRepository
 import com.daon.commerce.coupon.firstcome.domain.FirstComeEntryStatus
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service

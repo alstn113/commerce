@@ -26,17 +26,23 @@ class AdminExhibitionController(
 ) {
     @PostMapping("/display/admin/exhibitions")
     @ResponseStatus(HttpStatus.CREATED)
-    fun create(@Valid @RequestBody request: CreateExhibitionRequest): CreatedExhibitionResponse {
-        return CreatedExhibitionResponse.from(createExhibitionService(request.toCommand()))
+    fun create(@RequestBody @Valid request: CreateExhibitionRequest): CreatedExhibitionResponse {
+        val command = request.toCommand()
+        val result = createExhibitionService(command)
+        return CreatedExhibitionResponse.from(result)
     }
 
     @GetMapping("/display/admin/exhibitions")
     fun list(@Valid params: ListExhibitionsParams): ExhibitionListResponse {
-        return ExhibitionListResponse.from(listExhibitionsService(params.toQuery()))
+        val query = params.toQuery()
+        val result = listExhibitionsService(query)
+        return ExhibitionListResponse.from(result)
     }
 
     @GetMapping("/display/admin/exhibitions/{exhibitionId}")
     fun get(@PathVariable exhibitionId: Long): AdminExhibitionResponse {
-        return AdminExhibitionResponse.from(getAdminExhibitionService(GetAdminExhibitionQuery(exhibitionId)))
+        val query = GetAdminExhibitionQuery(exhibitionId)
+        val result = getAdminExhibitionService(query)
+        return AdminExhibitionResponse.from(result)
     }
 }

@@ -2,10 +2,10 @@ package com.daon.commerce.catalog.search.infra.opensearch
 
 import com.daon.commerce.catalog.common.infra.opensearch.ProductIndexNames
 import com.daon.commerce.catalog.common.infra.opensearch.config.OpenSearchProperties
+import com.daon.commerce.catalog.search.application.ProductSearcher
 import com.daon.commerce.catalog.search.application.exception.InvalidCursorException
 import com.daon.commerce.catalog.search.application.exception.ProductSearchRejectedException
 import com.daon.commerce.catalog.search.application.exception.ProductSearchUnavailableException
-import com.daon.commerce.catalog.search.application.port.ProductSearchPort
 import com.daon.commerce.catalog.search.domain.FallbackReason
 import com.daon.commerce.catalog.search.domain.SearchCandidate
 import com.daon.commerce.catalog.search.domain.SearchCriteria
@@ -37,7 +37,7 @@ class OpenSearchProductSearchAdapter(
     openSearchClient: OpenSearchClient,
     openSearchProperties: OpenSearchProperties,
     circuitBreakerRegistry: CircuitBreakerRegistry,
-) : ProductSearchPort {
+) : ProductSearcher {
     private val searchClient = openSearchClient.withTransportOptions(
         ApacheHttpClient5Options
             .DEFAULT

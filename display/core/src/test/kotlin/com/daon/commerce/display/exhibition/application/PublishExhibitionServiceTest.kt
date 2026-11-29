@@ -6,8 +6,6 @@ import com.daon.commerce.display.exhibition.application.exception.ExhibitionNotF
 import com.daon.commerce.display.exhibition.application.exception.ExhibitionNotPublishableException
 import com.daon.commerce.display.exhibition.application.exception.ExhibitionProductsUnavailableException
 import com.daon.commerce.display.exhibition.application.exception.ExhibitionVersionConflictException
-import com.daon.commerce.display.exhibition.application.port.ExhibitionAssemblyPort
-import com.daon.commerce.display.exhibition.application.port.ExhibitionRepository
 import com.daon.commerce.display.exhibition.domain.DisplayStatus
 import com.daon.commerce.display.exhibition.domain.PAGE_END
 import com.daon.commerce.display.exhibition.domain.exhibitionOf
@@ -37,7 +35,7 @@ class PublishExhibitionServiceTest :
         describe("공개") {
             it("검사는 트랜잭션 밖에서 하고 조건부 커밋이 성공한 뒤에만 검사한 값을 새 버전으로 게시한다") {
                 val repository = mockk<ExhibitionRepository>()
-                val assembly = mockk<ExhibitionAssemblyPort>()
+                val assembly = mockk<ExhibitionAssembler>()
                 val stored = mutableListOf<Long>()
                 every { repository.find(1) } returns draft
                 every { assembly.check(draft) } returns checkedWith(2, stored)
@@ -54,7 +52,7 @@ class PublishExhibitionServiceTest :
 
             it("expectedVersion이 다르면 order 검사 전에 409다") {
                 val repository = mockk<ExhibitionRepository>()
-                val assembly = mockk<ExhibitionAssemblyPort>(relaxed = true)
+                val assembly = mockk<ExhibitionAssembler>(relaxed = true)
                 every { repository.find(1) } returns draft.copy(version = 5)
                 val service = PublishExhibitionService(repository, assembly, writeHandlerOf(), clock)
 
@@ -65,7 +63,7 @@ class PublishExhibitionServiceTest :
 
             it("이미 공개 중이거나 종료 시각이 지났으면 409 NOT_PUBLISHABLE이다") {
                 val repository = mockk<ExhibitionRepository>()
-                val assembly = mockk<ExhibitionAssemblyPort>(relaxed = true)
+                val assembly = mockk<ExhibitionAssembler>(relaxed = true)
                 val service = PublishExhibitionService(repository, assembly, writeHandlerOf(), clock)
 
                 every { repository.find(1) } returns draft.copy(status = DisplayStatus.PUBLISHED)
@@ -79,7 +77,7 @@ class PublishExhibitionServiceTest :
 
             it("확인했는데 카드가 0장이면 409이고 게시하지 않는다") {
                 val repository = mockk<ExhibitionRepository>()
-                val assembly = mockk<ExhibitionAssemblyPort>(relaxed = true)
+                val assembly = mockk<ExhibitionAssembler>(relaxed = true)
                 val stored = mutableListOf<Long>()
                 every { repository.find(1) } returns draft
                 every { assembly.check(draft) } returns checkedWith(0, stored)
@@ -93,7 +91,7 @@ class PublishExhibitionServiceTest :
 
             it("order 검사가 실패하면 503 사유 그대로 전파하고 게시하지 않는다") {
                 val repository = mockk<ExhibitionRepository>()
-                val assembly = mockk<ExhibitionAssemblyPort>()
+                val assembly = mockk<ExhibitionAssembler>()
                 every { repository.find(1) } returns draft
                 every { assembly.check(draft) } throws ExhibitionProductsUnavailableException("order is down")
                 val service = PublishExhibitionService(repository, assembly, writeHandlerOf(), clock)
@@ -105,7 +103,7 @@ class PublishExhibitionServiceTest :
 
             it("검사 중에 다른 요청이 이겨 조건부 갱신이 0행이면 이유를 가려 409·404를 주고 게시하지 않는다") {
                 val repository = mockk<ExhibitionRepository>()
-                val assembly = mockk<ExhibitionAssemblyPort>()
+                val assembly = mockk<ExhibitionAssembler>()
                 val stored = mutableListOf<Long>()
                 every { assembly.check(draft) } returns checkedWith(2, stored)
                 every { repository.publish(1, 3) } returns null

@@ -1,8 +1,8 @@
 package com.daon.commerce.coupon.firstcome.infra.persistence
 
+import com.daon.commerce.coupon.firstcome.application.FirstComeEntryRepository
 import com.daon.commerce.coupon.firstcome.application.dto.FirstComeResult
 import com.daon.commerce.coupon.firstcome.application.dto.IssueFirstComeCommand
-import com.daon.commerce.coupon.firstcome.application.port.FirstComeEntryRepository
 import com.daon.commerce.coupon.firstcome.domain.FirstComeEntryStatus
 import com.daon.commerce.coupon.firstcome.infra.persistence.entity.FirstComeEntryId
 import com.daon.commerce.coupon.firstcome.infra.persistence.repository.FirstComeEntryJpaRepository

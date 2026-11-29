@@ -1,6 +1,6 @@
 package com.daon.commerce.order.outbox.infra
 
-import com.daon.commerce.order.outbox.application.port.OrderEventRepository
+import com.daon.commerce.order.outbox.application.OrderEventRepository
 import com.daon.commerce.order.outbox.domain.event.OrderEvent
 import com.daon.commerce.order.outbox.domain.event.OrderEventItem
 import com.daon.commerce.system.support.AbstractIntegrationTest

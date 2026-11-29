@@ -19,11 +19,16 @@ class PopularProductsController(private val getPopularProductsService: GetPopula
         val query = params.toQuery()
         val result = getPopularProductsService(query)
         val maxAge = minOf(MAX_AGE, result.servableFor).coerceAtLeast(Duration.ZERO)
+        val cacheControl = CacheControl
+            .maxAge(maxAge)
+            .cachePublic()
+        val eTag = "${result.builtAt.toEpochMilli()}-${query.limit}"
+        val response = PopularProductsResponse.from(result)
         return ResponseEntity
             .ok()
-            .cacheControl(CacheControl.maxAge(maxAge).cachePublic())
-            .eTag("${result.builtAt.toEpochMilli()}-${query.limit}")
-            .body(PopularProductsResponse.from(result))
+            .cacheControl(cacheControl)
+            .eTag(eTag)
+            .body(response)
     }
 
     companion object {

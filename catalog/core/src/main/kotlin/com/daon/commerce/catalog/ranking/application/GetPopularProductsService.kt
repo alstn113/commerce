@@ -3,21 +3,20 @@ package com.daon.commerce.catalog.ranking.application
 import com.daon.commerce.catalog.ranking.application.dto.PopularProductsQuery
 import com.daon.commerce.catalog.ranking.application.dto.PopularProductsResult
 import com.daon.commerce.catalog.ranking.application.exception.PopularUnavailableException
-import com.daon.commerce.catalog.ranking.application.port.PopularSnapshotPort
 import org.springframework.stereotype.Service
 import java.time.Clock
 import java.time.Duration
 
 @Service
 class GetPopularProductsService(
-    private val popularSnapshotPort: PopularSnapshotPort,
+    private val popularSnapshotReader: PopularSnapshotReader,
     private val popularSnapshotRefreshHandler: PopularSnapshotRefreshHandler,
     private val rankingPolicy: RankingPolicy,
     private val clock: Clock,
 ) {
     operator fun invoke(query: PopularProductsQuery): PopularProductsResult {
         val now = clock.instant()
-        val snapshot = popularSnapshotPort.current()
+        val snapshot = popularSnapshotReader.current()
         if (snapshot == null || !snapshot.isFreshAt(now)) {
             popularSnapshotRefreshHandler.requestRefresh()
         }

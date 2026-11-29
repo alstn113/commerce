@@ -2,8 +2,6 @@ package com.daon.commerce.catalog.indexing.application
 
 import com.daon.commerce.catalog.indexing.application.dto.IndexProductEventsCommand
 import com.daon.commerce.catalog.indexing.application.exception.IndexUnavailableException
-import com.daon.commerce.catalog.indexing.application.port.ProductEventDeadLetterPort
-import com.daon.commerce.catalog.indexing.application.port.ProductIndexPort
 import com.daon.commerce.catalog.indexing.domain.ProductDocument
 import com.daon.commerce.catalog.indexing.domain.ProductEventOrigin
 import com.daon.commerce.catalog.indexing.domain.ProductEventRecord
@@ -44,13 +42,13 @@ class IndexProductEventsServiceTest :
 
         describe("상품 사건 색인") {
             it("한 배치 안의 같은 상품은 가장 높은 version 하나만 색인한다") {
-                val productIndexPort = mockk<ProductIndexPort>(relaxed = true)
-                val deadLetterPort = mockk<ProductEventDeadLetterPort>(relaxed = true)
+                val productIndex = mockk<ProductIndex>(relaxed = true)
+                val deadLetterPublisher = mockk<ProductEventDeadLetterPublisher>(relaxed = true)
                 val documents = slot<List<ProductDocument>>()
-                every { productIndexPort.liveIndexName() } returns "products-v1"
-                every { productIndexPort.index(capture(documents)) } returns
+                every { productIndex.liveIndexName() } returns "products-v1"
+                every { productIndex.index(capture(documents)) } returns
                     ProductIndexOutcome(indexed = 2, stale = 0, rejectedProductIds = emptyList())
-                val service = IndexProductEventsService(productIndexPort, deadLetterPort)
+                val service = IndexProductEventsService(productIndex, deadLetterPublisher)
 
                 val result = service(
                     IndexProductEventsCommand(
@@ -67,23 +65,23 @@ class IndexProductEventsServiceTest :
             }
 
             it("인덱스가 거절한 문서의 사건과 받기 전에 거절된 사건은 DLT로 보낸다") {
-                val productIndexPort = mockk<ProductIndexPort>(relaxed = true)
-                val deadLetterPort = mockk<ProductEventDeadLetterPort>(relaxed = true)
-                every { productIndexPort.liveIndexName() } returns "products-v1"
-                every { productIndexPort.index(any()) } returns
+                val productIndex = mockk<ProductIndex>(relaxed = true)
+                val deadLetterPublisher = mockk<ProductEventDeadLetterPublisher>(relaxed = true)
+                every { productIndex.liveIndexName() } returns "products-v1"
+                every { productIndex.index(any()) } returns
                     ProductIndexOutcome(indexed = 1, stale = 0, rejectedProductIds = listOf(2))
                 val poisoned = eventOf(2, 4)
                 val unreadable = RejectedProductEvent(origin = eventOf(9, 1).origin, reason = "unreadable")
-                val service = IndexProductEventsService(productIndexPort, deadLetterPort)
+                val service = IndexProductEventsService(productIndex, deadLetterPublisher)
 
                 val result = service(
                     IndexProductEventsCommand(events = listOf(eventOf(1, 1), poisoned), rejected = listOf(unreadable)),
                 )
 
                 result.deadLettered shouldBe 2
-                verify(exactly = 1) { deadLetterPort.publish(unreadable) }
+                verify(exactly = 1) { deadLetterPublisher.publish(unreadable) }
                 verify(exactly = 1) {
-                    deadLetterPort.publish(
+                    deadLetterPublisher.publish(
                         RejectedProductEvent(
                             origin = poisoned.origin,
                             reason = IndexProductEventsService.REJECTED_BY_INDEX,
@@ -93,9 +91,9 @@ class IndexProductEventsServiceTest :
             }
 
             it("받기 전에 거절된 사건만 있는 배치는 인덱스를 부르지 않는다") {
-                val productIndexPort = mockk<ProductIndexPort>(relaxed = true)
-                val deadLetterPort = mockk<ProductEventDeadLetterPort>(relaxed = true)
-                val service = IndexProductEventsService(productIndexPort, deadLetterPort)
+                val productIndex = mockk<ProductIndex>(relaxed = true)
+                val deadLetterPublisher = mockk<ProductEventDeadLetterPublisher>(relaxed = true)
+                val service = IndexProductEventsService(productIndex, deadLetterPublisher)
 
                 service(
                     IndexProductEventsCommand(
@@ -104,16 +102,16 @@ class IndexProductEventsServiceTest :
                     ),
                 )
 
-                verify(exactly = 0) { productIndexPort.liveIndexName() }
-                verify(exactly = 0) { productIndexPort.index(any()) }
-                verify(exactly = 1) { deadLetterPort.publish(any()) }
+                verify(exactly = 0) { productIndex.liveIndexName() }
+                verify(exactly = 0) { productIndex.index(any()) }
+                verify(exactly = 1) { deadLetterPublisher.publish(any()) }
             }
 
             it("라이브 인덱스가 없으면 인덱스를 만들지 않고 재시도하도록 실패하며 아무것도 보내지 않는다") {
-                val productIndexPort = mockk<ProductIndexPort>(relaxed = true)
-                val deadLetterPort = mockk<ProductEventDeadLetterPort>(relaxed = true)
-                every { productIndexPort.liveIndexName() } returns null
-                val service = IndexProductEventsService(productIndexPort, deadLetterPort)
+                val productIndex = mockk<ProductIndex>(relaxed = true)
+                val deadLetterPublisher = mockk<ProductEventDeadLetterPublisher>(relaxed = true)
+                every { productIndex.liveIndexName() } returns null
+                val service = IndexProductEventsService(productIndex, deadLetterPublisher)
 
                 shouldThrow<IndexUnavailableException> {
                     service(
@@ -124,9 +122,9 @@ class IndexProductEventsServiceTest :
                     )
                 }
 
-                verify(exactly = 0) { productIndexPort.index(any()) }
-                verify(exactly = 0) { productIndexPort.createBuildingIndex() }
-                verify(exactly = 0) { deadLetterPort.publish(any()) }
+                verify(exactly = 0) { productIndex.index(any()) }
+                verify(exactly = 0) { productIndex.createBuildingIndex() }
+                verify(exactly = 0) { deadLetterPublisher.publish(any()) }
             }
         }
     })

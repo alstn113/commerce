@@ -1,7 +1,6 @@
 package com.daon.commerce.order.cart.application
 
 import com.daon.commerce.order.cart.application.dto.RemoveCartItemCommand
-import com.daon.commerce.order.cart.application.port.CartRepository
 import org.springframework.stereotype.Service
 
 @Service

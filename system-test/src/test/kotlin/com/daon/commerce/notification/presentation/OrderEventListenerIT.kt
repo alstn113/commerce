@@ -85,8 +85,8 @@ class OrderEventListenerIT : AbstractIntegrationTest() {
         KafkaConsumer<String, String>(consumerConfig).use { consumer ->
             consumer.subscribe(listOf("order-events.DLT"))
             val values = mutableListOf<String>()
-            val deadline = System.currentTimeMillis() + 15_000
-            while (values.none { value -> value == brokenJson } && System.currentTimeMillis() < deadline) {
+            val deadline = System.nanoTime() + Duration.ofSeconds(15).toNanos()
+            while (values.none { value -> value == brokenJson } && System.nanoTime() < deadline) {
                 consumer.poll(Duration.ofMillis(500)).forEach { record ->
                     values += record.value()
                 }

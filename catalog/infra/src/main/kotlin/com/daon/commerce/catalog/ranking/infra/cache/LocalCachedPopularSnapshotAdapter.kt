@@ -1,7 +1,7 @@
 package com.daon.commerce.catalog.ranking.infra.cache
 
-import com.daon.commerce.catalog.ranking.application.port.PopularSnapshotPort
-import com.daon.commerce.catalog.ranking.application.port.PopularSnapshotRepository
+import com.daon.commerce.catalog.ranking.application.PopularSnapshotReader
+import com.daon.commerce.catalog.ranking.application.PopularSnapshotRepository
 import com.daon.commerce.catalog.ranking.domain.PopularSnapshot
 import com.daon.commerce.catalog.ranking.infra.cache.config.PopularCacheProperties
 import com.github.benmanes.caffeine.cache.Caffeine
@@ -15,7 +15,7 @@ import java.util.concurrent.atomic.AtomicReference
 class LocalCachedPopularSnapshotAdapter(
     private val popularSnapshotRepository: PopularSnapshotRepository,
     popularCacheProperties: PopularCacheProperties,
-) : PopularSnapshotPort {
+) : PopularSnapshotReader {
     private val log = LoggerFactory.getLogger(javaClass)
     private val lastReadSnapshot = AtomicReference<PopularSnapshot?>()
     private val cache = Caffeine

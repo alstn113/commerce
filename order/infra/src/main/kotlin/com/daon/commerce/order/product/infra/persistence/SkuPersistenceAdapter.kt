@@ -1,6 +1,6 @@
 package com.daon.commerce.order.product.infra.persistence
 
-import com.daon.commerce.order.product.application.port.SkuRepository
+import com.daon.commerce.order.product.application.SkuRepository
 import com.daon.commerce.order.product.domain.Sku
 import com.daon.commerce.order.product.infra.persistence.entity.SkuEntity
 import com.daon.commerce.order.product.infra.persistence.repository.SkuJpaRepository

@@ -8,10 +8,10 @@ import io.kotest.matchers.shouldBe
 import org.springframework.kafka.annotation.KafkaListener
 import com.daon.commerce.coupon.config.IssueRequestKafkaConfig as CouponKafkaConfig
 import com.daon.commerce.coupon.config.UsageKafkaConfig as CouponUsageKafkaConfig
-import com.daon.commerce.coupon.usage.application.port.MessageSignerPort as CouponMessageSignerPort
+import com.daon.commerce.coupon.usage.application.MessageSigner as CouponMessageSigner
 import com.daon.commerce.coupon.usage.infra.kafka.USAGE_RESULTS_TOPIC as COUPON_RESULTS_TOPIC
 import com.daon.commerce.order.config.UsageKafkaConfig as OrderUsageKafkaConfig
-import com.daon.commerce.order.outbox.application.port.MessageSignerPort as OrderMessageSignerPort
+import com.daon.commerce.order.outbox.application.MessageSigner as OrderMessageSigner
 import com.daon.commerce.order.outbox.infra.kafka.USAGE_COMMANDS_TOPIC as ORDER_COMMANDS_TOPIC
 
 class UsageTopicContractTest :
@@ -55,8 +55,8 @@ class UsageTopicContractTest :
             }
 
             it("서명 헤더 이름은 양쪽과 테스트 도구가 같다") {
-                OrderMessageSignerPort.SIGNATURE_HEADER shouldBe CouponMessageSignerPort.SIGNATURE_HEADER
-                MessageSignature.HEADER shouldBe CouponMessageSignerPort.SIGNATURE_HEADER
+                OrderMessageSigner.SIGNATURE_HEADER shouldBe CouponMessageSigner.SIGNATURE_HEADER
+                MessageSignature.HEADER shouldBe CouponMessageSigner.SIGNATURE_HEADER
             }
         }
     })

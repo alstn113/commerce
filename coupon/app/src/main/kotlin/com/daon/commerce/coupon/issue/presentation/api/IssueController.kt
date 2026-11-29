@@ -1,7 +1,6 @@
 package com.daon.commerce.coupon.issue.presentation.api
 
 import com.daon.commerce.coupon.common.presentation.api.CurrentUserId
-import com.daon.commerce.coupon.common.presentation.api.retryOnDuplicateKey
 import com.daon.commerce.coupon.config.ApiOnly
 import com.daon.commerce.coupon.issue.application.CreateTemplateService
 import com.daon.commerce.coupon.issue.application.GetUserCouponsService
@@ -27,7 +26,8 @@ class IssueController(
 ) {
     @PostMapping("/coupon-templates")
     fun createTemplate(@RequestBody request: CreateTemplateRequest): TemplateResponse {
-        val templateId = createTemplateService(request.toCommand())
+        val command = request.toCommand()
+        val templateId = createTemplateService(command)
         return TemplateResponse(templateId)
     }
 
@@ -37,13 +37,14 @@ class IssueController(
             templateId = templateId,
             userId = userId,
         )
-        val result = retryOnDuplicateKey { issueCouponService(command) }
+        val result = issueCouponService(command)
         return IssuedCouponResponse.from(result)
     }
 
     @GetMapping("/users/me/coupons")
     fun coupons(@CurrentUserId userId: Long): List<UserCouponResponse> {
-        val results = getUserCouponsService(UserCouponsQuery(userId))
+        val query = UserCouponsQuery(userId)
+        val results = getUserCouponsService(query)
         return results.map { result -> UserCouponResponse.from(result) }
     }
 }

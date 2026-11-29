@@ -60,7 +60,7 @@ class ProductIndexMappingIT : AbstractCatalogIntegrationTest() {
 
     @Test
     fun `인덱스는 샤드 하나와 설정한 레플리카 수로 만들어지고 별칭이 가리키는 인덱스는 하나다`() {
-        val live = checkNotNull(productIndexPort.liveIndexName())
+        val live = checkNotNull(productIndex.liveIndexName())
         val settings = openSearchClient.indices().getSettings { request -> request.index(live) }.result().getValue(live)
 
         live shouldBe "products-v1"

@@ -191,35 +191,27 @@ class ArchitectureTest :
         }
 
         describe("배치") {
-            it("application/port에는 인터페이스만 둔다") {
+            it("application 아래에 port 패키지를 두지 않고 인터페이스는 application에 바로 둔다") {
                 checkRule(
-                    rule = classes()
-                        .that()
-                        .resideInAPackage("com.daon.commerce..application.port..")
-                        .and()
-                        .areTopLevelClasses()
+                    rule = noClasses()
                         .should()
-                        .beInterfaces(),
+                        .resideInAPackage("com.daon.commerce..application.port.."),
                     importedClasses = importedClasses,
                 )
             }
 
-            it("application/port 인터페이스는 Repository나 Port로 끝난다") {
+            it("인터페이스 이름은 Port로 끝나지 않고 역할을 말한다") {
                 checkRule(
-                    rule = classes()
+                    rule = noClasses()
                         .that()
-                        .resideInAPackage("com.daon.commerce..application.port..")
-                        .and()
-                        .areTopLevelClasses()
+                        .areInterfaces()
                         .should()
-                        .haveSimpleNameEndingWith("Repository")
-                        .orShould()
                         .haveSimpleNameEndingWith("Port"),
                     importedClasses = importedClasses,
                 )
             }
 
-            it("Service는 들어오는 포트 없이 구체 클래스다") {
+            it("Service는 인터페이스 없이 구체 클래스다") {
                 checkRule(
                     rule = noClasses()
                         .that()
@@ -401,13 +393,9 @@ private val ORDER_DOMAIN_DIRECTION = listOf("reconciliation", "cancel", "payment
 
 private val POLLING_HELPERS =
     mapOf(
-        "com.daon.commerce.system.support.AbstractIntegrationTest" to setOf("eventually", "consistently"),
-        "com.daon.commerce.system.support.AbstractCatalogIntegrationTest" to setOf("eventually"),
-        "com.daon.commerce.system.support.AbstractRankingTest" to setOf("eventually"),
-        "com.daon.commerce.system.support.AbstractDisplayTest" to setOf("eventually"),
-        "com.daon.commerce.display.fault.DisplayDatabaseOutageIT" to setOf("eventually"),
+        "com.daon.commerce.system.support.PollAssertionKt" to setOf("pollAssertion"),
+        "com.daon.commerce.system.support.AbstractIntegrationTest" to setOf("consistently"),
         "com.daon.commerce.system.support.Env" to setOf("awaitAssignedPartitions"),
-        "com.daon.commerce.e2e.EventuallyKt" to setOf("eventually"),
     )
 
 private val CURRENT_TIME_CALL =

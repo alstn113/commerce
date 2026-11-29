@@ -1,7 +1,6 @@
 package com.daon.commerce.display.viewing.application
 
-import com.daon.commerce.display.exhibition.application.port.ExhibitionRepository
-import com.daon.commerce.display.viewing.application.port.ExhibitionSnapshotPort
+import com.daon.commerce.display.exhibition.application.ExhibitionRepository
 import com.daon.commerce.display.viewing.domain.AssemblyTrigger
 import org.slf4j.LoggerFactory
 import org.springframework.dao.DataAccessException
@@ -11,7 +10,7 @@ import java.time.Clock
 @Service
 class PrimeUpcomingExhibitionsService(
     private val exhibitionRepository: ExhibitionRepository,
-    private val exhibitionSnapshotPort: ExhibitionSnapshotPort,
+    private val exhibitionSnapshotStore: ExhibitionSnapshotStore,
     private val assembleExhibitionHandler: AssembleExhibitionHandler,
     private val viewingPolicy: ViewingPolicy,
     private val clock: Clock,
@@ -27,7 +26,7 @@ class PrimeUpcomingExhibitionsService(
             return 0
         }
         val stale = upcoming.filterNot { outline ->
-            val local = exhibitionSnapshotPort.findLocal(outline.id)
+            val local = exhibitionSnapshotStore.findLocal(outline.id)
             local != null && local.version >= outline.minServeVersion && !local.isSoftExpiredAt(now)
         }
         stale.forEach { outline ->

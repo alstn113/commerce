@@ -1,10 +1,10 @@
 package com.daon.commerce.system.support
 
-import com.daon.commerce.order.outbox.application.port.EventPublishPort
+import com.daon.commerce.order.outbox.application.EventPublisher
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.atomic.AtomicInteger
 
-class FaultyEventPublisher(private val eventPublishPort: EventPublishPort) : EventPublishPort {
+class FaultyEventPublisher(private val eventPublisher: EventPublisher) : EventPublisher {
     val failNext = AtomicInteger()
     val neverAcknowledgeNext = AtomicInteger()
     val publishCalls = AtomicInteger()
@@ -26,6 +26,6 @@ class FaultyEventPublisher(private val eventPublishPort: EventPublishPort) : Eve
         if (neverAcknowledgeNext.getAndUpdate { remaining -> maxOf(0, remaining - 1) } > 0) {
             return CompletableFuture<Unit>()
         }
-        return eventPublishPort.publish(key, value)
+        return eventPublisher.publish(key, value)
     }
 }

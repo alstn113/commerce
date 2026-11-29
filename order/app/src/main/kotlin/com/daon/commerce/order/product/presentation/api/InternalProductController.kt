@@ -23,16 +23,22 @@ class InternalProductController(
 ) {
     @GetMapping("/internal/products")
     fun lookup(@Valid params: InternalProductLookupParams): InternalProductsResponse {
-        return InternalProductsResponse.from(lookupProductsService(params.toQuery()))
+        val query = params.toQuery()
+        val result = lookupProductsService(query)
+        return InternalProductsResponse.from(result)
     }
 
     @GetMapping("/internal/products/scan")
     fun scan(@Valid params: InternalProductScanParams): InternalProductScanResponse {
-        return InternalProductScanResponse.from(scanProductsService(params.toQuery()))
+        val query = params.toQuery()
+        val result = scanProductsService(query)
+        return InternalProductScanResponse.from(result)
     }
 
     @GetMapping("/internal/products/search")
     fun search(@Valid params: InternalProductSearchParams): InternalProductSearchResponse {
-        return InternalProductSearchResponse.from(searchProductsByDatabaseService(params.toQuery()))
+        val query = params.toQuery()
+        val result = searchProductsByDatabaseService(query)
+        return InternalProductSearchResponse.from(result)
     }
 }

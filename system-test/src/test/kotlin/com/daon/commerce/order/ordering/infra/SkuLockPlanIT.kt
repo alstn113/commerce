@@ -1,8 +1,8 @@
 package com.daon.commerce.order.ordering.infra
 
 import com.daon.commerce.order.cart.application.dto.AddCartItemCommand
+import com.daon.commerce.order.ordering.application.OrderRepository
 import com.daon.commerce.order.ordering.application.dto.PlaceOrderCommand
-import com.daon.commerce.order.ordering.application.port.OrderRepository
 import com.daon.commerce.order.product.application.dto.ChangeSkuCommand
 import com.daon.commerce.order.product.application.dto.NewSku
 import com.daon.commerce.system.support.AbstractIntegrationTest

@@ -6,10 +6,6 @@ import com.daon.commerce.catalog.search.application.dto.SearchProductsResult
 import com.daon.commerce.catalog.search.application.exception.InvalidCursorException
 import com.daon.commerce.catalog.search.application.exception.ProductSearchUnavailableException
 import com.daon.commerce.catalog.search.application.exception.SearchUnavailableException
-import com.daon.commerce.catalog.search.application.port.IndexFreshnessPort
-import com.daon.commerce.catalog.search.application.port.ProductConfirmationPort
-import com.daon.commerce.catalog.search.application.port.ProductFallbackSearchPort
-import com.daon.commerce.catalog.search.application.port.ProductSearchPort
 import com.daon.commerce.catalog.search.domain.FallbackReason
 import com.daon.commerce.catalog.search.domain.ProductSnapshot
 import com.daon.commerce.catalog.search.domain.SearchCandidate
@@ -27,10 +23,10 @@ import java.time.Duration
 
 @Service
 class SearchProductsService(
-    private val productSearchPort: ProductSearchPort,
-    private val productConfirmationPort: ProductConfirmationPort,
-    private val productFallbackSearchPort: ProductFallbackSearchPort,
-    private val indexFreshnessPort: IndexFreshnessPort,
+    private val productSearcher: ProductSearcher,
+    private val productConfirmer: ProductConfirmer,
+    private val productFallbackSearcher: ProductFallbackSearcher,
+    private val indexFreshnessReader: IndexFreshnessReader,
     private val searchPolicy: SearchPolicy,
     private val searchCursorCodec: SearchCursorCodec,
     private val clock: Clock,
@@ -67,7 +63,7 @@ class SearchProductsService(
             sort = appliedSortOf(query),
         )
         val limit = searchPolicy.candidatesFor(query.size)
-        val candidates = productSearchPort.search(criteria, cursor, limit)
+        val candidates = productSearcher.search(criteria, cursor, limit)
         val snapshots = confirm(candidates)
         val items = mutableListOf<SearchedProduct>()
         var examined = 0
@@ -115,7 +111,7 @@ class SearchProductsService(
             return emptyMap()
         }
         try {
-            return productConfirmationPort
+            return productConfirmer
                 .confirm(candidates.map { candidate -> candidate.productId })
                 .associateBy { snapshot -> snapshot.productId }
         } catch (exception: ProductSourceUnavailableException) {
@@ -169,7 +165,7 @@ class SearchProductsService(
             sort = SearchSort.NEWEST,
         )
         val page = try {
-            productFallbackSearchPort.search(criteria, cursor?.productId, query.size)
+            productFallbackSearcher.search(criteria, cursor?.productId, query.size)
         } catch (exception: ProductSourceUnavailableException) {
             throw SearchUnavailableException("search and its database fallback are both unavailable", exception)
         }
@@ -221,7 +217,7 @@ class SearchProductsService(
     }
 
     private fun indexLagSeconds(): Long? {
-        val lastIndexedAt = indexFreshnessPort.lastIndexedOccurredAt() ?: return null
+        val lastIndexedAt = indexFreshnessReader.lastIndexedOccurredAt() ?: return null
         return Duration.between(lastIndexedAt, clock.instant()).seconds.coerceAtLeast(0)
     }
 }

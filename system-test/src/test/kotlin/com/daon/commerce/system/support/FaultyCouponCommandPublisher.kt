@@ -1,12 +1,12 @@
 package com.daon.commerce.system.support
 
-import com.daon.commerce.order.outbox.application.port.CouponCommandPublishPort
+import com.daon.commerce.order.outbox.application.CouponCommandPublisher
 import com.daon.commerce.order.outbox.domain.CouponCommand
 import com.daon.commerce.order.outbox.domain.CouponCommandType
 import java.util.concurrent.ConcurrentLinkedQueue
 
-class FaultyCouponCommandPublisher(private val couponCommandPublishPort: CouponCommandPublishPort) :
-    CouponCommandPublishPort {
+class FaultyCouponCommandPublisher(private val couponCommandPublisher: CouponCommandPublisher) :
+    CouponCommandPublisher {
     private val failures = ConcurrentLinkedQueue<CouponCommandType>()
 
     @Volatile var beforeOnce: Pair<CouponCommandType, () -> Unit>? = null
@@ -34,7 +34,7 @@ class FaultyCouponCommandPublisher(private val couponCommandPublishPort: CouponC
         if (failures.remove(command.type)) {
             throw IllegalStateException("broker unavailable")
         }
-        couponCommandPublishPort.publish(
+        couponCommandPublisher.publish(
             commandId = commandId,
             orderId = orderId,
             usageId = usageId,

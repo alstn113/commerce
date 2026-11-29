@@ -1,6 +1,6 @@
 package com.daon.commerce.display.viewing.application
 
-import com.daon.commerce.display.common.application.port.MonotonicClockPort
+import com.daon.commerce.display.common.application.MonotonicClock
 import com.daon.commerce.display.viewing.domain.AssemblyFailure
 import com.daon.commerce.display.viewing.domain.AssemblyOutcome
 import com.daon.commerce.display.viewing.domain.AssemblyTrigger
@@ -17,7 +17,7 @@ import java.util.concurrent.atomic.AtomicLong
 
 @Component
 class AssemblyLaneHandler(
-    private val monotonicClockPort: MonotonicClockPort,
+    private val monotonicClock: MonotonicClock,
     private val viewingPolicy: ViewingPolicy,
     private val viewingStatistics: ViewingStatistics,
 ) : AutoCloseable {
@@ -25,9 +25,9 @@ class AssemblyLaneHandler(
     private val flights = ConcurrentHashMap<Long, Flight>()
     private val failedAtNanos = ConcurrentHashMap<Long, Long>()
 
-    @Volatile private var pausedUntilNanos = monotonicClockPort.nanoTime()
+    @Volatile private var pausedUntilNanos = monotonicClock.nanoTime()
 
-    @Volatile private var prunedAtNanos = monotonicClockPort.nanoTime()
+    @Volatile private var prunedAtNanos = monotonicClock.nanoTime()
     private val executor = ThreadPoolExecutor(
         1,
         1,
@@ -126,12 +126,12 @@ class AssemblyLaneHandler(
         task: (AssemblyBudget) -> AssemblyOutcome,
     ): CompletableFuture<AssemblyOutcome> {
         val future = CompletableFuture<AssemblyOutcome>()
-        val enqueuedAt = monotonicClockPort.nanoTime()
+        val enqueuedAt = monotonicClock.nanoTime()
         pruneFailures(enqueuedAt)
         if (isInFailureGap(exhibitionId, enqueuedAt)) {
             return rejected(future, trigger, AssemblyFailure.RECENTLY_FAILED)
         }
-        val budget = AssemblyBudget(enqueuedAt + viewingPolicy.assemblyDeadline.toNanos(), monotonicClockPort)
+        val budget = AssemblyBudget(enqueuedAt + viewingPolicy.assemblyDeadline.toNanos(), monotonicClock)
         try {
             executor.execute { run(future, exhibitionId, trigger, budget, task) }
         } catch (exception: RejectedExecutionException) {
@@ -152,14 +152,14 @@ class AssemblyLaneHandler(
             rejected(future, trigger, AssemblyFailure.EXPIRED)
             return
         }
-        if (monotonicClockPort.nanoTime() - pausedUntilNanos < 0) {
+        if (monotonicClock.nanoTime() - pausedUntilNanos < 0) {
             rejected(future, trigger, AssemblyFailure.PAUSED)
             return
         }
         val outcome = execute(exhibitionId, budget, task)
         record(trigger, outcome)
         if (outcome is AssemblyOutcome.Failed) {
-            val failedAt = monotonicClockPort.nanoTime()
+            val failedAt = monotonicClock.nanoTime()
             failedAtNanos[exhibitionId] = failedAt
             pausedUntilNanos = failedAt + viewingPolicy.failurePause.toNanos()
         }

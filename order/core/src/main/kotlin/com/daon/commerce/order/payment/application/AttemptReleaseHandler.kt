@@ -1,10 +1,9 @@
 package com.daon.commerce.order.payment.application
 
-import com.daon.commerce.order.ordering.application.port.UnpaidAttemptReleasePort
-import com.daon.commerce.order.outbox.application.port.CouponOutboxRepository
+import com.daon.commerce.order.ordering.application.UnpaidAttemptReleaser
+import com.daon.commerce.order.outbox.application.CouponOutboxRepository
 import com.daon.commerce.order.outbox.domain.CouponCommand
 import com.daon.commerce.order.outbox.domain.ReleaseReason
-import com.daon.commerce.order.payment.application.port.PaymentAttemptRepository
 import com.daon.commerce.order.payment.domain.AttemptStatus
 import org.springframework.stereotype.Component
 import java.time.Clock
@@ -14,7 +13,7 @@ class AttemptReleaseHandler(
     private val paymentAttemptRepository: PaymentAttemptRepository,
     private val couponOutboxRepository: CouponOutboxRepository,
     private val clock: Clock,
-) : UnpaidAttemptReleasePort {
+) : UnpaidAttemptReleaser {
     override fun releaseUnpaid(orderId: Long) {
         val unpaidStatuses = setOf(AttemptStatus.RESERVING, AttemptStatus.READY)
         paymentAttemptRepository

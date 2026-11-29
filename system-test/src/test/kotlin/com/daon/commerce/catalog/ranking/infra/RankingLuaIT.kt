@@ -1,7 +1,7 @@
 package com.daon.commerce.catalog.ranking.infra
 
+import com.daon.commerce.catalog.ranking.application.RankingBucketRepository
 import com.daon.commerce.catalog.ranking.application.exception.InvalidOrderSaleException
-import com.daon.commerce.catalog.ranking.application.port.RankingBucketRepository
 import com.daon.commerce.catalog.ranking.domain.ApplyOutcome
 import com.daon.commerce.catalog.ranking.domain.SaleDirection
 import com.daon.commerce.catalog.ranking.infra.redis.RankingKeys

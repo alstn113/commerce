@@ -28,20 +28,20 @@ class GetExhibitionServiceTest :
         fun fixture(
             productIds: List<Long> = listOf(1, 2),
             clockStart: Instant = PAGE_START.plusSeconds(3_600),
-        ): Pair<AssemblyHarness, FakeExhibitionHeadPort> {
+        ): Pair<AssemblyHarness, FakeExhibitionHeadReader> {
             val harness = AssemblyHarness()
             harness.clock.advance(Duration.between(harness.clock.instant(), clockStart))
             harness.exhibitionExists(exhibitionOf(listOf(sectionOf(productIds)), version = 7))
-            productIds.forEach { productId -> harness.productCardPort.onSale(productId) }
-            val head = FakeExhibitionHeadPort(harness.monotonicClock)
+            productIds.forEach { productId -> harness.productCardReader.onSale(productId) }
+            val head = FakeExhibitionHeadReader(harness.monotonicClock)
             head.always(head.readingOf(startAt = PAGE_START, endAt = PAGE_END))
             return harness to head
         }
 
-        fun serviceOf(harness: AssemblyHarness, head: FakeExhibitionHeadPort): GetExhibitionService {
+        fun serviceOf(harness: AssemblyHarness, head: FakeExhibitionHeadReader): GetExhibitionService {
             return GetExhibitionService(
                 headConfirmationHandler = HeadConfirmationHandler(head, harness.monotonicClock, harness.policy),
-                exhibitionSnapshotPort = harness.snapshotPort,
+                exhibitionSnapshotStore = harness.snapshotStore,
                 assembleExhibitionHandler = harness.handler,
                 viewingPolicy = harness.policy,
                 viewingStatistics = harness.statistics,
@@ -59,7 +59,7 @@ class GetExhibitionServiceTest :
                 result.stale shouldBe false
                 result.sections.single().items.map { item -> item.productId } shouldBe listOf(1L, 2L)
                 result.sections.single().items.map { item -> item.soldOut } shouldBe listOf(false, false)
-                harness.productCardPort.calls.size shouldBe 1
+                harness.productCardReader.calls.size shouldBe 1
                 harness.statistics.countOf(ViewingMetric.EXHIBITION_RESPONSES, "served") shouldBe 1
             }
 
@@ -74,7 +74,7 @@ class GetExhibitionServiceTest :
                     shouldThrow<ExhibitionNotFoundException> { service(query) }
                 }
 
-                harness.productCardPort.calls.shouldBeEmpty()
+                harness.productCardReader.calls.shouldBeEmpty()
                 harness.statistics.countOf(ViewingMetric.EXHIBITION_RESPONSES, "not_visible") shouldBe 3
             }
 
@@ -124,10 +124,10 @@ class GetExhibitionServiceTest :
                 service(query)
                 head.always(head.readingOf(PAGE_START, PAGE_END, contentVersion = 10, minServeVersion = 10))
                 harness.exhibitionExists(exhibitionOf(listOf(sectionOf(listOf(1))), version = 10))
-                harness.productCardPort.failOnCall = 2
+                harness.productCardReader.failOnCall = 2
 
                 shouldThrow<ExhibitionUnavailableException> { service(query) }
-                harness.snapshotPort.local[1]?.version shouldBe 7
+                harness.snapshotStore.local[1]?.version shouldBe 7
             }
 
             it("카드가 floor 이상이나 머리보다 낮으면 이전 카드를 stale로 내고 백그라운드로 새로 만든다") {
@@ -136,14 +136,14 @@ class GetExhibitionServiceTest :
                 service(query)
                 head.always(head.readingOf(PAGE_START, PAGE_END, contentVersion = 8, minServeVersion = 1))
                 harness.exhibitionExists(exhibitionOf(listOf(sectionOf(listOf(1, 2, 3))), version = 8))
-                harness.productCardPort.onSale(3)
+                harness.productCardReader.onSale(3)
 
                 val result = service(query)
 
                 result.stale shouldBe true
                 result.version shouldBe 7
                 head.freshReads shouldBe 0
-                harness.awaitUntil { harness.snapshotPort.local[1]?.version == 8L }
+                harness.awaitUntil { harness.snapshotStore.local[1]?.version == 8L }
                 harness.statistics.countOf(ViewingMetric.EXHIBITION_RESPONSES, "stale") shouldBe 1
             }
 
@@ -152,7 +152,7 @@ class GetExhibitionServiceTest :
                 val service = serviceOf(harness, head)
                 service(query)
                 harness.clock.advance(Duration.ofSeconds(121))
-                harness.productCardPort.failOnCall = 2
+                harness.productCardReader.failOnCall = 2
 
                 shouldThrow<ExhibitionUnavailableException> { service(query) }
             }
@@ -162,14 +162,14 @@ class GetExhibitionServiceTest :
                 val service = serviceOf(harness, head)
                 service(query)
                 harness.clock.advance(Duration.ofSeconds(120))
-                harness.productCardPort.failOnCall = 2
+                harness.productCardReader.failOnCall = 2
 
                 service(query).version shouldBe 7
             }
 
             it("품절 관측이 60초를 넘으면 soldOut이 null이다") {
                 val (harness, head) = fixture()
-                harness.productCardPort.onSale(1, purchasable = false)
+                harness.productCardReader.onSale(1, purchasable = false)
                 val service = serviceOf(harness, head)
                 service(query).sections.single().items.map { item -> item.soldOut } shouldBe listOf(true, false)
 
@@ -196,18 +196,18 @@ class GetExhibitionServiceTest :
 
                 harness.clock.advance(Duration.ofSeconds(29))
                 service(query)
-                harness.productCardPort.calls.size shouldBe 1
+                harness.productCardReader.calls.size shouldBe 1
 
                 harness.clock.advance(Duration.ofSeconds(7))
                 service(query)
-                harness.awaitUntil { harness.productCardPort.calls.size == 2 }
+                harness.awaitUntil { harness.productCardReader.calls.size == 2 }
             }
         }
 
         describe("머리보다 새 카드") {
-            fun withNewerShared(version: Long): Pair<AssemblyHarness, FakeExhibitionHeadPort> {
+            fun withNewerShared(version: Long): Pair<AssemblyHarness, FakeExhibitionHeadReader> {
                 val (harness, head) = fixture()
-                harness.snapshotPort.shared[1] =
+                harness.snapshotStore.shared[1] =
                     ExhibitionSnapshotFixture.snapshotOf(version = version, observedAt = harness.clock.instant())
                 head.always(head.readingOf(PAGE_START, PAGE_END, contentVersion = 7, minServeVersion = 1))
                 return harness to head
@@ -248,7 +248,7 @@ class GetExhibitionServiceTest :
 
             it("로컬 카드가 머리보다 새로워도 같은 규칙이라 쓰기 DB 머리를 다시 읽는다") {
                 val (harness, head) = fixture()
-                harness.snapshotPort.local[1] =
+                harness.snapshotStore.local[1] =
                     ExhibitionSnapshotFixture.snapshotOf(version = 10, observedAt = harness.clock.instant())
                 head.always(head.readingOf(PAGE_START, PAGE_END, contentVersion = 7, minServeVersion = 1))
                 head.freshReading = head.readingOf(PAGE_START, PAGE_END, contentVersion = 10, minServeVersion = 10)
@@ -256,7 +256,7 @@ class GetExhibitionServiceTest :
                 serviceOf(harness, head)(query).version shouldBe 10
 
                 head.freshReads shouldBe 1
-                harness.productCardPort.calls.size shouldBe 0
+                harness.productCardReader.calls.size shouldBe 0
             }
 
             it("쓰기 DB 머리를 다시 읽지 못하면 새 카드를 내지 않고 503이다") {
@@ -270,15 +270,15 @@ class GetExhibitionServiceTest :
         describe("응답 확정 시점") {
             fun whileAssembling(
                 harness: AssemblyHarness,
-                head: FakeExhibitionHeadPort,
+                head: FakeExhibitionHeadReader,
                 meanwhile: () -> Unit,
             ): CompletableFuture<GetExhibitionResult> {
-                harness.productCardPort.entered = CountDownLatch(1)
-                harness.productCardPort.gate = CountDownLatch(1)
+                harness.productCardReader.entered = CountDownLatch(1)
+                harness.productCardReader.gate = CountDownLatch(1)
                 val response = CompletableFuture.supplyAsync { serviceOf(harness, head)(query) }
-                harness.productCardPort.entered?.await()
+                harness.productCardReader.entered?.await()
                 meanwhile()
-                harness.productCardPort.gate?.countDown()
+                harness.productCardReader.gate?.countDown()
                 return response
             }
 
@@ -315,7 +315,7 @@ class GetExhibitionServiceTest :
         }
 
         describe("응답 시간 상한") {
-            fun maxAgeAt(harness: AssemblyHarness, head: FakeExhibitionHeadPort): Long {
+            fun maxAgeAt(harness: AssemblyHarness, head: FakeExhibitionHeadReader): Long {
                 return serviceOf(harness, head)(query).maxAge.seconds
             }
 
@@ -346,7 +346,7 @@ class GetExhibitionServiceTest :
                 val (harness, head) = fixture()
                 val service = serviceOf(harness, head)
                 service(query)
-                harness.productCardPort.failOnCall = 2
+                harness.productCardReader.failOnCall = 2
                 harness.clock.advance(Duration.ofMillis(118_500))
 
                 service(query).maxAge.seconds shouldBe 1
@@ -358,7 +358,7 @@ class GetExhibitionServiceTest :
                 val (harness, head) = fixture()
                 val service = serviceOf(harness, head)
                 service(query)
-                harness.productCardPort.failOnCall = 2
+                harness.productCardReader.failOnCall = 2
 
                 harness.clock.advance(Duration.ofMillis(57_500))
                 service(query).maxAge.seconds shouldBe 2

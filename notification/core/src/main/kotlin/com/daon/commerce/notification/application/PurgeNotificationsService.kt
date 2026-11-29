@@ -1,7 +1,5 @@
 package com.daon.commerce.notification.application
 
-import com.daon.commerce.notification.application.port.InboxRepository
-import com.daon.commerce.notification.application.port.NotificationRepository
 import org.springframework.stereotype.Service
 import java.time.Clock
 import java.time.Duration

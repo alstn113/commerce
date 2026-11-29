@@ -2,17 +2,16 @@ package com.daon.commerce.order.reconciliation.application
 
 import com.daon.commerce.order.cancel.application.PgCancelHandler
 import com.daon.commerce.order.cancel.application.dto.PgCancelRequest
-import com.daon.commerce.order.ordering.application.port.OrderRepository
+import com.daon.commerce.order.ordering.application.OrderRepository
+import com.daon.commerce.order.payment.application.PaymentAttemptRepository
+import com.daon.commerce.order.payment.application.PaymentGateway
 import com.daon.commerce.order.payment.application.PaymentResultHandler
-import com.daon.commerce.order.payment.application.port.PaymentAttemptRepository
-import com.daon.commerce.order.payment.application.port.PaymentGatewayPort
 import com.daon.commerce.order.payment.domain.PaymentOutcome
 import com.daon.commerce.order.payment.domain.PgPayment
 import com.daon.commerce.order.payment.domain.PgTransaction
 import com.daon.commerce.order.reconciliation.application.dto.ReconcileTransactionsCommand
 import com.daon.commerce.order.reconciliation.application.dto.ReconciliationItem
 import com.daon.commerce.order.reconciliation.application.dto.TransactionReconciliationResult
-import com.daon.commerce.order.reconciliation.application.port.ReconciliationRepository
 import com.daon.commerce.order.reconciliation.domain.ReconciliationIssue
 import com.daon.commerce.order.reconciliation.domain.ReconciliationKind
 import com.daon.commerce.order.reconciliation.domain.service.Reconciliation
@@ -25,7 +24,7 @@ import java.time.Instant
 
 @Service
 class ReconcileTransactionsService(
-    private val paymentGatewayPort: PaymentGatewayPort,
+    private val paymentGateway: PaymentGateway,
     private val paymentAttemptRepository: PaymentAttemptRepository,
     private val paymentResultHandler: PaymentResultHandler,
     private val reconciliationRepository: ReconciliationRepository,
@@ -66,7 +65,7 @@ class ReconcileTransactionsService(
             to = to,
             now = clock.instant(),
         )
-        val pgTransactions = paymentGatewayPort.transactions(
+        val pgTransactions = paymentGateway.transactions(
             from = from,
             to = to,
         )
@@ -129,7 +128,7 @@ class ReconcileTransactionsService(
     }
 
     private fun checkOne(runId: Long, attemptId: String): ReconciliationIssue? {
-        val pgPayment = paymentGatewayPort.snapshot(attemptId)
+        val pgPayment = paymentGateway.snapshot(attemptId)
         val internalPayment = paymentAttemptRepository.ledger(attemptId)
         val issue = Reconciliation.compare(
             internalPayment = internalPayment,

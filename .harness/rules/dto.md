@@ -8,7 +8,7 @@
 |---|---|---|---|
 | core | `domain/`, `domain/service/` | 도메인 모델과 값, 여러 모델의 순수 규칙을 맡는 도메인 서비스 | `LayerRuleTest`, 리뷰 |
 | core | `domain/event/` | 서비스 안에서 일어난 사실을 담는 `XxxEvent`. `OrderExpiredEvent`처럼 일어난 일을 이름으로 쓰고 ID·금액·시각 등 필요한 값만 담습니다. | 리뷰 |
-| core | `application/`, `application/port/` | 유스케이스 Service와 공유 조율 Handler, 나가는 포트 인터페이스. 영속성 포트는 `XxxRepository`, 그 밖의 외부 시스템 포트는 `XxxPort`(메시지 발행은 `XxxPublishPort`)입니다. `ArchitectureTest`는 인터페이스이고 `Repository`·`Port`로 끝나는지만 보고 `PublishPort` 구분과 폴더 밖 포트는 리뷰가 봅니다. | `LayerRuleTest`, `ArchitectureTest`, 리뷰 |
+| core | `application/` | 유스케이스 Service와 공유 조율 Handler, 나가는 쪽 인터페이스. 인터페이스는 `application/` 바로 아래에 두고 `port` 패키지와 `XxxPort` 이름은 쓰지 않습니다. 영속성은 `XxxRepository`, 그 밖의 외부 시스템은 역할을 말하는 이름(`PaymentGateway`, `MessageSender`, `EventPublisher`, `MessageSigner`, `ExhibitionSnapshotStore`)으로 짓습니다. `ArchitectureTest`는 `application.port` 패키지와 `Port` 접미어 인터페이스를 막고, 어떤 이름이 역할을 말하는지는 리뷰가 봅니다. | `LayerRuleTest`, `ArchitectureTest`, 리뷰 |
 | core | `application/dto/` | 상태를 바꾸는 `XxxCommand`, 읽는 `XxxQuery`, 반환하는 `XxxResult`. 저장할 내부 기록에는 `LoggedCommand`처럼 역할 이름을 씁니다. | 리뷰 |
 | core | `application/exception/` | 도메인의 업무 예외와 서비스 공통 `BaseException`. 공통 베이스는 앞에 `common/`을 붙이고 단일 도메인 서비스는 생략합니다. | 예외 매핑 테스트, 리뷰 |
 | infra | `infra/persistence/`, `infra/persistence/entity/` | `XxxPersistenceAdapter`, `XxxEntity`와 영속성 전용 식별자 | `LayerRuleTest`, `ArchitectureTest`(엔티티 위치), 리뷰 |
@@ -29,7 +29,7 @@
 |---|---|
 | 경계 DTO는 배치표의 접미사를 사용하고 앞부분은 동작·대상·조회 조건을 드러냅니다. 예: `PlaceOrderRequest`, `OrderSearchParams`, `IssueFirstComeCommand`, `OrderResult`. `Dto`·`Req`·`Res`·`Info`·`Data`·`Vo`·`View`·`Row`·`Summary`·`Props`·`Configuration`·`Util`·`Utils`·`ReplyBody`를 타입 이름의 접미사로 쓰지 않습니다. | `CodeRuleTest`(`Data`는 빼고 검사하니 리뷰가 함께 봅니다), 업무 이름은 리뷰 |
 | Controller·Consumer는 `Request`·`Params`·`Message`를 `Command`(상태를 바꿈)·`Query`(읽기)로 만들어 Service에 넘깁니다. 값을 풀어 넘기지 않고(`createProduct(request.name, request.price)` 금지), 경로 값 하나만 받는 조회도 `XxxQuery(id)`로 감쌉니다. Service의 `invoke`는 Command나 Query 하나를 받습니다(입력 없는 배치만 예외). `Result`는 HTTP 상태와 `Response`로 옮깁니다. 변환은 `toCommand()`·`toQuery()`·`from(...)`입니다. API를 리팩터링해도 상태·공개 코드·JSON 필드 이름·타입·null 여부는 보존합니다. | API 계약 테스트, 리뷰 |
-| 읽기 포트는 도메인 값이나 조회 전용 `Result`를 반환할 수 있습니다. 쓰기 포트는 도메인 값·내부 기록·원자적 갱신 결과를 주고받습니다. 영속성 및 전송 타입은 해당 어댑터 경계 안에 둡니다. | `LayerRuleTest`, 리뷰 |
+| 읽는 인터페이스(`Reader`·조회 Repository)는 도메인 값이나 조회 전용 `Result`를 반환할 수 있습니다. 쓰는 인터페이스는 도메인 값·내부 기록·원자적 갱신 결과를 주고받습니다. 영속성 및 전송 타입은 해당 어댑터 경계 안에 둡니다. | `LayerRuleTest`, 리뷰 |
 | 요청·응답·결과는 타입으로 정의합니다. 내부 `Event`를 외부 메시지로 남길 때 application이 기록을 조율하고 발행 어댑터가 `Message` 변환과 직렬화를 맡으며, outbox를 쓰면 저장 어댑터에서 직렬화합니다. | 계약 테스트, 리뷰 |
 
 ## 메시지 계약

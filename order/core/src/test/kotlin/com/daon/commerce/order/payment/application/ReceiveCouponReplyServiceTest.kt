@@ -1,14 +1,13 @@
 package com.daon.commerce.order.payment.application
 
 import com.daon.commerce.order.ordering.application.OrderEventRecorder
-import com.daon.commerce.order.ordering.application.port.OrderRepository
-import com.daon.commerce.order.outbox.application.port.CouponOutboxRepository
+import com.daon.commerce.order.ordering.application.OrderRepository
+import com.daon.commerce.order.outbox.application.CouponOutboxRepository
 import com.daon.commerce.order.outbox.domain.CouponCommandType
 import com.daon.commerce.order.outbox.domain.CouponReply
 import com.daon.commerce.order.outbox.domain.RejectKind
 import com.daon.commerce.order.outbox.domain.event.OrderEvent
 import com.daon.commerce.order.payment.application.dto.ReceiveCouponReplyCommand
-import com.daon.commerce.order.payment.application.port.PaymentAttemptRepository
 import com.daon.commerce.order.payment.domain.AttemptStatus
 import io.kotest.core.spec.style.DescribeSpec
 import io.mockk.clearAllMocks

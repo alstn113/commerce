@@ -1,6 +1,5 @@
 package com.daon.commerce.coupon.usage.application
 
-import com.daon.commerce.coupon.usage.application.port.CommandLogRepository
 import org.springframework.stereotype.Service
 import java.time.Clock
 import java.time.Duration

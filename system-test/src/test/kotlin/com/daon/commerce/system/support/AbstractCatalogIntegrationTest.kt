@@ -3,9 +3,9 @@ package com.daon.commerce.system.support
 import com.daon.commerce.catalog.CatalogApplication
 import com.daon.commerce.catalog.config.InternalServiceAuthorizationManager.Companion.INTERNAL_SERVICE_TOKEN_HEADER
 import com.daon.commerce.catalog.indexing.application.IndexProductEventsService
+import com.daon.commerce.catalog.indexing.application.ProductIndex
 import com.daon.commerce.catalog.indexing.application.dto.IndexProductEventsCommand
 import com.daon.commerce.catalog.indexing.application.dto.IndexProductEventsResult
-import com.daon.commerce.catalog.indexing.application.port.ProductIndexPort
 import com.daon.commerce.catalog.indexing.domain.ProductEventRecord
 import org.junit.jupiter.api.BeforeEach
 import org.opensearch.client.opensearch.OpenSearchClient
@@ -34,7 +34,7 @@ abstract class AbstractCatalogIntegrationTest {
 
     @Autowired lateinit var indexProductEventsService: IndexProductEventsService
 
-    @Autowired lateinit var productIndexPort: ProductIndexPort
+    @Autowired lateinit var productIndex: ProductIndex
 
     val catalogApi by lazy { Http { "http://localhost:${environment.getProperty("local.server.port")}" } }
 
@@ -72,7 +72,7 @@ abstract class AbstractCatalogIntegrationTest {
     }
 
     fun createLiveIndex() {
-        productIndexPort.swapLiveIndex(productIndexPort.createBuildingIndex())
+        productIndex.swapLiveIndex(productIndex.createBuildingIndex())
     }
 
     fun indexProducts(vararg events: ProductEventRecord): IndexProductEventsResult {
@@ -87,17 +87,7 @@ abstract class AbstractCatalogIntegrationTest {
     }
 
     fun eventually(timeout: Duration = Duration.ofSeconds(EVENTUAL_TIMEOUT_SECONDS), block: () -> Unit) {
-        val deadline = System.nanoTime() + timeout.toNanos()
-        while (true) {
-            try {
-                return block()
-            } catch (error: AssertionError) {
-                if (System.nanoTime() > deadline) {
-                    throw error
-                }
-            }
-            Thread.sleep(POLL_INTERVAL_MILLIS)
-        }
+        pollAssertion(timeout, Duration.ofMillis(POLL_INTERVAL_MILLIS), block)
     }
 
     fun indexerContainers(): List<MessageListenerContainer> {

@@ -1,6 +1,6 @@
 package com.daon.commerce.coupon.usage.infra.persistence
 
-import com.daon.commerce.coupon.usage.application.port.UsageRepository
+import com.daon.commerce.coupon.usage.application.UsageRepository
 import com.daon.commerce.coupon.usage.domain.CouponUsage
 import com.daon.commerce.coupon.usage.domain.UsageStatus
 import com.daon.commerce.coupon.usage.infra.persistence.entity.CouponUsageEntity

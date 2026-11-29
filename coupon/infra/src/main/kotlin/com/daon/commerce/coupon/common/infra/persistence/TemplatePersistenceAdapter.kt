@@ -1,7 +1,7 @@
 package com.daon.commerce.coupon.common.infra.persistence
 
+import com.daon.commerce.coupon.common.application.TemplateRepository
 import com.daon.commerce.coupon.common.application.dto.FirstComeEvent
-import com.daon.commerce.coupon.common.application.port.TemplateRepository
 import com.daon.commerce.coupon.common.domain.CouponTemplate
 import com.daon.commerce.coupon.common.domain.DiscountPolicy
 import com.daon.commerce.coupon.common.domain.firstComeEndOf

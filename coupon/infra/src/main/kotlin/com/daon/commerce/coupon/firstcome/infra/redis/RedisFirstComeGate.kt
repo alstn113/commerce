@@ -1,7 +1,7 @@
 package com.daon.commerce.coupon.firstcome.infra.redis
 
-import com.daon.commerce.coupon.common.application.port.FirstComeGatePort
-import com.daon.commerce.coupon.common.application.port.FirstComeGatePort.Entry
+import com.daon.commerce.coupon.common.application.FirstComeGate
+import com.daon.commerce.coupon.common.application.FirstComeGate.Entry
 import org.springframework.data.redis.core.StringRedisTemplate
 import org.springframework.data.redis.core.script.DefaultRedisScript
 import org.springframework.stereotype.Component
@@ -10,7 +10,7 @@ import java.time.Instant
 
 @Component
 class RedisFirstComeGate(private val stringRedisTemplate: StringRedisTemplate, private val clock: Clock) :
-    FirstComeGatePort {
+    FirstComeGate {
     private val enterScript =
         DefaultRedisScript(
             """

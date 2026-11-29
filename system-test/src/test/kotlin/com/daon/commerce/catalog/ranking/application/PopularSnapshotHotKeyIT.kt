@@ -3,11 +3,6 @@ package com.daon.commerce.catalog.ranking.application
 import com.daon.commerce.catalog.ranking.application.dto.PopularProductsQuery
 import com.daon.commerce.catalog.ranking.application.dto.RefreshPopularSnapshotResult
 import com.daon.commerce.catalog.ranking.application.exception.PopularUnavailableException
-import com.daon.commerce.catalog.ranking.application.port.PopularSnapshotRepository
-import com.daon.commerce.catalog.ranking.application.port.ProductStatusPort
-import com.daon.commerce.catalog.ranking.application.port.RankingBucketRepository
-import com.daon.commerce.catalog.ranking.application.port.RankingLockPort
-import com.daon.commerce.catalog.ranking.application.port.RankingRebuildRepository
 import com.daon.commerce.catalog.ranking.domain.RankingLockName
 import com.daon.commerce.catalog.ranking.infra.redis.RankingKeys
 import com.daon.commerce.system.support.AbstractRankingTest
@@ -89,7 +84,7 @@ class PopularSnapshotHotKeyIT : AbstractRankingTest() {
     fun `락을 쥔 프로세스가 죽으면 락이 TTL로 풀려 다른 요청이 한 번 갱신한다`() {
         publishSnapshot()
         TestClock.advance(SOFT_EXPIRED)
-        val deadHolder = bean(RankingLockPort::class.java).acquire(RankingLockName.REFRESH, Duration.ofMillis(800))
+        val deadHolder = bean(RankingLock::class.java).acquire(RankingLockName.REFRESH, Duration.ofMillis(800))
         checkNotNull(deadHolder)
 
         popularSnapshotRefreshHandler.refresh(requireStale = true) shouldBe
@@ -120,7 +115,7 @@ class PopularSnapshotHotKeyIT : AbstractRankingTest() {
         apply(items = listOf(103L to 9L))
         otherServerHandler().refresh(requireStale = true) shouldBe RefreshPopularSnapshotResult.REFRESHED
         val nextOwner = checkNotNull(
-            bean(RankingLockPort::class.java).acquire(RankingLockName.REFRESH, Duration.ofSeconds(15)),
+            bean(RankingLock::class.java).acquire(RankingLockName.REFRESH, Duration.ofSeconds(15)),
         )
 
         slowGate.countDown()
@@ -191,11 +186,11 @@ class PopularSnapshotHotKeyIT : AbstractRankingTest() {
 
     private fun otherServerHandler(): PopularSnapshotRefreshHandler {
         return PopularSnapshotRefreshHandler(
-            rankingLockPort = bean(RankingLockPort::class.java),
+            rankingLock = bean(RankingLock::class.java),
             rankingBucketRepository = bean(RankingBucketRepository::class.java),
             rankingRebuildRepository = bean(RankingRebuildRepository::class.java),
             popularSnapshotRepository = bean(PopularSnapshotRepository::class.java),
-            productStatusPort = bean(ProductStatusPort::class.java),
+            productStatusReader = bean(ProductStatusReader::class.java),
             rankingPolicy = rankingPolicy,
             clock = bean(Clock::class.java),
         )

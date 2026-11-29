@@ -1,8 +1,8 @@
 package com.daon.commerce.notification.infra.persistence
 
+import com.daon.commerce.notification.application.NotificationRepository
 import com.daon.commerce.notification.application.dto.NotificationResult
 import com.daon.commerce.notification.application.dto.PendingNotification
-import com.daon.commerce.notification.application.port.NotificationRepository
 import com.daon.commerce.notification.domain.NotificationStatus
 import com.daon.commerce.notification.domain.OrderEvent
 import com.daon.commerce.notification.infra.persistence.entity.NotificationEntity

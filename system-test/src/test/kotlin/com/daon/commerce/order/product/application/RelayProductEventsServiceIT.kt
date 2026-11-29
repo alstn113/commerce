@@ -1,7 +1,6 @@
 package com.daon.commerce.order.product.application
 
 import com.daon.commerce.order.outbox.application.LEASE
-import com.daon.commerce.order.product.application.port.ProductEventRepository
 import com.daon.commerce.order.product.infra.kafka.PRODUCT_EVENTS_TOPIC
 import com.daon.commerce.system.support.AbstractIntegrationTest
 import com.daon.commerce.system.support.Env

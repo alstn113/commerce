@@ -603,17 +603,7 @@ abstract class AbstractIntegrationTest {
     }
 
     fun eventually(timeoutMs: Long = 15_000, block: () -> Unit) {
-        val deadline = System.nanoTime() + Duration.ofMillis(timeoutMs).toNanos()
-        while (true) {
-            try {
-                return block()
-            } catch (error: AssertionError) {
-                if (System.nanoTime() > deadline) {
-                    throw error
-                }
-            }
-            Thread.sleep(POLL_INTERVAL_MILLIS)
-        }
+        pollAssertion(Duration.ofMillis(timeoutMs), Duration.ofMillis(POLL_INTERVAL_MILLIS), block)
     }
 
     fun consistently(durationMs: Long, block: () -> Unit) {

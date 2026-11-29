@@ -1,7 +1,6 @@
 package com.daon.commerce.coupon.firstcome.application
 
 import com.daon.commerce.coupon.firstcome.application.dto.FirstComeResult
-import com.daon.commerce.coupon.firstcome.application.port.FirstComeEntryRepository
 import com.daon.commerce.coupon.firstcome.domain.FirstComeEntryStatus
 import com.daon.commerce.system.support.AbstractIntegrationTest
 import com.daon.commerce.system.support.Env

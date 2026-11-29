@@ -5,7 +5,6 @@ import com.daon.commerce.display.exhibition.application.dto.WithdrawExhibitionCo
 import com.daon.commerce.display.exhibition.application.exception.ExhibitionNotDeletableException
 import com.daon.commerce.display.exhibition.application.exception.ExhibitionNotFoundException
 import com.daon.commerce.display.exhibition.application.exception.ExhibitionStoreUnavailableException
-import com.daon.commerce.display.exhibition.application.port.ExhibitionRepository
 import com.daon.commerce.display.exhibition.domain.exhibitionOf
 import com.daon.commerce.display.exhibition.domain.sectionOf
 import io.kotest.assertions.throwables.shouldThrow

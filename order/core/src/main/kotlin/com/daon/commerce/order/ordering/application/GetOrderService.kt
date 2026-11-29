@@ -3,7 +3,6 @@ package com.daon.commerce.order.ordering.application
 import com.daon.commerce.order.ordering.application.dto.OrderQuery
 import com.daon.commerce.order.ordering.application.dto.OrderResult
 import com.daon.commerce.order.ordering.application.exception.OrderNotFoundException
-import com.daon.commerce.order.ordering.application.port.OrderRepository
 import org.springframework.stereotype.Service
 
 @Service

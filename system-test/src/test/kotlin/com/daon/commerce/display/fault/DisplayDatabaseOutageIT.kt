@@ -5,8 +5,10 @@ import com.daon.commerce.system.support.DisplayEnv
 import com.daon.commerce.system.support.DisplayFaultEnv
 import com.daon.commerce.system.support.DisplayFixtures
 import com.daon.commerce.system.support.Http
+import com.daon.commerce.system.support.HttpResult
 import com.daon.commerce.system.support.SectionFixture
 import com.daon.commerce.system.support.TestClock
+import com.daon.commerce.system.support.pollAssertion
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -40,8 +42,7 @@ class DisplayDatabaseOutageIT {
 
         DisplayFaultEnv.pauseDatabase()
         val pausedAt = System.nanoTime()
-        val firstFailure = generateSequence { api.get("/display/exhibitions/$id") }
-            .first { response -> response.status != 200 }
+        val firstFailure = firstNon200("/display/exhibitions/$id", LEASE_WITH_MARGIN)
         val elapsed = Duration.ofNanos(System.nanoTime() - pausedAt)
 
         firstFailure.status shouldBe 503
@@ -51,7 +52,7 @@ class DisplayDatabaseOutageIT {
 
         DisplayFaultEnv.resumeDatabase()
 
-        eventually { api.get("/display/exhibitions/$id").status shouldBe 404 }
+        pollAssertion(Duration.ofSeconds(EVENTUAL_SECONDS)) { api.get("/display/exhibitions/$id").status shouldBe 404 }
     }
 
     @Test
@@ -64,10 +65,14 @@ class DisplayDatabaseOutageIT {
         api.get("/display/exhibitions/$draft").status shouldBe 404
 
         DisplayFaultEnv.pauseDatabase()
-        eventually { api.get("/display/exhibitions/$draft").status shouldBe 503 }
+        pollAssertion(Duration.ofSeconds(EVENTUAL_SECONDS)) {
+            api.get("/display/exhibitions/$draft").status shouldBe 503
+        }
         DisplayFaultEnv.resumeDatabase()
 
-        eventually { api.get("/display/exhibitions/$draft").status shouldBe 404 }
+        pollAssertion(Duration.ofSeconds(EVENTUAL_SECONDS)) {
+            api.get("/display/exhibitions/$draft").status shouldBe 404
+        }
     }
 
     @Test
@@ -106,24 +111,19 @@ class DisplayDatabaseOutageIT {
         )
     }
 
-    private fun eventually(block: () -> Unit) {
-        val deadline = System.nanoTime() + Duration.ofSeconds(EVENTUAL_SECONDS).toNanos()
-        while (true) {
-            try {
-                return block()
-            } catch (error: AssertionError) {
-                if (System.nanoTime() > deadline) {
-                    throw error
-                }
-            }
-            Thread.sleep(POLL_MILLIS)
+    private fun firstNon200(path: String, timeout: Duration): HttpResult {
+        val deadline = System.nanoTime() + timeout.toNanos()
+        var response = api.get(path)
+        while (response.status == 200) {
+            check(System.nanoTime() <= deadline) { "still 200 after $timeout: ${response.body}" }
+            response = api.get(path)
         }
+        return response
     }
 
     companion object {
         private val LEASE_WITH_MARGIN = Duration.ofMillis(4_500)
         private const val AFTER_LEASE_POLLS = 5
         private const val EVENTUAL_SECONDS = 30L
-        private const val POLL_MILLIS = 100L
     }
 }

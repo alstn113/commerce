@@ -1,6 +1,6 @@
 package com.daon.commerce.display.config
 
-import com.daon.commerce.display.common.application.port.MonotonicClockPort
+import com.daon.commerce.display.common.application.MonotonicClock
 import com.daon.commerce.display.common.infra.clock.SystemMonotonicClock
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.context.annotation.Bean
@@ -17,7 +17,7 @@ class DisplayConfig {
 
     @Bean
     @ConditionalOnMissingBean
-    fun monotonicClockPort(): MonotonicClockPort {
+    fun monotonicClock(): MonotonicClock {
         return SystemMonotonicClock()
     }
 }

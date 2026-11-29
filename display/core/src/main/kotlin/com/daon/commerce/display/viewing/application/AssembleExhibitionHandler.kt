@@ -1,16 +1,14 @@
 package com.daon.commerce.display.viewing.application
 
+import com.daon.commerce.display.exhibition.application.ExhibitionAssembler
+import com.daon.commerce.display.exhibition.application.ExhibitionRepository
 import com.daon.commerce.display.exhibition.application.dto.ExhibitionCheckResult
 import com.daon.commerce.display.exhibition.application.exception.ExhibitionNotPublishableException
 import com.daon.commerce.display.exhibition.application.exception.ExhibitionProductsUnavailableException
-import com.daon.commerce.display.exhibition.application.port.ExhibitionAssemblyPort
-import com.daon.commerce.display.exhibition.application.port.ExhibitionRepository
 import com.daon.commerce.display.exhibition.domain.DisplayStatus
 import com.daon.commerce.display.exhibition.domain.Exhibition
 import com.daon.commerce.display.viewing.application.exception.ProductSourceUnavailableException
 import com.daon.commerce.display.viewing.application.exception.SnapshotTooLargeException
-import com.daon.commerce.display.viewing.application.port.ExhibitionSnapshotPort
-import com.daon.commerce.display.viewing.application.port.ProductCardPort
 import com.daon.commerce.display.viewing.domain.AssemblyFailure
 import com.daon.commerce.display.viewing.domain.AssemblyOutcome
 import com.daon.commerce.display.viewing.domain.AssemblyTrigger
@@ -30,11 +28,11 @@ import java.util.concurrent.TimeoutException
 class AssembleExhibitionHandler(
     private val assemblyLaneHandler: AssemblyLaneHandler,
     private val exhibitionRepository: ExhibitionRepository,
-    private val exhibitionSnapshotPort: ExhibitionSnapshotPort,
-    private val productCardPort: ProductCardPort,
+    private val exhibitionSnapshotStore: ExhibitionSnapshotStore,
+    private val productCardReader: ProductCardReader,
     private val viewingPolicy: ViewingPolicy,
     private val clock: Clock,
-) : ExhibitionAssemblyPort {
+) : ExhibitionAssembler {
     private val log = LoggerFactory.getLogger(javaClass)
 
     fun refreshInBackground(exhibitionId: Long, trigger: AssemblyTrigger, minVersion: Long) {
@@ -70,7 +68,7 @@ class AssembleExhibitionHandler(
 
     private fun checkedOf(snapshot: ExhibitionSnapshot): ExhibitionCheckResult {
         try {
-            exhibitionSnapshotPort.ensureStorable(snapshot)
+            exhibitionSnapshotStore.ensureStorable(snapshot)
         } catch (exception: SnapshotTooLargeException) {
             log.warn("exhibition snapshot is too large to publish: {}", exception.message)
             throw ExhibitionNotPublishableException("exhibition ${snapshot.exhibitionId} snapshot is too large")
@@ -119,7 +117,7 @@ class AssembleExhibitionHandler(
 
     private fun adoptShared(exhibitionId: Long, minVersion: Long): ExhibitionSnapshot? {
         val shared = try {
-            exhibitionSnapshotPort.findShared(exhibitionId)
+            exhibitionSnapshotStore.findShared(exhibitionId)
         } catch (exception: DataAccessException) {
             log.warn("shared snapshot read failed: {}", exception.javaClass.simpleName)
             null
@@ -157,15 +155,15 @@ class AssembleExhibitionHandler(
             if (budget.isExhausted()) {
                 return null
             }
-            cards += productCardPort.lookup(chunk)
+            cards += productCardReader.lookup(chunk)
         }
         return cards
     }
 
     private fun store(snapshot: ExhibitionSnapshot): ExhibitionSnapshot? {
         try {
-            if (exhibitionSnapshotPort.save(snapshot) == SnapshotSaveOutcome.NEWER_EXISTS) {
-                return exhibitionSnapshotPort.findShared(snapshot.exhibitionId) ?: snapshot
+            if (exhibitionSnapshotStore.save(snapshot) == SnapshotSaveOutcome.NEWER_EXISTS) {
+                return exhibitionSnapshotStore.findShared(snapshot.exhibitionId) ?: snapshot
             }
         } catch (exception: SnapshotTooLargeException) {
             log.error("ALERT exhibition snapshot is too large: {}", exception.message)

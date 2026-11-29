@@ -1,12 +1,12 @@
 package com.daon.commerce.order.common.infra.persistence
 
-import com.daon.commerce.order.common.application.port.JobLockPort
+import com.daon.commerce.order.common.application.JobLock
 import org.springframework.stereotype.Component
 import java.sql.Connection
 import javax.sql.DataSource
 
 @Component
-class MySqlJobLock(private val dataSource: DataSource) : JobLockPort {
+class MySqlJobLock(private val dataSource: DataSource) : JobLock {
     override fun runAlone(name: String, block: () -> Unit): Boolean {
         return dataSource.connection.use { connection ->
             if (!acquire(connection, name)) {

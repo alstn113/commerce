@@ -1,7 +1,7 @@
 package com.daon.commerce.coupon.firstcome.application
 
+import com.daon.commerce.coupon.common.application.TemplateRepository
 import com.daon.commerce.coupon.common.application.dto.FirstComeEvent
-import com.daon.commerce.coupon.common.application.port.TemplateRepository
 import com.daon.commerce.system.support.AbstractIntegrationTest
 import com.daon.commerce.system.support.Env
 import com.daon.commerce.system.support.TestClock

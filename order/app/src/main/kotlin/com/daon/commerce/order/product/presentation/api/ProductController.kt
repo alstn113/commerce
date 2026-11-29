@@ -38,36 +38,43 @@ class ProductController(
     private val listProductsService: ListProductsService,
 ) {
     @PostMapping("/products")
-    fun createProduct(@Valid @RequestBody request: CreateProductRequest): CreatedProductResponse {
-        return CreatedProductResponse.from(createProductService(request.toCommand()))
+    fun createProduct(@RequestBody @Valid request: CreateProductRequest): CreatedProductResponse {
+        val command = request.toCommand()
+        val result = createProductService(command)
+        return CreatedProductResponse.from(result)
     }
 
     @PatchMapping("/products/{productId}")
     fun changeProduct(
         @PathVariable productId: Long,
-        @Valid @RequestBody request: ChangeProductRequest,
+        @RequestBody @Valid request: ChangeProductRequest,
     ): ProductAdminResponse {
-        return ProductAdminResponse.from(changeProductService(request.toCommand(productId)))
+        val command = request.toCommand(productId)
+        val result = changeProductService(command)
+        return ProductAdminResponse.from(result)
     }
 
     @DeleteMapping("/products/{productId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     fun deleteProduct(@PathVariable productId: Long, @RequestParam(required = false) expectedVersion: Long?) {
-        deleteProductService(
-            DeleteProductCommand(
-                productId = productId,
-                expectedVersion = expectedVersion,
-            ),
+        val command = DeleteProductCommand(
+            productId = productId,
+            expectedVersion = expectedVersion,
         )
+        deleteProductService(command)
     }
 
     @GetMapping("/products/{productId}")
     fun getProduct(@PathVariable productId: Long): ProductDetailResponse {
-        return ProductDetailResponse.from(getProductService(ProductQuery(productId)))
+        val query = ProductQuery(productId)
+        val result = getProductService(query)
+        return ProductDetailResponse.from(result)
     }
 
     @GetMapping("/products")
     fun listProducts(@Valid params: ListProductsParams): ProductListResponse {
-        return ProductListResponse.from(listProductsService(params.toQuery()))
+        val query = params.toQuery()
+        val result = listProductsService(query)
+        return ProductListResponse.from(result)
     }
 }

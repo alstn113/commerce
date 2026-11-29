@@ -5,8 +5,6 @@ import com.daon.commerce.order.product.application.dto.ProductQuery
 import com.daon.commerce.order.product.application.dto.ProductResult
 import com.daon.commerce.order.product.application.dto.ProductSkuResult
 import com.daon.commerce.order.product.application.exception.ProductNotFoundException
-import com.daon.commerce.order.product.application.port.ProductRepository
-import com.daon.commerce.order.product.application.port.SkuRepository
 import com.daon.commerce.order.product.domain.ProductSnapshot
 import com.daon.commerce.order.product.domain.SkuStatus
 import org.springframework.stereotype.Service

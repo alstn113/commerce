@@ -1,7 +1,7 @@
 package com.daon.commerce.catalog.ranking.infra.redis
 
+import com.daon.commerce.catalog.ranking.application.PopularSnapshotRepository
 import com.daon.commerce.catalog.ranking.application.RankingPolicy
-import com.daon.commerce.catalog.ranking.application.port.PopularSnapshotRepository
 import com.daon.commerce.catalog.ranking.domain.PopularProduct
 import com.daon.commerce.catalog.ranking.domain.PopularSnapshot
 import com.daon.commerce.catalog.ranking.domain.RankingLockName

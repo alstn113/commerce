@@ -1,7 +1,7 @@
 package com.daon.commerce.user.infra.persistence
 
+import com.daon.commerce.user.application.UserRepository
 import com.daon.commerce.user.application.exception.EmailAlreadyUsedException
-import com.daon.commerce.user.application.port.UserRepository
 import com.daon.commerce.user.domain.Email
 import com.daon.commerce.user.domain.User
 import com.daon.commerce.user.infra.persistence.entity.UserEntity

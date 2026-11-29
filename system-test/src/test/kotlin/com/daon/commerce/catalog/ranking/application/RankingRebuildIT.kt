@@ -4,8 +4,6 @@ import com.daon.commerce.catalog.ranking.application.dto.PopularProductsQuery
 import com.daon.commerce.catalog.ranking.application.dto.RebuildRankingCommand
 import com.daon.commerce.catalog.ranking.application.dto.RebuildRankingResult
 import com.daon.commerce.catalog.ranking.application.dto.RefreshPopularSnapshotResult
-import com.daon.commerce.catalog.ranking.application.port.RankingLockPort
-import com.daon.commerce.catalog.ranking.application.port.RankingRebuildRepository
 import com.daon.commerce.catalog.ranking.domain.ApplyOutcome
 import com.daon.commerce.catalog.ranking.domain.PublishOutcome
 import com.daon.commerce.catalog.ranking.domain.RankingLockName
@@ -214,14 +212,14 @@ class RankingRebuildIT : AbstractRankingTest() {
     @Test
     fun `락을 잃은 사이 다른 재구축이 시작됐으면 이전 실행의 교체는 거절되고 새 실행의 표시를 지우지 않는다`() {
         val repository = bean(RankingRebuildRepository::class.java)
-        val lockPort = bean(RankingLockPort::class.java)
+        val rankingLock = bean(RankingLock::class.java)
         val buckets = rankingPolicy.window.bucketsAt(TestClock.instant())
         apply(items = listOf(901L to 7L))
-        val firstToken = checkNotNull(lockPort.acquire(RankingLockName.REBUILD, Duration.ofSeconds(30)))
+        val firstToken = checkNotNull(rankingLock.acquire(RankingLockName.REBUILD, Duration.ofSeconds(30)))
         repository.begin(runId = "first-run", lockToken = firstToken) shouldBe true
         repository.addPage("first-run", buckets.last(), listOf(SoldItem(productId = 101L, quantity = 3L))) shouldBe true
         stringRedisTemplate.delete(RankingKeys.lock(RankingLockName.REBUILD))
-        val secondToken = checkNotNull(lockPort.acquire(RankingLockName.REBUILD, Duration.ofSeconds(30)))
+        val secondToken = checkNotNull(rankingLock.acquire(RankingLockName.REBUILD, Duration.ofSeconds(30)))
         repository.begin(runId = "second-run", lockToken = secondToken) shouldBe true
 
         repository.publish(
@@ -243,7 +241,7 @@ class RankingRebuildIT : AbstractRankingTest() {
         val repository = bean(RankingRebuildRepository::class.java)
         val buckets = rankingPolicy.window.bucketsAt(TestClock.instant())
         val token = checkNotNull(
-            bean(RankingLockPort::class.java).acquire(RankingLockName.REBUILD, Duration.ofSeconds(30)),
+            bean(RankingLock::class.java).acquire(RankingLockName.REBUILD, Duration.ofSeconds(30)),
         )
         repository.begin(runId = "single-run", lockToken = token) shouldBe true
         repository.addPage("single-run", buckets.last(), listOf(SoldItem(productId = 101L, quantity = 3L))) shouldBe
@@ -288,13 +286,13 @@ class RankingRebuildIT : AbstractRankingTest() {
 
     @Test
     fun `이미 재구축이 도는 중이면 두 번째 실행은 시작하지 않는다`() {
-        val token = bean(RankingLockPort::class.java).acquire(RankingLockName.REBUILD, Duration.ofSeconds(30))
+        val token = bean(RankingLock::class.java).acquire(RankingLockName.REBUILD, Duration.ofSeconds(30))
         checkNotNull(token)
 
         rebuildRankingService(RebuildRankingCommand()) shouldBe RebuildRankingResult.LOCK_NOT_ACQUIRED
         orderStub.salesRequests.shouldBeEmpty()
 
-        bean(RankingLockPort::class.java).release(RankingLockName.REBUILD, token)
+        bean(RankingLock::class.java).release(RankingLockName.REBUILD, token)
 
         rebuildRankingService(RebuildRankingCommand()) shouldBe RebuildRankingResult.REBUILT
     }

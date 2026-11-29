@@ -30,17 +30,18 @@ class CartController(
 ) {
     @GetMapping("/cart")
     fun cart(@CurrentUserId userId: Long): List<CartLineResponse> {
-        return getCartService(CartQuery(userId)).map { line -> CartLineResponse.from(line) }
+        val query = CartQuery(userId)
+        val lines = getCartService(query)
+        return lines.map { line -> CartLineResponse.from(line) }
     }
 
     @PostMapping("/cart/items/{skuId}")
-    fun add(@CurrentUserId userId: Long, @PathVariable skuId: Long, @Valid @RequestBody request: AddCartItemRequest) {
-        addCartItemService(
-            request.toCommand(
-                userId = userId,
-                skuId = skuId,
-            ),
+    fun add(@CurrentUserId userId: Long, @PathVariable skuId: Long, @RequestBody @Valid request: AddCartItemRequest) {
+        val command = request.toCommand(
+            userId = userId,
+            skuId = skuId,
         )
+        addCartItemService(command)
     }
 
     @PutMapping("/cart/items/{skuId}")
@@ -49,21 +50,19 @@ class CartController(
         @PathVariable skuId: Long,
         @RequestBody request: ChangeCartItemQuantityRequest,
     ) {
-        changeCartItemQuantityService(
-            request.toCommand(
-                userId = userId,
-                skuId = skuId,
-            ),
+        val command = request.toCommand(
+            userId = userId,
+            skuId = skuId,
         )
+        changeCartItemQuantityService(command)
     }
 
     @DeleteMapping("/cart/items/{skuId}")
     fun remove(@CurrentUserId userId: Long, @PathVariable skuId: Long) {
-        removeCartItemService(
-            RemoveCartItemCommand(
-                userId = userId,
-                skuId = skuId,
-            ),
+        val command = RemoveCartItemCommand(
+            userId = userId,
+            skuId = skuId,
         )
+        removeCartItemService(command)
     }
 }

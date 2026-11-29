@@ -1,7 +1,7 @@
 package com.daon.commerce.order.outbox.infra.persistence
 
+import com.daon.commerce.order.outbox.application.CouponOutboxRepository
 import com.daon.commerce.order.outbox.application.dto.ClaimedCouponCommand
-import com.daon.commerce.order.outbox.application.port.CouponOutboxRepository
 import com.daon.commerce.order.outbox.domain.CouponCommand
 import com.daon.commerce.order.outbox.domain.CouponCommandType
 import com.daon.commerce.order.outbox.infra.coupon.dto.CouponUsageRequest

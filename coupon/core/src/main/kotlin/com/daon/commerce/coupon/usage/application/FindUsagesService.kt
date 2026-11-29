@@ -3,8 +3,6 @@ package com.daon.commerce.coupon.usage.application
 import com.daon.commerce.coupon.usage.application.dto.UsageHistoryResult
 import com.daon.commerce.coupon.usage.application.dto.UsageSearchQuery
 import com.daon.commerce.coupon.usage.application.exception.UsageNotFoundException
-import com.daon.commerce.coupon.usage.application.port.CommandLogRepository
-import com.daon.commerce.coupon.usage.application.port.UsageRepository
 import org.springframework.stereotype.Service
 
 @Service

@@ -3,7 +3,6 @@ package com.daon.commerce.coupon.usage.application
 import com.daon.commerce.coupon.usage.application.dto.ReleaseUsageCommand
 import com.daon.commerce.coupon.usage.application.dto.UsageCommandResult
 import com.daon.commerce.coupon.usage.application.dto.UsageOutcome
-import com.daon.commerce.coupon.usage.application.port.UsageRepository
 import com.daon.commerce.coupon.usage.domain.CommandSequence
 import com.daon.commerce.coupon.usage.domain.UsageStatus
 import com.daon.commerce.coupon.usage.domain.parseUsageId

@@ -1,13 +1,11 @@
 package com.daon.commerce.order.payment.application
 
-import com.daon.commerce.order.ordering.application.port.OrderRepository
+import com.daon.commerce.order.ordering.application.OrderRepository
 import com.daon.commerce.order.payment.application.dto.ConfirmPaymentCommand
 import com.daon.commerce.order.payment.application.dto.PayOutcome
 import com.daon.commerce.order.payment.application.dto.PayResult
 import com.daon.commerce.order.payment.application.exception.AttemptNotFoundException
 import com.daon.commerce.order.payment.application.exception.PgUnavailableException
-import com.daon.commerce.order.payment.application.port.PaymentAttemptRepository
-import com.daon.commerce.order.payment.application.port.PaymentGatewayPort
 import com.daon.commerce.order.payment.domain.AttemptStatus
 import com.daon.commerce.order.payment.domain.PaymentOutcome
 import com.daon.commerce.order.payment.domain.service.DiscountAllocator
@@ -20,7 +18,7 @@ import java.time.Instant
 class ConfirmPaymentService(
     private val orderRepository: OrderRepository,
     private val paymentAttemptRepository: PaymentAttemptRepository,
-    private val paymentGatewayPort: PaymentGatewayPort,
+    private val paymentGateway: PaymentGateway,
     private val paymentResultHandler: PaymentResultHandler,
     private val clock: Clock,
     private val transactionTemplate: TransactionTemplate,
@@ -37,7 +35,7 @@ class ConfirmPaymentService(
             return notStarted
         }
         val outcome = try {
-            paymentGatewayPort.confirm(
+            paymentGateway.confirm(
                 paymentKey = command.paymentKey,
                 attemptId = command.attemptId,
                 amount = command.amount,

@@ -4,10 +4,6 @@ import com.daon.commerce.catalog.common.application.exception.ProductSourceUnava
 import com.daon.commerce.catalog.common.infra.order.dto.OrderProductScanResponse
 import com.daon.commerce.catalog.common.infra.order.dto.OrderProductSearchResponse
 import com.daon.commerce.catalog.common.infra.order.dto.OrderProductsResponse
-import org.springframework.http.client.SimpleClientHttpRequestFactory
-import org.springframework.web.client.ResourceAccessException
-import org.springframework.web.client.RestClient
-import org.springframework.web.client.RestClientException
 import org.springframework.web.util.UriBuilder
 import java.net.URI
 import java.time.Duration
@@ -18,19 +14,16 @@ class OrderProductClient(
     connectTimeout: Duration,
     readTimeout: Duration,
 ) {
-    private val restClient = RestClient
-        .builder()
-        .baseUrl(baseUrl)
-        .defaultHeader(INTERNAL_SERVICE_TOKEN_HEADER, serviceToken)
-        .requestFactory(
-            SimpleClientHttpRequestFactory().apply {
-                setConnectTimeout(connectTimeout)
-                setReadTimeout(readTimeout)
-            },
-        ).build()
+    private val http = OrderInternalHttp(
+        baseUrl = baseUrl,
+        serviceToken = serviceToken,
+        connectTimeout = connectTimeout,
+        readTimeout = readTimeout,
+        unavailable = ::ProductSourceUnavailableException,
+    )
 
     fun lookup(productIds: List<Long>): OrderProductsResponse {
-        return get(OrderProductsResponse::class.java) { builder ->
+        return http.get(OrderProductsResponse::class.java) { builder ->
             builder
                 .path("/internal/products")
                 .queryParam("ids", productIds.joinToString(","))
@@ -39,7 +32,7 @@ class OrderProductClient(
     }
 
     fun scan(afterId: Long, size: Int): OrderProductScanResponse {
-        return get(OrderProductScanResponse::class.java) { builder ->
+        return http.get(OrderProductScanResponse::class.java) { builder ->
             builder
                 .path("/internal/products/scan")
                 .queryParam("afterId", afterId)
@@ -56,7 +49,7 @@ class OrderProductClient(
         before: Long?,
         size: Int,
     ): OrderProductSearchResponse {
-        return get(OrderProductSearchResponse::class.java) { builder ->
+        return http.get(OrderProductSearchResponse::class.java) { builder ->
             builder.path("/internal/products/search").queryParam("q", "{keyword}")
             if (category != null) {
                 builder.queryParam("category", "{category}")
@@ -72,27 +65,5 @@ class OrderProductClient(
                 },
             )
         }
-    }
-
-    private fun <T : Any> get(type: Class<T>, uri: (UriBuilder) -> URI): T {
-        try {
-            return restClient
-                .get()
-                .uri { builder -> uri(builder) }
-                .exchange { _, response ->
-                    if (!response.statusCode.is2xxSuccessful) {
-                        throw ProductSourceUnavailableException("order answered ${response.statusCode.value()}")
-                    }
-                    response.bodyTo(type) ?: throw ProductSourceUnavailableException("order answered an empty body")
-                }
-        } catch (exception: ResourceAccessException) {
-            throw ProductSourceUnavailableException("order is unreachable", exception)
-        } catch (exception: RestClientException) {
-            throw ProductSourceUnavailableException("order answer is unreadable", exception)
-        }
-    }
-
-    companion object {
-        const val INTERNAL_SERVICE_TOKEN_HEADER = "X-Internal-Service-Token"
     }
 }

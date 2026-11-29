@@ -1,7 +1,7 @@
 package com.daon.commerce.notification.infra.sender
 
+import com.daon.commerce.notification.application.MessageSender
 import com.daon.commerce.notification.application.exception.MessageVendorUnavailableException
-import com.daon.commerce.notification.application.port.MessageSenderPort
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import org.springframework.stereotype.Component
@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component
 class MessageVendorAdapter(
     private val messageVendorClient: MessageVendorClient,
     circuitBreakerRegistry: CircuitBreakerRegistry,
-) : MessageSenderPort {
+) : MessageSender {
     private val circuitBreaker = circuitBreakerRegistry.circuitBreaker(CIRCUIT_BREAKER)
 
     override fun send(userId: Long, message: String, idempotencyKey: String) {

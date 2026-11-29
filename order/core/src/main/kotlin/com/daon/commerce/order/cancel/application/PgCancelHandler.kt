@@ -2,8 +2,7 @@ package com.daon.commerce.order.cancel.application
 
 import com.daon.commerce.order.cancel.application.dto.PgCancelRequest
 import com.daon.commerce.order.cancel.application.exception.CancelNeedsReviewException
-import com.daon.commerce.order.cancel.application.port.PgCancelRequestRepository
-import com.daon.commerce.order.payment.application.port.PaymentGatewayPort
+import com.daon.commerce.order.payment.application.PaymentGateway
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import java.time.Clock
@@ -12,7 +11,7 @@ import java.time.Duration
 @Component
 class PgCancelHandler(
     private val pgCancelRequestRepository: PgCancelRequestRepository,
-    private val paymentGatewayPort: PaymentGatewayPort,
+    private val paymentGateway: PaymentGateway,
     private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -45,7 +44,7 @@ class PgCancelHandler(
             )
             throw CancelNeedsReviewException()
         }
-        paymentGatewayPort.cancel(
+        paymentGateway.cancel(
             paymentKey = request.paymentKey,
             reason = request.reason,
             amount = request.amount,

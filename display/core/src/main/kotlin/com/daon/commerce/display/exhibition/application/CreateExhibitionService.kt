@@ -3,7 +3,6 @@ package com.daon.commerce.display.exhibition.application
 import com.daon.commerce.display.exhibition.application.dto.CreateExhibitionCommand
 import com.daon.commerce.display.exhibition.application.dto.CreatedExhibitionResult
 import com.daon.commerce.display.exhibition.application.exception.InvalidExhibitionException
-import com.daon.commerce.display.exhibition.application.port.ExhibitionRepository
 import com.daon.commerce.display.exhibition.domain.ExhibitionRules
 import org.springframework.stereotype.Service
 

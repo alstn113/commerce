@@ -1,7 +1,7 @@
 package com.daon.commerce.catalog.indexing.infra.kafka
 
+import com.daon.commerce.catalog.indexing.application.ProductEventConsumerControl
 import com.daon.commerce.catalog.indexing.application.exception.ConsumerStopTimeoutException
-import com.daon.commerce.catalog.indexing.application.port.ProductEventConsumerPort
 import com.daon.commerce.catalog.indexing.infra.kafka.config.IndexingProperties
 import org.springframework.kafka.config.KafkaListenerEndpointRegistry
 import org.springframework.kafka.listener.MessageListenerContainer
@@ -14,7 +14,7 @@ import java.util.concurrent.TimeUnit
 class KafkaProductEventConsumerControl(
     private val kafkaListenerEndpointRegistry: KafkaListenerEndpointRegistry,
     private val indexingProperties: IndexingProperties,
-) : ProductEventConsumerPort {
+) : ProductEventConsumerControl {
     private val stopped = CopyOnWriteArrayList<MessageListenerContainer>()
 
     override fun pause() {

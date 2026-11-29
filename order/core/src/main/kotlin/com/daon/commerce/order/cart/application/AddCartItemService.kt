@@ -2,11 +2,10 @@ package com.daon.commerce.order.cart.application
 
 import com.daon.commerce.order.cart.application.dto.AddCartItemCommand
 import com.daon.commerce.order.cart.application.exception.CartLimitExceededException
-import com.daon.commerce.order.cart.application.port.CartRepository
 import com.daon.commerce.order.cart.domain.CartLimits
+import com.daon.commerce.order.product.application.SkuRepository
 import com.daon.commerce.order.product.application.exception.SkuNotFoundException
 import com.daon.commerce.order.product.application.exception.SkuUnavailableException
-import com.daon.commerce.order.product.application.port.SkuRepository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 

@@ -13,12 +13,19 @@ import org.springframework.web.bind.annotation.RestController
 class ExhibitionController(private val getExhibitionService: GetExhibitionService) {
     @GetMapping("/display/exhibitions/{exhibitionId}")
     fun get(@PathVariable exhibitionId: Long): ResponseEntity<ExhibitionResponse> {
-        val result = getExhibitionService(GetExhibitionQuery(exhibitionId))
+        val query = GetExhibitionQuery(exhibitionId)
+        val result = getExhibitionService(query)
         val cacheControl = if (result.maxAge.isZero) {
             CacheControl.noStore()
         } else {
-            CacheControl.maxAge(result.maxAge).cachePublic()
+            CacheControl
+                .maxAge(result.maxAge)
+                .cachePublic()
         }
-        return ResponseEntity.ok().cacheControl(cacheControl).body(ExhibitionResponse.from(result))
+        val response = ExhibitionResponse.from(result)
+        return ResponseEntity
+            .ok()
+            .cacheControl(cacheControl)
+            .body(response)
     }
 }

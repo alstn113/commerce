@@ -1,11 +1,11 @@
 package com.daon.commerce.coupon.usage.infra.persistence
 
+import com.daon.commerce.coupon.usage.application.CommandLogRepository
 import com.daon.commerce.coupon.usage.application.dto.CommandLogRecord
 import com.daon.commerce.coupon.usage.application.dto.LoggedCommand
 import com.daon.commerce.coupon.usage.application.dto.UsageCommandResult
 import com.daon.commerce.coupon.usage.application.dto.UsageOutcome
 import com.daon.commerce.coupon.usage.application.dto.UsageReply
-import com.daon.commerce.coupon.usage.application.port.CommandLogRepository
 import com.daon.commerce.coupon.usage.infra.persistence.entity.CouponUsageCommandEntity
 import com.daon.commerce.coupon.usage.infra.persistence.entity.CouponUsageCommandId
 import com.daon.commerce.coupon.usage.infra.persistence.repository.CouponUsageCommandJpaRepository

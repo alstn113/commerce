@@ -1,6 +1,6 @@
 package com.daon.commerce.order.ordering.infra
 
-import com.daon.commerce.order.ordering.application.port.OrderRepository
+import com.daon.commerce.order.ordering.application.OrderRepository
 import com.daon.commerce.order.ordering.domain.OrderStatus
 import com.daon.commerce.system.support.AbstractIntegrationTest
 import com.daon.commerce.system.support.TestClock

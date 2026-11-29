@@ -2,11 +2,11 @@ package com.daon.commerce.catalog.indexing.infra.opensearch
 
 import com.daon.commerce.catalog.common.infra.opensearch.ProductIndexNames
 import com.daon.commerce.catalog.common.infra.opensearch.config.OpenSearchProperties
+import com.daon.commerce.catalog.indexing.application.ProductIndex
 import com.daon.commerce.catalog.indexing.application.exception.IndexOverloadedException
 import com.daon.commerce.catalog.indexing.application.exception.IndexUnavailableException
 import com.daon.commerce.catalog.indexing.application.exception.ReindexAlreadyRunningException
 import com.daon.commerce.catalog.indexing.application.exception.ReindexFailedException
-import com.daon.commerce.catalog.indexing.application.port.ProductIndexPort
 import com.daon.commerce.catalog.indexing.domain.BuildingIndex
 import com.daon.commerce.catalog.indexing.domain.ProductDocument
 import com.daon.commerce.catalog.indexing.domain.ProductIndexOutcome
@@ -34,7 +34,7 @@ class OpenSearchProductIndexAdapter(
     private val openSearchClient: OpenSearchClient,
     private val openSearchProperties: OpenSearchProperties,
     private val clock: Clock,
-) : ProductIndexPort {
+) : ProductIndex {
     private val log = LoggerFactory.getLogger(javaClass)
     private val creationLock = Any()
     private val settingsJson = ClassPathResource(SETTINGS_RESOURCE).getContentAsString(Charsets.UTF_8)

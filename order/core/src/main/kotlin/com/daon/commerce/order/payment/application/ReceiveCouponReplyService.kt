@@ -1,8 +1,8 @@
 package com.daon.commerce.order.payment.application
 
 import com.daon.commerce.order.ordering.application.OrderEventRecorder
-import com.daon.commerce.order.ordering.application.port.OrderRepository
-import com.daon.commerce.order.outbox.application.port.CouponOutboxRepository
+import com.daon.commerce.order.ordering.application.OrderRepository
+import com.daon.commerce.order.outbox.application.CouponOutboxRepository
 import com.daon.commerce.order.outbox.domain.CouponCommandType
 import com.daon.commerce.order.outbox.domain.CouponReply
 import com.daon.commerce.order.outbox.domain.RejectKind
@@ -10,7 +10,6 @@ import com.daon.commerce.order.outbox.domain.RestoreResult
 import com.daon.commerce.order.outbox.domain.backoffSeconds
 import com.daon.commerce.order.outbox.domain.event.OrderEvent
 import com.daon.commerce.order.payment.application.dto.ReceiveCouponReplyCommand
-import com.daon.commerce.order.payment.application.port.PaymentAttemptRepository
 import com.daon.commerce.order.payment.domain.AttemptStatus
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service

@@ -1,6 +1,6 @@
 package com.daon.commerce.display.exhibition.infra.persistence
 
-import com.daon.commerce.display.exhibition.application.port.ExhibitionRepository
+import com.daon.commerce.display.exhibition.application.ExhibitionRepository
 import com.daon.commerce.display.exhibition.domain.DisplayStatus
 import com.daon.commerce.display.exhibition.domain.Exhibition
 import com.daon.commerce.display.exhibition.domain.ExhibitionOutline

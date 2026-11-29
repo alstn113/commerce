@@ -2,7 +2,6 @@ package com.daon.commerce.coupon.usage.application
 
 import com.daon.commerce.coupon.usage.application.dto.UsageCommandResult
 import com.daon.commerce.coupon.usage.application.dto.UsageOutcome
-import com.daon.commerce.coupon.usage.application.port.CommandLogRepository
 import org.springframework.stereotype.Component
 import java.security.MessageDigest
 import java.time.Clock

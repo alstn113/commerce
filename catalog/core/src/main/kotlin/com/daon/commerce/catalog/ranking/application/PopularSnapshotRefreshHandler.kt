@@ -3,11 +3,6 @@ package com.daon.commerce.catalog.ranking.application
 import com.daon.commerce.catalog.common.domain.ProductStatus
 import com.daon.commerce.catalog.ranking.application.dto.RefreshPopularSnapshotResult
 import com.daon.commerce.catalog.ranking.application.exception.OrderUnavailableException
-import com.daon.commerce.catalog.ranking.application.port.PopularSnapshotRepository
-import com.daon.commerce.catalog.ranking.application.port.ProductStatusPort
-import com.daon.commerce.catalog.ranking.application.port.RankingBucketRepository
-import com.daon.commerce.catalog.ranking.application.port.RankingLockPort
-import com.daon.commerce.catalog.ranking.application.port.RankingRebuildRepository
 import com.daon.commerce.catalog.ranking.domain.PopularProduct
 import com.daon.commerce.catalog.ranking.domain.PopularSnapshot
 import com.daon.commerce.catalog.ranking.domain.RankedProduct
@@ -24,11 +19,11 @@ import java.util.concurrent.atomic.AtomicLong
 
 @Component
 class PopularSnapshotRefreshHandler(
-    private val rankingLockPort: RankingLockPort,
+    private val rankingLock: RankingLock,
     private val rankingBucketRepository: RankingBucketRepository,
     private val rankingRebuildRepository: RankingRebuildRepository,
     private val popularSnapshotRepository: PopularSnapshotRepository,
-    private val productStatusPort: ProductStatusPort,
+    private val productStatusReader: ProductStatusReader,
     private val rankingPolicy: RankingPolicy,
     private val clock: Clock,
 ) {
@@ -63,7 +58,7 @@ class PopularSnapshotRefreshHandler(
 
     fun refresh(requireStale: Boolean): RefreshPopularSnapshotResult {
         try {
-            val token = rankingLockPort.acquire(RankingLockName.REFRESH, rankingPolicy.refreshLockTtl)
+            val token = rankingLock.acquire(RankingLockName.REFRESH, rankingPolicy.refreshLockTtl)
                 ?: return RefreshPopularSnapshotResult.LOCK_NOT_ACQUIRED
             try {
                 return build(requireStale = requireStale, token = token)
@@ -90,7 +85,7 @@ class PopularSnapshotRefreshHandler(
         val candidates = rankingBucketRepository
             .topCandidates(rankingPolicy.window.bucketsAt(now), rankingPolicy.candidates)
             .sortedWith(compareByDescending<RankedProduct> { candidate -> candidate.score }.thenBy { it.productId })
-        val statuses = productStatusPort
+        val statuses = productStatusReader
             .lookup(candidates.map { candidate -> candidate.productId })
             .filter { status -> status.status == ProductStatus.ON_SALE }
             .associateBy { status -> status.productId }
@@ -112,7 +107,7 @@ class PopularSnapshotRefreshHandler(
 
     private fun release(token: String) {
         try {
-            rankingLockPort.release(RankingLockName.REFRESH, token)
+            rankingLock.release(RankingLockName.REFRESH, token)
         } catch (exception: DataAccessException) {
             log.warn("popular refresh lock release failed: {}", exception.javaClass.simpleName)
         }

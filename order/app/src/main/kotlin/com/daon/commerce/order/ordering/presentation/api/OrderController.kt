@@ -31,7 +31,9 @@ class OrderController(
 
     @PostMapping("/orders")
     fun place(@CurrentUserId userId: Long): PlacedOrderResponse {
-        return PlacedOrderResponse(placeOrderService(PlaceOrderCommand(userId)))
+        val command = PlaceOrderCommand(userId)
+        val orderId = placeOrderService(command)
+        return PlacedOrderResponse(orderId)
     }
 
     @GetMapping("/orders")
@@ -48,17 +50,18 @@ class OrderController(
             )
             throw InvalidOrderListQueryException()
         }
-        return OrderListResponse.from(listOrdersService(params.toQuery(userId)))
+        val query = params.toQuery(userId)
+        val result = listOrdersService(query)
+        return OrderListResponse.from(result)
     }
 
     @GetMapping("/orders/{orderId}")
     fun order(@CurrentUserId userId: Long, @PathVariable orderId: Long): OrderResponse {
-        val result = getOrderService(
-            OrderQuery(
-                orderId = orderId,
-                userId = userId,
-            ),
+        val query = OrderQuery(
+            orderId = orderId,
+            userId = userId,
         )
+        val result = getOrderService(query)
         return OrderResponse.from(result)
     }
 }

@@ -1,6 +1,6 @@
 package com.daon.commerce.catalog.ranking.infra.cache
 
-import com.daon.commerce.catalog.ranking.application.port.PopularSnapshotRepository
+import com.daon.commerce.catalog.ranking.application.PopularSnapshotRepository
 import com.daon.commerce.catalog.ranking.domain.PopularSnapshot
 import com.daon.commerce.catalog.ranking.infra.cache.config.PopularCacheProperties
 import io.kotest.core.spec.style.DescribeSpec

@@ -1,7 +1,6 @@
 package com.daon.commerce.order.outbox.infra.persistence.entity
 
 import com.daon.commerce.order.outbox.application.dto.ClaimedOrderEvent
-import com.daon.commerce.order.outbox.infra.persistence.entity.OrderEventType
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
 import jakarta.persistence.EnumType

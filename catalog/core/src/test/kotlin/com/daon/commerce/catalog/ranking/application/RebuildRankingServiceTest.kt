@@ -3,9 +3,6 @@ package com.daon.commerce.catalog.ranking.application
 import com.daon.commerce.catalog.ranking.application.dto.RebuildRankingCommand
 import com.daon.commerce.catalog.ranking.application.dto.RebuildRankingResult
 import com.daon.commerce.catalog.ranking.application.exception.OrderUnavailableException
-import com.daon.commerce.catalog.ranking.application.port.ProductSalesPort
-import com.daon.commerce.catalog.ranking.application.port.RankingLockPort
-import com.daon.commerce.catalog.ranking.application.port.RankingRebuildRepository
 import com.daon.commerce.catalog.ranking.domain.ProductSalesPage
 import com.daon.commerce.catalog.ranking.domain.PublishOutcome
 import com.daon.commerce.catalog.ranking.domain.RankingLockName
@@ -25,23 +22,23 @@ class RebuildRankingServiceTest :
         val now = Instant.parse("2026-11-26T03:30:00Z")
 
         class Fixture {
-            val rankingLockPort = mockk<RankingLockPort>(relaxed = true)
+            val rankingLock = mockk<RankingLock>(relaxed = true)
             val rankingRebuildRepository = mockk<RankingRebuildRepository>(relaxed = true)
-            val productSalesPort = mockk<ProductSalesPort>()
+            val productSalesReader = mockk<ProductSalesReader>()
             val service = RebuildRankingService(
-                rankingLockPort = rankingLockPort,
+                rankingLock = rankingLock,
                 rankingRebuildRepository = rankingRebuildRepository,
-                productSalesPort = productSalesPort,
+                productSalesReader = productSalesReader,
                 rankingPolicy = RankingPolicyFixture.standard(rebuildAttempts = 2),
                 clock = Clock.fixed(now, ZoneOffset.UTC),
             )
 
             init {
-                every { rankingLockPort.acquire(RankingLockName.REBUILD, any()) } returns "token"
+                every { rankingLock.acquire(RankingLockName.REBUILD, any()) } returns "token"
                 every { rankingRebuildRepository.begin(any(), "token") } returns true
                 every { rankingRebuildRepository.publish(any(), "token", any(), any()) } returns
                     PublishOutcome.PUBLISHED
-                every { productSalesPort.fetchPage(any(), any(), any(), any()) } returns
+                every { productSalesReader.fetchPage(any(), any(), any(), any()) } returns
                     ProductSalesPage(items = listOf(SoldItem(productId = 1, quantity = 2)), nextCursor = null)
             }
         }
@@ -56,13 +53,13 @@ class RebuildRankingServiceTest :
 
                 filledBuckets.size shouldBe 24
                 filledBuckets shouldBe filledBuckets.sortedDescending()
-                verify { fixture.rankingLockPort.release(RankingLockName.REBUILD, "token") }
+                verify { fixture.rankingLock.release(RankingLockName.REBUILD, "token") }
             }
 
             it("현재 버킷은 재구축을 시작한 시각까지만 읽는다") {
                 val fixture = Fixture()
                 val windowEnds = mutableListOf<Instant>()
-                every { fixture.productSalesPort.fetchPage(any(), capture(windowEnds), any(), any()) } returns
+                every { fixture.productSalesReader.fetchPage(any(), capture(windowEnds), any(), any()) } returns
                     ProductSalesPage(items = emptyList(), nextCursor = null)
 
                 fixture.service(RebuildRankingCommand())
@@ -99,7 +96,7 @@ class RebuildRankingServiceTest :
 
             it("order를 읽지 못하면 임시 키를 버리고 실패로 끝내며 다시 시작하지 않는다") {
                 val fixture = Fixture()
-                every { fixture.productSalesPort.fetchPage(any(), any(), any(), any()) } throws
+                every { fixture.productSalesReader.fetchPage(any(), any(), any(), any()) } throws
                     OrderUnavailableException("down")
 
                 fixture.service(RebuildRankingCommand()) shouldBe RebuildRankingResult.FAILED
@@ -121,7 +118,7 @@ class RebuildRankingServiceTest :
 
             it("락을 잡지 못하면 아무것도 하지 않는다") {
                 val fixture = Fixture()
-                every { fixture.rankingLockPort.acquire(RankingLockName.REBUILD, any()) } returns null
+                every { fixture.rankingLock.acquire(RankingLockName.REBUILD, any()) } returns null
 
                 fixture.service(RebuildRankingCommand()) shouldBe RebuildRankingResult.LOCK_NOT_ACQUIRED
 

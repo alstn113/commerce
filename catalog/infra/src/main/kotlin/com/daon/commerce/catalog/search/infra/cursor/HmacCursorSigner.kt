@@ -1,11 +1,11 @@
 package com.daon.commerce.catalog.search.infra.cursor
 
-import com.daon.commerce.catalog.search.application.port.CursorSignerPort
+import com.daon.commerce.catalog.search.application.CursorSigner
 import java.util.Base64
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
-class HmacCursorSigner(secret: String) : CursorSignerPort {
+class HmacCursorSigner(secret: String) : CursorSigner {
     private val derivedKey = SecretKeySpec(derive(secret), ALGORITHM)
 
     override fun sign(payload: String): String {

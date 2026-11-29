@@ -6,10 +6,6 @@ import com.daon.commerce.catalog.search.application.dto.SearchProductsQuery
 import com.daon.commerce.catalog.search.application.exception.InvalidCursorException
 import com.daon.commerce.catalog.search.application.exception.ProductSearchUnavailableException
 import com.daon.commerce.catalog.search.application.exception.SearchUnavailableException
-import com.daon.commerce.catalog.search.application.port.IndexFreshnessPort
-import com.daon.commerce.catalog.search.application.port.ProductConfirmationPort
-import com.daon.commerce.catalog.search.application.port.ProductFallbackSearchPort
-import com.daon.commerce.catalog.search.application.port.ProductSearchPort
 import com.daon.commerce.catalog.search.domain.FallbackPage
 import com.daon.commerce.catalog.search.domain.FallbackReason
 import com.daon.commerce.catalog.search.domain.ProductSnapshot
@@ -80,31 +76,31 @@ class SearchProductsServiceTest :
         }
 
         class Fixture {
-            val productSearchPort = mockk<ProductSearchPort>()
-            val productConfirmationPort = mockk<ProductConfirmationPort>()
-            val productFallbackSearchPort = mockk<ProductFallbackSearchPort>()
-            val indexFreshnessPort = mockk<IndexFreshnessPort>()
+            val productSearcher = mockk<ProductSearcher>()
+            val productConfirmer = mockk<ProductConfirmer>()
+            val productFallbackSearcher = mockk<ProductFallbackSearcher>()
+            val indexFreshnessReader = mockk<IndexFreshnessReader>()
             val service = SearchProductsService(
-                productSearchPort = productSearchPort,
-                productConfirmationPort = productConfirmationPort,
-                productFallbackSearchPort = productFallbackSearchPort,
-                indexFreshnessPort = indexFreshnessPort,
+                productSearcher = productSearcher,
+                productConfirmer = productConfirmer,
+                productFallbackSearcher = productFallbackSearcher,
+                indexFreshnessReader = indexFreshnessReader,
                 searchPolicy = searchPolicy,
                 searchCursorCodec = searchCursorCodec,
                 clock = Clock.fixed(now, ZoneOffset.UTC),
             )
 
             init {
-                every { indexFreshnessPort.lastIndexedOccurredAt() } returns now.minusSeconds(7)
+                every { indexFreshnessReader.lastIndexedOccurredAt() } returns now.minusSeconds(7)
             }
         }
 
         describe("검색 응답 재확인") {
             it("DB에서 품절·판매중지·삭제이거나 없는 상품은 빼고 가격은 DB 가격으로 바꾼다") {
                 val fixture = Fixture()
-                every { fixture.productSearchPort.search(any(), null, 30) } returns
+                every { fixture.productSearcher.search(any(), null, 30) } returns
                     (1L..5L).map { id -> candidate(id) }
-                every { fixture.productConfirmationPort.confirm(listOf(1, 2, 3, 4, 5)) } returns
+                every { fixture.productConfirmer.confirm(listOf(1, 2, 3, 4, 5)) } returns
                     listOf(
                         snapshot(1, price = 12_000),
                         snapshot(2, stock = 0),
@@ -125,9 +121,9 @@ class SearchProductsServiceTest :
 
             it("DB 가격이 요청한 가격 범위를 벗어나면 색인 가격이 범위 안이어도 뺀다") {
                 val fixture = Fixture()
-                every { fixture.productSearchPort.search(any(), null, 30) } returns
+                every { fixture.productSearcher.search(any(), null, 30) } returns
                     listOf(candidate(1, price = 9_000), candidate(2, price = 9_000))
-                every { fixture.productConfirmationPort.confirm(listOf(1, 2)) } returns
+                every { fixture.productConfirmer.confirm(listOf(1, 2)) } returns
                     listOf(snapshot(1, price = 9_500), snapshot(2, price = 11_000))
 
                 val result = fixture.service(query(maxPrice = 10_000))
@@ -137,8 +133,8 @@ class SearchProductsServiceTest :
 
             it("재확인이 안 되면 후보를 색인 값 그대로 verified=false로 돌려준다") {
                 val fixture = Fixture()
-                every { fixture.productSearchPort.search(any(), null, 30) } returns listOf(candidate(1), candidate(2))
-                every { fixture.productConfirmationPort.confirm(any()) } throws
+                every { fixture.productSearcher.search(any(), null, 30) } returns listOf(candidate(1), candidate(2))
+                every { fixture.productConfirmer.confirm(any()) } throws
                     ProductSourceUnavailableException("slow")
 
                 val result = fixture.service(query())
@@ -151,9 +147,9 @@ class SearchProductsServiceTest :
 
             it("size만큼 채우면 마지막으로 돌려준 항목에서 이어지는 커서를 준다") {
                 val fixture = Fixture()
-                every { fixture.productSearchPort.search(any(), null, 3) } returns
+                every { fixture.productSearcher.search(any(), null, 3) } returns
                     (1L..3L).map { id -> candidate(id) }
-                every { fixture.productConfirmationPort.confirm(any()) } returns
+                every { fixture.productConfirmer.confirm(any()) } returns
                     (1L..3L).map { id -> snapshot(id) }
 
                 val result = fixture.service(query(size = 2))
@@ -169,17 +165,17 @@ class SearchProductsServiceTest :
 
             it("후보가 요청한 수보다 적게 오고 모두 봤으면 다음 커서가 없다") {
                 val fixture = Fixture()
-                every { fixture.productSearchPort.search(any(), null, 30) } returns listOf(candidate(1))
-                every { fixture.productConfirmationPort.confirm(any()) } returns listOf(snapshot(1))
+                every { fixture.productSearcher.search(any(), null, 30) } returns listOf(candidate(1))
+                every { fixture.productConfirmer.confirm(any()) } returns listOf(snapshot(1))
 
                 fixture.service(query()).nextCursor shouldBe null
             }
 
             it("후보가 전부 걸러져도 후보를 다 봤으면 마지막 후보에서 이어지는 커서를 준다") {
                 val fixture = Fixture()
-                every { fixture.productSearchPort.search(any(), null, 3) } returns
+                every { fixture.productSearcher.search(any(), null, 3) } returns
                     (1L..3L).map { id -> candidate(id) }
-                every { fixture.productConfirmationPort.confirm(any()) } returns emptyList()
+                every { fixture.productConfirmer.confirm(any()) } returns emptyList()
 
                 val result = fixture.service(query(size = 2))
 
@@ -193,7 +189,7 @@ class SearchProductsServiceTest :
 
             it("키워드가 없으면 관련도순 요청을 최신순으로 바꿔 적용하고 표시한다") {
                 val fixture = Fixture()
-                every { fixture.productSearchPort.search(any(), null, 30) } returns emptyList()
+                every { fixture.productSearcher.search(any(), null, 30) } returns emptyList()
 
                 val result = fixture.service(query(keyword = null).copy(sort = SearchSort.RELEVANCE))
 
@@ -204,9 +200,9 @@ class SearchProductsServiceTest :
         describe("검색 장애와 DB 폴백") {
             it("검색이 가용성 오류이면 DB 폴백 결과를 degraded로 돌려준다") {
                 val fixture = Fixture()
-                every { fixture.productSearchPort.search(any(), null, 30) } throws
+                every { fixture.productSearcher.search(any(), null, 30) } throws
                     ProductSearchUnavailableException(FallbackReason.TIMEOUT)
-                every { fixture.productFallbackSearchPort.search(any(), null, 20) } returns
+                every { fixture.productFallbackSearcher.search(any(), null, 20) } returns
                     FallbackPage(items = listOf(snapshot(9)), nextBefore = 9)
 
                 val result = fixture.service(query())
@@ -233,13 +229,13 @@ class SearchProductsServiceTest :
                     primary = null,
                     productId = 5,
                 )
-                every { fixture.productSearchPort.search(any(), cursor, 30) } throws
+                every { fixture.productSearcher.search(any(), cursor, 30) } throws
                     ProductSearchUnavailableException(FallbackReason.CIRCUIT_OPEN)
 
                 shouldThrow<InvalidCursorException> {
                     fixture.service(query(cursor = searchCursorCodec.encode(cursor)))
                 }
-                verify(exactly = 0) { fixture.productFallbackSearchPort.search(any(), any(), any()) }
+                verify(exactly = 0) { fixture.productFallbackSearcher.search(any(), any(), any()) }
             }
 
             it("폴백 커서는 OpenSearch를 부르지 않고 DB에서 이어 받는다") {
@@ -250,7 +246,7 @@ class SearchProductsServiceTest :
                     primary = null,
                     productId = 9,
                 )
-                every { fixture.productFallbackSearchPort.search(any(), 9L, 20) } returns
+                every { fixture.productFallbackSearcher.search(any(), 9L, 20) } returns
                     FallbackPage(items = listOf(snapshot(8)), nextBefore = null)
 
                 val result = fixture.service(query(cursor = searchCursorCodec.encode(cursor)))
@@ -258,7 +254,7 @@ class SearchProductsServiceTest :
                 result.source shouldBe SearchSource.DATABASE
                 result.fallbackReason shouldBe FallbackReason.CONTINUATION
                 result.nextCursor shouldBe null
-                verify(exactly = 0) { fixture.productSearchPort.search(any(), any(), any()) }
+                verify(exactly = 0) { fixture.productSearcher.search(any(), any(), any()) }
             }
 
             it("질의 해시가 맞아도 다른 키로 서명한 DB 커서는 거절하고 폴백도 검색도 부르지 않는다") {
@@ -274,13 +270,13 @@ class SearchProductsServiceTest :
 
                 shouldThrow<InvalidCursorException> { fixture.service(query(cursor = forged)) }
 
-                verify(exactly = 0) { fixture.productFallbackSearchPort.search(any(), any(), any()) }
-                verify(exactly = 0) { fixture.productSearchPort.search(any(), any(), any()) }
+                verify(exactly = 0) { fixture.productFallbackSearcher.search(any(), any(), any()) }
+                verify(exactly = 0) { fixture.productSearcher.search(any(), any(), any()) }
             }
 
             it("한 글자 검색어나 검색어가 없는 요청은 폴백에서 빈 결과와 안내를 준다") {
                 val fixture = Fixture()
-                every { fixture.productSearchPort.search(any(), null, 30) } throws
+                every { fixture.productSearcher.search(any(), null, 30) } throws
                     ProductSearchUnavailableException(FallbackReason.ERROR)
 
                 val shortResult = fixture.service(query(keyword = "랩"))
@@ -291,14 +287,14 @@ class SearchProductsServiceTest :
                     result.degraded shouldBe true
                     result.notice shouldBe SearchNotice.QUERY_TOO_SHORT_FOR_FALLBACK
                 }
-                verify(exactly = 0) { fixture.productFallbackSearchPort.search(any(), any(), any()) }
+                verify(exactly = 0) { fixture.productFallbackSearcher.search(any(), any(), any()) }
             }
 
             it("폴백도 못 쓰면 검색 불가로 거절한다") {
                 val fixture = Fixture()
-                every { fixture.productSearchPort.search(any(), null, 30) } throws
+                every { fixture.productSearcher.search(any(), null, 30) } throws
                     ProductSearchUnavailableException(FallbackReason.ERROR)
-                every { fixture.productFallbackSearchPort.search(any(), null, 20) } throws
+                every { fixture.productFallbackSearcher.search(any(), null, 20) } throws
                     ProductSourceUnavailableException("busy")
 
                 shouldThrow<SearchUnavailableException> { fixture.service(query()) }

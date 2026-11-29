@@ -1,9 +1,9 @@
 package com.daon.commerce.display.viewing.application
 
-import com.daon.commerce.display.common.application.port.MonotonicClockPort
+import com.daon.commerce.display.common.application.MonotonicClock
 
-class AssemblyBudget(private val deadlineNanos: Long, private val monotonicClockPort: MonotonicClockPort) {
+class AssemblyBudget(private val deadlineNanos: Long, private val monotonicClock: MonotonicClock) {
     fun isExhausted(): Boolean {
-        return deadlineNanos - monotonicClockPort.nanoTime() <= 0
+        return deadlineNanos - monotonicClock.nanoTime() <= 0
     }
 }

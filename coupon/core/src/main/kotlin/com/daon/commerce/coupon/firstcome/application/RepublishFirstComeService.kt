@@ -1,11 +1,9 @@
 package com.daon.commerce.coupon.firstcome.application
 
+import com.daon.commerce.coupon.common.application.FirstComeGate
+import com.daon.commerce.coupon.common.application.TemplateRepository
 import com.daon.commerce.coupon.common.application.dto.FirstComeEvent
-import com.daon.commerce.coupon.common.application.port.FirstComeGatePort
-import com.daon.commerce.coupon.common.application.port.TemplateRepository
 import com.daon.commerce.coupon.firstcome.application.dto.IssueFirstComeCommand
-import com.daon.commerce.coupon.firstcome.application.port.FirstComeEntryRepository
-import com.daon.commerce.coupon.firstcome.application.port.IssueRequestPublishPort
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import java.time.Clock
@@ -15,10 +13,10 @@ import java.util.concurrent.ConcurrentHashMap
 
 @Service
 class RepublishFirstComeService(
-    private val firstComeGatePort: FirstComeGatePort,
+    private val firstComeGate: FirstComeGate,
     private val templateRepository: TemplateRepository,
     private val firstComeEntryRepository: FirstComeEntryRepository,
-    private val issueRequestPublishPort: IssueRequestPublishPort,
+    private val issueRequestPublisher: IssueRequestPublisher,
     private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -54,7 +52,7 @@ class RepublishFirstComeService(
             return
         }
         try {
-            firstComeGatePort.open(
+            firstComeGate.open(
                 templateId = templateId,
                 maxIssueCount = event.maxIssueCount,
                 until = event.until,
@@ -71,7 +69,7 @@ class RepublishFirstComeService(
 
     private fun isOpen(templateId: Long): Boolean {
         try {
-            return firstComeGatePort.isOpen(templateId)
+            return firstComeGate.isOpen(templateId)
         } catch (exception: Exception) {
             log.warn("first-come event {} gate check failed, treat as open: {}", templateId, exception.message)
             return true
@@ -94,7 +92,7 @@ class RepublishFirstComeService(
 
     private fun publish(command: IssueFirstComeCommand): Boolean {
         try {
-            issueRequestPublishPort.publish(command)
+            issueRequestPublisher.publish(command)
             return true
         } catch (exception: Exception) {
             log.warn("republish t={} u={} failed: {}", command.templateId, command.userId, exception.message)

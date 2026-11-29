@@ -3,7 +3,7 @@ package com.daon.commerce.catalog.indexing.infra.order
 import com.daon.commerce.catalog.common.infra.order.GuardedOrderCall
 import com.daon.commerce.catalog.common.infra.order.OrderProductClient
 import com.daon.commerce.catalog.common.infra.order.config.OrderProductProperties
-import com.daon.commerce.catalog.indexing.application.port.ProductScanPort
+import com.daon.commerce.catalog.indexing.application.ProductScanner
 import com.daon.commerce.catalog.indexing.domain.ProductDocument
 import com.daon.commerce.catalog.indexing.domain.ProductScanPage
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
@@ -15,7 +15,7 @@ class OrderProductScanAdapter(
     circuitBreakerRegistry: CircuitBreakerRegistry,
     orderProductProperties: OrderProductProperties,
     private val clock: Clock,
-) : ProductScanPort {
+) : ProductScanner {
     private val orderProductClient = OrderProductClient(
         baseUrl = orderProductProperties.baseUrl,
         serviceToken = orderProductProperties.serviceToken,

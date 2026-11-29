@@ -1,15 +1,14 @@
 package com.daon.commerce.order.payment.application
 
-import com.daon.commerce.order.cart.application.port.CartRepository
+import com.daon.commerce.order.cart.application.CartRepository
 import com.daon.commerce.order.common.application.PaymentPolicy
 import com.daon.commerce.order.ordering.application.OrderEventRecorder
-import com.daon.commerce.order.ordering.application.port.OrderRepository
+import com.daon.commerce.order.ordering.application.OrderRepository
 import com.daon.commerce.order.ordering.domain.Order
-import com.daon.commerce.order.outbox.application.port.CouponOutboxRepository
+import com.daon.commerce.order.outbox.application.CouponOutboxRepository
 import com.daon.commerce.order.outbox.domain.CouponCommand
 import com.daon.commerce.order.outbox.domain.ReleaseReason
 import com.daon.commerce.order.outbox.domain.event.OrderEvent
-import com.daon.commerce.order.payment.application.port.PaymentAttemptRepository
 import com.daon.commerce.order.payment.domain.PaymentAttempt
 import com.daon.commerce.order.payment.domain.PaymentOutcome
 import org.springframework.stereotype.Component

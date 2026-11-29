@@ -2,25 +2,26 @@ package com.daon.commerce.catalog.search.application
 
 import com.daon.commerce.catalog.search.application.dto.SearchProductsQuery
 import com.daon.commerce.catalog.search.application.exception.InvalidCursorException
-import com.daon.commerce.catalog.search.application.port.CursorSignerPort
 import com.daon.commerce.catalog.search.domain.SearchCursor
 import com.daon.commerce.catalog.search.domain.SearchSource
 import org.springframework.stereotype.Component
 import java.security.MessageDigest
 import java.util.Base64
+import java.util.HexFormat
 
 @Component
-class SearchCursorCodec(private val cursorSignerPort: CursorSignerPort) {
+class SearchCursorCodec(private val cursorSigner: CursorSigner) {
     fun hashOf(query: SearchProductsQuery): String {
         val canonical = listOf(query.keyword, query.category, query.minPrice, query.maxPrice, query.sort)
-            .joinToString(separator = "\u0000")
-        return Integer.toHexString(canonical.hashCode())
+            .joinToString(separator = ";") { value -> value?.toString()?.let { text -> "${text.length}:$text" } ?: "-" }
+        val digest = MessageDigest.getInstance("SHA-256").digest(canonical.toByteArray(Charsets.UTF_8))
+        return HexFormat.of().formatHex(digest, 0, QUERY_HASH_BYTES)
     }
 
     fun encode(cursor: SearchCursor): String {
         val payload = listOf(cursor.source.name, cursor.queryHash, cursor.primary.orEmpty(), cursor.productId)
             .joinToString(separator = SEPARATOR)
-        return "${base64Of(payload)}$SIGNATURE_SEPARATOR${cursorSignerPort.sign(payload)}"
+        return "${base64Of(payload)}$SIGNATURE_SEPARATOR${cursorSigner.sign(payload)}"
     }
 
     fun decode(text: String, expectedHash: String): SearchCursor {
@@ -33,7 +34,7 @@ class SearchCursorCodec(private val cursorSignerPort: CursorSignerPort) {
         } catch (exception: IllegalArgumentException) {
             throw InvalidCursorException("cursor is not valid base64", exception)
         }
-        val expectedSignature = cursorSignerPort.sign(payload).toByteArray(Charsets.UTF_8)
+        val expectedSignature = cursorSigner.sign(payload).toByteArray(Charsets.UTF_8)
         if (!MessageDigest.isEqual(expectedSignature, sections[1].toByteArray(Charsets.UTF_8))) {
             throw InvalidCursorException("cursor signature is wrong")
         }
@@ -65,5 +66,6 @@ class SearchCursorCodec(private val cursorSignerPort: CursorSignerPort) {
         private const val SIGNATURE_SEPARATOR = "."
         private const val PART_COUNT = 4
         private const val SECTION_COUNT = 2
+        private const val QUERY_HASH_BYTES = 8
     }
 }

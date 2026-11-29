@@ -1,16 +1,16 @@
 package com.daon.commerce.coupon.usage.presentation.consumer
 
 import com.daon.commerce.coupon.usage.application.ConfirmUsageService
+import com.daon.commerce.coupon.usage.application.MessageSigner
 import com.daon.commerce.coupon.usage.application.ReleaseUsageService
 import com.daon.commerce.coupon.usage.application.RestoreUsageService
+import com.daon.commerce.coupon.usage.application.UsageResultPublisher
 import com.daon.commerce.coupon.usage.application.dto.ConfirmUsageCommand
 import com.daon.commerce.coupon.usage.application.dto.PublishUsageResultCommand
 import com.daon.commerce.coupon.usage.application.dto.ReleaseUsageCommand
 import com.daon.commerce.coupon.usage.application.dto.RestoreUsageCommand
 import com.daon.commerce.coupon.usage.application.dto.UsageCommandResult
 import com.daon.commerce.coupon.usage.application.dto.UsageOutcome
-import com.daon.commerce.coupon.usage.application.port.MessageSignerPort
-import com.daon.commerce.coupon.usage.application.port.UsageResultPublishPort
 import com.daon.commerce.coupon.usage.domain.CancelFault
 import com.daon.commerce.coupon.usage.domain.CommandSequence
 import com.daon.commerce.coupon.usage.domain.ReleaseReason
@@ -33,16 +33,16 @@ class UsageCommandListenerTest :
         val confirmUsageService = mockk<ConfirmUsageService>()
         val releaseUsageService = mockk<ReleaseUsageService>()
         val restoreUsageService = mockk<RestoreUsageService>()
-        val usageResultPublishPort = mockk<UsageResultPublishPort>(relaxed = true)
-        val messageSignerPort = mockk<MessageSignerPort>()
+        val usageResultPublisher = mockk<UsageResultPublisher>(relaxed = true)
+        val messageSigner = mockk<MessageSigner>()
         val acknowledgment = mockk<Acknowledgment>(relaxed = true)
         val listener =
             UsageCommandListener(
                 confirmUsageService = confirmUsageService,
                 releaseUsageService = releaseUsageService,
                 restoreUsageService = restoreUsageService,
-                usageResultPublishPort = usageResultPublishPort,
-                messageSignerPort = messageSignerPort,
+                usageResultPublisher = usageResultPublisher,
+                messageSigner = messageSigner,
                 objectMapper = jacksonObjectMapper(),
             )
 
@@ -56,7 +56,7 @@ class UsageCommandListenerTest :
         beforeTest {
             clearAllMocks()
             every {
-                messageSignerPort.sign(topic = "coupon-usage-commands", key = "55", value = any())
+                messageSigner.sign(topic = "coupon-usage-commands", key = "55", value = any())
             } returns signature
         }
 
@@ -67,7 +67,7 @@ class UsageCommandListenerTest :
         ): ConsumerRecord<String, String> {
             val record = ConsumerRecord<String, String>("coupon-usage-commands", 0, 0L, key, value)
             if (presentedSignature != null) {
-                record.headers().add(MessageSignerPort.SIGNATURE_HEADER, presentedSignature.toByteArray(Charsets.UTF_8))
+                record.headers().add(MessageSigner.SIGNATURE_HEADER, presentedSignature.toByteArray(Charsets.UTF_8))
             }
             return record
         }
@@ -88,7 +88,7 @@ class UsageCommandListenerTest :
                             sequence = CommandSequence.CONFIRM,
                         ),
                     )
-                    usageResultPublishPort.publish(
+                    usageResultPublisher.publish(
                         PublishUsageResultCommand(
                             commandId = 101,
                             orderId = 55,
@@ -144,7 +144,7 @@ class UsageCommandListenerTest :
 
             it("결과 발행이 실패하면 ack하지 않고 예외를 던진다") {
                 every { confirmUsageService(any()) } returns UsageCommandResult(UsageOutcome.CONFIRMED)
-                every { usageResultPublishPort.publish(any()) } throws IllegalStateException("broker down")
+                every { usageResultPublisher.publish(any()) } throws IllegalStateException("broker down")
                 val body = confirmBody
 
                 shouldThrow<IllegalStateException> { listener.on(recordOf(body), acknowledgment) }
@@ -161,7 +161,7 @@ class UsageCommandListenerTest :
 
                 verify(exactly = 0) {
                     confirmUsageService(any())
-                    usageResultPublishPort.publish(any())
+                    usageResultPublisher.publish(any())
                     acknowledgment.acknowledge()
                 }
             }
@@ -173,7 +173,7 @@ class UsageCommandListenerTest :
 
                 verify(exactly = 0) {
                     confirmUsageService(any())
-                    usageResultPublishPort.publish(any())
+                    usageResultPublisher.publish(any())
                     acknowledgment.acknowledge()
                 }
             }
@@ -195,7 +195,7 @@ class UsageCommandListenerTest :
                     confirmUsageService(any())
                     releaseUsageService(any())
                     restoreUsageService(any())
-                    usageResultPublishPort.publish(any())
+                    usageResultPublisher.publish(any())
                     acknowledgment.acknowledge()
                 }
             }
@@ -207,7 +207,7 @@ class UsageCommandListenerTest :
 
                 verify(exactly = 0) {
                     confirmUsageService(any())
-                    usageResultPublishPort.publish(any())
+                    usageResultPublisher.publish(any())
                     acknowledgment.acknowledge()
                 }
             }

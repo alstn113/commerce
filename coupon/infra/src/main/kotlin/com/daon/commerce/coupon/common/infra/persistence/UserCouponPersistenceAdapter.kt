@@ -1,7 +1,7 @@
 package com.daon.commerce.coupon.common.infra.persistence
 
+import com.daon.commerce.coupon.common.application.UserCouponRepository
 import com.daon.commerce.coupon.common.application.dto.ReservableCoupon
-import com.daon.commerce.coupon.common.application.port.UserCouponRepository
 import com.daon.commerce.coupon.common.domain.CouponSource
 import com.daon.commerce.coupon.common.domain.UserCoupon
 import com.daon.commerce.coupon.common.domain.UserCouponStatus

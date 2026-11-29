@@ -4,9 +4,9 @@ import com.daon.commerce.order.ordering.application.dto.OrderLine
 import com.daon.commerce.order.ordering.application.exception.OutOfStockException
 import com.daon.commerce.order.ordering.domain.service.StockAvailabilityPolicy
 import com.daon.commerce.order.ordering.domain.service.StockAvailabilityPolicy.Availability
+import com.daon.commerce.order.product.application.ProductRepository
+import com.daon.commerce.order.product.application.SkuRepository
 import com.daon.commerce.order.product.application.exception.SkuUnavailableException
-import com.daon.commerce.order.product.application.port.ProductRepository
-import com.daon.commerce.order.product.application.port.SkuRepository
 import com.daon.commerce.order.product.domain.Sku
 import org.springframework.stereotype.Component
 

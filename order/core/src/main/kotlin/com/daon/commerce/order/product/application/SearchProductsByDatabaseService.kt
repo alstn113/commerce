@@ -2,7 +2,6 @@ package com.daon.commerce.order.product.application
 
 import com.daon.commerce.order.product.application.dto.ProductPageResult
 import com.daon.commerce.order.product.application.dto.SearchProductsQuery
-import com.daon.commerce.order.product.application.port.ProductRepository
 import com.daon.commerce.order.product.domain.ProductSearchCondition
 import org.springframework.stereotype.Service
 

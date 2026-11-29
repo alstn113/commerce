@@ -5,7 +5,6 @@ import com.daon.commerce.order.product.application.dto.AddedSkuResult
 import com.daon.commerce.order.product.application.exception.InvalidSkuOptionsException
 import com.daon.commerce.order.product.application.exception.SkuLimitExceededException
 import com.daon.commerce.order.product.application.exception.SkuOptionConflictException
-import com.daon.commerce.order.product.application.port.SkuRepository
 import com.daon.commerce.order.product.domain.Product
 import com.daon.commerce.order.product.domain.Sku
 import com.daon.commerce.order.product.domain.SkuOptionPolicy

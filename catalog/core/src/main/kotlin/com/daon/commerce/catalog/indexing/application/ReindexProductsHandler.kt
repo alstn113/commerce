@@ -3,9 +3,6 @@ package com.daon.commerce.catalog.indexing.application
 import com.daon.commerce.catalog.indexing.application.dto.ReindexProductsResult
 import com.daon.commerce.catalog.indexing.application.exception.ReindexAlreadyRunningException
 import com.daon.commerce.catalog.indexing.application.exception.ReindexFailedException
-import com.daon.commerce.catalog.indexing.application.port.ProductEventConsumerPort
-import com.daon.commerce.catalog.indexing.application.port.ProductIndexPort
-import com.daon.commerce.catalog.indexing.application.port.ProductScanPort
 import com.daon.commerce.catalog.indexing.domain.ProductIndexOutcome
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
@@ -14,9 +11,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 @Component
 class ReindexProductsHandler(
-    private val productIndexPort: ProductIndexPort,
-    private val productScanPort: ProductScanPort,
-    private val productEventConsumerPort: ProductEventConsumerPort,
+    private val productIndex: ProductIndex,
+    private val productScanner: ProductScanner,
+    private val productEventConsumerControl: ProductEventConsumerControl,
     private val indexingPolicy: IndexingPolicy,
     private val clock: Clock,
 ) {
@@ -38,17 +35,17 @@ class ReindexProductsHandler(
         rejectWhileAnotherIsBuilding()
         var builtIndexName: String? = null
         try {
-            productEventConsumerPort.pause()
-            val indexName = productIndexPort.createBuildingIndex()
+            productEventConsumerControl.pause()
+            val indexName = productIndex.createBuildingIndex()
             builtIndexName = indexName
             val loaded = loadAll(indexName)
-            productIndexPort.refresh(indexName)
+            productIndex.refresh(indexName)
             val expected = (loaded.indexed + loaded.stale).toLong()
-            val actual = productIndexPort.documentCount(indexName)
+            val actual = productIndex.documentCount(indexName)
             if (actual != expected) {
                 throw ReindexFailedException("new index $indexName holds $actual documents, expected $expected")
             }
-            val previousIndexName = productIndexPort.swapLiveIndex(indexName)
+            val previousIndexName = productIndex.swapLiveIndex(indexName)
             deleteOutdatedIndexes()
             log.info("reindexed {} products into {} (previous {})", expected, indexName, previousIndexName)
             return ReindexProductsResult(
@@ -60,18 +57,18 @@ class ReindexProductsHandler(
             builtIndexName?.let { indexName -> discardUnlessLive(indexName) }
             throw exception
         } finally {
-            productEventConsumerPort.resume()
+            productEventConsumerControl.resume()
         }
     }
 
     private fun rejectWhileAnotherIsBuilding() {
         val staleBefore = clock.instant().minus(indexingPolicy.staleBuildingAfter)
-        val (stale, fresh) = productIndexPort.buildingIndexes().partition { index ->
+        val (stale, fresh) = productIndex.buildingIndexes().partition { index ->
             index.startedAt.isBefore(staleBefore)
         }
         stale.forEach { index ->
             log.warn("deleting stale building index {}", index.name)
-            productIndexPort.deleteIndex(index.name)
+            productIndex.deleteIndex(index.name)
         }
         if (fresh.isNotEmpty()) {
             throw ReindexAlreadyRunningException("index ${fresh.first().name} is still building")
@@ -82,13 +79,17 @@ class ReindexProductsHandler(
         var outcome = ProductIndexOutcome.EMPTY
         var afterId = 0L
         while (true) {
-            val page = productScanPort.scan(afterId = afterId, size = indexingPolicy.scanPageSize)
+            val page = productScanner.scan(afterId = afterId, size = indexingPolicy.scanPageSize)
             if (page.documents.isNotEmpty()) {
-                val pageOutcome = productIndexPort.indexInto(indexName, page.documents)
+                val pageOutcome = productIndex.indexInto(indexName, page.documents)
                 failOnRejected(pageOutcome)
                 outcome += pageOutcome
             }
-            afterId = page.nextAfterId ?: break
+            val nextAfterId = page.nextAfterId ?: break
+            if (nextAfterId <= afterId) {
+                throw ReindexFailedException("the product scan did not advance past $afterId")
+            }
+            afterId = nextAfterId
         }
         return outcome
     }
@@ -106,7 +107,7 @@ class ReindexProductsHandler(
 
     private fun deleteOutdatedIndexes() {
         try {
-            productIndexPort.deleteOutdatedIndexes(indexingPolicy.retainedOldIndexes)
+            productIndex.deleteOutdatedIndexes(indexingPolicy.retainedOldIndexes)
         } catch (exception: RuntimeException) {
             log.warn("old indexes could not be deleted: {}", exception.javaClass.simpleName)
         }
@@ -114,8 +115,8 @@ class ReindexProductsHandler(
 
     private fun discardUnlessLive(indexName: String) {
         try {
-            if (productIndexPort.liveIndexName() != indexName) {
-                productIndexPort.deleteIndex(indexName)
+            if (productIndex.liveIndexName() != indexName) {
+                productIndex.deleteIndex(indexName)
             }
         } catch (exception: RuntimeException) {
             log.warn("index {} could not be discarded: {}", indexName, exception.javaClass.simpleName)

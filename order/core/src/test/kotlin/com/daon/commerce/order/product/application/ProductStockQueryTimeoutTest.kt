@@ -5,8 +5,6 @@ import com.daon.commerce.order.product.application.dto.LookupDisplayProductsQuer
 import com.daon.commerce.order.product.application.dto.LookupProductsQuery
 import com.daon.commerce.order.product.application.dto.ScanProductsQuery
 import com.daon.commerce.order.product.application.dto.SearchProductsQuery
-import com.daon.commerce.order.product.application.port.ProductRepository
-import com.daon.commerce.order.product.application.port.SkuRepository
 import com.daon.commerce.order.product.domain.Product
 import com.daon.commerce.order.product.domain.ProductSearchStrategy
 import com.daon.commerce.order.product.domain.ProductStatus

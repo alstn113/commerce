@@ -1,6 +1,6 @@
 package com.daon.commerce.display.viewing.application
 
-import com.daon.commerce.display.common.application.port.MonotonicClockPort
+import com.daon.commerce.display.common.application.MonotonicClock
 import com.daon.commerce.display.viewing.domain.ViewingMetric
 import org.springframework.stereotype.Component
 import java.time.Duration
@@ -8,7 +8,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.LongAdder
 
 @Component
-class ViewingStatistics(private val monotonicClockPort: MonotonicClockPort) {
+class ViewingStatistics(private val monotonicClock: MonotonicClock) {
     private val counters = ConcurrentHashMap<List<String>, LongAdder>()
     private val servedAges = ConcurrentHashMap<Long, ServedAge>()
 
@@ -20,7 +20,7 @@ class ViewingStatistics(private val monotonicClockPort: MonotonicClockPort) {
     }
 
     fun recordServedAge(exhibitionId: Long, age: Duration) {
-        servedAges[exhibitionId] = ServedAge(age.toMillis(), monotonicClockPort.nanoTime())
+        servedAges[exhibitionId] = ServedAge(age.toMillis(), monotonicClock.nanoTime())
     }
 
     fun clearServedAge(exhibitionId: Long) {
@@ -28,7 +28,7 @@ class ViewingStatistics(private val monotonicClockPort: MonotonicClockPort) {
     }
 
     fun maxServedAge(): Duration {
-        val now = monotonicClockPort.nanoTime()
+        val now = monotonicClock.nanoTime()
         servedAges.values.removeIf { served -> now - served.recordedAtNanos >= SERVED_AGE_WINDOW_NANOS }
         return Duration.ofMillis(servedAges.values.maxOfOrNull { served -> served.ageMillis } ?: 0L)
     }

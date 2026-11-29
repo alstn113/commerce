@@ -1,8 +1,6 @@
 package com.daon.commerce.order.outbox.application
 
 import com.daon.commerce.order.outbox.application.dto.ClaimedOrderEvent
-import com.daon.commerce.order.outbox.application.port.EventPublishPort
-import com.daon.commerce.order.outbox.application.port.OrderEventRepository
 import com.daon.commerce.order.outbox.domain.backoffSeconds
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -15,7 +13,7 @@ import java.util.concurrent.TimeUnit
 @Service
 class RelayOrderEventsService(
     private val orderEventRepository: OrderEventRepository,
-    private val eventPublishPort: EventPublishPort,
+    private val eventPublisher: EventPublisher,
     private val clock: Clock,
     private val transactionTemplate: TransactionTemplate,
 ) {
@@ -68,7 +66,7 @@ class RelayOrderEventsService(
                 break
             }
             try {
-                futures[claimed.id] = eventPublishPort.publish(
+                futures[claimed.id] = eventPublisher.publish(
                     key = claimed.orderId.toString(),
                     value = claimed.payload,
                 )

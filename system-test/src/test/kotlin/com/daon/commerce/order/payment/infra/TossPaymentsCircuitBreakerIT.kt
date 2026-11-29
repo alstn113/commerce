@@ -3,15 +3,15 @@ package com.daon.commerce.order.payment.infra
 import com.daon.commerce.order.cancel.application.dto.CancelOrderCommand
 import com.daon.commerce.order.common.application.PaymentPolicy
 import com.daon.commerce.order.common.domain.CancelFault
-import com.daon.commerce.order.ordering.application.port.OrderRepository
+import com.daon.commerce.order.ordering.application.OrderRepository
 import com.daon.commerce.order.payment.application.ConfirmPaymentService
+import com.daon.commerce.order.payment.application.PaymentAttemptRepository
+import com.daon.commerce.order.payment.application.PaymentGateway
 import com.daon.commerce.order.payment.application.PaymentResultHandler
 import com.daon.commerce.order.payment.application.dto.ConfirmPaymentCommand
 import com.daon.commerce.order.payment.application.dto.PayOutcome
 import com.daon.commerce.order.payment.application.dto.PreparePaymentCommand
 import com.daon.commerce.order.payment.application.exception.PgUnavailableException
-import com.daon.commerce.order.payment.application.port.PaymentAttemptRepository
-import com.daon.commerce.order.payment.application.port.PaymentGatewayPort
 import com.daon.commerce.order.payment.domain.PaymentOutcome
 import com.daon.commerce.order.reconciliation.application.ReconcilePaymentsService
 import com.daon.commerce.system.support.AbstractIntegrationTest
@@ -33,7 +33,7 @@ class TossPaymentsCircuitBreakerIT : AbstractIntegrationTest() {
 
     @Autowired lateinit var paymentAttemptRepository: PaymentAttemptRepository
 
-    @Autowired lateinit var paymentGatewayPort: PaymentGatewayPort
+    @Autowired lateinit var paymentGateway: PaymentGateway
 
     @Autowired lateinit var paymentResultHandler: PaymentResultHandler
 
@@ -100,11 +100,11 @@ class TossPaymentsCircuitBreakerIT : AbstractIntegrationTest() {
         val pausedUserService = ConfirmPaymentService(
             orderRepository = orderRepository,
             paymentAttemptRepository = paymentAttemptRepository,
-            paymentGatewayPort = object : PaymentGatewayPort by paymentGatewayPort {
+            paymentGateway = object : PaymentGateway by paymentGateway {
                 override fun confirm(paymentKey: String, attemptId: String, amount: Long): PaymentOutcome {
                     userCommitted.countDown()
                     userResume.await(WAIT_SECONDS, TimeUnit.SECONDS)
-                    return paymentGatewayPort.confirm(
+                    return paymentGateway.confirm(
                         paymentKey = paymentKey,
                         attemptId = attemptId,
                         amount = amount,
@@ -117,9 +117,9 @@ class TossPaymentsCircuitBreakerIT : AbstractIntegrationTest() {
         )
         val pausedReconciler = ReconcilePaymentsService(
             paymentAttemptRepository = paymentAttemptRepository,
-            paymentGatewayPort = object : PaymentGatewayPort by paymentGatewayPort {
+            paymentGateway = object : PaymentGateway by paymentGateway {
                 override fun confirm(paymentKey: String, attemptId: String, amount: Long): PaymentOutcome {
-                    val outcome = paymentGatewayPort.confirm(
+                    val outcome = paymentGateway.confirm(
                         paymentKey = paymentKey,
                         attemptId = attemptId,
                         amount = amount,

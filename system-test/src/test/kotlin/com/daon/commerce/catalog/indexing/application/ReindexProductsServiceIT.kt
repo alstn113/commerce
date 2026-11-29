@@ -37,7 +37,7 @@ class ReindexProductsServiceIT : AbstractCatalogIntegrationTest() {
         result.indexName shouldBe "products-v2"
         result.previousIndexName shouldBe "products-v1"
         result.scanned shouldBe 250
-        productIndexPort.liveIndexName() shouldBe "products-v2"
+        productIndex.liveIndexName() shouldBe "products-v2"
         aliasTargets("products") shouldContainExactly listOf("products-v2")
         aliasTargets("products-visible") shouldContainExactly listOf("products-v2")
         countIn("products") shouldBe 250
@@ -96,12 +96,12 @@ class ReindexProductsServiceIT : AbstractCatalogIntegrationTest() {
 
         shouldThrow<ProductSourceUnavailableException> { reindexProductsService() }
 
-        productIndexPort.liveIndexName() shouldBe "products-v1"
+        productIndex.liveIndexName() shouldBe "products-v1"
         indexNames() shouldContainExactly listOf("products-v1")
         existsIn("products", GHOST_PRODUCT_ID) shouldBe true
         indexerContainers().shouldNotBeEmpty()
         indexerContainers().all { container -> container.isRunning } shouldBe true
-        productIndexPort.buildingIndexes().shouldBeEmpty()
+        productIndex.buildingIndexes().shouldBeEmpty()
     }
 
     @Test
@@ -115,7 +115,7 @@ class ReindexProductsServiceIT : AbstractCatalogIntegrationTest() {
         indexerContainers().shouldNotBeEmpty()
         indexerContainers().none { container -> container.isRunning } shouldBe true
         shouldThrow<ReindexAlreadyRunningException> { reindexProductsService() }
-        productIndexPort.buildingIndexes().size shouldBe 1
+        productIndex.buildingIndexes().size shouldBe 1
         ProductEvents.sendEvent(productId = 5, version = 4, price = 55_555)
         orderProducts.scanGate!!.countDown()
 
@@ -126,19 +126,19 @@ class ReindexProductsServiceIT : AbstractCatalogIntegrationTest() {
             refreshProducts()
             versionOf(5) shouldBe 4
         }
-        productIndexPort.liveIndexName() shouldBe "products-v2"
+        productIndex.liveIndexName() shouldBe "products-v2"
     }
 
     @Test
     fun `이미 만들어지는 중인 인덱스가 있으면 새 재색인을 거절하고 소비를 건드리지 않는다`() {
         stubProducts(count = 10)
-        val building = productIndexPort.createBuildingIndex()
+        val building = productIndex.createBuildingIndex()
 
         shouldThrow<ReindexAlreadyRunningException> { reindexProductsService() }
 
-        productIndexPort.buildingIndexes().map { index -> index.name } shouldContainExactly listOf(building)
+        productIndex.buildingIndexes().map { index -> index.name } shouldContainExactly listOf(building)
         indexerContainers().all { container -> container.isRunning } shouldBe true
-        productIndexPort.liveIndexName() shouldBe "products-v1"
+        productIndex.liveIndexName() shouldBe "products-v1"
     }
 
     @Test
@@ -151,12 +151,12 @@ class ReindexProductsServiceIT : AbstractCatalogIntegrationTest() {
 
         shouldThrow<ReindexFailedException> { reindexProductsService() }
 
-        productIndexPort.liveIndexName() shouldBe "products-v1"
+        productIndex.liveIndexName() shouldBe "products-v1"
         indexNames() shouldContainExactly listOf("products-v1")
         existsIn("products", GHOST_PRODUCT_ID) shouldBe true
         existsIn("products", 78) shouldBe false
         indexerContainers().all { container -> container.isRunning } shouldBe true
-        productIndexPort.buildingIndexes().shouldBeEmpty()
+        productIndex.buildingIndexes().shouldBeEmpty()
     }
 
     @Test

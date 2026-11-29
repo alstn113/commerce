@@ -1,10 +1,10 @@
 package com.daon.commerce.order.reconciliation.application
 
 import com.daon.commerce.order.common.application.PaymentPolicy
+import com.daon.commerce.order.payment.application.PaymentAttemptRepository
+import com.daon.commerce.order.payment.application.PaymentGateway
 import com.daon.commerce.order.payment.application.PaymentResultHandler
 import com.daon.commerce.order.payment.application.dto.StuckAttempt
-import com.daon.commerce.order.payment.application.port.PaymentAttemptRepository
-import com.daon.commerce.order.payment.application.port.PaymentGatewayPort
 import com.daon.commerce.order.payment.domain.AttemptStatus
 import com.daon.commerce.order.payment.domain.PaymentOutcome
 import org.slf4j.LoggerFactory
@@ -15,7 +15,7 @@ import java.time.Instant
 @Service
 class ReconcilePaymentsService(
     private val paymentAttemptRepository: PaymentAttemptRepository,
-    private val paymentGatewayPort: PaymentGatewayPort,
+    private val paymentGateway: PaymentGateway,
     private val paymentResultHandler: PaymentResultHandler,
     private val paymentPolicy: PaymentPolicy,
     private val clock: Clock,
@@ -94,7 +94,7 @@ class ReconcilePaymentsService(
 
     private fun outcomeAtPg(stuckAttempt: StuckAttempt): PaymentOutcome {
         try {
-            return paymentGatewayPort.outcomeOf(stuckAttempt.id) ?: paymentGatewayPort.confirm(
+            return paymentGateway.outcomeOf(stuckAttempt.id) ?: paymentGateway.confirm(
                 paymentKey = stuckAttempt.paymentKey,
                 attemptId = stuckAttempt.id,
                 amount = stuckAttempt.amount,

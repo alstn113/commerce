@@ -59,7 +59,7 @@ object DisplayEnv {
             .initializers(
                 ApplicationContextInitializer<GenericApplicationContext> { applicationContext ->
                     applicationContext.beanFactory.registerSingleton("clock", clock)
-                    applicationContext.beanFactory.registerSingleton("monotonicClockPort", TestMonotonicClock)
+                    applicationContext.beanFactory.registerSingleton("monotonicClock", TestMonotonicClock)
                 },
             ).run(
                 "--server.port=0",

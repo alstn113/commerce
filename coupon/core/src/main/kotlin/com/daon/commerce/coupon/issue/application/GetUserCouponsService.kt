@@ -1,6 +1,6 @@
 package com.daon.commerce.coupon.issue.application
 
-import com.daon.commerce.coupon.common.application.port.UserCouponRepository
+import com.daon.commerce.coupon.common.application.UserCouponRepository
 import com.daon.commerce.coupon.common.domain.displayStatus
 import com.daon.commerce.coupon.issue.application.dto.UserCouponResult
 import com.daon.commerce.coupon.issue.application.dto.UserCouponsQuery

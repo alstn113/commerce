@@ -1,7 +1,7 @@
 package com.daon.commerce.user.infra.token
 
+import com.daon.commerce.user.application.AccessTokenIssuer
 import com.daon.commerce.user.application.dto.AccessTokenResult
-import com.daon.commerce.user.application.port.AccessTokenPort
 import com.daon.commerce.user.domain.UserRole
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm
 import org.springframework.security.oauth2.jwt.JwsHeader
@@ -15,7 +15,7 @@ class JwtAccessTokenAdapter(
     private val jwtEncoder: JwtEncoder,
     private val issuer: String,
     private val timeToLive: Duration,
-) : AccessTokenPort {
+) : AccessTokenIssuer {
     override fun issue(userId: Long, role: UserRole, issuedAt: Instant): AccessTokenResult {
         val claims = JwtClaimsSet
             .builder()

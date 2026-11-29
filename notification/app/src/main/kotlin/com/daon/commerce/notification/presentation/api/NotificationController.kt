@@ -10,8 +10,8 @@ import org.springframework.web.bind.annotation.RestController
 class NotificationController(private val listNotificationsService: ListNotificationsService) {
     @GetMapping("/users/me/notifications")
     fun list(@CurrentUserId userId: Long): List<NotificationResponse> {
-        return listNotificationsService(UserNotificationsQuery(userId)).map { result ->
-            NotificationResponse.from(result)
-        }
+        val query = UserNotificationsQuery(userId)
+        val results = listNotificationsService(query)
+        return results.map { result -> NotificationResponse.from(result) }
     }
 }

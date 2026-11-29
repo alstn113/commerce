@@ -1,7 +1,7 @@
 package com.daon.commerce.order.reconciliation.infra.persistence
 
+import com.daon.commerce.order.reconciliation.application.ReconciliationRepository
 import com.daon.commerce.order.reconciliation.application.dto.ReconciliationItem
-import com.daon.commerce.order.reconciliation.application.port.ReconciliationRepository
 import com.daon.commerce.order.reconciliation.domain.ReconciliationKind
 import com.daon.commerce.order.reconciliation.infra.persistence.entity.ReconciliationItemEntity
 import com.daon.commerce.order.reconciliation.infra.persistence.entity.ReconciliationRunEntity

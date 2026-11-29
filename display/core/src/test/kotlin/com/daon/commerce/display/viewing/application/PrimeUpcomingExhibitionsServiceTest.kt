@@ -28,7 +28,7 @@ class PrimeUpcomingExhibitionsServiceTest :
         fun serviceOf(harness: AssemblyHarness): PrimeUpcomingExhibitionsService {
             return PrimeUpcomingExhibitionsService(
                 exhibitionRepository = harness.exhibitionRepository,
-                exhibitionSnapshotPort = harness.snapshotPort,
+                exhibitionSnapshotStore = harness.snapshotStore,
                 assembleExhibitionHandler = harness.handler,
                 viewingPolicy = harness.policy,
                 clock = harness.clock,
@@ -39,7 +39,7 @@ class PrimeUpcomingExhibitionsServiceTest :
             it("시작 60초 전 지면을 신선한 값이 없을 때만 미리 만든다") {
                 val harness = AssemblyHarness()
                 val now = harness.clock.instant()
-                harness.productCardPort.onSale(1)
+                harness.productCardReader.onSale(1)
                 every {
                     harness.exhibitionRepository.findPublishedStartingBetween(now, now.plus(Duration.ofSeconds(60)))
                 } returns
@@ -49,20 +49,20 @@ class PrimeUpcomingExhibitionsServiceTest :
                 val service = serviceOf(harness)
 
                 service() shouldBe 1
-                harness.awaitUntil { harness.snapshotPort.local[1] != null }
+                harness.awaitUntil { harness.snapshotStore.local[1] != null }
                 service() shouldBe 0
-                harness.productCardPort.calls.size shouldBe 1
+                harness.productCardReader.calls.size shouldBe 1
             }
 
             it("로컬 값이 floor보다 낮거나 soft 만료됐으면 다시 만든다") {
                 val harness = AssemblyHarness()
                 val now = harness.clock.instant()
-                harness.productCardPort.onSale(1)
+                harness.productCardReader.onSale(1)
                 every { harness.exhibitionRepository.findPublishedStartingBetween(any(), any()) } returns
                     listOf(upcomingAt(now, minServeVersion = 8))
                 every { harness.exhibitionRepository.find(1) } returns
                     exhibitionOf(listOf(sectionOf(listOf(1))), version = 8)
-                harness.snapshotPort.local[1] = ExhibitionSnapshotFixture.snapshotOf(version = 7, observedAt = now)
+                harness.snapshotStore.local[1] = ExhibitionSnapshotFixture.snapshotOf(version = 7, observedAt = now)
 
                 serviceOf(harness)() shouldBe 1
             }

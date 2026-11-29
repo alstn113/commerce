@@ -1,12 +1,11 @@
 package com.daon.commerce.coupon.usage.application
 
-import com.daon.commerce.coupon.common.application.port.UserCouponRepository
+import com.daon.commerce.coupon.common.application.UserCouponRepository
 import com.daon.commerce.coupon.common.domain.CouponSource
 import com.daon.commerce.coupon.common.domain.UserCouponStatus
 import com.daon.commerce.coupon.usage.application.dto.RestoreUsageCommand
 import com.daon.commerce.coupon.usage.application.dto.UsageCommandResult
 import com.daon.commerce.coupon.usage.application.dto.UsageOutcome
-import com.daon.commerce.coupon.usage.application.port.UsageRepository
 import com.daon.commerce.coupon.usage.domain.CancelFault
 import com.daon.commerce.coupon.usage.domain.CommandSequence
 import com.daon.commerce.coupon.usage.domain.CouponUsage

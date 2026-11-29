@@ -5,8 +5,6 @@ import com.daon.commerce.display.exhibition.application.dto.ReplaceExhibitionCom
 import com.daon.commerce.display.exhibition.application.exception.ExhibitionNotFoundException
 import com.daon.commerce.display.exhibition.application.exception.ExhibitionVersionConflictException
 import com.daon.commerce.display.exhibition.application.exception.InvalidExhibitionException
-import com.daon.commerce.display.exhibition.application.port.ExhibitionAssemblyPort
-import com.daon.commerce.display.exhibition.application.port.ExhibitionRepository
 import com.daon.commerce.display.exhibition.domain.Exhibition
 import com.daon.commerce.display.exhibition.domain.ExhibitionRules
 import org.springframework.stereotype.Service
@@ -14,7 +12,7 @@ import org.springframework.stereotype.Service
 @Service
 class ReplaceExhibitionService(
     private val exhibitionRepository: ExhibitionRepository,
-    private val exhibitionAssemblyPort: ExhibitionAssemblyPort,
+    private val exhibitionAssembler: ExhibitionAssembler,
     private val exhibitionWriteHandler: ExhibitionWriteHandler,
 ) {
     operator fun invoke(command: ReplaceExhibitionCommand): ExhibitionVersionResult {
@@ -28,7 +26,7 @@ class ReplaceExhibitionService(
             throw InvalidExhibitionException(violation)
         }
         val newVersion = exhibitionWriteHandler.inTransaction { replace(command) }
-        exhibitionAssemblyPort.refresh(command.exhibitionId, newVersion)
+        exhibitionAssembler.refresh(command.exhibitionId, newVersion)
         return ExhibitionVersionResult(newVersion)
     }
 

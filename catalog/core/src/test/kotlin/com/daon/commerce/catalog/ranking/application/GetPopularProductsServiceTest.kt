@@ -2,7 +2,6 @@ package com.daon.commerce.catalog.ranking.application
 
 import com.daon.commerce.catalog.ranking.application.dto.PopularProductsQuery
 import com.daon.commerce.catalog.ranking.application.exception.PopularUnavailableException
-import com.daon.commerce.catalog.ranking.application.port.PopularSnapshotPort
 import com.daon.commerce.catalog.ranking.domain.PopularProduct
 import com.daon.commerce.catalog.ranking.domain.PopularSnapshot
 import io.kotest.assertions.throwables.shouldThrow
@@ -28,10 +27,10 @@ class GetPopularProductsServiceTest :
             current: PopularSnapshot?,
             refreshHandler: PopularSnapshotRefreshHandler,
         ): GetPopularProductsService {
-            val popularSnapshotPort = mockk<PopularSnapshotPort>()
-            every { popularSnapshotPort.current() } returns current
+            val popularSnapshotReader = mockk<PopularSnapshotReader>()
+            every { popularSnapshotReader.current() } returns current
             return GetPopularProductsService(
-                popularSnapshotPort = popularSnapshotPort,
+                popularSnapshotReader = popularSnapshotReader,
                 popularSnapshotRefreshHandler = refreshHandler,
                 rankingPolicy = policy,
                 clock = Clock.fixed(builtAt.plusSeconds(secondsAfterBuilt), ZoneOffset.UTC),

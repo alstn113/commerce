@@ -1,6 +1,5 @@
 package com.daon.commerce.order.outbox.application
 
-import com.daon.commerce.order.outbox.application.port.OrderEventRepository
 import org.springframework.stereotype.Service
 import java.time.Clock
 import java.time.Duration

@@ -1,6 +1,6 @@
 package com.daon.commerce.order.product.infra.persistence
 
-import com.daon.commerce.order.product.application.port.ProductRepository
+import com.daon.commerce.order.product.application.ProductRepository
 import com.daon.commerce.order.product.domain.Product
 import com.daon.commerce.order.product.domain.ProductSearchCondition
 import com.daon.commerce.order.product.domain.ProductSearchStrategy

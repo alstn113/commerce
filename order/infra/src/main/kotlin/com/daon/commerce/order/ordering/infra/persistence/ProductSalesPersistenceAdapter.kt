@@ -1,8 +1,8 @@
 package com.daon.commerce.order.ordering.infra.persistence
 
+import com.daon.commerce.order.ordering.application.ProductSalesRepository
 import com.daon.commerce.order.ordering.application.dto.ProductSaleResult
 import com.daon.commerce.order.ordering.application.dto.ProductSalesPageResult
-import com.daon.commerce.order.ordering.application.port.ProductSalesRepository
 import com.daon.commerce.order.ordering.domain.ProductSalesCursor
 import com.daon.commerce.order.ordering.infra.persistence.repository.ProductSalesQueryRepository
 import org.springframework.stereotype.Repository

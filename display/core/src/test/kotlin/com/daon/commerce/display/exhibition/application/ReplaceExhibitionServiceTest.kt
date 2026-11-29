@@ -5,8 +5,6 @@ import com.daon.commerce.display.exhibition.application.exception.ExhibitionNotF
 import com.daon.commerce.display.exhibition.application.exception.ExhibitionStoreUnavailableException
 import com.daon.commerce.display.exhibition.application.exception.ExhibitionVersionConflictException
 import com.daon.commerce.display.exhibition.application.exception.InvalidExhibitionException
-import com.daon.commerce.display.exhibition.application.port.ExhibitionAssemblyPort
-import com.daon.commerce.display.exhibition.application.port.ExhibitionRepository
 import com.daon.commerce.display.exhibition.domain.DisplayStatus
 import com.daon.commerce.display.exhibition.domain.Exhibition
 import com.daon.commerce.display.exhibition.domain.ExhibitionSection
@@ -47,7 +45,7 @@ class ReplaceExhibitionServiceTest :
         describe("지면 통째 교체") {
             it("노출이 늘기만 하면 floor를 그대로 두고 커밋 뒤에 선제 조립을 요청한다") {
                 val repository = mockk<ExhibitionRepository>()
-                val assembly = mockk<ExhibitionAssemblyPort>(relaxed = true)
+                val assembly = mockk<ExhibitionAssembler>(relaxed = true)
                 val floor = slot<Long>()
                 every { repository.bumpVersion(1, 7) } returns true
                 every { repository.find(1) } returns lockedAt(version = 8)
@@ -63,7 +61,7 @@ class ReplaceExhibitionServiceTest :
 
             it("노출이 줄면 min_serve_version을 새 버전으로 올린다") {
                 val repository = mockk<ExhibitionRepository>()
-                val assembly = mockk<ExhibitionAssemblyPort>(relaxed = true)
+                val assembly = mockk<ExhibitionAssembler>(relaxed = true)
                 val floor = slot<Long>()
                 every { repository.bumpVersion(1, 7) } returns true
                 every { repository.find(1) } returns lockedAt(version = 8)
@@ -94,7 +92,7 @@ class ReplaceExhibitionServiceTest :
 
             it("expectedVersion이 다르면 409이고 아무것도 덮어쓰지 않고 선제 조립도 없다") {
                 val repository = mockk<ExhibitionRepository>()
-                val assembly = mockk<ExhibitionAssemblyPort>(relaxed = true)
+                val assembly = mockk<ExhibitionAssembler>(relaxed = true)
                 every { repository.bumpVersion(1, 7) } returns false
                 every { repository.find(1) } returns lockedAt(version = 9)
                 val service = ReplaceExhibitionService(repository, assembly, writeHandlerOf())
@@ -126,7 +124,7 @@ class ReplaceExhibitionServiceTest :
 
             it("저장소 오류는 503이고 선제 조립은 요청하지 않는다") {
                 val repository = mockk<ExhibitionRepository>()
-                val assembly = mockk<ExhibitionAssemblyPort>(relaxed = true)
+                val assembly = mockk<ExhibitionAssembler>(relaxed = true)
                 every { repository.bumpVersion(1, 7) } returns true
                 every { repository.find(1) } returns lockedAt(version = 8)
                 every { repository.overwrite(any(), any()) } throws QueryTimeoutException("down")

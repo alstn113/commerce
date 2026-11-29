@@ -1,6 +1,6 @@
 package com.daon.commerce.display.viewing.application
 
-import com.daon.commerce.display.exhibition.application.port.ExhibitionRepository
+import com.daon.commerce.display.exhibition.application.ExhibitionRepository
 import com.daon.commerce.display.exhibition.domain.Exhibition
 import io.mockk.every
 import io.mockk.mockk
@@ -9,8 +9,8 @@ import java.util.concurrent.locks.LockSupport
 class AssemblyHarness(queueCapacity: Int = 32, chunkSize: Int = 100) {
     val monotonicClock = FakeMonotonicClock()
     val clock = FakeClock()
-    val productCardPort = FakeProductCardPort()
-    val snapshotPort = InMemoryExhibitionSnapshotPort()
+    val productCardReader = FakeProductCardReader()
+    val snapshotStore = InMemoryExhibitionSnapshotStore()
     val statistics = ViewingStatistics(monotonicClock)
     val exhibitionRepository = mockk<ExhibitionRepository>()
     val policy = viewingPolicyOf(queueCapacity = queueCapacity, chunkSize = chunkSize)
@@ -18,8 +18,8 @@ class AssemblyHarness(queueCapacity: Int = 32, chunkSize: Int = 100) {
     val handler = AssembleExhibitionHandler(
         assemblyLaneHandler = lane,
         exhibitionRepository = exhibitionRepository,
-        exhibitionSnapshotPort = snapshotPort,
-        productCardPort = productCardPort,
+        exhibitionSnapshotStore = snapshotStore,
+        productCardReader = productCardReader,
         viewingPolicy = policy,
         clock = clock,
     )

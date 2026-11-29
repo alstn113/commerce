@@ -1,8 +1,8 @@
 package com.daon.commerce.display.viewing.infra.order
 
+import com.daon.commerce.display.viewing.application.ProductCardReader
 import com.daon.commerce.display.viewing.application.ViewingStatistics
 import com.daon.commerce.display.viewing.application.exception.ProductSourceUnavailableException
-import com.daon.commerce.display.viewing.application.port.ProductCardPort
 import com.daon.commerce.display.viewing.domain.ProductCard
 import com.daon.commerce.display.viewing.domain.ViewingMetric
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException
@@ -14,7 +14,7 @@ class OrderDisplayProductAdapter(
     private val orderDisplayClient: OrderDisplayClient,
     circuitBreakerRegistry: CircuitBreakerRegistry,
     private val viewingStatistics: ViewingStatistics,
-) : ProductCardPort {
+) : ProductCardReader {
     private val circuitBreaker = circuitBreakerRegistry.circuitBreaker(CIRCUIT_BREAKER)
 
     override fun lookup(productIds: List<Long>): List<ProductCard> {

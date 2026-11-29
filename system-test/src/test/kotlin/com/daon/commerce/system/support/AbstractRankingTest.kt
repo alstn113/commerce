@@ -122,17 +122,7 @@ abstract class AbstractRankingTest {
     }
 
     fun eventually(timeout: Duration = Duration.ofSeconds(EVENTUAL_TIMEOUT_SECONDS), block: () -> Unit) {
-        val deadline = System.nanoTime() + timeout.toNanos()
-        while (true) {
-            try {
-                return block()
-            } catch (error: AssertionError) {
-                if (System.nanoTime() > deadline) {
-                    throw error
-                }
-            }
-            Thread.sleep(POLL_INTERVAL_MILLIS)
-        }
+        pollAssertion(timeout, Duration.ofMillis(POLL_INTERVAL_MILLIS), block)
     }
 
     companion object {

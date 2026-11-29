@@ -95,6 +95,44 @@ class CodeRuleTest :
                 violations.shouldBeEmpty()
             }
 
+            it("같은 패키지의 클래스는 import하지 않는다") {
+                val violations = sourceFiles.flatMap { sourceFile ->
+                    findSamePackageImportLines(sourceFile.lines)
+                        .map { lineIndex -> "${sourceFile.path}:${lineIndex + 1}" }
+                }
+                violations.shouldBeEmpty()
+            }
+
+            it("요청 본문 검증은 RequestBody 다음에 Valid 순서로 쓴다") {
+                val violations = sourceFiles
+                    .filter { sourceFile -> sourceFile.path.contains("/src/main/") }
+                    .flatMap { sourceFile ->
+                        findValidBeforeRequestBodyLines(sourceFile.lines)
+                            .map { lineIndex -> "${sourceFile.path}:${lineIndex + 1}" }
+                    }
+                violations.shouldBeEmpty()
+            }
+
+            it("Controller는 Command·Query를 변수로 만들고 Service 결과도 변수에 담은 뒤 응답을 만든다") {
+                val violations = sourceFiles
+                    .filter { sourceFile -> isController(sourceFile.path) }
+                    .flatMap { sourceFile ->
+                        findChainedServiceCallLines(sourceFile.lines)
+                            .map { lineIndex -> "${sourceFile.path}:${lineIndex + 1}" }
+                    }
+                violations.shouldBeEmpty()
+            }
+
+            it("Controller는 응답 객체를 변수로 만들고 ResponseEntity 호출을 줄마다 나눠 쓴다") {
+                val violations = sourceFiles
+                    .filter { sourceFile -> isController(sourceFile.path) }
+                    .flatMap { sourceFile ->
+                        findResponseEntityChainLines(sourceFile.lines)
+                            .map { lineIndex -> "${sourceFile.path}:${lineIndex + 1}" }
+                    }
+                violations.shouldBeEmpty()
+            }
+
             it("한두 글자 이름을 쓰지 않는다") {
                 val violations = sourceFiles.flatMap { sourceFile ->
                     sourceFile.lines
@@ -207,6 +245,78 @@ class CodeRuleTest :
                 findShortenedDependencyNames(line).shouldBeEmpty()
             }
 
+            it("같은 패키지 클래스를 import한 줄만 위반이고 다른 패키지와 별칭 import는 통과시킨다") {
+                val lines = listOf(
+                    "package com.daon.commerce.catalog.search.application",
+                    "",
+                    "import com.daon.commerce.catalog.search.application.CursorSigner",
+                    "import com.daon.commerce.catalog.search.application.dto.SearchProductsQuery",
+                    "import com.daon.commerce.catalog.search.application.Searcher as Finder",
+                )
+                findSamePackageImportLines(lines) shouldBe listOf(2)
+            }
+
+            it("Valid가 RequestBody보다 앞에 온 파라미터는 같은 줄이든 줄바꿈 뒤든 위반이다") {
+                val lines = listOf(
+                    "fun a(@Valid @RequestBody request: AddRequest) {",
+                    "fun b(",
+                    "    @Valid",
+                    "    @RequestBody request: ChangeRequest,",
+                    ")",
+                )
+                findValidBeforeRequestBodyLines(lines) shouldBe listOf(0, 2)
+            }
+
+            it("RequestBody 다음에 Valid를 쓴 파라미터와 Valid만 쓴 Params는 통과시킨다") {
+                val lines = listOf(
+                    "fun a(@RequestBody @Valid request: AddRequest) {",
+                    "fun b(@Valid params: ListParams) {",
+                )
+                findValidBeforeRequestBodyLines(lines).shouldBeEmpty()
+            }
+
+            it("Service 인자로 값을 바로 만들거나 호출 결과를 바로 감싸면 위반이다") {
+                val lines = listOf(
+                    "        return AccessTokenResponse.from(issueAccessTokenService(request.toCommand()))",
+                    "        deleteExhibitionService(DeleteExhibitionCommand(exhibitionId, expectedVersion))",
+                    "        return respond(confirmPaymentService(command))",
+                    "        return getCartService(query).map { line -> CartLineResponse.from(line) }",
+                    "        addCartItemService(",
+                )
+                findChainedServiceCallLines(lines) shouldBe listOf(0, 1, 2, 3, 4)
+            }
+
+            it("Command와 Query를 변수로 넘기고 결과를 변수에 담는 Service 호출은 통과시킨다") {
+                val lines = listOf(
+                    "        val result = issueAccessTokenService(command)",
+                    "        enterFirstComeService(command)",
+                    "        val entry = getFirstComeEntryService(query) ?: return StatusResponse(\"NONE\")",
+                    "        val result = retryOnDuplicateKey { reserveCouponService(command) }",
+                    "    private val registerUserService: RegisterUserService,",
+                )
+                findChainedServiceCallLines(lines).shouldBeEmpty()
+            }
+
+            it("ResponseEntity를 한 줄에 이어 쓰거나 body에 변수가 아닌 식을 넘기면 위반이다") {
+                val lines = listOf(
+                    "        return ResponseEntity.status(HttpStatus.CREATED).body(RegisteredUserResponse(userId))",
+                    "        return ResponseEntity.ok().build()",
+                    "            .body(PopularProductsResponse.from(result))",
+                )
+                findResponseEntityChainLines(lines) shouldBe listOf(0, 1, 2)
+            }
+
+            it("ResponseEntity를 줄마다 나누고 body에 변수를 넘기면 통과시킨다") {
+                val lines = listOf(
+                    "    fun get(): ResponseEntity<UserResponse> {",
+                    "        return ResponseEntity",
+                    "            .status(HttpStatus.CREATED)",
+                    "            .body(response)",
+                    "import org.springframework.http.ResponseEntity",
+                )
+                findResponseEntityChainLines(lines).shouldBeEmpty()
+            }
+
             it("여러 줄 문자열 안의 // 는 주석으로 보지 않는다") {
                 val lines = blankRawStrings(
                     listOf(
@@ -273,7 +383,31 @@ private val SOURCE_SETS = listOf("src/main/kotlin", "src/test/kotlin")
 private val ALLOWED_SHORT_NAMES = setOf("id", "it", "to", "at", "of", "on", "by", "in", "up")
 
 private val DEPENDENCY_TYPE_SUFFIXES =
-    listOf("Service", "Repository", "Handler", "Port", "Gateway", "Publisher", "Adapter", "Policy", "Sender", "Lock")
+    listOf(
+        "Service",
+        "Repository",
+        "Handler",
+        "Gateway",
+        "Publisher",
+        "Adapter",
+        "Policy",
+        "Sender",
+        "Lock",
+        "Issuer",
+        "Hasher",
+        "Signer",
+        "Releaser",
+        "Reader",
+        "Store",
+        "Scanner",
+        "Searcher",
+        "Confirmer",
+        "Assembler",
+        "Control",
+        "Queue",
+        "Index",
+        "Gate",
+    )
 
 private val CONDITION_FUNCTION_NAME_PATTERN =
     Regex(
@@ -509,6 +643,67 @@ private fun hasExpressionBody(codeLines: List<String>, startLineIndex: Int): Boo
         }
     }
     return false
+}
+
+private val VALID_BEFORE_REQUEST_BODY_PATTERN = Regex("""@Valid\s+@RequestBody""")
+
+private val SERVICE_CALL_PATTERN = Regex("""\b[a-z]\w*Service\(""")
+
+private val SPLIT_SERVICE_CALL_PATTERN =
+    Regex("""^\s*(val\s+\w+\s*=\s*)?(retryOnDuplicateKey\s*\{\s*)?[a-z]\w*Service\(\w+\)(\s*\})?(\s*\?:\s*\S.*)?$""")
+
+private val RESPONSE_ENTITY_SAME_LINE_CALL_PATTERN = Regex("""\bResponseEntity\.\w+\(""")
+
+private val RESPONSE_ENTITY_BODY_PATTERN = Regex("""^\s*\.body\(""")
+
+private val RESPONSE_ENTITY_BODY_VARIABLE_PATTERN = Regex("""^\s*\.body\(\w+\)$""")
+
+private fun findResponseEntityChainLines(lines: List<String>): List<Int> {
+    return lines
+        .withIndex()
+        .filter { indexedLine ->
+            RESPONSE_ENTITY_SAME_LINE_CALL_PATTERN.containsMatchIn(indexedLine.value) ||
+                (
+                    RESPONSE_ENTITY_BODY_PATTERN.containsMatchIn(indexedLine.value) &&
+                        !RESPONSE_ENTITY_BODY_VARIABLE_PATTERN.matches(indexedLine.value)
+                    )
+        }
+        .map { indexedLine -> indexedLine.index }
+}
+
+private fun isController(path: String): Boolean {
+    return path.contains("/src/main/") && path.contains("/presentation/api/") && path.endsWith("Controller.kt")
+}
+
+private val PACKAGE_PATTERN = Regex("""^package ([\w.]+)""")
+
+private val IMPORT_PATTERN = Regex("""^import ([\w.]+)\.\w+$""")
+
+private fun findSamePackageImportLines(lines: List<String>): List<Int> {
+    val packageName = lines.firstNotNullOfOrNull { line -> PACKAGE_PATTERN.find(line)?.groupValues?.get(1) }
+        ?: return emptyList()
+    return lines
+        .withIndex()
+        .filter { indexedLine -> IMPORT_PATTERN.find(indexedLine.value)?.groupValues?.get(1) == packageName }
+        .map { indexedLine -> indexedLine.index }
+}
+
+private fun findValidBeforeRequestBodyLines(lines: List<String>): List<Int> {
+    val text = lines.joinToString("\n")
+    return VALID_BEFORE_REQUEST_BODY_PATTERN
+        .findAll(text)
+        .map { match -> text.substring(0, match.range.first).count { character -> character == '\n' } }
+        .toList()
+}
+
+private fun findChainedServiceCallLines(lines: List<String>): List<Int> {
+    return lines
+        .withIndex()
+        .filter { indexedLine ->
+            SERVICE_CALL_PATTERN.containsMatchIn(indexedLine.value) &&
+                !SPLIT_SERVICE_CALL_PATTERN.matches(indexedLine.value)
+        }
+        .map { indexedLine -> indexedLine.index }
 }
 
 private fun findShortNames(line: String): List<String> {

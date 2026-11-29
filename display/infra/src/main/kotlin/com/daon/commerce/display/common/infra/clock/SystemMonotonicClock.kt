@@ -1,8 +1,8 @@
 package com.daon.commerce.display.common.infra.clock
 
-import com.daon.commerce.display.common.application.port.MonotonicClockPort
+import com.daon.commerce.display.common.application.MonotonicClock
 
-class SystemMonotonicClock : MonotonicClockPort {
+class SystemMonotonicClock : MonotonicClock {
     override fun nanoTime(): Long {
         return System.nanoTime()
     }

@@ -1,9 +1,9 @@
 package com.daon.commerce.order.product.infra
 
+import com.daon.commerce.order.product.application.SkuRepository
 import com.daon.commerce.order.product.application.dto.ChangeProductCommand
 import com.daon.commerce.order.product.application.dto.ChangeSkuCommand
 import com.daon.commerce.order.product.application.dto.NewSku
-import com.daon.commerce.order.product.application.port.SkuRepository
 import com.daon.commerce.order.product.domain.ProductStatus
 import com.daon.commerce.order.product.domain.SkuStatus
 import com.daon.commerce.system.support.AbstractIntegrationTest

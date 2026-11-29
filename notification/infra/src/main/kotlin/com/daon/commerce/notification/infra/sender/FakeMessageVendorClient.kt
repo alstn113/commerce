@@ -23,8 +23,10 @@ class FakeMessageVendorClient : MessageVendorClient {
         if (down || failNext.getAndUpdate { remaining -> maxOf(0, remaining - 1) } > 0) {
             throw MessageSendFailedException("vendor unavailable")
         }
-        if (sent.none { previous -> previous.idempotencyKey == idempotencyKey }) {
-            sent.add(Sent(userId = userId, message = message, idempotencyKey = idempotencyKey))
+        synchronized(sent) {
+            if (sent.none { previous -> previous.idempotencyKey == idempotencyKey }) {
+                sent.add(Sent(userId = userId, message = message, idempotencyKey = idempotencyKey))
+            }
         }
     }
 }

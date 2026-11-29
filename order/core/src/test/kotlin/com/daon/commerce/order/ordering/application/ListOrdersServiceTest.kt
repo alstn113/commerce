@@ -3,7 +3,6 @@ package com.daon.commerce.order.ordering.application
 import com.daon.commerce.order.ordering.application.dto.ListOrdersQuery
 import com.daon.commerce.order.ordering.application.dto.OrderListItemResult
 import com.daon.commerce.order.ordering.application.exception.OrderListTimeoutException
-import com.daon.commerce.order.ordering.application.port.OrderRepository
 import com.daon.commerce.order.ordering.domain.OrderStatus
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec

@@ -18,11 +18,15 @@ class InternalProductSalesController(
 ) {
     @GetMapping("/internal/product-sales")
     fun list(params: ProductSalesParams): ProductSalesResponse {
-        return ProductSalesResponse.from(listProductSalesService(params.toQuery()))
+        val query = params.toQuery()
+        val result = listProductSalesService(query)
+        return ProductSalesResponse.from(result)
     }
 
     @GetMapping("/internal/product-sales/top")
     fun top(params: TopProductSalesParams): TopProductSalesResponse {
-        return TopProductSalesResponse.from(listTopProductSalesService(params.toQuery()))
+        val query = params.toQuery()
+        val result = listTopProductSalesService(query)
+        return TopProductSalesResponse.from(result)
     }
 }

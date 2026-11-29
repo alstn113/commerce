@@ -1,7 +1,7 @@
 package com.daon.commerce.display.viewing.infra.cache
 
+import com.daon.commerce.display.viewing.application.ExhibitionSnapshotStore
 import com.daon.commerce.display.viewing.application.ViewingStatistics
-import com.daon.commerce.display.viewing.application.port.ExhibitionSnapshotPort
 import com.daon.commerce.display.viewing.domain.ExhibitionSnapshot
 import com.daon.commerce.display.viewing.domain.SnapshotSaveOutcome
 import com.daon.commerce.display.viewing.domain.ViewingMetric
@@ -14,7 +14,7 @@ class ExhibitionSnapshotAdapter(
     private val localExhibitionSnapshotCache: LocalExhibitionSnapshotCache,
     private val redisExhibitionSnapshotStore: RedisExhibitionSnapshotStore,
     private val viewingStatistics: ViewingStatistics,
-) : ExhibitionSnapshotPort {
+) : ExhibitionSnapshotStore {
     override fun findLocal(exhibitionId: Long): ExhibitionSnapshot? {
         return localExhibitionSnapshotCache.find(exhibitionId)
     }

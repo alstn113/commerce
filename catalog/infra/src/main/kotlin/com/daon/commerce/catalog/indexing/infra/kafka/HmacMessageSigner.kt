@@ -1,11 +1,11 @@
 package com.daon.commerce.catalog.indexing.infra.kafka
 
-import com.daon.commerce.catalog.indexing.application.port.MessageSignerPort
+import com.daon.commerce.catalog.indexing.application.MessageSigner
 import java.util.HexFormat
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
-class HmacMessageSigner(secret: String) : MessageSignerPort {
+class HmacMessageSigner(secret: String) : MessageSigner {
     private val secretKey = SecretKeySpec(secret.toByteArray(Charsets.UTF_8), ALGORITHM)
 
     override fun sign(topic: String, key: String, value: String): String {

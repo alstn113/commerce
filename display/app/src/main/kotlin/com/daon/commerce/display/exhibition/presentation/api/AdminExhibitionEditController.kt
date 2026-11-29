@@ -30,27 +30,34 @@ class AdminExhibitionEditController(
     @PutMapping("/display/admin/exhibitions/{exhibitionId}")
     fun replace(
         @PathVariable exhibitionId: Long,
-        @Valid @RequestBody request: ReplaceExhibitionRequest,
+        @RequestBody @Valid request: ReplaceExhibitionRequest,
     ): ExhibitionVersionResponse {
-        return ExhibitionVersionResponse.from(replaceExhibitionService(request.toCommand(exhibitionId)))
+        val command = request.toCommand(exhibitionId)
+        val result = replaceExhibitionService(command)
+        return ExhibitionVersionResponse.from(result)
     }
 
     @PostMapping("/display/admin/exhibitions/{exhibitionId}/publish")
     fun publish(
         @PathVariable exhibitionId: Long,
-        @Valid @RequestBody request: PublishExhibitionRequest,
+        @RequestBody @Valid request: PublishExhibitionRequest,
     ): ExhibitionVersionResponse {
-        return ExhibitionVersionResponse.from(publishExhibitionService(request.toCommand(exhibitionId)))
+        val command = request.toCommand(exhibitionId)
+        val result = publishExhibitionService(command)
+        return ExhibitionVersionResponse.from(result)
     }
 
     @PostMapping("/display/admin/exhibitions/{exhibitionId}/withdraw")
     fun withdraw(@PathVariable exhibitionId: Long): ExhibitionVersionResponse {
-        return ExhibitionVersionResponse.from(withdrawExhibitionService(WithdrawExhibitionCommand(exhibitionId)))
+        val command = WithdrawExhibitionCommand(exhibitionId)
+        val result = withdrawExhibitionService(command)
+        return ExhibitionVersionResponse.from(result)
     }
 
     @DeleteMapping("/display/admin/exhibitions/{exhibitionId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     fun delete(@PathVariable exhibitionId: Long, @RequestParam expectedVersion: Long) {
-        deleteExhibitionService(DeleteExhibitionCommand(exhibitionId, expectedVersion))
+        val command = DeleteExhibitionCommand(exhibitionId, expectedVersion)
+        deleteExhibitionService(command)
     }
 }

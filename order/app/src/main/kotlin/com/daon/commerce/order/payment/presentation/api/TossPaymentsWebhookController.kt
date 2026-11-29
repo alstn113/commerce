@@ -16,9 +16,12 @@ class TossPaymentsWebhookController(private val handlePaymentWebhookService: Han
     fun tossWebhook(@RequestBody request: TossPaymentsWebhookRequest): ResponseEntity<Unit> {
         val attemptId = request.attemptId
         if (request.eventType == PAYMENT_STATUS_CHANGED && attemptId != null) {
-            handlePaymentWebhookService(HandlePaymentWebhookCommand(attemptId))
+            val command = HandlePaymentWebhookCommand(attemptId)
+            handlePaymentWebhookService(command)
         }
-        return ResponseEntity.ok().build()
+        return ResponseEntity
+            .ok()
+            .build()
     }
 
     companion object {

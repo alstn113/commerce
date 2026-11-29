@@ -3,9 +3,6 @@ package com.daon.commerce.catalog.ranking.application
 import com.daon.commerce.catalog.ranking.application.dto.RebuildRankingCommand
 import com.daon.commerce.catalog.ranking.application.dto.RebuildRankingResult
 import com.daon.commerce.catalog.ranking.application.exception.OrderUnavailableException
-import com.daon.commerce.catalog.ranking.application.port.ProductSalesPort
-import com.daon.commerce.catalog.ranking.application.port.RankingLockPort
-import com.daon.commerce.catalog.ranking.application.port.RankingRebuildRepository
 import com.daon.commerce.catalog.ranking.domain.PublishOutcome
 import com.daon.commerce.catalog.ranking.domain.RankingLockName
 import org.slf4j.LoggerFactory
@@ -17,9 +14,9 @@ import java.util.UUID
 
 @Service
 class RebuildRankingService(
-    private val rankingLockPort: RankingLockPort,
+    private val rankingLock: RankingLock,
     private val rankingRebuildRepository: RankingRebuildRepository,
-    private val productSalesPort: ProductSalesPort,
+    private val productSalesReader: ProductSalesReader,
     private val rankingPolicy: RankingPolicy,
     private val clock: Clock,
 ) {
@@ -30,7 +27,7 @@ class RebuildRankingService(
             if (command.requireDue && !isDue()) {
                 return RebuildRankingResult.NOT_DUE
             }
-            val token = rankingLockPort.acquire(RankingLockName.REBUILD, rankingPolicy.rebuildLease)
+            val token = rankingLock.acquire(RankingLockName.REBUILD, rankingPolicy.rebuildLease)
                 ?: return RebuildRankingResult.LOCK_NOT_ACQUIRED
             try {
                 return rebuildWithRetries(token)
@@ -102,7 +99,7 @@ class RebuildRankingService(
         }
         var cursor: String? = null
         do {
-            val page = productSalesPort.fetchPage(
+            val page = productSalesReader.fetchPage(
                 from = from,
                 to = to,
                 cursor = cursor,
@@ -129,7 +126,7 @@ class RebuildRankingService(
 
     private fun release(token: String) {
         try {
-            rankingLockPort.release(RankingLockName.REBUILD, token)
+            rankingLock.release(RankingLockName.REBUILD, token)
         } catch (exception: DataAccessException) {
             log.warn("ranking rebuild lock release failed: {}", exception.javaClass.simpleName)
         }

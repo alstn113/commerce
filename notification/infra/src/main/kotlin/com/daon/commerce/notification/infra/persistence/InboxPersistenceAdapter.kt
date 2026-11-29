@@ -1,6 +1,6 @@
 package com.daon.commerce.notification.infra.persistence
 
-import com.daon.commerce.notification.application.port.InboxRepository
+import com.daon.commerce.notification.application.InboxRepository
 import com.daon.commerce.notification.domain.OrderEvent
 import com.daon.commerce.notification.infra.persistence.repository.InboxJpaRepository
 import org.springframework.stereotype.Component

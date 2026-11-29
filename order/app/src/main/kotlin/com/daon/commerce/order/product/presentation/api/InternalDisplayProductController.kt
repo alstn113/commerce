@@ -13,6 +13,8 @@ import org.springframework.web.bind.annotation.RestController
 class InternalDisplayProductController(private val lookupDisplayProductsService: LookupDisplayProductsService) {
     @GetMapping("/internal/display/products")
     fun lookup(@Valid params: InternalDisplayProductLookupParams): InternalDisplayProductsResponse {
-        return InternalDisplayProductsResponse.from(lookupDisplayProductsService(params.toQuery()))
+        val query = params.toQuery()
+        val result = lookupDisplayProductsService(query)
+        return InternalDisplayProductsResponse.from(result)
     }
 }

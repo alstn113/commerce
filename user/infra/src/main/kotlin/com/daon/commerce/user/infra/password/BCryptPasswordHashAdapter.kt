@@ -1,11 +1,11 @@
 package com.daon.commerce.user.infra.password
 
-import com.daon.commerce.user.application.port.PasswordHashPort
+import com.daon.commerce.user.application.PasswordHasher
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder
 import org.springframework.stereotype.Component
 
 @Component
-class BCryptPasswordHashAdapter : PasswordHashPort {
+class BCryptPasswordHashAdapter : PasswordHasher {
     private val passwordEncoder = BCryptPasswordEncoder()
     private val unknownUserHash = passwordEncoder.encode(UNKNOWN_USER_PASSWORD)
 

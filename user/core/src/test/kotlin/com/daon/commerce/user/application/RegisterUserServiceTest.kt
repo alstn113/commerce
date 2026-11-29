@@ -2,8 +2,6 @@ package com.daon.commerce.user.application
 
 import com.daon.commerce.user.application.dto.RegisterUserCommand
 import com.daon.commerce.user.application.exception.PasswordTooLongException
-import com.daon.commerce.user.application.port.PasswordHashPort
-import com.daon.commerce.user.application.port.UserRepository
 import com.daon.commerce.user.domain.Email
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
@@ -23,8 +21,8 @@ class RegisterUserServiceTest :
         describe("가입") {
             it("비밀번호는 해시로, 이메일은 정규화해 저장하고 새 사용자 ID를 돌려준다") {
                 val userRepository = mockk<UserRepository>()
-                val passwordHashPort = mockk<PasswordHashPort>()
-                every { passwordHashPort.hash("password-1234") } returns "hashed"
+                val passwordHasher = mockk<PasswordHasher>()
+                every { passwordHasher.hash("password-1234") } returns "hashed"
                 every {
                     userRepository.insert(
                         email = Email.of("buyer@example.com"),
@@ -35,7 +33,7 @@ class RegisterUserServiceTest :
                 } returns 7L
                 val registerUserService = RegisterUserService(
                     userRepository = userRepository,
-                    passwordHashPort = passwordHashPort,
+                    passwordHasher = passwordHasher,
                     clock = clock,
                 )
 
@@ -50,10 +48,10 @@ class RegisterUserServiceTest :
 
             it("UTF-8로 72바이트를 넘는 비밀번호는 해시하지 않고 거절한다") {
                 val userRepository = mockk<UserRepository>()
-                val passwordHashPort = mockk<PasswordHashPort>()
+                val passwordHasher = mockk<PasswordHasher>()
                 val registerUserService = RegisterUserService(
                     userRepository = userRepository,
-                    passwordHashPort = passwordHashPort,
+                    passwordHasher = passwordHasher,
                     clock = clock,
                 )
 
@@ -64,7 +62,7 @@ class RegisterUserServiceTest :
                 )
 
                 shouldThrow<PasswordTooLongException> { registerUserService(command) }
-                verify(exactly = 0) { passwordHashPort.hash(any()) }
+                verify(exactly = 0) { passwordHasher.hash(any()) }
             }
         }
     })

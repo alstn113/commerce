@@ -1,9 +1,8 @@
 package com.daon.commerce.order.reconciliation.application
 
-import com.daon.commerce.order.payment.application.port.PaymentAttemptRepository
-import com.daon.commerce.order.payment.application.port.PaymentGatewayPort
+import com.daon.commerce.order.payment.application.PaymentAttemptRepository
+import com.daon.commerce.order.payment.application.PaymentGateway
 import com.daon.commerce.order.reconciliation.application.dto.ReconcileSettlementsCommand
-import com.daon.commerce.order.reconciliation.application.port.ReconciliationRepository
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import io.mockk.every
@@ -20,7 +19,7 @@ class ReconcileSettlementsServiceTest :
         val clock = Clock.fixed(Instant.parse("2026-11-26T03:00:00Z"), ZoneOffset.UTC)
 
         fun service(net: Long): Pair<ReconcileSettlementsService, ReconciliationRepository> {
-            val paymentGatewayPort = mockk<PaymentGatewayPort> {
+            val paymentGateway = mockk<PaymentGateway> {
                 every { settlements(day) } returns emptyList()
             }
             val paymentAttemptRepository = mockk<PaymentAttemptRepository>(relaxed = true) {
@@ -30,7 +29,7 @@ class ReconcileSettlementsServiceTest :
             }
             val reconciliationRepository = mockk<ReconciliationRepository>(relaxed = true)
             val service = ReconcileSettlementsService(
-                paymentGatewayPort = paymentGatewayPort,
+                paymentGateway = paymentGateway,
                 paymentAttemptRepository = paymentAttemptRepository,
                 reconciliationRepository = reconciliationRepository,
                 clock = clock,

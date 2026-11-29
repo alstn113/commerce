@@ -1,6 +1,6 @@
 package com.daon.commerce.catalog.search.infra.metrics
 
-import com.daon.commerce.catalog.search.application.port.IndexFreshnessPort
+import com.daon.commerce.catalog.search.application.IndexFreshnessReader
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
@@ -18,8 +18,8 @@ class IndexLagMeterBinderTest :
                 var now = startedAt
                 val clock = mockk<Clock>()
                 every { clock.instant() } answers { now }
-                val indexFreshnessPort = mockk<IndexFreshnessPort>()
-                val binder = IndexLagMeterBinder(indexFreshnessPort, clock)
+                val indexFreshnessReader = mockk<IndexFreshnessReader>()
+                val binder = IndexLagMeterBinder(indexFreshnessReader, clock)
                 val registry = SimpleMeterRegistry()
                 binder.bindTo(registry)
                 val gauge = registry.get("commerce.backlog.age").tag("pipeline", "index-lag").gauge()
@@ -27,7 +27,7 @@ class IndexLagMeterBinderTest :
                 now = startedAt.plusSeconds(100)
                 gauge.value() shouldBe 100.0
 
-                every { indexFreshnessPort.lastIndexedOccurredAt() } returns now.minusSeconds(40)
+                every { indexFreshnessReader.lastIndexedOccurredAt() } returns now.minusSeconds(40)
                 binder.refresh()
                 gauge.value() shouldBe 40.0
 
@@ -39,15 +39,15 @@ class IndexLagMeterBinderTest :
                 var now = startedAt
                 val clock = mockk<Clock>()
                 every { clock.instant() } answers { now }
-                val indexFreshnessPort = mockk<IndexFreshnessPort>()
-                every { indexFreshnessPort.lastIndexedOccurredAt() } returns startedAt
-                val binder = IndexLagMeterBinder(indexFreshnessPort, clock)
+                val indexFreshnessReader = mockk<IndexFreshnessReader>()
+                every { indexFreshnessReader.lastIndexedOccurredAt() } returns startedAt
+                val binder = IndexLagMeterBinder(indexFreshnessReader, clock)
                 val registry = SimpleMeterRegistry()
                 binder.bindTo(registry)
                 val gauge = registry.get("commerce.backlog.age").tag("pipeline", "index-lag").gauge()
                 binder.refresh()
 
-                every { indexFreshnessPort.lastIndexedOccurredAt() } returns null
+                every { indexFreshnessReader.lastIndexedOccurredAt() } returns null
                 now = startedAt.plusSeconds(90)
                 binder.refresh()
 
@@ -57,9 +57,9 @@ class IndexLagMeterBinderTest :
             it("시작하면 갱신 스레드가 돌고 멈추면 끝난다") {
                 val clock = mockk<Clock>()
                 every { clock.instant() } returns startedAt
-                val indexFreshnessPort = mockk<IndexFreshnessPort>()
-                every { indexFreshnessPort.lastIndexedOccurredAt() } returns null
-                val binder = IndexLagMeterBinder(indexFreshnessPort, clock)
+                val indexFreshnessReader = mockk<IndexFreshnessReader>()
+                every { indexFreshnessReader.lastIndexedOccurredAt() } returns null
+                val binder = IndexLagMeterBinder(indexFreshnessReader, clock)
 
                 binder.start()
                 binder.isRunning shouldBe true

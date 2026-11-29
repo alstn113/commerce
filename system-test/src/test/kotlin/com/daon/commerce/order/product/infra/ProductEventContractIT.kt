@@ -1,6 +1,6 @@
 package com.daon.commerce.order.product.infra
 
-import com.daon.commerce.order.product.application.port.ProductEventRepository
+import com.daon.commerce.order.product.application.ProductEventRepository
 import com.daon.commerce.order.product.domain.Product
 import com.daon.commerce.order.product.domain.ProductSnapshot
 import com.daon.commerce.order.product.domain.ProductStatus

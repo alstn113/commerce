@@ -1,6 +1,5 @@
 package com.daon.commerce.catalog.ranking.application
 
-import com.daon.commerce.catalog.ranking.application.port.RankingBucketRepository
 import com.daon.commerce.catalog.ranking.domain.RankedProduct
 import com.daon.commerce.order.cancel.application.dto.CancelOrderCommand
 import com.daon.commerce.order.common.domain.CancelFault

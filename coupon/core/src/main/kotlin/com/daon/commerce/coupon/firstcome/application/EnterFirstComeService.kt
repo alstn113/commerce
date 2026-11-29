@@ -1,7 +1,7 @@
 package com.daon.commerce.coupon.firstcome.application
 
+import com.daon.commerce.coupon.common.application.FirstComeGate
 import com.daon.commerce.coupon.common.application.exception.CouponSoldOutException
-import com.daon.commerce.coupon.common.application.port.FirstComeGatePort
 import com.daon.commerce.coupon.firstcome.application.dto.EnterFirstComeCommand
 import com.daon.commerce.coupon.firstcome.application.dto.IssueFirstComeCommand
 import com.daon.commerce.coupon.firstcome.application.exception.AlreadyEnteredException
@@ -9,8 +9,6 @@ import com.daon.commerce.coupon.firstcome.application.exception.EntryAcceptUnava
 import com.daon.commerce.coupon.firstcome.application.exception.FirstComeGateUnavailableException
 import com.daon.commerce.coupon.firstcome.application.exception.NotAdmittedException
 import com.daon.commerce.coupon.firstcome.application.exception.NotFirstComeException
-import com.daon.commerce.coupon.firstcome.application.port.FirstComeEntryRepository
-import com.daon.commerce.coupon.firstcome.application.port.IssueRequestPublishPort
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import java.time.Clock
@@ -18,9 +16,9 @@ import java.time.Instant
 
 @Service
 class EnterFirstComeService(
-    private val firstComeGatePort: FirstComeGatePort,
+    private val firstComeGate: FirstComeGate,
     private val firstComeEntryRepository: FirstComeEntryRepository,
-    private val issueRequestPublishPort: IssueRequestPublishPort,
+    private val issueRequestPublisher: IssueRequestPublisher,
     private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -31,29 +29,29 @@ class EnterFirstComeService(
         val now = clock.instant()
         val entry =
             try {
-                firstComeGatePort.enter(templateId = templateId, userId = userId, now = now)
+                firstComeGate.enter(templateId = templateId, userId = userId, now = now)
             } catch (exception: Exception) {
                 log.warn("first-come gate unavailable: {}", exception.message)
                 throw FirstComeGateUnavailableException(exception)
             }
         when (entry) {
-            FirstComeGatePort.Entry.NOT_FIRST_COME -> {
+            FirstComeGate.Entry.NOT_FIRST_COME -> {
                 throw NotFirstComeException(templateId)
             }
 
-            FirstComeGatePort.Entry.SOLD_OUT -> {
+            FirstComeGate.Entry.SOLD_OUT -> {
                 throw CouponSoldOutException(templateId)
             }
 
-            FirstComeGatePort.Entry.NOT_ADMITTED -> {
+            FirstComeGate.Entry.NOT_ADMITTED -> {
                 throw NotAdmittedException(templateId = templateId, userId = userId)
             }
 
-            FirstComeGatePort.Entry.ALREADY -> {
+            FirstComeGate.Entry.ALREADY -> {
                 resumeAccept(templateId = templateId, userId = userId, now = now)
             }
 
-            FirstComeGatePort.Entry.WON -> {
+            FirstComeGate.Entry.WON -> {
                 accept(templateId = templateId, userId = userId, now = now)
             }
         }
@@ -87,7 +85,7 @@ class EnterFirstComeService(
         }
         val issueCommand = IssueFirstComeCommand(templateId = templateId, userId = userId, requestedAt = now)
         try {
-            issueRequestPublishPort.publish(issueCommand)
+            issueRequestPublisher.publish(issueCommand)
         } catch (exception: Exception) {
             log.warn(
                 "issue queue failed t={} u={}, republish job will retry: {}",

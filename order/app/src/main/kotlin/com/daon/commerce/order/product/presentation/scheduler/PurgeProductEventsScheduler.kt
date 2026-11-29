@@ -1,6 +1,6 @@
 package com.daon.commerce.order.product.presentation.scheduler
 
-import com.daon.commerce.order.common.application.port.JobLockPort
+import com.daon.commerce.order.common.application.JobLock
 import com.daon.commerce.order.config.WorkerOnly
 import com.daon.commerce.order.product.application.PurgeProductEventsService
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
@@ -12,11 +12,11 @@ import org.springframework.stereotype.Component
 @ConditionalOnProperty("commerce.jobs-enabled", havingValue = "true")
 class PurgeProductEventsScheduler(
     private val purgeProductEventsService: PurgeProductEventsService,
-    private val jobLockPort: JobLockPort,
+    private val jobLock: JobLock,
 ) {
     @Scheduled(fixedDelay = 3_600_000)
     fun run() {
-        jobLockPort.runAlone(name = "order-job:purge-product-events") {
+        jobLock.runAlone(name = "order-job:purge-product-events") {
             do {
                 val purged = purgeProductEventsService()
             } while (purged == PurgeProductEventsService.BATCH_SIZE)

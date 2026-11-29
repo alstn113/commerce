@@ -128,6 +128,6 @@ java -jar gateway-service.jar   # 업스트림은 spring.cloud.discovery.client.
 
 E2E는 `./gradlew e2eTest`로 실행합니다. gateway bootJar는 별도 프로세스로, 주문 서버 2대·쿠폰·알림·사용자·catalog는 스케줄러를 켜고 띄웁니다. gateway를 거쳐 HTTP로만 가입 → 로그인 → 주문 → 결제 → 쿠폰 → 알림과 상품 검색·인기 순위, 429와 `/internal` 차단을 확인합니다. E2E는 `check`에 포함되고 `./gradlew test`에서는 빠집니다.
 
-포트 인터페이스는 타입마다 파일을 둡니다. [코드 작성 규칙](.harness/rules/code-style.md)
+인터페이스는 타입마다 파일을 둡니다. [코드 작성 규칙](.harness/rules/code-style.md)
 
 사용자 API는 user 서비스가 발급한 `Authorization: Bearer <JWT>`의 `sub`를 사용자 ID로 씁니다. `X-User-Id` 헤더는 읽지 않습니다. 서비스 사이 경로(`/internal/**`)는 서비스 토큰으로 막고 gateway가 라우팅하지 않습니다. PG 웹훅과 상품 조회(`GET /products`), catalog의 검색·인기(`GET /catalog/search`, `/catalog/popular`)는 토큰 없이 받습니다. [인증](.harness/rules/architecture-edge.md#인증)

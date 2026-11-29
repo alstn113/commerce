@@ -1,8 +1,7 @@
 package com.daon.commerce.display.viewing.application
 
-import com.daon.commerce.display.common.application.port.MonotonicClockPort
+import com.daon.commerce.display.common.application.MonotonicClock
 import com.daon.commerce.display.viewing.application.exception.ExhibitionUnavailableException
-import com.daon.commerce.display.viewing.application.port.ExhibitionHeadPort
 import com.daon.commerce.display.viewing.domain.HeadReading
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
@@ -10,22 +9,22 @@ import java.time.Duration
 
 @Component
 class HeadConfirmationHandler(
-    private val exhibitionHeadPort: ExhibitionHeadPort,
-    private val monotonicClockPort: MonotonicClockPort,
+    private val exhibitionHeadReader: ExhibitionHeadReader,
+    private val monotonicClock: MonotonicClock,
     private val viewingPolicy: ViewingPolicy,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
     fun read(exhibitionId: Long): HeadReading {
-        return confirmed(exhibitionHeadPort.read(exhibitionId))
+        return confirmed(exhibitionHeadReader.read(exhibitionId))
     }
 
     fun readFresh(exhibitionId: Long): HeadReading {
-        return confirmed(exhibitionHeadPort.readFresh(exhibitionId))
+        return confirmed(exhibitionHeadReader.readFresh(exhibitionId))
     }
 
     fun ageOf(reading: HeadReading): Duration {
-        return Duration.ofNanos(monotonicClockPort.nanoTime() - reading.confirmedAtNanos)
+        return Duration.ofNanos(monotonicClock.nanoTime() - reading.confirmedAtNanos)
     }
 
     fun requireWithinLease(reading: HeadReading) {

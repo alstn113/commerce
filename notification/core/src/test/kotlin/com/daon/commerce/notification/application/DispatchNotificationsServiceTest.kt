@@ -1,8 +1,6 @@
 package com.daon.commerce.notification.application
 
 import com.daon.commerce.notification.application.dto.PendingNotification
-import com.daon.commerce.notification.application.port.MessageSenderPort
-import com.daon.commerce.notification.application.port.NotificationRepository
 import com.daon.commerce.notification.domain.NotificationStatus
 import com.daon.commerce.notification.domain.RetryPolicy
 import io.kotest.core.spec.style.DescribeSpec
@@ -53,7 +51,7 @@ class DispatchNotificationsServiceTest :
                 }
                 every { notificationRepository.markSent(id = any(), token = any(), now = any()) } returns true
                 var sendCount = 0
-                val slowMessageSenderPort = object : MessageSenderPort {
+                val slowMessageSender = object : MessageSender {
                     override fun send(userId: Long, message: String, idempotencyKey: String) {
                         sendCount++
                         clock.now = clock.now.plus(Duration.ofSeconds(10))
@@ -62,7 +60,7 @@ class DispatchNotificationsServiceTest :
 
                 DispatchNotificationsService(
                     notificationRepository = notificationRepository,
-                    messageSenderPort = slowMessageSenderPort,
+                    messageSender = slowMessageSender,
                     clock = clock,
                     transactionTemplate = immediateTransactionTemplate(),
                     retryPolicy = RetryPolicy(maxAttempts = 5),
@@ -96,7 +94,7 @@ class DispatchNotificationsServiceTest :
                 )
                 every { notificationRepository.markSent(id = any(), token = any(), now = any()) } returns true
                 val sentMessages = mutableListOf<String>()
-                val messageSenderPort = object : MessageSenderPort {
+                val messageSender = object : MessageSender {
                     override fun send(userId: Long, message: String, idempotencyKey: String) {
                         sentMessages += message
                     }
@@ -104,7 +102,7 @@ class DispatchNotificationsServiceTest :
 
                 DispatchNotificationsService(
                     notificationRepository = notificationRepository,
-                    messageSenderPort = messageSenderPort,
+                    messageSender = messageSender,
                     clock = MovingClock(now),
                     transactionTemplate = immediateTransactionTemplate(),
                     retryPolicy = RetryPolicy(maxAttempts = 5),

@@ -37,36 +37,43 @@ class UsageController(
         @RequestBody request: ReserveCouponRequest,
     ): ResponseEntity<UsageReply> {
         val command = request.toCommand(userCouponId)
-        return respond { reserveCouponService(command) }
+        val result = retryOnDuplicateKey { reserveCouponService(command) }
+        return respond(result)
     }
 
     @PostMapping("/internal/usages/{usageId}/confirm")
     fun confirm(@PathVariable usageId: String, @RequestBody request: ConfirmUsageRequest): ResponseEntity<UsageReply> {
         val command = request.toCommand(usageId)
-        return respond { confirmUsageService(command) }
+        val result = confirmUsageService(command)
+        return respond(result)
     }
 
     @PostMapping("/internal/usages/{usageId}/release")
     fun release(@PathVariable usageId: String, @RequestBody request: ReleaseUsageRequest): ResponseEntity<UsageReply> {
         val command = request.toCommand(usageId)
-        return respond { releaseUsageService(command) }
+        val result = retryOnDuplicateKey { releaseUsageService(command) }
+        return respond(result)
     }
 
     @PostMapping("/internal/usages/{usageId}/restore")
     fun restore(@PathVariable usageId: String, @RequestBody request: RestoreUsageRequest): ResponseEntity<UsageReply> {
         val command = request.toCommand(usageId)
-        return respond { restoreUsageService(command) }
+        val result = restoreUsageService(command)
+        return respond(result)
     }
 
     @GetMapping("/internal/usages")
     fun find(params: UsageSearchParams): UsagesResponse {
         val query = params.toQuery()
-        val results = retryOnDuplicateKey { findUsagesService(query) }
+        val results = findUsagesService(query)
         return UsagesResponse.from(results)
     }
 
-    private fun respond(block: () -> UsageCommandResult): ResponseEntity<UsageReply> {
-        val result = retryOnDuplicateKey(block)
-        return ResponseEntity.status(httpStatusOf(result.outcome)).body(UsageReply.from(result))
+    private fun respond(result: UsageCommandResult): ResponseEntity<UsageReply> {
+        val status = httpStatusOf(result.outcome)
+        val response = UsageReply.from(result)
+        return ResponseEntity
+            .status(status)
+            .body(response)
     }
 }

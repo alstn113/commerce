@@ -4,9 +4,6 @@ import com.daon.commerce.user.application.dto.AccessTokenResult
 import com.daon.commerce.user.application.dto.IssueAccessTokenCommand
 import com.daon.commerce.user.application.exception.InvalidCredentialsException
 import com.daon.commerce.user.application.exception.PasswordTooLongException
-import com.daon.commerce.user.application.port.AccessTokenPort
-import com.daon.commerce.user.application.port.PasswordHashPort
-import com.daon.commerce.user.application.port.UserRepository
 import com.daon.commerce.user.domain.Email
 import com.daon.commerce.user.domain.User
 import com.daon.commerce.user.domain.UserRole
@@ -36,16 +33,16 @@ class IssueAccessTokenServiceTest :
         describe("로그인") {
             it("비밀번호가 맞으면 사용자 ID로 토큰을 발급한다") {
                 val userRepository = mockk<UserRepository>()
-                val passwordHashPort = mockk<PasswordHashPort>()
-                val accessTokenPort = mockk<AccessTokenPort>()
+                val passwordHasher = mockk<PasswordHasher>()
+                val accessTokenIssuer = mockk<AccessTokenIssuer>()
                 every { userRepository.findByEmail(Email.of("buyer@example.com")) } returns user
-                every { passwordHashPort.matches(rawPassword = "password-1234", passwordHash = "hashed") } returns true
+                every { passwordHasher.matches(rawPassword = "password-1234", passwordHash = "hashed") } returns true
                 val token = AccessTokenResult(
                     accessToken = "token",
                     expiresInSeconds = 900,
                 )
                 every {
-                    accessTokenPort.issue(
+                    accessTokenIssuer.issue(
                         userId = 7,
                         role = UserRole.USER,
                         issuedAt = now,
@@ -53,8 +50,8 @@ class IssueAccessTokenServiceTest :
                 } returns token
                 val issueAccessTokenService = IssueAccessTokenService(
                     userRepository = userRepository,
-                    passwordHashPort = passwordHashPort,
-                    accessTokenPort = accessTokenPort,
+                    passwordHasher = passwordHasher,
+                    accessTokenIssuer = accessTokenIssuer,
                     clock = clock,
                 )
 
@@ -68,14 +65,14 @@ class IssueAccessTokenServiceTest :
 
             it("비밀번호가 틀리면 토큰 없이 거절한다") {
                 val userRepository = mockk<UserRepository>()
-                val passwordHashPort = mockk<PasswordHashPort>()
-                val accessTokenPort = mockk<AccessTokenPort>()
+                val passwordHasher = mockk<PasswordHasher>()
+                val accessTokenIssuer = mockk<AccessTokenIssuer>()
                 every { userRepository.findByEmail(any()) } returns user
-                every { passwordHashPort.matches(rawPassword = any(), passwordHash = "hashed") } returns false
+                every { passwordHasher.matches(rawPassword = any(), passwordHash = "hashed") } returns false
                 val issueAccessTokenService = IssueAccessTokenService(
                     userRepository = userRepository,
-                    passwordHashPort = passwordHashPort,
-                    accessTokenPort = accessTokenPort,
+                    passwordHasher = passwordHasher,
+                    accessTokenIssuer = accessTokenIssuer,
                     clock = clock,
                 )
 
@@ -86,7 +83,7 @@ class IssueAccessTokenServiceTest :
 
                 shouldThrow<InvalidCredentialsException> { issueAccessTokenService(command) }
                 verify(exactly = 0) {
-                    accessTokenPort.issue(
+                    accessTokenIssuer.issue(
                         userId = any(),
                         role = any(),
                         issuedAt = any(),
@@ -96,14 +93,14 @@ class IssueAccessTokenServiceTest :
 
             it("없는 이메일도 같은 예외로 거절하고 비밀번호 비교를 똑같이 거친다") {
                 val userRepository = mockk<UserRepository>()
-                val passwordHashPort = mockk<PasswordHashPort>()
-                val accessTokenPort = mockk<AccessTokenPort>()
+                val passwordHasher = mockk<PasswordHasher>()
+                val accessTokenIssuer = mockk<AccessTokenIssuer>()
                 every { userRepository.findByEmail(any()) } returns null
-                every { passwordHashPort.matches(rawPassword = "password-1234", passwordHash = null) } returns false
+                every { passwordHasher.matches(rawPassword = "password-1234", passwordHash = null) } returns false
                 val issueAccessTokenService = IssueAccessTokenService(
                     userRepository = userRepository,
-                    passwordHashPort = passwordHashPort,
-                    accessTokenPort = accessTokenPort,
+                    passwordHasher = passwordHasher,
+                    accessTokenIssuer = accessTokenIssuer,
                     clock = clock,
                 )
 
@@ -113,15 +110,15 @@ class IssueAccessTokenServiceTest :
                 )
 
                 shouldThrow<InvalidCredentialsException> { issueAccessTokenService(command) }
-                verify(exactly = 1) { passwordHashPort.matches(rawPassword = "password-1234", passwordHash = null) }
+                verify(exactly = 1) { passwordHasher.matches(rawPassword = "password-1234", passwordHash = null) }
             }
 
             it("UTF-8로 72바이트를 넘는 비밀번호는 가입과 같은 예외로 거절하고 사용자를 찾지 않는다") {
                 val userRepository = mockk<UserRepository>()
                 val issueAccessTokenService = IssueAccessTokenService(
                     userRepository = userRepository,
-                    passwordHashPort = mockk(),
-                    accessTokenPort = mockk(),
+                    passwordHasher = mockk(),
+                    accessTokenIssuer = mockk(),
                     clock = clock,
                 )
 

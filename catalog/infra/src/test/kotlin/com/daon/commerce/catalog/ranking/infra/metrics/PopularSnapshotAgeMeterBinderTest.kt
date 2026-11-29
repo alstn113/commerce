@@ -1,6 +1,6 @@
 package com.daon.commerce.catalog.ranking.infra.metrics
 
-import com.daon.commerce.catalog.ranking.application.port.PopularSnapshotRepository
+import com.daon.commerce.catalog.ranking.application.PopularSnapshotRepository
 import com.daon.commerce.catalog.ranking.domain.PopularSnapshot
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe

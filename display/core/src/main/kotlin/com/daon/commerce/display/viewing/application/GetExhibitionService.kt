@@ -6,7 +6,6 @@ import com.daon.commerce.display.viewing.application.dto.ExhibitionSectionResult
 import com.daon.commerce.display.viewing.application.dto.GetExhibitionQuery
 import com.daon.commerce.display.viewing.application.dto.GetExhibitionResult
 import com.daon.commerce.display.viewing.application.exception.ExhibitionUnavailableException
-import com.daon.commerce.display.viewing.application.port.ExhibitionSnapshotPort
 import com.daon.commerce.display.viewing.domain.AssemblyOutcome
 import com.daon.commerce.display.viewing.domain.AssemblyTrigger
 import com.daon.commerce.display.viewing.domain.ExhibitionHead
@@ -22,7 +21,7 @@ import kotlin.random.Random
 @Service
 class GetExhibitionService(
     private val headConfirmationHandler: HeadConfirmationHandler,
-    private val exhibitionSnapshotPort: ExhibitionSnapshotPort,
+    private val exhibitionSnapshotStore: ExhibitionSnapshotStore,
     private val assembleExhibitionHandler: AssembleExhibitionHandler,
     private val viewingPolicy: ViewingPolicy,
     private val viewingStatistics: ViewingStatistics,
@@ -49,7 +48,7 @@ class GetExhibitionService(
 
     private fun serve(exhibitionId: Long): GetExhibitionResult {
         var confirmation = confirm(exhibitionId)
-        val local = exhibitionSnapshotPort.findLocal(exhibitionId)
+        val local = exhibitionSnapshotStore.findLocal(exhibitionId)
         val snapshot: ExhibitionSnapshot
         if (local != null && isServable(local, confirmation)) {
             viewingStatistics.count(ViewingMetric.CACHE_REQUESTS, LAYER_VALUE, RESULT_HIT)

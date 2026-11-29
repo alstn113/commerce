@@ -1,7 +1,7 @@
 package com.daon.commerce.catalog.ranking.infra.redis
 
 import com.daon.commerce.catalog.ranking.application.RankingPolicy
-import com.daon.commerce.catalog.ranking.application.port.RankingRebuildRepository
+import com.daon.commerce.catalog.ranking.application.RankingRebuildRepository
 import com.daon.commerce.catalog.ranking.domain.PublishOutcome
 import com.daon.commerce.catalog.ranking.domain.RankingLockName
 import com.daon.commerce.catalog.ranking.domain.SoldItem

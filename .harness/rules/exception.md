@@ -7,7 +7,7 @@
 | HTTP 입력의 형식과 범위는 app의 Bean Validation(`spring-boot-starter-validation`), DTO 제약(`@field:Positive` 등), 진입점의 `@Valid`로 검사합니다(경로·쿼리 파라미터 제약도 확인). HTTP 밖에서도 지켜야 하는 업무 조건은 application·domain에서 검사합니다. | 의존성 검토, 잘못된 본문·경로·쿼리의 API 테스트, 업무 조건 단위 테스트 |
 | 예외로 전파할 업무 실패는 서비스 공통 추상 클래스 `BaseException : RuntimeException`의 하위 타입 `XxxException`으로 정의하고(위치는 [배치표](dto.md)), 응답 계약에 필요한 값은 별도 프로퍼티로 둡니다. HTTP 상태와 공개 코드는 presentation에서 정합니다. | 컴파일, 예외 매핑 테스트 |
 | `require`는 내부 호출 계약, `check`는 내부 불변식을 검사하며 실패는 내부 오류입니다. Advice는 `IllegalArgumentException` 전체를 400으로 매핑하지 않고 검증 오류에만 지정된 4xx와 공개 필드를 반환합니다. | 입력 검증과 내부 실패를 구분하는 API 테스트, 리뷰 |
-| 외부 연동 어댑터는 최종 거절·일시 장애·결과 불명을 포트 계약의 결과나 예외로 번역합니다. 공급자 오류의 원문과 타입은 어댑터 경계에서 처리합니다. | 응답·타임아웃·결과 불명에 대한 어댑터 테스트 |
+| 외부 연동 어댑터는 최종 거절·일시 장애·결과 불명을 인터페이스 계약의 결과나 예외로 번역합니다. 공급자 오류의 원문과 타입은 어댑터 경계에서 처리합니다. | 응답·타임아웃·결과 불명에 대한 어댑터 테스트 |
 | 서비스의 `ApiExceptionHandler`는 `ErrorType`과 `ErrorTypeMapping.kt`의 `errorTypeOf`로 HTTP 상태·공개 코드·허용 필드만 반환합니다. 매핑이 빠진 오류는 일반 500으로 처리합니다. 원문 메시지와 스택은 응답에 싣지 않습니다. | API 테스트, 예외 매핑 테스트 |
 | HTTP에 노출할 모든 구체 `BaseException` 하위 타입(간접 상속 포함)의 매핑을 검사합니다. 주문·쿠폰의 `ErrorTypeMappingTest`가 컴파일된 클래스에서 `BaseException`에 할당 가능한 구체 타입을 찾습니다. | 예외 매핑 테스트, 대표 상태·공개 코드 API 테스트 |
 | 쿠폰 사용 명령의 저장 가능한 응답은 `UsageCommandResult`·`UsageOutcome`으로 반환하고, 같은 명령을 다시 받으면 저장된 응답을 돌려줍니다. 선행 상태가 필요한 응답은 [전송 계약](architecture-messaging.md#현재-전송-계약)을 따릅니다. | 명령 기록·재전송 통합 테스트, API 테스트 |

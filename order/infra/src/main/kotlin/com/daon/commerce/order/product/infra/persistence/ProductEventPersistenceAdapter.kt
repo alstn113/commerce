@@ -1,7 +1,7 @@
 package com.daon.commerce.order.product.infra.persistence
 
+import com.daon.commerce.order.product.application.ProductEventRepository
 import com.daon.commerce.order.product.application.dto.ClaimedProductEvent
-import com.daon.commerce.order.product.application.port.ProductEventRepository
 import com.daon.commerce.order.product.domain.event.ProductEvent
 import com.daon.commerce.order.product.infra.kafka.dto.ProductEventMessage
 import com.daon.commerce.order.product.infra.persistence.entity.ProductEventEntity

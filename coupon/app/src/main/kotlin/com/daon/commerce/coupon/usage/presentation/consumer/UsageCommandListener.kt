@@ -3,10 +3,10 @@ package com.daon.commerce.coupon.usage.presentation.consumer
 import com.daon.commerce.coupon.config.UsageKafkaConfig
 import com.daon.commerce.coupon.config.WorkerOnly
 import com.daon.commerce.coupon.usage.application.ConfirmUsageService
+import com.daon.commerce.coupon.usage.application.MessageSigner
 import com.daon.commerce.coupon.usage.application.ReleaseUsageService
 import com.daon.commerce.coupon.usage.application.RestoreUsageService
-import com.daon.commerce.coupon.usage.application.port.MessageSignerPort
-import com.daon.commerce.coupon.usage.application.port.UsageResultPublishPort
+import com.daon.commerce.coupon.usage.application.UsageResultPublisher
 import com.daon.commerce.coupon.usage.domain.UsageCommandType
 import com.daon.commerce.coupon.usage.presentation.consumer.dto.UsageCommandMessage
 import org.apache.kafka.clients.consumer.ConsumerRecord
@@ -22,8 +22,8 @@ class UsageCommandListener(
     private val confirmUsageService: ConfirmUsageService,
     private val releaseUsageService: ReleaseUsageService,
     private val restoreUsageService: RestoreUsageService,
-    private val usageResultPublishPort: UsageResultPublishPort,
-    private val messageSignerPort: MessageSignerPort,
+    private val usageResultPublisher: UsageResultPublisher,
+    private val messageSigner: MessageSigner,
     private val objectMapper: ObjectMapper,
 ) {
     @KafkaListener(
@@ -40,15 +40,15 @@ class UsageCommandListener(
                 UsageCommandType.RELEASE -> releaseUsageService(message.toReleaseCommand())
                 UsageCommandType.RESTORE -> restoreUsageService(message.toRestoreCommand())
             }
-        usageResultPublishPort.publish(message.toPublishResultCommand(result))
+        usageResultPublisher.publish(message.toPublishResultCommand(result))
         acknowledgment.acknowledge()
     }
 
     private fun verifySignature(record: ConsumerRecord<String, String>) {
         val key = requireNotNull(record.key()) { "usage command has no key" }
         val body = requireNotNull(record.value()) { "usage command has no body" }
-        val presented = record.headers().lastHeader(MessageSignerPort.SIGNATURE_HEADER)?.value()
-        val expected = messageSignerPort.sign(topic = record.topic(), key = key, value = body)
+        val presented = record.headers().lastHeader(MessageSigner.SIGNATURE_HEADER)?.value()
+        val expected = messageSigner.sign(topic = record.topic(), key = key, value = body)
         require(presented != null && MessageDigest.isEqual(expected.toByteArray(Charsets.UTF_8), presented)) {
             "usage command signature is missing or wrong"
         }

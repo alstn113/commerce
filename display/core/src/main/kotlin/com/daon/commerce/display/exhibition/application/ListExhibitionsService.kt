@@ -3,7 +3,6 @@ package com.daon.commerce.display.exhibition.application
 import com.daon.commerce.display.exhibition.application.dto.ExhibitionOutlineResult
 import com.daon.commerce.display.exhibition.application.dto.ExhibitionPageResult
 import com.daon.commerce.display.exhibition.application.dto.ListExhibitionsQuery
-import com.daon.commerce.display.exhibition.application.port.ExhibitionRepository
 import org.springframework.stereotype.Service
 
 @Service

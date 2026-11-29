@@ -2,7 +2,6 @@ package com.daon.commerce.catalog.ranking.application
 
 import com.daon.commerce.catalog.ranking.application.dto.ApplyOrderEventCommand
 import com.daon.commerce.catalog.ranking.application.exception.InvalidOrderSaleException
-import com.daon.commerce.catalog.ranking.application.port.RankingBucketRepository
 import com.daon.commerce.catalog.ranking.domain.ApplyOutcome
 import com.daon.commerce.catalog.ranking.domain.SaleDirection
 import com.daon.commerce.catalog.ranking.domain.SoldItem

@@ -3,7 +3,6 @@ package com.daon.commerce.order.ordering.application
 import com.daon.commerce.order.ordering.application.dto.ProductSalesPageResult
 import com.daon.commerce.order.ordering.application.dto.ProductSalesQuery
 import com.daon.commerce.order.ordering.application.exception.InvalidProductSalesQueryException
-import com.daon.commerce.order.ordering.application.port.ProductSalesRepository
 import com.daon.commerce.order.ordering.domain.ProductSalesCursor
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec

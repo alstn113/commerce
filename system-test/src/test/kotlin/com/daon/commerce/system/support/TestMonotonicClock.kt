@@ -1,10 +1,10 @@
 package com.daon.commerce.system.support
 
-import com.daon.commerce.display.common.application.port.MonotonicClockPort
+import com.daon.commerce.display.common.application.MonotonicClock
 import java.time.Duration
 import java.util.concurrent.atomic.AtomicLong
 
-object TestMonotonicClock : MonotonicClockPort {
+object TestMonotonicClock : MonotonicClock {
     private val skippedNanos = AtomicLong()
 
     fun skip(duration: Duration) {

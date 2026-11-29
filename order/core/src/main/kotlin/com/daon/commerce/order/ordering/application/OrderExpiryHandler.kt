@@ -1,7 +1,5 @@
 package com.daon.commerce.order.ordering.application
 
-import com.daon.commerce.order.ordering.application.port.OrderRepository
-import com.daon.commerce.order.ordering.application.port.UnpaidAttemptReleasePort
 import com.daon.commerce.order.outbox.domain.event.OrderEvent
 import org.springframework.stereotype.Component
 import java.time.Instant
@@ -9,7 +7,7 @@ import java.time.Instant
 @Component
 class OrderExpiryHandler(
     private val orderRepository: OrderRepository,
-    private val unpaidAttemptReleasePort: UnpaidAttemptReleasePort,
+    private val unpaidAttemptReleaser: UnpaidAttemptReleaser,
     private val orderEventRecorder: OrderEventRecorder,
 ) {
     fun expire(orderId: Long, now: Instant, superseded: Boolean = false): Boolean {
@@ -35,7 +33,7 @@ class OrderExpiryHandler(
             userId = orderRepository.findUserId(orderId),
             event = event,
         )
-        unpaidAttemptReleasePort.releaseUnpaid(orderId)
+        unpaidAttemptReleaser.releaseUnpaid(orderId)
         return true
     }
 }

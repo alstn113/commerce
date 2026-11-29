@@ -3,11 +3,6 @@ package com.daon.commerce.catalog.ranking.application
 import com.daon.commerce.catalog.common.domain.ProductStatus
 import com.daon.commerce.catalog.ranking.application.dto.RefreshPopularSnapshotResult
 import com.daon.commerce.catalog.ranking.application.exception.OrderUnavailableException
-import com.daon.commerce.catalog.ranking.application.port.PopularSnapshotRepository
-import com.daon.commerce.catalog.ranking.application.port.ProductStatusPort
-import com.daon.commerce.catalog.ranking.application.port.RankingBucketRepository
-import com.daon.commerce.catalog.ranking.application.port.RankingLockPort
-import com.daon.commerce.catalog.ranking.application.port.RankingRebuildRepository
 import com.daon.commerce.catalog.ranking.domain.PopularSnapshot
 import com.daon.commerce.catalog.ranking.domain.ProductStatusSnapshot
 import com.daon.commerce.catalog.ranking.domain.RankedProduct
@@ -28,24 +23,24 @@ class PopularSnapshotRefreshHandlerTest :
         val now = Instant.parse("2026-11-26T03:30:00Z")
 
         class Fixture(snapshotSize: Int = 100) {
-            val rankingLockPort = mockk<RankingLockPort>(relaxed = true)
+            val rankingLock = mockk<RankingLock>(relaxed = true)
             val rankingBucketRepository = mockk<RankingBucketRepository>()
             val rankingRebuildRepository = mockk<RankingRebuildRepository>()
             val popularSnapshotRepository = mockk<PopularSnapshotRepository>()
-            val productStatusPort = mockk<ProductStatusPort>()
+            val productStatusReader = mockk<ProductStatusReader>()
             val saved = slot<PopularSnapshot>()
             val handler = PopularSnapshotRefreshHandler(
-                rankingLockPort = rankingLockPort,
+                rankingLock = rankingLock,
                 rankingBucketRepository = rankingBucketRepository,
                 rankingRebuildRepository = rankingRebuildRepository,
                 popularSnapshotRepository = popularSnapshotRepository,
-                productStatusPort = productStatusPort,
+                productStatusReader = productStatusReader,
                 rankingPolicy = RankingPolicyFixture.standard(snapshotSize = snapshotSize),
                 clock = Clock.fixed(now, ZoneOffset.UTC),
             )
 
             init {
-                every { rankingLockPort.acquire(RankingLockName.REFRESH, any()) } returns "token"
+                every { rankingLock.acquire(RankingLockName.REFRESH, any()) } returns "token"
                 every { rankingRebuildRepository.readyAt() } returns now.minusSeconds(60)
                 every { popularSnapshotRepository.find() } returns null
                 every { popularSnapshotRepository.save(capture(saved), "token") } returns SnapshotSaveOutcome.SAVED
@@ -56,7 +51,7 @@ class PopularSnapshotRefreshHandlerTest :
             }
 
             fun statuses(vararg statuses: ProductStatusSnapshot) {
-                every { productStatusPort.lookup(any()) } returns statuses.toList()
+                every { productStatusReader.lookup(any()) } returns statuses.toList()
             }
         }
 
@@ -104,7 +99,7 @@ class PopularSnapshotRefreshHandlerTest :
 
             it("락을 잡지 못하면 아무것도 읽거나 쓰지 않는다") {
                 val fixture = Fixture()
-                every { fixture.rankingLockPort.acquire(RankingLockName.REFRESH, any()) } returns null
+                every { fixture.rankingLock.acquire(RankingLockName.REFRESH, any()) } returns null
 
                 fixture.handler.refresh(requireStale = false) shouldBe RefreshPopularSnapshotResult.LOCK_NOT_ACQUIRED
 
@@ -120,7 +115,7 @@ class PopularSnapshotRefreshHandlerTest :
                 fixture.handler.refresh(requireStale = true) shouldBe RefreshPopularSnapshotResult.STILL_FRESH
 
                 verify(exactly = 0) { fixture.rankingBucketRepository.topCandidates(any(), any()) }
-                verify { fixture.rankingLockPort.release(RankingLockName.REFRESH, "token") }
+                verify { fixture.rankingLock.release(RankingLockName.REFRESH, "token") }
             }
 
             it("첫 재구축이 끝나기 전에는 스냅샷을 만들지 않는다") {
@@ -135,12 +130,12 @@ class PopularSnapshotRefreshHandlerTest :
             it("order 재확인이 실패하면 옛 스냅샷을 그대로 두고 락을 푼다") {
                 val fixture = Fixture()
                 fixture.candidates(RankedProduct(productId = 1, score = 50))
-                every { fixture.productStatusPort.lookup(any()) } throws OrderUnavailableException("down")
+                every { fixture.productStatusReader.lookup(any()) } throws OrderUnavailableException("down")
 
                 fixture.handler.refresh(requireStale = false) shouldBe RefreshPopularSnapshotResult.ORDER_UNAVAILABLE
 
                 verify(exactly = 0) { fixture.popularSnapshotRepository.save(any(), any()) }
-                verify { fixture.rankingLockPort.release(RankingLockName.REFRESH, "token") }
+                verify { fixture.rankingLock.release(RankingLockName.REFRESH, "token") }
             }
 
             it("저장 직전에 락을 잃었으면 결과를 그대로 알린다") {

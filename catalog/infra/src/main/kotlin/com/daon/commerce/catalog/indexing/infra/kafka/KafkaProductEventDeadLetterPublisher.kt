@@ -1,7 +1,7 @@
 package com.daon.commerce.catalog.indexing.infra.kafka
 
+import com.daon.commerce.catalog.indexing.application.ProductEventDeadLetterPublisher
 import com.daon.commerce.catalog.indexing.application.exception.IndexUnavailableException
-import com.daon.commerce.catalog.indexing.application.port.ProductEventDeadLetterPort
 import com.daon.commerce.catalog.indexing.domain.ProductEventTopics
 import com.daon.commerce.catalog.indexing.domain.RejectedProductEvent
 import org.apache.kafka.clients.producer.ProducerRecord
@@ -14,7 +14,7 @@ import java.util.concurrent.TimeoutException
 
 @Component
 class KafkaProductEventDeadLetterPublisher(private val kafkaTemplate: KafkaTemplate<String, String>) :
-    ProductEventDeadLetterPort {
+    ProductEventDeadLetterPublisher {
     private val deadLetterLog = LoggerFactory.getLogger("com.daon.commerce.catalog.indexing.DeadLetter")
 
     override fun publish(rejected: RejectedProductEvent) {

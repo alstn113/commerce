@@ -2,7 +2,7 @@ package com.daon.commerce.catalog.search.infra.opensearch
 
 import com.daon.commerce.catalog.common.infra.opensearch.ProductIndexNames
 import com.daon.commerce.catalog.common.infra.opensearch.config.OpenSearchProperties
-import com.daon.commerce.catalog.search.application.port.IndexFreshnessPort
+import com.daon.commerce.catalog.search.application.IndexFreshnessReader
 import org.apache.hc.client5.http.config.RequestConfig
 import org.apache.hc.core5.util.Timeout
 import org.opensearch.client.opensearch.OpenSearchClient
@@ -18,7 +18,7 @@ import java.util.concurrent.atomic.AtomicReference
 
 @Component
 class OpenSearchIndexFreshnessAdapter(openSearchClient: OpenSearchClient, openSearchProperties: OpenSearchProperties) :
-    IndexFreshnessPort {
+    IndexFreshnessReader {
     private val log = LoggerFactory.getLogger(javaClass)
     private val searchClient = openSearchClient.withTransportOptions(
         ApacheHttpClient5Options

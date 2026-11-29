@@ -1,9 +1,8 @@
 package com.daon.commerce.order.payment.application
 
-import com.daon.commerce.order.outbox.application.port.CouponOutboxRepository
+import com.daon.commerce.order.outbox.application.CouponOutboxRepository
 import com.daon.commerce.order.outbox.domain.CouponCommand
 import com.daon.commerce.order.outbox.domain.ReleaseReason
-import com.daon.commerce.order.payment.application.port.PaymentAttemptRepository
 import com.daon.commerce.order.payment.domain.AttemptStatus
 import com.daon.commerce.order.payment.domain.PaymentAttempt
 import io.kotest.core.spec.style.DescribeSpec

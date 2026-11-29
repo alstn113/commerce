@@ -1,7 +1,6 @@
 package com.daon.commerce.order.product.application
 
 import com.daon.commerce.order.product.application.dto.ProductResult
-import com.daon.commerce.order.product.application.port.SkuRepository
 import com.daon.commerce.order.product.domain.Product
 import org.springframework.stereotype.Component
 import java.time.Duration

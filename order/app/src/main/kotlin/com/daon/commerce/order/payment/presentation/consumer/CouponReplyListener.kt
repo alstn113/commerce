@@ -2,7 +2,7 @@ package com.daon.commerce.order.payment.presentation.consumer
 
 import com.daon.commerce.order.config.UsageKafkaConfig
 import com.daon.commerce.order.config.WorkerOnly
-import com.daon.commerce.order.outbox.application.port.MessageSignerPort
+import com.daon.commerce.order.outbox.application.MessageSigner
 import com.daon.commerce.order.payment.application.ReceiveCouponReplyService
 import com.daon.commerce.order.payment.presentation.consumer.dto.UsageResultMessage
 import org.apache.kafka.clients.consumer.ConsumerRecord
@@ -16,7 +16,7 @@ import java.security.MessageDigest
 @WorkerOnly
 class CouponReplyListener(
     private val receiveCouponReplyService: ReceiveCouponReplyService,
-    private val messageSignerPort: MessageSignerPort,
+    private val messageSigner: MessageSigner,
     private val objectMapper: ObjectMapper,
 ) {
     @KafkaListener(
@@ -34,8 +34,8 @@ class CouponReplyListener(
     private fun verifySignature(record: ConsumerRecord<String, String>) {
         val key = requireNotNull(record.key()) { "usage result has no key" }
         val body = requireNotNull(record.value()) { "usage result has no body" }
-        val presented = record.headers().lastHeader(MessageSignerPort.SIGNATURE_HEADER)?.value()
-        val expected = messageSignerPort.sign(topic = record.topic(), key = key, value = body)
+        val presented = record.headers().lastHeader(MessageSigner.SIGNATURE_HEADER)?.value()
+        val expected = messageSigner.sign(topic = record.topic(), key = key, value = body)
         require(presented != null && MessageDigest.isEqual(expected.toByteArray(Charsets.UTF_8), presented)) {
             "usage result signature is missing or wrong"
         }

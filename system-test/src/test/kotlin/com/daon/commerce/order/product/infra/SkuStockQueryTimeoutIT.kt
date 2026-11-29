@@ -1,6 +1,6 @@
 package com.daon.commerce.order.product.infra
 
-import com.daon.commerce.order.product.application.port.SkuRepository
+import com.daon.commerce.order.product.application.SkuRepository
 import com.daon.commerce.system.support.AbstractIntegrationTest
 import com.daon.commerce.system.support.Env
 import io.kotest.assertions.throwables.shouldThrow

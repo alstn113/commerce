@@ -1,7 +1,5 @@
 package com.daon.commerce.order.ordering.application
 
-import com.daon.commerce.order.ordering.application.port.OrderRepository
-import com.daon.commerce.order.ordering.application.port.UnpaidAttemptReleasePort
 import com.daon.commerce.order.payment.application.AttemptReleaseHandler
 import com.daon.commerce.order.payment.application.dto.ConfirmPaymentCommand
 import com.daon.commerce.order.payment.application.dto.PreparePaymentCommand
@@ -44,7 +42,7 @@ class ExpireUnpaidOrdersServiceIT : AbstractIntegrationTest() {
         val eventsBefore = orderEvents(orderId)
         val failingAfterRelease = OrderExpiryHandler(
             orderRepository = orderRepository,
-            unpaidAttemptReleasePort = object : UnpaidAttemptReleasePort {
+            unpaidAttemptReleaser = object : UnpaidAttemptReleaser {
                 override fun releaseUnpaid(orderId: Long) {
                     attemptReleaseHandler.releaseUnpaid(orderId)
                     error("해제 outbox 기록 실패")

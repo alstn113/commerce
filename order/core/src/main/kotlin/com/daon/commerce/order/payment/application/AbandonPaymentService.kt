@@ -1,10 +1,9 @@
 package com.daon.commerce.order.payment.application
 
-import com.daon.commerce.order.ordering.application.port.OrderRepository
+import com.daon.commerce.order.ordering.application.OrderRepository
 import com.daon.commerce.order.outbox.domain.ReleaseReason
 import com.daon.commerce.order.payment.application.dto.AbandonPaymentCommand
 import com.daon.commerce.order.payment.application.exception.AttemptNotFoundException
-import com.daon.commerce.order.payment.application.port.PaymentAttemptRepository
 import com.daon.commerce.order.payment.domain.AttemptStatus
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionTemplate

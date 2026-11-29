@@ -5,9 +5,6 @@ import com.daon.commerce.order.product.application.dto.CreatedProductResult
 import com.daon.commerce.order.product.application.dto.NewSku
 import com.daon.commerce.order.product.application.exception.InvalidSkuOptionsException
 import com.daon.commerce.order.product.application.exception.SkuOptionConflictException
-import com.daon.commerce.order.product.application.port.ProductEventRepository
-import com.daon.commerce.order.product.application.port.ProductRepository
-import com.daon.commerce.order.product.application.port.SkuRepository
 import com.daon.commerce.order.product.domain.Product
 import com.daon.commerce.order.product.domain.ProductSnapshot
 import com.daon.commerce.order.product.domain.ProductStatus

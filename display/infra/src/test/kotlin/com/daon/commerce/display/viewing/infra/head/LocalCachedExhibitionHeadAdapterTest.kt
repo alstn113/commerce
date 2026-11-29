@@ -1,6 +1,6 @@
 package com.daon.commerce.display.viewing.infra.head
 
-import com.daon.commerce.display.common.application.port.MonotonicClockPort
+import com.daon.commerce.display.common.application.MonotonicClock
 import com.daon.commerce.display.exhibition.domain.DisplayStatus
 import com.daon.commerce.display.viewing.application.ViewingStatistics
 import com.daon.commerce.display.viewing.application.exception.ExhibitionUnavailableException
@@ -45,14 +45,14 @@ class LocalCachedExhibitionHeadAdapterTest :
             nanos: AtomicLong,
             properties: ExhibitionHeadProperties,
         ): LocalCachedExhibitionHeadAdapter {
-            val monotonicClock = object : MonotonicClockPort {
+            val monotonicClock = object : MonotonicClock {
                 override fun nanoTime(): Long {
                     return nanos.get()
                 }
             }
             return LocalCachedExhibitionHeadAdapter(
                 exhibitionHeadQueryRepository = repository,
-                monotonicClockPort = monotonicClock,
+                monotonicClock = monotonicClock,
                 clock = Clock.fixed(now, ZoneOffset.UTC),
                 viewingStatistics = ViewingStatistics(monotonicClock),
                 exhibitionHeadProperties = properties,

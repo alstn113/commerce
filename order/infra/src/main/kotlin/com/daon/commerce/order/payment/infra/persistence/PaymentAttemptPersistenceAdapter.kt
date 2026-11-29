@@ -1,7 +1,7 @@
 package com.daon.commerce.order.payment.infra.persistence
 
+import com.daon.commerce.order.payment.application.PaymentAttemptRepository
 import com.daon.commerce.order.payment.application.dto.StuckAttempt
-import com.daon.commerce.order.payment.application.port.PaymentAttemptRepository
 import com.daon.commerce.order.payment.domain.AttemptStatus
 import com.daon.commerce.order.payment.domain.InternalPayment
 import com.daon.commerce.order.payment.domain.PaymentAttempt

@@ -1,8 +1,8 @@
 package com.daon.commerce.coupon.issue.application
 
+import com.daon.commerce.coupon.common.application.TemplateRepository
+import com.daon.commerce.coupon.common.application.UserCouponRepository
 import com.daon.commerce.coupon.common.application.exception.CouponSoldOutException
-import com.daon.commerce.coupon.common.application.port.TemplateRepository
-import com.daon.commerce.coupon.common.application.port.UserCouponRepository
 import com.daon.commerce.coupon.common.domain.CouponSource
 import com.daon.commerce.coupon.common.domain.CouponTemplate
 import com.daon.commerce.coupon.common.domain.issueKeyOf

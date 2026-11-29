@@ -1,12 +1,11 @@
 package com.daon.commerce.order.ordering.application
 
+import com.daon.commerce.order.cart.application.CartRepository
 import com.daon.commerce.order.cart.application.exception.CartLimitExceededException
-import com.daon.commerce.order.cart.application.port.CartRepository
 import com.daon.commerce.order.cart.domain.CartLimits
 import com.daon.commerce.order.common.application.PaymentPolicy
 import com.daon.commerce.order.ordering.application.dto.PlaceOrderCommand
 import com.daon.commerce.order.ordering.application.exception.CartEmptyException
-import com.daon.commerce.order.ordering.application.port.OrderRepository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock

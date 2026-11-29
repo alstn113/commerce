@@ -2,8 +2,6 @@ package com.daon.commerce.order.product.application
 
 import com.daon.commerce.order.product.application.dto.ListProductsQuery
 import com.daon.commerce.order.product.application.exception.ProductReadBusyException
-import com.daon.commerce.order.product.application.port.ProductRepository
-import com.daon.commerce.order.product.application.port.SkuRepository
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe

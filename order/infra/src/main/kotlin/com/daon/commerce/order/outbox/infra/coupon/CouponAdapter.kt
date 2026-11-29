@@ -1,6 +1,6 @@
 package com.daon.commerce.order.outbox.infra.coupon
 
-import com.daon.commerce.order.outbox.application.port.CouponPort
+import com.daon.commerce.order.outbox.application.CouponGateway
 import com.daon.commerce.order.outbox.domain.ReserveResult
 import com.daon.commerce.order.outbox.infra.coupon.dto.CouponUsageResponse
 import com.daon.commerce.order.outbox.infra.coupon.dto.ReserveCouponRequest
@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component
 
 @Component
 class CouponAdapter(private val couponClient: CouponClient, circuitBreakerRegistry: CircuitBreakerRegistry) :
-    CouponPort {
+    CouponGateway {
     private val circuitBreaker = circuitBreakerRegistry.circuitBreaker(CIRCUIT_BREAKER)
 
     override fun reserve(

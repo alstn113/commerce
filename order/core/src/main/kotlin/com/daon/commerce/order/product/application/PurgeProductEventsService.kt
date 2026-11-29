@@ -1,6 +1,5 @@
 package com.daon.commerce.order.product.application
 
-import com.daon.commerce.order.product.application.port.ProductEventRepository
 import org.springframework.stereotype.Service
 import java.time.Clock
 import java.time.Duration

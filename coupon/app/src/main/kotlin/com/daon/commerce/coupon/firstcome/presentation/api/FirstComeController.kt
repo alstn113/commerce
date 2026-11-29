@@ -1,7 +1,6 @@
 package com.daon.commerce.coupon.firstcome.presentation.api
 
 import com.daon.commerce.coupon.common.presentation.api.CurrentUserId
-import com.daon.commerce.coupon.common.presentation.api.retryOnDuplicateKey
 import com.daon.commerce.coupon.config.ApiOnly
 import com.daon.commerce.coupon.firstcome.application.EnterFirstComeService
 import com.daon.commerce.coupon.firstcome.application.GetFirstComeEntryService
@@ -32,28 +31,31 @@ class FirstComeController(
     @PostMapping("/coupon-templates/{templateId}/entries")
     fun enter(@CurrentUserId userId: Long, @PathVariable templateId: Long): ResponseEntity<StatusResponse> {
         val command = EnterFirstComeCommand(templateId = templateId, userId = userId)
-        retryOnDuplicateKey { enterFirstComeService(command) }
-        return ResponseEntity.status(HttpStatus.ACCEPTED).body(StatusResponse("ACCEPTED"))
+        enterFirstComeService(command)
+        val response = StatusResponse("ACCEPTED")
+        return ResponseEntity
+            .status(HttpStatus.ACCEPTED)
+            .body(response)
     }
 
     @GetMapping("/coupon-templates/{templateId}/entries/me")
     fun entry(@CurrentUserId userId: Long, @PathVariable templateId: Long): Any {
         val query = FirstComeEntryQuery(templateId = templateId, userId = userId)
-        val entry = retryOnDuplicateKey { getFirstComeEntryService(query) } ?: return StatusResponse("NONE")
+        val entry = getFirstComeEntryService(query) ?: return StatusResponse("NONE")
         return FirstComeEntryResponse.from(entry)
     }
 
     @PostMapping("/coupon-templates/{templateId}/queue")
     fun join(@CurrentUserId userId: Long, @PathVariable templateId: Long): WaitingRoomResponse {
         val command = JoinWaitingRoomCommand(templateId = templateId, userId = userId)
-        val result = retryOnDuplicateKey { joinWaitingRoomService(command) }
+        val result = joinWaitingRoomService(command)
         return WaitingRoomResponse.from(result)
     }
 
     @GetMapping("/coupon-templates/{templateId}/queue/me")
     fun position(@CurrentUserId userId: Long, @PathVariable templateId: Long): WaitingRoomResponse {
         val query = WaitingRoomPositionQuery(templateId = templateId, userId = userId)
-        val result = retryOnDuplicateKey { getWaitingRoomPositionService(query) }
+        val result = getWaitingRoomPositionService(query)
         return WaitingRoomResponse.from(result)
     }
 }

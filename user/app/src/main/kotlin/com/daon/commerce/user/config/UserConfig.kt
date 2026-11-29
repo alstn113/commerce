@@ -1,6 +1,6 @@
 package com.daon.commerce.user.config
 
-import com.daon.commerce.user.application.port.AccessTokenPort
+import com.daon.commerce.user.application.AccessTokenIssuer
 import com.daon.commerce.user.infra.token.JwtAccessTokenAdapter
 import com.nimbusds.jose.jwk.JWKSet
 import com.nimbusds.jose.jwk.source.ImmutableJWKSet
@@ -33,7 +33,7 @@ class UserConfig {
     }
 
     @Bean
-    fun accessTokenPort(jwtEncoder: JwtEncoder, userProperties: UserProperties): AccessTokenPort {
+    fun accessTokenIssuer(jwtEncoder: JwtEncoder, userProperties: UserProperties): AccessTokenIssuer {
         return JwtAccessTokenAdapter(
             jwtEncoder = jwtEncoder,
             issuer = userProperties.tokenIssuer,

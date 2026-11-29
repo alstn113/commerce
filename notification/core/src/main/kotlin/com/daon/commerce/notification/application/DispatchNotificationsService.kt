@@ -2,8 +2,6 @@ package com.daon.commerce.notification.application
 
 import com.daon.commerce.notification.application.dto.PendingNotification
 import com.daon.commerce.notification.application.exception.MessageVendorUnavailableException
-import com.daon.commerce.notification.application.port.MessageSenderPort
-import com.daon.commerce.notification.application.port.NotificationRepository
 import com.daon.commerce.notification.domain.NotificationStatus
 import com.daon.commerce.notification.domain.RetryPolicy
 import org.slf4j.LoggerFactory
@@ -16,7 +14,7 @@ import java.util.UUID
 @Service
 class DispatchNotificationsService(
     private val notificationRepository: NotificationRepository,
-    private val messageSenderPort: MessageSenderPort,
+    private val messageSender: MessageSender,
     private val clock: Clock,
     private val transactionTemplate: TransactionTemplate,
     private val retryPolicy: RetryPolicy,
@@ -65,7 +63,7 @@ class DispatchNotificationsService(
 
     private fun dispatch(notification: PendingNotification, token: String) {
         val failure = try {
-            messageSenderPort.send(
+            messageSender.send(
                 userId = notification.userId,
                 message = notification.message,
                 idempotencyKey = "notification-${notification.id}",

@@ -1,7 +1,7 @@
 package com.daon.commerce.order.outbox.infra.persistence
 
+import com.daon.commerce.order.outbox.application.OrderEventRepository
 import com.daon.commerce.order.outbox.application.dto.ClaimedOrderEvent
-import com.daon.commerce.order.outbox.application.port.OrderEventRepository
 import com.daon.commerce.order.outbox.domain.event.OrderEvent
 import com.daon.commerce.order.outbox.infra.kafka.dto.OrderEventMessage
 import com.daon.commerce.order.outbox.infra.persistence.entity.OrderEventEntity

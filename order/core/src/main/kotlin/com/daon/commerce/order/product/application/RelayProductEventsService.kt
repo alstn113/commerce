@@ -3,8 +3,6 @@ package com.daon.commerce.order.product.application
 import com.daon.commerce.order.outbox.application.LEASE
 import com.daon.commerce.order.outbox.domain.backoffSeconds
 import com.daon.commerce.order.product.application.dto.ClaimedProductEvent
-import com.daon.commerce.order.product.application.port.ProductEventPublishPort
-import com.daon.commerce.order.product.application.port.ProductEventRepository
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionTemplate
@@ -16,7 +14,7 @@ import java.util.concurrent.TimeUnit
 @Service
 class RelayProductEventsService(
     private val productEventRepository: ProductEventRepository,
-    private val productEventPublishPort: ProductEventPublishPort,
+    private val productEventPublisher: ProductEventPublisher,
     private val clock: Clock,
     private val transactionTemplate: TransactionTemplate,
 ) {
@@ -75,7 +73,7 @@ class RelayProductEventsService(
                 break
             }
             try {
-                futures[claimed.id] = productEventPublishPort.publish(
+                futures[claimed.id] = productEventPublisher.publish(
                     key = claimed.productId.toString(),
                     value = claimed.payload,
                 )

@@ -28,24 +28,24 @@ class ProductSkuController(
     private val deleteSkuService: DeleteSkuService,
 ) {
     @PostMapping("/products/{productId}/skus")
-    fun addSku(@PathVariable productId: Long, @Valid @RequestBody request: AddSkuRequest): AddedSkuResponse {
-        return AddedSkuResponse.from(addSkuService(request.toCommand(productId)))
+    fun addSku(@PathVariable productId: Long, @RequestBody @Valid request: AddSkuRequest): AddedSkuResponse {
+        val command = request.toCommand(productId)
+        val result = addSkuService(command)
+        return AddedSkuResponse.from(result)
     }
 
     @PatchMapping("/products/{productId}/skus/{skuId}")
     fun changeSku(
         @PathVariable productId: Long,
         @PathVariable skuId: Long,
-        @Valid @RequestBody request: ChangeSkuRequest,
+        @RequestBody @Valid request: ChangeSkuRequest,
     ): ProductAdminResponse {
-        return ProductAdminResponse.from(
-            changeSkuService(
-                request.toCommand(
-                    productId = productId,
-                    skuId = skuId,
-                ),
-            ),
+        val command = request.toCommand(
+            productId = productId,
+            skuId = skuId,
         )
+        val result = changeSkuService(command)
+        return ProductAdminResponse.from(result)
     }
 
     @DeleteMapping("/products/{productId}/skus/{skuId}")
@@ -55,12 +55,11 @@ class ProductSkuController(
         @PathVariable skuId: Long,
         @RequestParam(required = false) expectedVersion: Long?,
     ) {
-        deleteSkuService(
-            DeleteSkuCommand(
-                productId = productId,
-                skuId = skuId,
-                expectedVersion = expectedVersion,
-            ),
+        val command = DeleteSkuCommand(
+            productId = productId,
+            skuId = skuId,
+            expectedVersion = expectedVersion,
         )
+        deleteSkuService(command)
     }
 }

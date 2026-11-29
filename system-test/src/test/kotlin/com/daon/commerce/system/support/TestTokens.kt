@@ -1,6 +1,6 @@
 package com.daon.commerce.system.support
 
-import com.daon.commerce.user.application.port.AccessTokenPort
+import com.daon.commerce.user.application.AccessTokenIssuer
 import com.daon.commerce.user.domain.UserRole
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm
 import org.springframework.security.oauth2.jwt.JwsHeader
@@ -17,7 +17,7 @@ object TestTokens {
 
     fun issue(userId: Long, role: UserRole = UserRole.USER, issuedAt: Instant = systemClock.instant()): String {
         return Env.userApp
-            .getBean(AccessTokenPort::class.java)
+            .getBean(AccessTokenIssuer::class.java)
             .issue(
                 userId = userId,
                 role = role,

@@ -1,8 +1,8 @@
 package com.daon.commerce.order.payment.application
 
+import com.daon.commerce.order.ordering.application.OrderRepository
 import com.daon.commerce.order.ordering.application.exception.OrderNotFoundException
-import com.daon.commerce.order.ordering.application.port.OrderRepository
-import com.daon.commerce.order.outbox.application.port.CouponPort
+import com.daon.commerce.order.outbox.application.CouponGateway
 import com.daon.commerce.order.outbox.domain.ReleaseReason
 import com.daon.commerce.order.outbox.domain.ReserveResult
 import com.daon.commerce.order.outbox.domain.usageIdOf
@@ -12,7 +12,6 @@ import com.daon.commerce.order.payment.application.dto.PreparePaymentCommand
 import com.daon.commerce.order.payment.application.exception.AttemptInProgressException
 import com.daon.commerce.order.payment.application.exception.OrderExpiredException
 import com.daon.commerce.order.payment.application.exception.OrderNotPayableException
-import com.daon.commerce.order.payment.application.port.PaymentAttemptRepository
 import com.daon.commerce.order.payment.domain.AttemptStatus
 import com.daon.commerce.order.payment.domain.PaymentAttempt
 import org.springframework.stereotype.Service
@@ -24,7 +23,7 @@ import java.util.UUID
 class PreparePaymentService(
     private val orderRepository: OrderRepository,
     private val paymentAttemptRepository: PaymentAttemptRepository,
-    private val couponPort: CouponPort,
+    private val couponGateway: CouponGateway,
     private val attemptReleaseHandler: AttemptReleaseHandler,
     private val clock: Clock,
     private val transactionTemplate: TransactionTemplate,
@@ -41,7 +40,7 @@ class PreparePaymentService(
         var discount = 0L
         val userCouponId = command.userCouponId
         if (userCouponId != null) {
-            val reserved = couponPort.reserve(
+            val reserved = couponGateway.reserve(
                 userCouponId = userCouponId,
                 orderId = command.orderId,
                 attemptId = attempt.id,

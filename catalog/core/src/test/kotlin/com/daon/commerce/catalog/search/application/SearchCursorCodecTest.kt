@@ -57,6 +57,9 @@ class SearchCursorCodecTest :
                 codec.hashOf(query.copy(keyword = "랩탑")) shouldNotBe hash
                 codec.hashOf(query.copy(sort = SearchSort.PRICE_DESC)) shouldNotBe hash
                 codec.hashOf(query.copy(size = 50)) shouldBe hash
+                codec.hashOf(query.copy(category = null)) shouldNotBe codec.hashOf(query.copy(category = "null"))
+                codec.hashOf(query.copy(keyword = "a", category = "b")) shouldNotBe
+                    codec.hashOf(query.copy(keyword = "a;1:b", category = null))
                 val cursor = SearchCursor(source = SearchSource.SEARCH, queryHash = hash, primary = "1", productId = 1)
 
                 shouldThrow<InvalidCursorException> {

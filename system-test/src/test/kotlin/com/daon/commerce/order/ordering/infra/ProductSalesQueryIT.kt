@@ -2,8 +2,8 @@ package com.daon.commerce.order.ordering.infra
 
 import com.daon.commerce.order.cancel.application.dto.CancelOrderCommand
 import com.daon.commerce.order.common.domain.CancelFault
+import com.daon.commerce.order.ordering.application.ProductSalesRepository
 import com.daon.commerce.order.ordering.application.dto.ProductSaleResult
-import com.daon.commerce.order.ordering.application.port.ProductSalesRepository
 import com.daon.commerce.order.ordering.domain.ProductSalesCursor
 import com.daon.commerce.system.support.AbstractIntegrationTest
 import com.daon.commerce.system.support.TestClock

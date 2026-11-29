@@ -4,7 +4,7 @@ import com.daon.commerce.catalog.common.domain.ProductStatus
 import com.daon.commerce.catalog.common.infra.order.GuardedOrderCall
 import com.daon.commerce.catalog.common.infra.order.OrderProductClient
 import com.daon.commerce.catalog.common.infra.order.config.OrderProductProperties
-import com.daon.commerce.catalog.search.application.port.ProductConfirmationPort
+import com.daon.commerce.catalog.search.application.ProductConfirmer
 import com.daon.commerce.catalog.search.domain.ProductSnapshot
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import org.springframework.stereotype.Component
@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component
 class OrderProductConfirmationAdapter(
     circuitBreakerRegistry: CircuitBreakerRegistry,
     orderProductProperties: OrderProductProperties,
-) : ProductConfirmationPort {
+) : ProductConfirmer {
     private val orderProductClient = OrderProductClient(
         baseUrl = orderProductProperties.baseUrl,
         serviceToken = orderProductProperties.serviceToken,

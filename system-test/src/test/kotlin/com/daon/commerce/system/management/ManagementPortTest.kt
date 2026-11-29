@@ -13,7 +13,7 @@ import com.daon.commerce.system.support.Env
 import com.daon.commerce.system.support.TestTokens
 import com.daon.commerce.system.support.TextHttp
 import com.daon.commerce.user.UserApplication
-import com.daon.commerce.user.application.port.AccessTokenPort
+import com.daon.commerce.user.application.AccessTokenIssuer
 import com.daon.commerce.user.domain.UserRole
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContain
@@ -37,7 +37,7 @@ class ManagementPortTest {
             "--spring.datasource.url=${Env.url("user_db")}",
         ).use { context ->
             val accessToken = context
-                .getBean(AccessTokenPort::class.java)
+                .getBean(AccessTokenIssuer::class.java)
                 .issue(
                     userId = 1,
                     role = UserRole.USER,
@@ -115,7 +115,7 @@ class ManagementPortTest {
             "--spring.datasource.url=${Env.url("user_db")}",
         ).use { context ->
             val accessToken = context
-                .getBean(AccessTokenPort::class.java)
+                .getBean(AccessTokenIssuer::class.java)
                 .issue(
                     userId = 1,
                     role = UserRole.ADMIN,

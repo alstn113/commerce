@@ -1,8 +1,6 @@
 package com.daon.commerce.notification.application
 
 import com.daon.commerce.notification.application.dto.ReceiveOrderEventCommand
-import com.daon.commerce.notification.application.port.InboxRepository
-import com.daon.commerce.notification.application.port.NotificationRepository
 import com.daon.commerce.notification.domain.MessageTemplates
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service

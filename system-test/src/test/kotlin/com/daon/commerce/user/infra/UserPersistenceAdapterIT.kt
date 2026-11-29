@@ -2,8 +2,8 @@ package com.daon.commerce.user.infra
 
 import com.daon.commerce.system.support.AbstractIntegrationTest
 import com.daon.commerce.system.support.Env
+import com.daon.commerce.user.application.UserRepository
 import com.daon.commerce.user.application.exception.EmailAlreadyUsedException
-import com.daon.commerce.user.application.port.UserRepository
 import com.daon.commerce.user.domain.Email
 import io.kotest.assertions.throwables.shouldThrow
 import org.junit.jupiter.api.Test

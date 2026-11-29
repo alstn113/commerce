@@ -1,7 +1,7 @@
 package com.daon.commerce.order.payment.infra.tosspayments
 
+import com.daon.commerce.order.payment.application.PaymentGateway
 import com.daon.commerce.order.payment.application.exception.PgUnavailableException
-import com.daon.commerce.order.payment.application.port.PaymentGatewayPort
 import com.daon.commerce.order.payment.domain.PaymentOutcome
 import com.daon.commerce.order.payment.domain.PgPayment
 import com.daon.commerce.order.payment.domain.PgSettlement
@@ -17,7 +17,7 @@ import java.time.LocalDate
 class TossPaymentsAdapter(
     private val tossPaymentsClient: TossPaymentsClient,
     circuitBreakerRegistry: CircuitBreakerRegistry,
-) : PaymentGatewayPort {
+) : PaymentGateway {
     private val log = LoggerFactory.getLogger(javaClass)
     private val circuitBreaker = circuitBreakerRegistry.circuitBreaker(CIRCUIT_BREAKER)
 

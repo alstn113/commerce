@@ -2,9 +2,6 @@ package com.daon.commerce.order.product.application
 
 import com.daon.commerce.order.product.application.exception.ProductNotFoundException
 import com.daon.commerce.order.product.application.exception.ProductVersionConflictException
-import com.daon.commerce.order.product.application.port.ProductEventRepository
-import com.daon.commerce.order.product.application.port.ProductRepository
-import com.daon.commerce.order.product.application.port.SkuRepository
 import com.daon.commerce.order.product.domain.ProductSnapshot
 import com.daon.commerce.order.product.domain.Sku
 import com.daon.commerce.order.product.domain.event.ProductEvent

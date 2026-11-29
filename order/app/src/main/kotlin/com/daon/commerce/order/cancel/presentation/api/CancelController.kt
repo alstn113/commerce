@@ -23,6 +23,7 @@ class CancelController(private val cancelOrderService: CancelOrderService) {
             orderId = orderId,
             userId = userId,
         )
-        return RefundResponse(cancelOrderService(command))
+        val result = cancelOrderService(command)
+        return RefundResponse(result)
     }
 }

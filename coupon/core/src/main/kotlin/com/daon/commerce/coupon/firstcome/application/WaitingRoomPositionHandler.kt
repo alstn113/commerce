@@ -5,7 +5,6 @@ import com.daon.commerce.coupon.firstcome.application.dto.WaitingRoomResult
 import com.daon.commerce.coupon.firstcome.application.exception.WaitingRoomNotFoundException
 import com.daon.commerce.coupon.firstcome.application.exception.WaitingRoomRecoveringException
 import com.daon.commerce.coupon.firstcome.application.exception.WaitingRoomUnavailableException
-import com.daon.commerce.coupon.firstcome.application.port.WaitingRoomPort
 import com.daon.commerce.coupon.firstcome.domain.WaitingRoomPolicy
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
@@ -14,7 +13,7 @@ import org.springframework.stereotype.Component
 class WaitingRoomPositionHandler(private val waitingRoomPolicy: WaitingRoomPolicy) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    fun answer(templateId: Long, readPosition: () -> WaitingRoomPort.Position): WaitingRoomResult {
+    fun answer(templateId: Long, readPosition: () -> WaitingRoomQueue.Position): WaitingRoomResult {
         val position =
             try {
                 readPosition()
@@ -25,9 +24,9 @@ class WaitingRoomPositionHandler(private val waitingRoomPolicy: WaitingRoomPolic
         return toResult(templateId = templateId, position = position)
     }
 
-    private fun toResult(templateId: Long, position: WaitingRoomPort.Position): WaitingRoomResult {
+    private fun toResult(templateId: Long, position: WaitingRoomQueue.Position): WaitingRoomResult {
         return when (position) {
-            is WaitingRoomPort.Position.Waiting -> {
+            is WaitingRoomQueue.Position.Waiting -> {
                 val etaSeconds = waitingRoomPolicy.etaSeconds(position.rank)
                 WaitingRoomResult.Waiting(
                     rank = position.rank,
@@ -36,26 +35,26 @@ class WaitingRoomPositionHandler(private val waitingRoomPolicy: WaitingRoomPolic
                 )
             }
 
-            is WaitingRoomPort.Position.Admitted -> {
+            is WaitingRoomQueue.Position.Admitted -> {
                 WaitingRoomResult.Admitted(
                     passSeconds = waitingRoomPolicy.passSeconds(position.remainingMillis),
                     passMillis = position.remainingMillis,
                 )
             }
 
-            WaitingRoomPort.Position.SoldOut -> {
+            WaitingRoomQueue.Position.SoldOut -> {
                 throw CouponSoldOutException(templateId)
             }
 
-            WaitingRoomPort.Position.NoQueue -> {
+            WaitingRoomQueue.Position.NoQueue -> {
                 throw WaitingRoomNotFoundException(templateId)
             }
 
-            WaitingRoomPort.Position.Recovering -> {
+            WaitingRoomQueue.Position.Recovering -> {
                 throw WaitingRoomRecoveringException(templateId)
             }
 
-            WaitingRoomPort.Position.None -> {
+            WaitingRoomQueue.Position.None -> {
                 WaitingRoomResult.None
             }
         }

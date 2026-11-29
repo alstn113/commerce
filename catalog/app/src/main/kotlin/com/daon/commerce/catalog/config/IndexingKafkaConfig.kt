@@ -1,6 +1,6 @@
 package com.daon.commerce.catalog.config
 
-import com.daon.commerce.catalog.indexing.application.port.MessageSignerPort
+import com.daon.commerce.catalog.indexing.application.MessageSigner
 import com.daon.commerce.catalog.indexing.domain.ProductEventTopics
 import com.daon.commerce.catalog.indexing.infra.kafka.HmacMessageSigner
 import org.apache.kafka.clients.admin.NewTopic
@@ -25,7 +25,7 @@ class IndexingKafkaConfig {
     }
 
     @Bean
-    fun messageSignerPort(internalServiceProperties: InternalServiceProperties): MessageSignerPort {
+    fun messageSigner(internalServiceProperties: InternalServiceProperties): MessageSigner {
         return HmacMessageSigner(internalServiceProperties.internalServiceToken)
     }
 

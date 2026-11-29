@@ -4,7 +4,6 @@ import com.daon.commerce.order.ordering.application.dto.ListOrdersQuery
 import com.daon.commerce.order.ordering.application.dto.OrderListItemResult
 import com.daon.commerce.order.ordering.application.dto.OrderPageResult
 import com.daon.commerce.order.ordering.application.exception.OrderListTimeoutException
-import com.daon.commerce.order.ordering.application.port.OrderRepository
 import org.springframework.dao.QueryTimeoutException
 import org.springframework.stereotype.Service
 

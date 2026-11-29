@@ -9,7 +9,6 @@ import com.daon.commerce.order.ordering.application.dto.OrderQuery
 import com.daon.commerce.order.ordering.application.dto.PlaceOrderCommand
 import com.daon.commerce.order.ordering.application.exception.CartEmptyException
 import com.daon.commerce.order.ordering.application.exception.OutOfStockException
-import com.daon.commerce.order.ordering.application.port.OrderRepository
 import com.daon.commerce.order.product.application.dto.ChangeProductCommand
 import com.daon.commerce.order.product.application.dto.ChangeSkuCommand
 import com.daon.commerce.order.product.application.dto.DeleteSkuCommand

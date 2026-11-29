@@ -1,12 +1,11 @@
 package com.daon.commerce.order.reconciliation.application
 
-import com.daon.commerce.order.payment.application.port.PaymentAttemptRepository
-import com.daon.commerce.order.payment.application.port.PaymentGatewayPort
+import com.daon.commerce.order.payment.application.PaymentAttemptRepository
+import com.daon.commerce.order.payment.application.PaymentGateway
 import com.daon.commerce.order.payment.domain.PgSettlement
 import com.daon.commerce.order.reconciliation.application.dto.ReconcileSettlementsCommand
 import com.daon.commerce.order.reconciliation.application.dto.ReconciliationItem
 import com.daon.commerce.order.reconciliation.application.dto.SettlementReconciliationResult
-import com.daon.commerce.order.reconciliation.application.port.ReconciliationRepository
 import com.daon.commerce.order.reconciliation.domain.ReconciliationIssue
 import com.daon.commerce.order.reconciliation.domain.ReconciliationKind
 import org.slf4j.LoggerFactory
@@ -18,7 +17,7 @@ import java.time.ZoneId
 
 @Service
 class ReconcileSettlementsService(
-    private val paymentGatewayPort: PaymentGatewayPort,
+    private val paymentGateway: PaymentGateway,
     private val paymentAttemptRepository: PaymentAttemptRepository,
     private val reconciliationRepository: ReconciliationRepository,
     private val clock: Clock,
@@ -62,7 +61,7 @@ class ReconcileSettlementsService(
         if (!soldDate.isBefore(LocalDate.ofInstant(clock.instant(), ZONE))) {
             return SettlementReconciliationResult.unfinished()
         }
-        val settlements = paymentGatewayPort.settlements(soldDate)
+        val settlements = paymentGateway.settlements(soldDate)
         val internalAttemptIds = paymentAttemptRepository.findApprovedBetween(
             from = from,
             to = to,

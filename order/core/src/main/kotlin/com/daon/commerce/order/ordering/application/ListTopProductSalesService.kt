@@ -3,7 +3,6 @@ package com.daon.commerce.order.ordering.application
 import com.daon.commerce.order.ordering.application.dto.ProductSaleResult
 import com.daon.commerce.order.ordering.application.dto.TopProductSalesQuery
 import com.daon.commerce.order.ordering.application.exception.InvalidProductSalesQueryException
-import com.daon.commerce.order.ordering.application.port.ProductSalesRepository
 import org.springframework.stereotype.Service
 
 @Service

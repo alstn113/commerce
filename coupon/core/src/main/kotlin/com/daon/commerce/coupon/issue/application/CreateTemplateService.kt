@@ -1,7 +1,7 @@
 package com.daon.commerce.coupon.issue.application
 
-import com.daon.commerce.coupon.common.application.port.FirstComeGatePort
-import com.daon.commerce.coupon.common.application.port.TemplateRepository
+import com.daon.commerce.coupon.common.application.FirstComeGate
+import com.daon.commerce.coupon.common.application.TemplateRepository
 import com.daon.commerce.coupon.common.domain.DiscountPolicy
 import com.daon.commerce.coupon.common.domain.firstComeEndOf
 import com.daon.commerce.coupon.issue.application.dto.CreateTemplateCommand
@@ -15,7 +15,7 @@ import java.time.Instant
 @Service
 class CreateTemplateService(
     private val templateRepository: TemplateRepository,
-    private val firstComeGatePort: FirstComeGatePort,
+    private val firstComeGate: FirstComeGate,
     private val clock: Clock,
 ) {
     @Transactional
@@ -54,7 +54,7 @@ class CreateTemplateService(
         TransactionSynchronizationManager.registerSynchronization(
             object : TransactionSynchronization {
                 override fun afterCommit() {
-                    firstComeGatePort.open(
+                    firstComeGate.open(
                         templateId = templateId,
                         maxIssueCount = command.maxIssueCount,
                         until = until,

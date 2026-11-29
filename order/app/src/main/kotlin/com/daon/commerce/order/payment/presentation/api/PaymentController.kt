@@ -33,7 +33,8 @@ class PaymentController(
             orderId = orderId,
             userId = userId,
         )
-        return respond(preparePaymentService(command))
+        val result = preparePaymentService(command)
+        return respond(result)
     }
 
     @PostMapping("/orders/{orderId}/payments/confirm")
@@ -46,22 +47,24 @@ class PaymentController(
             orderId = orderId,
             userId = userId,
         )
-        return respond(confirmPaymentService(command))
+        val result = confirmPaymentService(command)
+        return respond(result)
     }
 
     @PostMapping("/orders/{orderId}/payments/{attemptId}/abandon")
     fun abandon(@CurrentUserId userId: Long, @PathVariable orderId: Long, @PathVariable attemptId: String) {
-        abandonPaymentService(
-            AbandonPaymentCommand(
-                orderId = orderId,
-                userId = userId,
-                attemptId = attemptId,
-            ),
+        val command = AbandonPaymentCommand(
+            orderId = orderId,
+            userId = userId,
+            attemptId = attemptId,
         )
+        abandonPaymentService(command)
     }
 
     private fun respond(result: PayResult): ResponseEntity<PaymentResponse> {
         val response = PaymentResponse.from(result)
-        return ResponseEntity.status(response.status).body(response)
+        return ResponseEntity
+            .status(response.status)
+            .body(response)
     }
 }

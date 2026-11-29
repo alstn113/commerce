@@ -5,8 +5,6 @@ import com.daon.commerce.display.exhibition.application.dto.PublishExhibitionCom
 import com.daon.commerce.display.exhibition.application.exception.ExhibitionNotFoundException
 import com.daon.commerce.display.exhibition.application.exception.ExhibitionNotPublishableException
 import com.daon.commerce.display.exhibition.application.exception.ExhibitionVersionConflictException
-import com.daon.commerce.display.exhibition.application.port.ExhibitionAssemblyPort
-import com.daon.commerce.display.exhibition.application.port.ExhibitionRepository
 import com.daon.commerce.display.exhibition.domain.DisplayStatus
 import com.daon.commerce.display.exhibition.domain.Exhibition
 import org.springframework.stereotype.Service
@@ -15,7 +13,7 @@ import java.time.Clock
 @Service
 class PublishExhibitionService(
     private val exhibitionRepository: ExhibitionRepository,
-    private val exhibitionAssemblyPort: ExhibitionAssemblyPort,
+    private val exhibitionAssembler: ExhibitionAssembler,
     private val exhibitionWriteHandler: ExhibitionWriteHandler,
     private val clock: Clock,
 ) {
@@ -23,7 +21,7 @@ class PublishExhibitionService(
         val exhibition = exhibitionWriteHandler.guarded { exhibitionRepository.find(command.exhibitionId) }
             ?: throw ExhibitionNotFoundException(command.exhibitionId)
         requirePublishable(exhibition, command)
-        val checked = exhibitionAssemblyPort.check(exhibition)
+        val checked = exhibitionAssembler.check(exhibition)
         if (checked.cardCount == 0) {
             throw ExhibitionNotPublishableException("exhibition ${exhibition.id} has no servable product")
         }
