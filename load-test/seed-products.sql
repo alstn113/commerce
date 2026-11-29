@@ -7,6 +7,9 @@
 SET @seed_rows = IFNULL(@seed_rows, 500000);
 SET SESSION cte_max_recursion_depth = 1000000;
 ALTER TABLE products DROP INDEX ft_products_name;
+-- 두 INSERT는 한 트랜잭션입니다(DDL은 암묵적 커밋이라 트랜잭션 밖). SKU는 이번 실행이 만든 상품(id >= @first_product_id)에만 넣어 다시 실행해도 기존 상품의 기본 SKU와 부딪히지 않습니다.
+START TRANSACTION;
+SET @first_product_id = (SELECT IFNULL(MAX(id), 0) + 1 FROM products);
 INSERT INTO products (name, representative_amount, category, status, version)
 WITH RECURSIVE seq (n) AS (
     SELECT 1
@@ -38,8 +41,10 @@ SELECT /*+ NO_MERGE(draw) */
     CASE WHEN status_roll < 0.6 THEN 'ON_SALE' WHEN status_roll < 0.9 THEN 'SUSPENDED' ELSE 'DELETED' END,
     1
 FROM draw;
-ALTER TABLE products ADD FULLTEXT KEY ft_products_name (name) WITH PARSER ngram;
 -- 상품마다 옵션 없는 기본 SKU 하나: 판매중이면 10%가 재고 0, 나머지는 1~100. 판매중지·삭제 상품의 SKU는 상품 상태를 복제한다.
 INSERT INTO skus (product_id, price_amount, stock, status, product_status)
-SELECT id, representative_amount, IF(RAND() < 0.1, 0, 1 + FLOOR(RAND() * 100)), 'ON_SALE', status FROM products;
-SELECT COUNT(*) AS products, SUM(status = 'ON_SALE') AS on_sale, COUNT(DISTINCT category) AS categories, (SELECT COUNT(*) FROM skus) AS skus FROM products;
+SELECT id, representative_amount, IF(RAND() < 0.1, 0, 1 + FLOOR(RAND() * 100)), 'ON_SALE', status FROM products WHERE id >= @first_product_id;
+COMMIT;
+ALTER TABLE products ADD FULLTEXT KEY ft_products_name (name) WITH PARSER ngram;
+SELECT COUNT(*) AS products, SUM(status = 'ON_SALE') AS on_sale, COUNT(DISTINCT category) AS categories, (SELECT COUNT(*) FROM skus) AS skus,
+    (SELECT COUNT(*) FROM products p WHERE NOT EXISTS (SELECT 1 FROM skus s WHERE s.product_id = p.id)) AS products_without_sku FROM products;
