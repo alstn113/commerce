@@ -82,18 +82,17 @@ class BacklogAgeMeterBinder(private val dataSource: DataSource, private val cloc
         check(reading.compareAndSet(false, true)) { "previous read is still running" }
         val task = FutureTask(
             Callable {
-                dataSource.connection.use { connection ->
-                    QUERIES.mapNotNull { query -> oldestOf(connection, query, observedAt) }.minOrNull()
+                try {
+                    dataSource.connection.use { connection ->
+                        QUERIES.mapNotNull { query -> oldestOf(connection, query, observedAt) }.minOrNull()
+                    }
+                } finally {
+                    // 왜: 결과가 보이기 전에 풀어야 refresh()가 돌아온 직후의 다음 읽기가 건너뛰지 않음
+                    reading.set(false)
                 }
             },
         )
-        Thread.startVirtualThread {
-            try {
-                task.run()
-            } finally {
-                reading.set(false)
-            }
-        }
+        Thread.startVirtualThread(task)
         try {
             return task.get(READ_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)
         } catch (failure: ExecutionException) {
