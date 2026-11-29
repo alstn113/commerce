@@ -13,7 +13,7 @@ SLO 6개, 알림 4개, 대시보드 2장이 전부입니다. Prometheus는 서�
 | notification | 8082 | `--management.server.port=9082` |
 | user | 8083 | `--management.server.port=9083` |
 | catalog | 8084 | `--management.server.port=9084` |
-| display | 8085 | `--management.server.port=9085`(두 번째 인스턴스는 8185·`9185`) |
+| display | 8085 | `--management.server.port=9085`(두 번째 인스턴스는 8185·`9185`, 아래 「display 지표」) |
 | gateway | 8000 | `--management.server.port=9000` |
 
 ```bash
@@ -72,7 +72,7 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:9080/actuator/env   # 
 
 ## display 지표
 
-SLO·알림은 아직 없고(새 SLO는 운영 목표가 생길 때 `display-request`로 추가) 합격선은 `load-test/display.js`의 임계값과 설계 문서 121의 10절 측정 계획과 `load-test/README.md`에서 봅니다. 인스턴스마다 관리 포트(`9085`·`9185`)에서 긁습니다.
+SLO·알림은 아직 없고(새 SLO는 운영 목표가 생길 때 `display-request`로 추가) 합격선은 `load-test/display.js`의 임계값과 설계 문서 121의 10절 측정 계획과 `load-test/README.md`에서 봅니다. 기본 대상은 한 대(`9085`)뿐입니다. 두 번째 display를 띄우면 `prometheus/prometheus.yml`의 display 대상 아래에 `- targets: ["host.docker.internal:9185"]`와 `labels: {application: display, role: all, instance_name: display-2}`를 추가합니다(안 그러면 두 번째 인스턴스는 긁히지 않고, 반대로 대상만 넣고 띄우지 않으면 `TargetDown`이 울립니다).
 
 | 지표 | 라벨 | 볼 때 |
 |---|---|---|
