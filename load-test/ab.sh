@@ -3,7 +3,7 @@
 # 판마다 그 버전의 flow.js와 기동 방법을 씁니다(A가 JWT 이전 코드면 A의 flow.js가 X-User-Id를 씀).
 # B는 user 서비스까지 띄우고, 관리자 계정을 DB에서 만든 뒤 정상 결제 1회(SMOKE)가 통과해야 측정합니다.
 S=${AB_DIR:-/tmp/commerce-ab} # 전환 전 코드 worktree와 결과를 둘 곳
-C=~/Desktop/힘내자/commerce; OUT=$S/ab-out; mkdir -p $OUT
+C=~/Desktop/commerce/code; OUT=$S/ab-out; mkdir -p $OUT
 JDK_A=${JDK_A:-$HOME/Library/Java/JavaVirtualMachines/corretto-17.0.14/Contents/Home} # A를 빌드한 JDK
 JDK_B=${JDK_B:-$(/usr/libexec/java_home -v 25)}
 URL="jdbc:mysql://localhost:3307/%s?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true"
