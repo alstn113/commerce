@@ -55,6 +55,23 @@ class ProductControllerApiTest : AbstractApiTest() {
     }
 
     @Test
+    fun `이름에 제어 문자가 있으면 생성과 수정이 400이고 상품은 그대로다`() {
+        val productId = product(10_000)
+        val admin = orderApi.asAdmin()
+        val controlNames = listOf("a\u0000b", "줄\n바꿈", "탭\t", "\u0001", "\u007f삭제", "\u0085다음줄")
+
+        controlNames.forEach { name ->
+            admin.post("/products", mapOf("name" to name, "price" to 1_000, "stock" to 1)).status shouldBe 400
+            admin.patch("/products/$productId", mapOf("name" to name)).status shouldBe 400
+        }
+
+        productCount() shouldBe 1
+        productVersion(productId) shouldBe 1
+        admin.post("/products", mapOf("name" to "공백 있는 이름 (GPS)", "price" to 1_000, "stock" to 1)).status shouldBe
+            200
+    }
+
+    @Test
     fun `관리자만 상품을 바꾸고 지울 수 있다`() {
         val productId = product(10_000)
         val path = "/products/$productId"

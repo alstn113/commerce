@@ -21,7 +21,7 @@ data class Product(
 
     fun change(change: ProductChange): Product {
         check(!isDeleted) { "삭제된 상품은 바꿀 수 없습니다: $id" }
-        change.name?.let { newName -> require(newName.isNotBlank() && newName.length <= MAX_NAME_LENGTH) }
+        change.name?.let { newName -> require(isValidName(newName)) }
         change.category?.let { newCategory ->
             require(newCategory.isNotBlank() && newCategory.length <= MAX_CATEGORY_LENGTH)
         }
@@ -42,7 +42,13 @@ data class Product(
     }
 
     companion object {
+        fun isValidName(name: String): Boolean {
+            return name.isNotBlank() && name.length <= MAX_NAME_LENGTH &&
+                name.none { character -> character.isISOControl() }
+        }
+
         const val MAX_NAME_LENGTH = 100
+        const val NAME_WITHOUT_CONTROL_CHARACTERS = "\\P{Cc}*"
         const val MAX_PRICE = 100_000_000L
         const val MAX_CATEGORY_LENGTH = 40
         const val MAX_OPTION_NAME_LENGTH = 20

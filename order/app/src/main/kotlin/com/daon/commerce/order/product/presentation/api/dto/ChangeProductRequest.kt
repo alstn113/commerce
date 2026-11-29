@@ -14,6 +14,7 @@ data class ChangeProductRequest(
     @field:Positive
     val expectedVersion: Long?,
     @field:Pattern(regexp = NOT_BLANK)
+    @field:Pattern(regexp = Product.NAME_WITHOUT_CONTROL_CHARACTERS)
     @field:Size(max = Product.MAX_NAME_LENGTH)
     val name: String?,
     @field:Pattern(regexp = NOT_BLANK)

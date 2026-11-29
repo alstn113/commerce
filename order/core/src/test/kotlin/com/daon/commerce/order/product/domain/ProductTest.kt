@@ -33,6 +33,13 @@ class ProductTest :
                 changed.version shouldBe 7
             }
 
+            it("이름에 제어 문자가 있으면 거절한다") {
+                listOf("a\u0000b", "줄\n바꿈", "탭\t", "\u007f삭제", "\u0085다음줄").forEach { name ->
+                    shouldThrow<IllegalArgumentException> { product().change(ProductChange(name = name)) }
+                }
+                product().change(ProductChange(name = "애플 워치 SE 44mm (GPS)")).name shouldBe "애플 워치 SE 44mm (GPS)"
+            }
+
             it("옵션 축 이름은 개수를 지켜 바꾼다") {
                 product().change(ProductChange(optionNames = listOf("컬러", "크기"))).optionNames shouldBe
                     listOf("컬러", "크기")
