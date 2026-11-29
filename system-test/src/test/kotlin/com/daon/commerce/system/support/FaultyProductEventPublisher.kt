@@ -8,8 +8,19 @@ class FaultyProductEventPublisher(private val productEventPublishPort: ProductEv
     ProductEventPublishPort {
     val failNext = AtomicInteger()
     val neverAcknowledgeNext = AtomicInteger()
+    val publishCalls = AtomicInteger()
+
+    @Volatile var beforePublish: (Int) -> Unit = {}
+
+    fun reset() {
+        failNext.set(0)
+        neverAcknowledgeNext.set(0)
+        publishCalls.set(0)
+        beforePublish = {}
+    }
 
     override fun publish(key: String, value: String): CompletableFuture<*> {
+        beforePublish(publishCalls.incrementAndGet())
         if (failNext.getAndUpdate { remaining -> maxOf(0, remaining - 1) } > 0) {
             return CompletableFuture.failedFuture<Unit>(IllegalStateException("broker unavailable"))
         }

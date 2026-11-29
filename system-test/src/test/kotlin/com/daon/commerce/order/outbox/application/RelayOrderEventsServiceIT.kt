@@ -81,7 +81,38 @@ class RelayOrderEventsServiceIT : AbstractIntegrationTest() {
             .single() shouldBe SLOW_ACK_EVENTS
     }
 
+    @Test
+    fun `publish 호출이 늦어 기한이 지나면 남은 사건은 보내지 않고 이미 보낸 사건만 완료로 기록한다`() {
+        (1..SLOW_PUBLISH_EVENTS).forEach { index ->
+            val userId = index.toLong()
+            pay(
+                orderId = orderOf(userId, product(20_000) to 1),
+                userId = userId,
+            )
+        }
+        faultyEventPublisher.beforePublish = { callNumber ->
+            if (callNumber in SLOW_PUBLISH_CALLS) {
+                CountDownLatch(1).await(SLOW_PUBLISH_SECONDS, TimeUnit.SECONDS)
+            }
+        }
+
+        val startedAt = System.nanoTime()
+        relayOrderEventsService() shouldBe SLOW_PUBLISH_EVENTS
+        val waited = Duration.ofNanos(System.nanoTime() - startedAt)
+
+        waited shouldBeLessThan LEASE
+        faultyEventPublisher.publishCalls.get() shouldBe SLOW_PUBLISH_CALLS.last
+        orderDatabase
+            .sql("SELECT status, attempts FROM order_events ORDER BY id")
+            .query { resultSet, _ -> resultSet.getString(1) to resultSet.getInt(2) }
+            .list() shouldBe List(SLOW_PUBLISH_CALLS.last) { "PUBLISHED" to 1 } +
+            List(SLOW_PUBLISH_EVENTS - SLOW_PUBLISH_CALLS.last) { "PENDING" to 1 }
+    }
+
     companion object {
         private const val SLOW_ACK_EVENTS = 7
+        private const val SLOW_PUBLISH_EVENTS = 7
+        private const val SLOW_PUBLISH_SECONDS = 3L
+        private val SLOW_PUBLISH_CALLS = 2..3
     }
 }

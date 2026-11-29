@@ -17,6 +17,8 @@ import org.springframework.beans.factory.annotation.Autowired
 import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.time.Duration
 import java.time.Instant
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 class RelayProductEventsServiceIT : AbstractIntegrationTest() {
     @Autowired lateinit var productEventRepository: ProductEventRepository
@@ -140,6 +142,29 @@ class RelayProductEventsServiceIT : AbstractIntegrationTest() {
         }
     }
 
+    @Test
+    fun `publish 호출이 늦어 기한이 지나면 남은 사건은 보내지 않고 이미 보낸 사건만 완료로 기록한다`() {
+        val productIds = (1..SLOW_PUBLISH_EVENTS).map { product(10_000) }
+        faultyProductEventPublisher.beforePublish = { callNumber ->
+            if (callNumber in SLOW_PUBLISH_CALLS) {
+                CountDownLatch(1).await(SLOW_PUBLISH_SECONDS, TimeUnit.SECONDS)
+            }
+        }
+
+        val startedAt = System.nanoTime()
+        relayProductEventsService() shouldBe SLOW_PUBLISH_EVENTS
+        val waited = Duration.ofNanos(System.nanoTime() - startedAt)
+
+        waited shouldBeLessThan LEASE
+        faultyProductEventPublisher.publishCalls.get() shouldBe SLOW_PUBLISH_CALLS.last
+        val (sent, skipped) = productIds.withIndex().partition { (index, _) -> index < SLOW_PUBLISH_CALLS.last }
+        sent.forEach { (_, productId) -> statuses(productId) shouldBe listOf("PUBLISHED") }
+        skipped.forEach { (_, productId) ->
+            statuses(productId) shouldBe listOf("PENDING")
+            eventAttempts(productId) shouldBe listOf(1)
+        }
+    }
+
     private fun lease(eventId: Long, until: Instant) {
         orderDatabase
             .sql("UPDATE product_events SET status = 'SENDING', lease_token = ?, lease_until = ? WHERE id = ?")
@@ -174,5 +199,8 @@ class RelayProductEventsServiceIT : AbstractIntegrationTest() {
     companion object {
         private const val LEASE_TOKEN = "dead-worker-token"
         private const val SLOW_ACK_EVENTS = 7
+        private const val SLOW_PUBLISH_EVENTS = 7
+        private const val SLOW_PUBLISH_SECONDS = 3L
+        private val SLOW_PUBLISH_CALLS = 2..3
     }
 }

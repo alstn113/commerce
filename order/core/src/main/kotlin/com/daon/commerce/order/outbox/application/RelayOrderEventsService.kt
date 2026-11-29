@@ -34,15 +34,18 @@ class RelayOrderEventsService(
                 )
             },
         )
-        val deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(PUBLISH_DEADLINE_SECONDS)
-        val futures = publishAll(claimedEvents)
+        val futures = publishAll(
+            claimedEvents = claimedEvents,
+            deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(PUBLISH_DEADLINE_SECONDS),
+        )
+        val ackDeadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(ACK_DEADLINE_SECONDS)
         claimedEvents.forEach { claimed ->
             recordPublish(
                 claimed = claimed,
                 acknowledged = acknowledged(
                     claimed = claimed,
                     future = futures[claimed.id],
-                    deadlineNanos = deadlineNanos,
+                    deadlineNanos = ackDeadlineNanos,
                 ),
                 token = token,
             )
@@ -50,9 +53,20 @@ class RelayOrderEventsService(
         return claimedEvents.size
     }
 
-    private fun publishAll(claimedEvents: List<ClaimedOrderEvent>): Map<Long, CompletableFuture<*>> {
+    private fun publishAll(
+        claimedEvents: List<ClaimedOrderEvent>,
+        deadlineNanos: Long,
+    ): Map<Long, CompletableFuture<*>> {
         val futures = mutableMapOf<Long, CompletableFuture<*>>()
         for (claimed in claimedEvents) {
+            if (deadlineNanos - System.nanoTime() <= 0L) {
+                log.warn(
+                    "publish deadline passed after {} of {} events, rest of batch skipped",
+                    futures.size,
+                    claimedEvents.size,
+                )
+                break
+            }
             try {
                 futures[claimed.id] = eventPublishPort.publish(
                     key = claimed.orderId.toString(),
@@ -115,5 +129,6 @@ class RelayOrderEventsService(
         const val BATCH_SIZE = 50
         const val ALERT_AFTER = 10
         const val PUBLISH_DEADLINE_SECONDS = 5L
+        const val ACK_DEADLINE_SECONDS = 5L
     }
 }
