@@ -10,15 +10,17 @@ class ListProductsService(
     private val productRepository: ProductRepository,
     private val productReadLimitHandler: ProductReadLimitHandler,
     private val productResultHandler: ProductResultHandler,
+    private val productReadPolicy: ProductReadPolicy,
 ) {
     operator fun invoke(query: ListProductsQuery): ProductPageResult {
         val found = productReadLimitHandler.runLookup {
             productResultHandler.resultsOf(
-                productRepository.findOnSale(
+                products = productRepository.findOnSale(
                     category = query.category,
                     before = query.before,
                     limit = query.size + 1,
                 ),
+                queryTimeout = productReadPolicy.lookupQueryTimeout,
             )
         }
         return ProductPageResult.from(

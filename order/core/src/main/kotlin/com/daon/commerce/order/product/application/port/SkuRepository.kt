@@ -1,6 +1,7 @@
 package com.daon.commerce.order.product.application.port
 
 import com.daon.commerce.order.product.domain.Sku
+import java.time.Duration
 import java.time.Instant
 
 interface SkuRepository {
@@ -22,5 +23,5 @@ interface SkuRepository {
 
     fun increaseStock(skuId: Long, quantity: Int)
 
-    fun availableStockOf(productIds: Collection<Long>): Map<Long, Int>
+    fun availableStockOf(productIds: Collection<Long>, queryTimeout: Duration): Map<Long, Int>
 }

@@ -11,11 +11,12 @@ class SearchProductsByDatabaseService(
     private val productRepository: ProductRepository,
     private val productReadLimitHandler: ProductReadLimitHandler,
     private val productResultHandler: ProductResultHandler,
+    private val productReadPolicy: ProductReadPolicy,
 ) {
     operator fun invoke(query: SearchProductsQuery): ProductPageResult {
         val found = productReadLimitHandler.runSearch {
             productResultHandler.resultsOf(
-                productRepository.searchOnSale(
+                products = productRepository.searchOnSale(
                     ProductSearchCondition(
                         keyword = query.keyword,
                         strategy = query.strategy,
@@ -26,6 +27,7 @@ class SearchProductsByDatabaseService(
                         limit = query.size + 1,
                     ),
                 ),
+                queryTimeout = productReadPolicy.queryTimeout,
             )
         }
         return ProductPageResult.from(

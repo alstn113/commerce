@@ -27,21 +27,23 @@ class ListProductsServiceTest :
                     release.await(10, TimeUnit.SECONDS)
                     emptyList()
                 }
+                val productReadPolicy = ProductReadPolicy(
+                    lookupConcurrency = 1,
+                    scanConcurrency = 1,
+                    searchConcurrency = 1,
+                    displayConcurrency = 1,
+                    queryTimeout = Duration.ofSeconds(3),
+                    lookupQueryTimeout = Duration.ofSeconds(1),
+                )
                 val productReadLimitHandler = ProductReadLimitHandler(
-                    productReadPolicy = ProductReadPolicy(
-                        lookupConcurrency = 1,
-                        scanConcurrency = 1,
-                        searchConcurrency = 1,
-                        displayConcurrency = 1,
-                        queryTimeout = Duration.ofSeconds(3),
-                        lookupQueryTimeout = Duration.ofSeconds(1),
-                    ),
+                    productReadPolicy = productReadPolicy,
                     transactionManager = mockk<PlatformTransactionManager>(relaxed = true),
                 )
                 val service = ListProductsService(
                     productRepository = productRepository,
                     productReadLimitHandler = productReadLimitHandler,
                     productResultHandler = ProductResultHandler(mockk<SkuRepository>()),
+                    productReadPolicy = productReadPolicy,
                 )
                 val query = ListProductsQuery(category = null, before = null, size = 20)
                 val pool = Executors.newSingleThreadExecutor()

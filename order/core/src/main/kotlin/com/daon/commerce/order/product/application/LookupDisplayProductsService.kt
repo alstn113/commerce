@@ -10,11 +10,15 @@ class LookupDisplayProductsService(
     private val productRepository: ProductRepository,
     private val productReadLimitHandler: ProductReadLimitHandler,
     private val productResultHandler: ProductResultHandler,
+    private val productReadPolicy: ProductReadPolicy,
 ) {
     operator fun invoke(query: LookupDisplayProductsQuery): List<DisplayProductResult> {
         return productReadLimitHandler.runDisplayLookup {
             productResultHandler
-                .resultsOf(productRepository.findAll(query.productIds.distinct()))
+                .resultsOf(
+                    products = productRepository.findAll(query.productIds.distinct()),
+                    queryTimeout = productReadPolicy.lookupQueryTimeout,
+                )
                 .map { result -> DisplayProductResult.from(result) }
         }
     }

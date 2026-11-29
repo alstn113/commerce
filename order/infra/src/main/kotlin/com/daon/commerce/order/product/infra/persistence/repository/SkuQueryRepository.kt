@@ -1,6 +1,5 @@
 package com.daon.commerce.order.product.infra.persistence.repository
 
-import com.daon.commerce.order.product.application.ProductReadPolicy
 import com.daon.commerce.order.product.domain.ProductStatus
 import com.daon.commerce.order.product.domain.Sku
 import com.daon.commerce.order.product.domain.SkuStatus
@@ -9,10 +8,11 @@ import com.querydsl.core.Tuple
 import com.querydsl.jpa.impl.JPAQuery
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
+import java.time.Duration
 import java.time.Instant
 
 @Repository
-class SkuQueryRepository(private val queryFactory: JPAQueryFactory, private val productReadPolicy: ProductReadPolicy) {
+class SkuQueryRepository(private val queryFactory: JPAQueryFactory) {
     private val sku = QSkuEntity.skuEntity
 
     fun findAll(skuIds: Collection<Long>): List<Sku> {
@@ -55,14 +55,14 @@ class SkuQueryRepository(private val queryFactory: JPAQueryFactory, private val 
             .execute()
     }
 
-    fun availableStockOf(productIds: Collection<Long>): Map<Long, Int> {
+    fun availableStockOf(productIds: Collection<Long>, queryTimeout: Duration): Map<Long, Int> {
         val total = sku.stock.sumLong()
         return queryFactory
             .select(sku.productId, total)
             .from(sku)
             .where(sku.productId.`in`(productIds), sku.status.eq(SkuStatus.ON_SALE))
             .groupBy(sku.productId)
-            .setHint(QUERY_TIMEOUT_HINT, productReadPolicy.lookupQueryTimeout.toMillis().toInt())
+            .setHint(QUERY_TIMEOUT_HINT, queryTimeout.toMillis().toInt())
             .fetch()
             .associate { tuple -> checkNotNull(tuple.get(sku.productId)) to checkNotNull(tuple.get(total)).toInt() }
     }

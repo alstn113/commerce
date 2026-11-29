@@ -8,6 +8,7 @@ import com.daon.commerce.order.product.infra.persistence.repository.SkuQueryRepo
 import jakarta.persistence.EntityManager
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Transactional
+import java.time.Duration
 import java.time.Instant
 
 @Repository
@@ -91,10 +92,13 @@ class SkuPersistenceAdapter(
     }
 
     @Transactional(readOnly = true)
-    override fun availableStockOf(productIds: Collection<Long>): Map<Long, Int> {
+    override fun availableStockOf(productIds: Collection<Long>, queryTimeout: Duration): Map<Long, Int> {
         if (productIds.isEmpty()) {
             return emptyMap()
         }
-        return skuQueryRepository.availableStockOf(productIds)
+        return skuQueryRepository.availableStockOf(
+            productIds = productIds,
+            queryTimeout = queryTimeout,
+        )
     }
 }
