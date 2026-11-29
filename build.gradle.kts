@@ -1,6 +1,8 @@
+import com.diffplug.gradle.spotless.SpotlessExtension
 import com.linecorp.support.project.multi.recipe.configureByTypeHaving
 import com.linecorp.support.project.multi.recipe.configureByTypePrefix
 import io.spring.gradle.dependencymanagement.dsl.DependencyManagementExtension
+import org.jetbrains.kotlin.allopen.gradle.AllOpenExtension
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension
 import org.springframework.boot.gradle.tasks.bundling.BootJar
@@ -57,7 +59,7 @@ configureByTypePrefix("kotlin") {
         }
     }
 
-    extensions.configure<com.diffplug.gradle.spotless.SpotlessExtension> {
+    extensions.configure<SpotlessExtension> {
         kotlin {
             target("src/**/*.kt")
             ktlint(catalog.versions.ktlint.get())
@@ -161,7 +163,7 @@ configureByTypeHaving("jpa") {
     apply(plugin = "org.jetbrains.kotlin.plugin.allopen")
     apply(plugin = "com.google.devtools.ksp")
 
-    extensions.configure<org.jetbrains.kotlin.allopen.gradle.AllOpenExtension> {
+    extensions.configure<AllOpenExtension> {
         annotation("jakarta.persistence.Entity")
         annotation("jakarta.persistence.MappedSuperclass")
         annotation("jakarta.persistence.Embeddable")

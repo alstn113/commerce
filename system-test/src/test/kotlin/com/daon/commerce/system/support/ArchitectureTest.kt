@@ -23,8 +23,14 @@ import com.tngtech.archunit.library.freeze.FreezingArchRule
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import org.springframework.boot.autoconfigure.SpringBootApplication
+import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Configuration
+import org.springframework.kafka.annotation.KafkaListener
+import org.springframework.scheduling.annotation.Scheduled
+import org.springframework.web.bind.annotation.RestController
 import java.time.Clock
+import java.util.concurrent.TimeUnit
 
 class ArchitectureTest :
     DescribeSpec({
@@ -243,7 +249,7 @@ class ArchitectureTest :
                 checkRule(
                     rule = classes()
                         .that()
-                        .areAnnotatedWith(org.springframework.web.bind.annotation.RestController::class.java)
+                        .areAnnotatedWith(RestController::class.java)
                         .should()
                         .resideInAPackage("com.daon.commerce..presentation.api.."),
                     importedClasses = importedClasses,
@@ -254,7 +260,7 @@ class ArchitectureTest :
                 checkRule(
                     rule = methods()
                         .that()
-                        .areAnnotatedWith(org.springframework.scheduling.annotation.Scheduled::class.java)
+                        .areAnnotatedWith(Scheduled::class.java)
                         .should()
                         .beDeclaredInClassesThat()
                         .resideInAPackage("com.daon.commerce..presentation.scheduler.."),
@@ -266,7 +272,7 @@ class ArchitectureTest :
                 checkRule(
                     rule = methods()
                         .that()
-                        .areAnnotatedWith(org.springframework.kafka.annotation.KafkaListener::class.java)
+                        .areAnnotatedWith(KafkaListener::class.java)
                         .should()
                         .beDeclaredInClassesThat()
                         .resideInAPackage("com.daon.commerce..presentation.consumer.."),
@@ -301,7 +307,7 @@ class ArchitectureTest :
                             .that()
                             .resideInAPackage("com.daon.commerce.$service..")
                             .and()
-                            .areAnnotatedWith(org.springframework.web.bind.annotation.RestController::class.java)
+                            .areAnnotatedWith(RestController::class.java)
                             .should()
                             .beAnnotatedWith("com.daon.commerce.$service.config.ApiOnly"),
                         importedClasses = importedClasses,
@@ -315,7 +321,7 @@ class ArchitectureTest :
                 checkRule(
                     rule = classes()
                         .that()
-                        .areAnnotatedWith(org.springframework.context.annotation.Configuration::class.java)
+                        .areAnnotatedWith(Configuration::class.java)
                         .should()
                         .haveSimpleNameEndingWith("Config"),
                     importedClasses = importedClasses,
@@ -327,7 +333,7 @@ class ArchitectureTest :
                     rule = classes()
                         .that()
                         .areAnnotatedWith(
-                            org.springframework.boot.context.properties.ConfigurationProperties::class.java,
+                            ConfigurationProperties::class.java,
                         )
                         .should()
                         .haveSimpleNameEndingWith("Properties"),
@@ -424,7 +430,7 @@ private val FIXED_SLEEP_CALL =
         call.target.name == "sleep" &&
             (
                 call.targetOwner.isEquivalentTo(Thread::class.java) ||
-                    call.targetOwner.isEquivalentTo(java.util.concurrent.TimeUnit::class.java)
+                    call.targetOwner.isEquivalentTo(TimeUnit::class.java)
                 )
     }
 
