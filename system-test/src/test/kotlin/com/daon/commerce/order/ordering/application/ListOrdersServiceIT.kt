@@ -82,6 +82,20 @@ class ListOrdersServiceIT : AbstractIntegrationTest() {
     }
 
     @Test
+    fun `다른 사용자의 더 최근 주문이 후보 창을 채우지 않아 내 목록은 size만큼 나오고 커서도 맞다`() {
+        val mine = ordersOf(userId = 1, count = 3)
+        ordersOf(userId = 2, count = 3)
+
+        val first = orderPage(userId = 1, size = 2)
+        val second = orderPage(userId = 1, size = 2, before = first.nextCursor)
+
+        first.items.map { item -> item.orderId } shouldContainExactly listOf(mine[2], mine[1])
+        first.nextCursor shouldBe mine[1]
+        second.items.map { item -> item.orderId } shouldContainExactly listOf(mine[0])
+        second.nextCursor shouldBe null
+    }
+
+    @Test
     fun `before는 배타 경계라 그 주문 자신은 나오지 않는다`() {
         val orderIds = ordersOf(userId = 1, count = 3)
 

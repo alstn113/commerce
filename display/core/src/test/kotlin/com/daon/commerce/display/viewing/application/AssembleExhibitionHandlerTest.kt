@@ -173,6 +173,33 @@ class AssembleExhibitionHandlerTest :
                 harness.statistics.countOf(ViewingMetric.ASSEMBLIES, "cold", "expired") shouldBe 1
             }
 
+            it("큐에서 기한이 지나 버려진 작업은 워커를 쉬게 하지 않아 바로 뒤의 다른 지면은 정상 조립한다") {
+                val harness = harnessWith(listOf(1))
+                (2L..3L).forEach { id ->
+                    every { harness.exhibitionRepository.find(id) } returns
+                        exhibitionOf(listOf(sectionOf(listOf(1)))).copy(id = id)
+                }
+                harness.productCardPort.gate = CountDownLatch(1)
+                harness.productCardPort.entered = CountDownLatch(1)
+                val first = CompletableFuture.supplyAsync {
+                    harness.handler.assembleAndWait(1, AssemblyTrigger.COLD, minVersion = 1)
+                }
+                harness.productCardPort.entered?.await()
+                val expired = CompletableFuture.supplyAsync {
+                    harness.handler.assembleAndWait(2, AssemblyTrigger.COLD, minVersion = 1)
+                }
+                harness.awaitUntil { harness.lane.queuedCount() == 1 }
+                harness.monotonicClock.advance(Duration.ofMillis(1_600))
+                harness.productCardPort.gate?.countDown()
+                first.get().shouldBeInstanceOf<AssemblyOutcome.Ready>()
+                expired.get() shouldBe AssemblyOutcome.Failed(AssemblyFailure.EXPIRED)
+
+                harness.handler
+                    .assembleAndWait(3, AssemblyTrigger.COLD, minVersion = 1)
+                    .shouldBeInstanceOf<AssemblyOutcome.Ready>()
+                harness.productCardPort.calls.size shouldBe 2
+            }
+
             it("실패하면 워커 전체가 2초, 그 지면이 5초 쉬고 그동안 상품 원본을 부르지 않는다") {
                 val harness = harnessWith(listOf(1))
                 every { harness.exhibitionRepository.find(2) } returns

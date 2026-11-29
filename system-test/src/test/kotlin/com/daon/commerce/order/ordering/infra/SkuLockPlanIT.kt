@@ -8,6 +8,7 @@ import com.daon.commerce.order.product.application.dto.NewSku
 import com.daon.commerce.system.support.AbstractIntegrationTest
 import com.daon.commerce.system.support.SqlInterceptor
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -75,6 +76,8 @@ class SkuLockPlanIT : AbstractIntegrationTest() {
         }
 
         listOf(orderLockSql, adminLockSql).forEach { sql ->
+            // 왜: FORCE INDEX (PRIMARY) 범위 읽기는 ORDER BY 없이도 같은 계획이라 EXPLAIN으로는 정렬 절 삭제를 못 잡습니다
+            sql shouldContain Regex("order\\s+by\\s+id\\s+for\\s+update", RegexOption.IGNORE_CASE)
             val plan = planOf(literalIds(sql, skuIds))
             plan.type shouldBe "range"
             plan.key shouldBe "PRIMARY"
