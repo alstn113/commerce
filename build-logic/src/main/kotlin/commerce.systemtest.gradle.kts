@@ -45,7 +45,6 @@ val serviceProjectPaths = rootProject.subprojects
     .joinToString(",")
 val imagesFile = rootProject.layout.projectDirectory.file("tests/images.properties")
 val apiDocumentDirectory = rootProject.layout.projectDirectory.dir("docs/api")
-val openApiUpdate = providers.gradleProperty("openapi.update").orElse("false")
 val moduleDirectories = rootProject.subprojects
     .filter { subproject -> subproject.childProjects.isEmpty() }
     .map { subproject -> subproject.projectDir.relativeTo(rootProject.projectDir).invariantSeparatorsPath }
@@ -66,7 +65,6 @@ tasks.named<Test>("test") {
     systemProperty("architecture.moduleDirectories", moduleDirectories)
     inputs.dir(apiDocumentDirectory)
     systemProperty("api.documentDirectory", apiDocumentDirectory.asFile.path)
-    systemProperty("openapi.update", openApiUpdate.get())
 }
 
 val e2e = tasks.register<Test>("e2eTest") {

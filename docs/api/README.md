@@ -13,7 +13,7 @@ python3 -m http.server 4001 -d docs
 
 | 계약 | 원본 | 지키는 시험 |
 |---|---|---|
-| 동기 HTTP API | **서비스 코드**(Controller·DTO). `openapi/<서비스>.json`은 코드에서 뽑아 커밋한 스냅샷입니다 | `OpenApiSnapshotIT`: 서비스를 띄워 `/v3/api-docs`를 받아 스냅샷과 비교하고, 다르면 실패합니다 |
+| 동기 HTTP API | **서비스 코드**(Controller·DTO). `openapi/<서비스>.json`은 코드에서 뽑아 커밋한 스냅샷입니다 | `<서비스>/app`의 `OpenApiSnapshotIT`: 서비스 앱을 띄워 `/v3/api-docs`를 받아 스냅샷과 비교하고, 다르면 실패합니다 |
 | Kafka 메시지 | **손으로 쓴** `asyncapi.yaml`(토픽·키·서명·발행/소비 서비스와 그룹)과 `schemas/<토픽>/v1/*.schema.json`(JSON Schema draft-07) | `MessageSchemaContractTest`: fixture(`tests/system/src/test/resources/contracts/<토픽>/v1/`, `legacy/` 포함)를 스키마로 검증하고 토픽 주소·서명 헤더 이름을 코드 상수와 대조합니다. `ConsumerOpenModelIT`: 소비자가 모르는 필드를 무시하는지 확인합니다 |
 
 스냅샷에는 서비스 이름(`info.title`)과 버전(`info.version`)만 넣고 서버 주소는 넣지 않습니다(환경마다 다르기 때문). 상태 코드·오류 응답은 코드에서 읽히는 만큼만 적히므로 부족하면 컨트롤러에 `@ApiResponse`를 더합니다.
@@ -41,8 +41,8 @@ OpenAPI 스냅샷의 서비스 6개가 어떻게 열려 있는지입니다(gatew
 **동기 API**
 
 1. 코드를 바꿉니다.
-2. `./gradlew :tests:system:test --tests '*OpenApiSnapshotIT*'`가 스냅샷과 다르다고 실패합니다.
-3. 의도한 변경이면 `./gradlew :tests:system:test --tests '*OpenApiSnapshotIT*' -Popenapi.update=true`로 `openapi/*.json`을 새로 쓰고, diff를 리뷰해서 코드와 함께 커밋합니다.
+2. `./gradlew :services:<서비스>:app:test --tests '*OpenApiSnapshotIT*'`가 스냅샷과 다르다고 실패합니다.
+3. 의도한 변경이면 `./gradlew :services:<서비스>:app:test --tests '*OpenApiSnapshotIT*' -Popenapi.update=true`로 `openapi/<서비스>.json`을 새로 쓰고, diff를 리뷰해서 코드와 함께 커밋합니다.
 
 **메시지**
 
@@ -62,4 +62,4 @@ OpenAPI 스냅샷의 서비스 6개가 어떻게 열려 있는지입니다(gatew
 - 운영: `springdoc.api-docs.enabled=false`라서 엔드포인트가 없습니다. `local` 프로필(`<서비스>-local.yml`)과 시험 프로필에서만 켭니다.
 - 켜도 익명으로는 못 받습니다. order·coupon·notification·user는 유효한 JWT, catalog는 서비스 토큰(`X-Internal-Service-Token`), display는 `ADMIN` JWT가 필요합니다. 공개 경로는 늘리지 않았습니다.
 - gateway는 `/v3/**`를 라우팅하지 않고 gateway 자신은 문서 대상이 아닙니다.
-- 지키는 시험: `ApiDocsExposureTest`(서비스 6개의 기본 yml은 끄고 local yml만 켬), `OpenApiSnapshotIT`(익명 401, 운영 설정으로 끄면 인증해도 404).
+- 지키는 시험: `ApiDocsExposureTest`(서비스 6개의 기본 yml은 끄고 local yml만 켬), 각 서비스의 `OpenApiSnapshotIT`(익명 401)와 notification의 `OpenApiDisabledIT`(운영 설정으로 끄면 인증해도 404).
