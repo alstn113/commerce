@@ -62,7 +62,7 @@ class CouponPaymentEndToEndTest {
         confirm(orderId, firstAttempt).status shouldBe 402
         eventually { couponSteps.status(customer, couponId) shouldBe "ISSUED" }
 
-        val secondAttempt = paymentSteps.prepare(account = customer, orderId = orderId, couponId = couponId)
+        val secondAttempt = prepareAgain(orderId, couponId)
         (secondAttempt.attemptId == firstAttempt.attemptId) shouldBe false
         confirm(orderId, secondAttempt).status shouldBe 200
         eventually { couponSteps.status(customer, couponId) shouldBe "USED" }
@@ -107,6 +107,13 @@ class CouponPaymentEndToEndTest {
 
         orderSteps.cancel(account = customer, orderId = orderId) shouldBe 8_500L
         eventually { couponSteps.status(customer, couponId) shouldBe "ISSUED" }
+    }
+
+    // 왜: 쿠폰이 풀려도 첫 시도는 해제 결과가 order에 닿아야 닫히므로 그 전의 준비는 409(진행 중인 시도)로 거절됨
+    private fun prepareAgain(orderId: Long, couponId: Long): PaymentPreparation {
+        var preparation: PaymentPreparation? = null
+        eventually { preparation = paymentSteps.prepare(account = customer, orderId = orderId, couponId = couponId) }
+        return checkNotNull(preparation)
     }
 
     private fun confirm(orderId: Long, preparation: PaymentPreparation): HttpResult {

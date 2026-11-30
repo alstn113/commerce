@@ -5,10 +5,11 @@ import io.kotest.matchers.shouldBe
 import java.sql.DriverManager
 
 class ProductSteps {
+    // 왜: 가짜 PG의 /dev/consistency가 상품 이름의 앞 숫자를 처음 재고로 읽어 재고 불일치를 셈
     fun create(admin: Account, price: Long, stock: Int = DEFAULT_STOCK): Product {
         val response = admin.api.post(
             path = "/api/v1/products",
-            body = mapOf("name" to "상품$price", "price" to price, "stock" to stock),
+            body = mapOf("name" to "${stock}e2e-$price", "price" to price, "stock" to stock),
         )
         response.status shouldBe 200
         return Product(
