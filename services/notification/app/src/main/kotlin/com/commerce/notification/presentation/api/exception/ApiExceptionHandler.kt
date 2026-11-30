@@ -33,7 +33,7 @@ class ApiExceptionHandler : ResponseEntityExceptionHandler() {
     }
 
     @ExceptionHandler(Exception::class)
-    fun unexpected(exception: Exception): ResponseEntity<ErrorResponse>? {
+    fun handleException(exception: Exception): ResponseEntity<ErrorResponse>? {
         if (DisconnectedClientHelper.isClientDisconnectedException(exception)) {
             return null
         }

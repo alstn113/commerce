@@ -20,7 +20,7 @@ class ApiExceptionHandler : ResponseEntityExceptionHandler() {
     private val log = LoggerFactory.getLogger(javaClass)
 
     @ExceptionHandler(BaseException::class)
-    fun handle(exception: BaseException): ResponseEntity<ErrorResponse> {
+    fun handleBaseException(exception: BaseException): ResponseEntity<ErrorResponse> {
         val errorType = errorTypeOf(exception)
         if (errorType == ErrorType.INTERNAL_SERVER_ERROR) {
             log.error("unmapped {}", exception.javaClass.simpleName, exception)
@@ -37,7 +37,7 @@ class ApiExceptionHandler : ResponseEntityExceptionHandler() {
     }
 
     @ExceptionHandler(Exception::class)
-    fun unexpected(exception: Exception): ResponseEntity<ErrorResponse>? {
+    fun handleException(exception: Exception): ResponseEntity<ErrorResponse>? {
         if (DisconnectedClientHelper.isClientDisconnectedException(exception)) {
             return null
         }

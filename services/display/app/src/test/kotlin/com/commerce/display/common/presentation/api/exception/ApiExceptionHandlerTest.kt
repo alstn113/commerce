@@ -142,7 +142,7 @@ class ApiExceptionHandlerTest :
                 every { request.method } returns "GET"
                 every { request.requestURI } returns "/api/v1/display/exhibitions/7"
                 try {
-                    val response = ApiExceptionHandler().handle(
+                    val response = ApiExceptionHandler().handleBaseException(
                         ExhibitionUnavailableException("db password is secret", IllegalStateException("jdbc detail")),
                         request,
                     )
