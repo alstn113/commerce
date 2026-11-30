@@ -66,6 +66,7 @@ abstract class CouponIntegrationTest {
     }
 
     fun template(
+        name: String = "t",
         type: String = "FIXED",
         value: Long = 3000,
         min: Long = 10_000,
@@ -78,7 +79,7 @@ abstract class CouponIntegrationTest {
         val response = couponApi.asAdmin().post(
             path = "/api/v1/coupon-templates",
             body = mapOf(
-                "name" to "t",
+                "name" to name,
                 "discountType" to type,
                 "discountValue" to value,
                 "maxDiscount" to maxDiscount,

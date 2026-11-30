@@ -2,6 +2,7 @@ package com.commerce.coupon.common.infra.persistence
 
 import com.commerce.coupon.common.application.UserCouponRepository
 import com.commerce.coupon.common.application.dto.ReservableCoupon
+import com.commerce.coupon.common.application.dto.UsableCoupon
 import com.commerce.coupon.common.domain.CouponSource
 import com.commerce.coupon.common.domain.UserCoupon
 import com.commerce.coupon.common.domain.UserCouponStatus
@@ -61,6 +62,10 @@ class UserCouponPersistenceAdapter(
 
     override fun findReservable(userCouponId: Long): ReservableCoupon? {
         return userCouponQueryRepository.findReservable(userCouponId)
+    }
+
+    override fun findUsable(userId: Long, now: Instant): List<UsableCoupon> {
+        return userCouponQueryRepository.findUsable(userId = userId, now = now)
     }
 
     override fun reserve(

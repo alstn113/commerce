@@ -165,6 +165,7 @@ abstract class OrderIntegrationTest {
     }
 
     fun template(
+        name: String = "쿠폰",
         type: String = "FIXED",
         value: Long = 3_000,
         min: Long = 10_000,
@@ -172,6 +173,7 @@ abstract class OrderIntegrationTest {
         maxDiscount: Long? = null,
     ): Long {
         return CouponSimulator.template(
+            name = name,
             type = type,
             value = value,
             minOrderAmount = min,

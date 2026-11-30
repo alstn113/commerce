@@ -57,6 +57,7 @@ object CouponSimulator {
     }
 
     private class Template(
+        val name: String,
         val type: String,
         val value: Long,
         val minOrderAmount: Long,
@@ -73,6 +74,7 @@ object CouponSimulator {
 
     private class UserCoupon(
         val userId: Long,
+        val templateId: Long,
         val template: Template,
         var expiresAt: Instant,
         val source: String = ISSUED_SOURCE,
@@ -98,12 +100,15 @@ object CouponSimulator {
     private const val RESULTS_TOPIC = "coupon-usage-results"
     private const val SCHEMA_VERSION = 1
     private const val RESERVE_PREFIX = "/internal/v1/coupons/"
+    private const val DISCOUNTS_PATH = "/internal/v1/coupons/discounts"
     private const val RESERVE_SUFFIX = "/reserve"
     private const val SEQUENCE_RESERVE = 1
     private const val SEQUENCE_CONFIRM = 2
     private const val SEQUENCE_FINISH = 3
     private const val POLL_MILLIS = 100L
     private const val SEND_TIMEOUT_SECONDS = 3L
+    private const val HTTP_OK = 200
+    private const val HTTP_BAD_REQUEST = 400
     private const val HTTP_NOT_FOUND = 404
     private val compensationValidity: Duration = Duration.ofDays(7)
     private val openUsageStatuses = setOf("RESERVED", "CONFIRMED", "CONFIRM_REJECTED")
@@ -159,6 +164,7 @@ object CouponSimulator {
     private val server: StubHttpServer by lazy {
         StubHttpServer("coupon-simulator").also { stub ->
             stub.route(RESERVE_PREFIX) { exchange -> serveReserve(stub, exchange) }
+            stub.route(DISCOUNTS_PATH) { exchange -> serveDiscounts(stub, exchange) }
             stub.start()
         }
     }
@@ -169,6 +175,7 @@ object CouponSimulator {
         }
 
     fun template(
+        name: String = "쿠폰",
         type: String = FIXED,
         value: Long = 3_000,
         minOrderAmount: Long = 10_000,
@@ -178,6 +185,7 @@ object CouponSimulator {
         synchronized(lock) {
             val templateId = nextTemplateId++
             templates[templateId] = Template(
+                name = name,
                 type = type,
                 value = value,
                 minOrderAmount = minOrderAmount,
@@ -194,6 +202,7 @@ object CouponSimulator {
             val userCouponId = nextCouponId++
             coupons[userCouponId] = UserCoupon(
                 userId = userId,
+                templateId = templateId,
                 template = template,
                 expiresAt = TestClock.instant().plus(Duration.ofDays(template.validDays.toLong())),
             )
@@ -301,6 +310,34 @@ object CouponSimulator {
 
                 else -> Reply("COUPON_HELD", holderAttemptId = coupon.holderAttemptId)
             }
+        }
+    }
+
+    fun calculate(userId: Long, orderAmount: Long): String {
+        synchronized(lock) {
+            val now = TestClock.instant()
+            val calculated = coupons
+                .filter { (_, coupon) ->
+                    coupon.userId == userId &&
+                        coupon.status == "ISSUED" &&
+                        coupon.expiresAt.isAfter(now) &&
+                        orderAmount >= coupon.template.minOrderAmount
+                }.map { (userCouponId, coupon) -> userCouponId to coupon }
+                .sortedByDescending { (_, coupon) -> coupon.template.discountFor(orderAmount) }
+                .map { (userCouponId, coupon) ->
+                    linkedMapOf<String, Any?>(
+                        "userCouponId" to userCouponId,
+                        "templateId" to coupon.templateId,
+                        "name" to coupon.template.name,
+                        "discountType" to coupon.template.type,
+                        "discountValue" to coupon.template.value,
+                        "maxDiscount" to coupon.template.maxDiscount,
+                        "minOrderAmount" to coupon.template.minOrderAmount,
+                        "expiresAt" to coupon.expiresAt.toString(),
+                        "discountAmount" to coupon.template.discountFor(orderAmount),
+                    )
+                }
+            return objectMapper.writeValueAsString(mapOf("coupons" to calculated))
         }
     }
 
@@ -463,6 +500,7 @@ object CouponSimulator {
         val compensationCouponId = nextCouponId++
         coupons[compensationCouponId] = UserCoupon(
             userId = coupon.userId,
+            templateId = coupon.templateId,
             template = coupon.template,
             expiresAt = expiresAt,
             source = COMPENSATION_SOURCE,
@@ -501,6 +539,17 @@ object CouponSimulator {
         }
         val reply = reserve(userCouponId, objectMapper.readTree(exchange.requestBody.readAllBytes()))
         stub.send(exchange, reply.httpStatus, restBodyOf(reply))
+    }
+
+    private fun serveDiscounts(stub: StubHttpServer, exchange: HttpExchange) {
+        val query = stub.queryOf(exchange)
+        val userId = query["userId"]?.toLongOrNull()
+        val orderAmount = query["orderAmount"]?.toLongOrNull()
+        if (exchange.requestMethod != "GET" || userId == null || orderAmount == null) {
+            stub.send(exchange, HTTP_BAD_REQUEST, """{"code":"BAD_REQUEST"}""")
+            return
+        }
+        stub.send(exchange, HTTP_OK, calculate(userId = userId, orderAmount = orderAmount))
     }
 
     private fun consumeCommands() {

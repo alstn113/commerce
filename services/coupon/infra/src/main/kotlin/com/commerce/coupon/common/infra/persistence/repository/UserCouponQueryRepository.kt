@@ -1,6 +1,7 @@
 package com.commerce.coupon.common.infra.persistence.repository
 
 import com.commerce.coupon.common.application.dto.ReservableCoupon
+import com.commerce.coupon.common.application.dto.UsableCoupon
 import com.commerce.coupon.common.domain.DiscountPolicy
 import com.commerce.coupon.common.domain.UserCouponStatus
 import com.commerce.coupon.common.infra.persistence.entity.QCouponTemplateEntity
@@ -40,6 +41,43 @@ class UserCouponQueryRepository(private val jpaQueryFactory: JPAQueryFactory) {
                 minOrderAmount = checkNotNull(tuple.get(template.minOrderAmount)),
             ),
         )
+    }
+
+    fun findUsable(userId: Long, now: Instant): List<UsableCoupon> {
+        return jpaQueryFactory
+            .select(
+                coupon.id,
+                coupon.templateId,
+                coupon.expiresAt,
+                template.name,
+                template.discountType,
+                template.discountValue,
+                template.maxDiscount,
+                template.minOrderAmount,
+            ).from(coupon)
+            .join(template)
+            .on(template.id.eq(coupon.templateId))
+            .where(
+                coupon.userId.eq(userId),
+                coupon.status.eq(UserCouponStatus.ISSUED),
+                coupon.expiresAt.gt(now),
+            ).orderBy(coupon.id.asc())
+            .fetch()
+            .map { tuple ->
+                UsableCoupon(
+                    userCouponId = checkNotNull(tuple.get(coupon.id)),
+                    templateId = checkNotNull(tuple.get(coupon.templateId)),
+                    name = checkNotNull(tuple.get(template.name)),
+                    expiresAt = checkNotNull(tuple.get(coupon.expiresAt)),
+                    discountPolicy =
+                    DiscountPolicy(
+                        type = checkNotNull(tuple.get(template.discountType)),
+                        value = checkNotNull(tuple.get(template.discountValue)),
+                        maxDiscount = tuple.get(template.maxDiscount),
+                        minOrderAmount = checkNotNull(tuple.get(template.minOrderAmount)),
+                    ),
+                )
+            }
     }
 
     fun reserve(

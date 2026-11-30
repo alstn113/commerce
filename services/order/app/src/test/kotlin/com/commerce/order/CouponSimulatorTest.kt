@@ -35,6 +35,35 @@ class CouponSimulatorTest {
     }
 
     @Test
+    fun `할인 계산 응답은 coupon-internal-discounts v1 fixture와 같은 JSON이다`() {
+        val request = fixture("coupon-internal-discounts/v1/calculate-request.json")
+        val userId = request["userId"].asLong()
+        CouponSimulator.issue(
+            templateId = CouponSimulator.template(name = "10% 할인", type = "RATE", value = 10, maxDiscount = 5_000),
+            userId = userId,
+        )
+        CouponSimulator.issue(templateId = CouponSimulator.template(name = "3천원 할인"), userId = userId)
+
+        val body = CouponSimulator.calculate(userId = userId, orderAmount = request["orderAmount"].asLong())
+
+        objectMapper.readTree(body) shouldBe fixture("coupon-internal-discounts/v1/calculate-response.json")
+    }
+
+    @Test
+    fun `할인 계산은 최소 금액 미달·만료·남의 쿠폰을 빼고 쿠폰을 바꾸지 않는다`() {
+        val reachable = CouponSimulator.issue(templateId = CouponSimulator.template(), userId = 1)
+        CouponSimulator.issue(templateId = CouponSimulator.template(minOrderAmount = 50_000), userId = 1)
+        CouponSimulator.issue(templateId = CouponSimulator.template(), userId = 2)
+        val expired = CouponSimulator.issue(templateId = CouponSimulator.template(), userId = 1)
+        CouponSimulator.expire(expired)
+
+        val coupons = objectMapper.readTree(CouponSimulator.calculate(userId = 1, orderAmount = 20_000))["coupons"]
+
+        coupons.values().map { coupon -> coupon["userCouponId"].asLong() } shouldBe listOf(reachable)
+        CouponSimulator.couponStatus(reachable) shouldBe "ISSUED"
+    }
+
+    @Test
     fun `최소 주문 금액 거절은 fixture와 같은 JSON과 422다`() {
         issueFixtureCoupon(minOrderAmount = 50_000)
 
