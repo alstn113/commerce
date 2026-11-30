@@ -8,5 +8,3 @@ spring:
 management:
   server:
     address: 127.0.0.1   # 관리 포트를 열어도 내 PC 밖에서는 닿지 않게
-server:
-  address: 127.0.0.1   # 내 PC 밖에서는 닿지 않게(공개된 로컬 관리자 비밀번호 보호). 바꾸려면 SERVER_ADDRESS

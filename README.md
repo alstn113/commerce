@@ -41,15 +41,15 @@ Docker가 켜져 있어야 합니다(Testcontainers MySQL 8.4, Kafka 4.1, Valkey
 gateway가 `local` 프로필일 때만 `/demo/`에서 빠른 시험 화면(주문·결제, 선착순 쿠폰, 전시·검색, 알림)을 내줍니다. 화면은 gateway HTTP만 부르고 요청마다 메서드·경로·상태 코드·본문 원문을 아래 로그 칸에 쌓습니다. `local`이 아니면 `/demo/`는 404이고, 가짜 PG 승인 키 발급(`POST /dev/toss/authenticate`) 한 경로만 `local`에서 gateway가 order로 보냅니다.
 
 ```bash
-# 1. 인프라(저장소 루트에서. 포트는 127.0.0.1에만 열어 같은 네트워크의 다른 PC가 닿지 않게). OpenSearch는 nori 플러그인을 넣은 이미지를 한 번 빌드합니다(인터넷 필요)
+# 1. 인프라(저장소 루트에서). OpenSearch는 nori 플러그인을 넣은 이미지를 한 번 빌드합니다(인터넷 필요)
 . tests/images.properties
-docker run -d --name demo-mysql -e MYSQL_ROOT_PASSWORD=root -p 127.0.0.1:3306:3306 "$MYSQL_IMAGE"
-docker run -d --name demo-kafka -p 127.0.0.1:9092:9092 "$KAFKA_IMAGE"
-docker run -d --name demo-redis -p 127.0.0.1:6379:6379 "$VALKEY_IMAGE"                                           # 쿠폰·gateway 요청 제한
-docker run -d --name demo-redis-ranking -p 127.0.0.1:6380:6379 "$VALKEY_IMAGE" --maxmemory-policy noeviction    # catalog 랭킹
-docker run -d --name demo-redis-display -p 127.0.0.1:6381:6379 "$VALKEY_IMAGE" --maxmemory-policy allkeys-lru   # display
+docker run -d --name demo-mysql -e MYSQL_ROOT_PASSWORD=root -p 3306:3306 "$MYSQL_IMAGE"
+docker run -d --name demo-kafka -p 9092:9092 "$KAFKA_IMAGE"
+docker run -d --name demo-redis -p 6379:6379 "$VALKEY_IMAGE"                                           # 쿠폰·gateway 요청 제한
+docker run -d --name demo-redis-ranking -p 6380:6379 "$VALKEY_IMAGE" --maxmemory-policy noeviction    # catalog 랭킹
+docker run -d --name demo-redis-display -p 6381:6379 "$VALKEY_IMAGE" --maxmemory-policy allkeys-lru   # display
 printf 'FROM %s\nRUN /usr/share/opensearch/bin/opensearch-plugin install --batch analysis-nori\n' "$OPENSEARCH_IMAGE" | docker build -t commerce/opensearch-nori -
-docker run -d --name demo-opensearch -p 127.0.0.1:9200:9200 -e discovery.type=single-node -e DISABLE_SECURITY_PLUGIN=true \
+docker run -d --name demo-opensearch -p 9200:9200 -e discovery.type=single-node -e DISABLE_SECURITY_PLUGIN=true \
   -e DISABLE_INSTALL_DEMO_CONFIG=true -e OPENSEARCH_JAVA_OPTS='-Xms512m -Xmx512m' commerce/opensearch-nori
 until docker exec demo-mysql mysql -uroot -proot -e 'SELECT 1' >/dev/null 2>&1; do sleep 2; done
 docker exec demo-mysql mysql -uroot -proot -e 'CREATE DATABASE order_db; CREATE DATABASE coupon_db; CREATE DATABASE notification_db; CREATE DATABASE user_db; CREATE DATABASE display_db'
@@ -79,7 +79,7 @@ scripts/demo-seed.sh        # 끝에 찍힌 주소를 엽니다. 예: http://loc
 | display | 8085(9085) | MySQL `display_db`(전시 지면·구좌·편성), 전시 전용 Redis(기본 6381, `allkeys-lru`) |
 | gateway | 8000(9000) | Redis(요청 제한) |
 
-`local` 프로필은 서비스 포트도 127.0.0.1에만 바인딩합니다(로컬 관리자 비밀번호가 문서에 공개돼 있으므로. 바꾸려면 환경 변수 `SERVER_ADDRESS`). 관리 포트는 실행 인수 `--management.server.port`로 켤 때만 열립니다(`local` 프로필은 127.0.0.1에만 바인딩, 운영은 보안 그룹으로 제한).
+관리 포트는 실행 인수 `--management.server.port`로 켤 때만 열립니다(`local` 프로필은 127.0.0.1에만 바인딩, 운영은 보안 그룹으로 제한).
 
 | 토픽(키) | 발행 → 소비(그룹) |
 |---|---|
