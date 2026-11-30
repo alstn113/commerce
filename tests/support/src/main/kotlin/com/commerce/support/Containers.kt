@@ -1,5 +1,6 @@
 package com.commerce.support
 
+import org.testcontainers.kafka.KafkaContainer
 import org.testcontainers.mysql.MySQLContainer
 
 object Containers {
@@ -11,5 +12,9 @@ object Containers {
             .withUrlParam("connectionTimeZone", "UTC")
             .withUrlParam("forceConnectionTimeZoneToSession", "true")
             .also { container -> container.start() }
+    }
+
+    val kafka: KafkaContainer by lazy {
+        KafkaContainer(Images.kafka).also { container -> container.start() }
     }
 }

@@ -1,31 +1,31 @@
 package com.commerce.notification.application
 
-import com.commerce.system.support.AbstractIntegrationTest
-import com.commerce.system.support.Env
-import com.commerce.system.support.TestClock
-import com.commerce.system.support.toTimestamp
+import com.commerce.notification.NotificationIntegrationTest
+import com.commerce.support.TestClock
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import java.sql.Timestamp
 import java.time.Duration
 import java.util.UUID
 
-class PurgeNotificationsServiceIT : AbstractIntegrationTest() {
-    private val notificationDb = Env.notificationDatabase
+class PurgeNotificationsServiceIT : NotificationIntegrationTest() {
+    @Autowired lateinit var purgeNotificationsService: PurgeNotificationsService
 
     private fun count(sql: String): Int {
-        return notificationDb.sql(sql).query(Int::class.java).single()
+        return notificationDatabase.sql(sql).query(Int::class.java).single()
     }
 
     private fun insertInboxAndNotification(daysAgo: Long, status: String) {
-        val at = TestClock.instant().minus(Duration.ofDays(daysAgo)).toTimestamp()
+        val at = Timestamp.from(TestClock.instant().minus(Duration.ofDays(daysAgo)))
         val eventId = UUID.randomUUID().toString()
-        notificationDb.sql(
+        notificationDatabase.sql(
             """
             INSERT INTO inbox(event_id, order_id, type, occurred_at, received_at)
             VALUES (?, 1, 'ORDER_PAID', ?, ?)
             """,
         ).params(eventId, at, at).update()
-        notificationDb.sql(
+        notificationDatabase.sql(
             """
             INSERT INTO notifications(event_id, user_id, order_id, type, message, status, next_attempt_at)
             VALUES (?, 1, 1, 'ORDER_PAID', 'm', ?, ?)
@@ -40,10 +40,10 @@ class PurgeNotificationsServiceIT : AbstractIntegrationTest() {
         insertInboxAndNotification(daysAgo = 20, status = "DEAD")
         insertInboxAndNotification(daysAgo = 1, status = "SENT")
 
-        Env.notificationApp.getBean(PurgeNotificationsService::class.java)()
+        purgeNotificationsService()
 
         count("SELECT COUNT(*) FROM inbox") shouldBe 2
-        notificationDb.sql("SELECT status FROM notifications ORDER BY id")
+        notificationDatabase.sql("SELECT status FROM notifications ORDER BY id")
             .query(String::class.java)
             .list() shouldBe listOf("PENDING", "DEAD", "SENT")
     }

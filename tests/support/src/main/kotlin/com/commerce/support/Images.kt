@@ -13,6 +13,8 @@ object Images {
 
     val mysql = imageOf("MYSQL_IMAGE")
 
+    val kafka = imageOf("KAFKA_IMAGE")
+
     private fun imageOf(key: String): String {
         return checkNotNull(properties.getProperty(key)) { "tests/images.properties에 $key 가 없습니다" }
     }

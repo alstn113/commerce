@@ -1,30 +1,43 @@
 package com.commerce.notification.infra
 
 import com.commerce.notification.infra.metrics.BacklogAgeMeterBinder
-import com.commerce.system.support.AbstractIntegrationTest
-import com.commerce.system.support.Env
-import com.commerce.system.support.FlakyDataSource
-import com.commerce.system.support.LogCapture
-import com.commerce.system.support.TestClock
+import com.commerce.support.Containers
+import com.commerce.support.DataCleaner
+import com.commerce.support.FlakyDataSource
+import com.commerce.support.LogCapture
+import com.commerce.support.TestClock
+import com.commerce.support.eventually
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
+import org.flywaydb.core.Flyway
+import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.jdbc.datasource.DriverManagerDataSource
 import java.time.Duration
 import java.time.LocalDateTime
 import java.time.ZoneOffset
 import kotlin.concurrent.thread
 
-class BacklogAgeMeterBinderIT : AbstractIntegrationTest() {
+class BacklogAgeMeterBinderIT {
+    private lateinit var notificationDatabase: JdbcClient
     private lateinit var flakyDataSource: FlakyDataSource
     private lateinit var binder: BacklogAgeMeterBinder
     private lateinit var registry: SimpleMeterRegistry
 
     @BeforeEach
     fun bind() {
-        flakyDataSource = FlakyDataSource(DriverManagerDataSource(Env.url("notification_db"), "root", "root"))
+        val dataSource = DriverManagerDataSource(
+            Containers.mysql.jdbcUrl,
+            Containers.mysql.username,
+            Containers.mysql.password,
+        )
+        notificationDatabase = JdbcClient.create(dataSource)
+        DataCleaner.clean(notificationDatabase)
+        TestClock.reset()
+        flakyDataSource = FlakyDataSource(dataSource)
         binder = BacklogAgeMeterBinder(flakyDataSource, TestClock)
         registry = SimpleMeterRegistry()
         binder.bindTo(registry)
@@ -162,7 +175,7 @@ class BacklogAgeMeterBinderIT : AbstractIntegrationTest() {
     }
 
     private fun insertNotification(eventId: String, status: String, occurredAt: LocalDateTime?) {
-        Env.notificationDatabase
+        notificationDatabase
             .sql(
                 """
                 INSERT INTO notifications
@@ -177,7 +190,7 @@ class BacklogAgeMeterBinderIT : AbstractIntegrationTest() {
     }
 
     private fun insertInbox(eventId: String, occurredAt: LocalDateTime) {
-        Env.notificationDatabase
+        notificationDatabase
             .sql(
                 """
                 INSERT INTO inbox (event_id, order_id, type, occurred_at, received_at)
@@ -186,5 +199,18 @@ class BacklogAgeMeterBinderIT : AbstractIntegrationTest() {
             ).param("eventId", eventId)
             .param("occurredAt", occurredAt)
             .update()
+    }
+
+    companion object {
+        @JvmStatic
+        @BeforeAll
+        fun migrate() {
+            Flyway
+                .configure()
+                .dataSource(Containers.mysql.jdbcUrl, Containers.mysql.username, Containers.mysql.password)
+                .locations("classpath:db/notification")
+                .load()
+                .migrate()
+        }
     }
 }

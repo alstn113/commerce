@@ -1,13 +1,13 @@
 package com.commerce.notification.presentation
 
-import com.commerce.system.support.AbstractApiTest
-import com.commerce.system.support.Env
+import com.commerce.notification.NotificationIntegrationTest
+import com.commerce.support.TestJwt
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 
-class NotificationControllerApiTest : AbstractApiTest() {
+class NotificationControllerApiTest : NotificationIntegrationTest() {
     private fun insertNotification(userId: Long, orderId: Long) {
-        Env.notificationDatabase
+        notificationDatabase
             .sql(
                 """
                 INSERT INTO notifications (event_id, user_id, order_id, type, message, status, next_attempt_at)
@@ -29,7 +29,10 @@ class NotificationControllerApiTest : AbstractApiTest() {
         insertNotification(userId = 1, orderId = 10)
         insertNotification(userId = 2, orderId = 20)
 
-        val response = notificationApi.asUser(1).withHeader("X-User-Id", "2").get("/api/v1/users/me/notifications")
+        val response = notificationApi
+            .withToken(TestJwt.token(userId = 1))
+            .withHeader("X-User-Id", "2")
+            .get("/api/v1/users/me/notifications")
 
         response.status shouldBe 200
         val orderIds = (response.body as List<*>).map { notification ->

@@ -20,7 +20,7 @@ paths:
 | `commerce.app` | `commerce.kotlin` + Boot 플러그인, 같은 서비스의 `core`·`infra`, webmvc, Actuator(+Prometheus 레지스트리는 런타임만), jackson-module-kotlin, `<서비스>-service.jar` |
 | `commerce.jpa` | infra에 더해 적용: data-jpa(JDBC 포함), Flyway(+MySQL 드라이버), Querydsl(KSP), JPA·allopen 플러그인. DB가 없는 모듈에는 붙이지 않습니다. |
 | `commerce.gateway` | `commerce.kotlin` + Boot 플러그인, Spring Cloud BOM(`2025.1.5`, Boot 4.0·4.1 지원 열차), Gateway Server WebFlux·LoadBalancer 스타터, reactive Redis, Actuator(+Prometheus 레지스트리), `gateway-service.jar`. `app`과 달리 core·infra를 붙이지 않습니다. |
-| `commerce.integrationtest` | 통합 시험이 있는 모듈에 더해 적용: `tests:support`(컨테이너 이미지 해석·MySQL 컨테이너·`DataCleaner`·`Http`·`TestJwt`·`JwksStub`)를 `testImplementation`으로, 시험 작업에 이미지 속성(`images.file`)·힙 1g·메서드당 제한 시간 10분 |
+| `commerce.integrationtest` | 통합 시험이 있는 모듈에 더해 적용: `tests:support`(컨테이너 이미지 해석·MySQL·Kafka 컨테이너·`DataCleaner`·`Http`·`TestJwt`·`JwksStub`·`KafkaSupport`·`TestClock`·`eventually`)를 `testImplementation`으로, 시험 작업에 이미지 속성(`images.file`)·힙 1g·메서드당 제한 시간 10분 |
 | `commerce.systemtest` | `commerce.kotlin` + Gradle에 등록된 서비스 전체(`:services:*:app`에서 구함, gateway 제외)와 `tests:support`, Testcontainers·ArchUnit·Prometheus 레지스트리(`scrape()`용), `e2eTest` 작업(gateway bootJar에 의존), 규칙 시험에 넘기는 `architecture.serviceProjectPaths`·`architecture.moduleDirectories` |
 
 `tests:support`는 시험 인프라 도구만 두고 `services/*`에 의존하지 않습니다(`CodeRuleTest`).

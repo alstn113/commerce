@@ -1,31 +1,26 @@
 package com.commerce.notification.infra
 
-import com.commerce.system.support.AbstractIntegrationTest
-import com.commerce.system.support.Env
-import com.commerce.system.support.TestClock
+import com.commerce.notification.NotificationIntegrationTest
+import com.commerce.support.TestClock
+import com.commerce.support.eventually
 import io.github.resilience4j.circuitbreaker.CircuitBreaker
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import java.time.Duration
 
-class MessageVendorCircuitBreakerIT : AbstractIntegrationTest() {
+class MessageVendorCircuitBreakerIT : NotificationIntegrationTest() {
     private val messageVendorCircuitBreaker: CircuitBreaker
         get() {
-            return notificationCircuitBreakerRegistry.circuitBreaker("message-vendor")
+            return circuitBreakerRegistry.circuitBreaker("message-vendor")
         }
 
     @Test
     fun `업체 실패가 쌓이면 회로가 열려 보내지 않고 시도 횟수도 올리지 않다가 반열림에서 보낸다`() {
-        val orderIds = (1L..NOTIFICATIONS).map { userId ->
-            val orderId = orderOf(userId, product(20_000) to 1)
-            pay(
-                orderId = orderId,
-                userId = userId,
-            ).code shouldBe "PAID"
-            orderId
+        val orderIds = (1L..NOTIFICATIONS).toList()
+        orderIds.forEach { orderId ->
+            publish(orderId = orderId, payload = paidEvent(orderId = orderId, userId = orderId))
         }
-        relayOrderEventsService()
         eventually {
             notificationAttempts().size shouldBe NOTIFICATIONS.toInt()
         }
@@ -52,7 +47,7 @@ class MessageVendorCircuitBreakerIT : AbstractIntegrationTest() {
     }
 
     private fun notificationAttempts(): List<Int?> {
-        return Env.notificationDatabase
+        return notificationDatabase
             .sql("SELECT attempts FROM notifications")
             .query(Int::class.java)
             .list()
