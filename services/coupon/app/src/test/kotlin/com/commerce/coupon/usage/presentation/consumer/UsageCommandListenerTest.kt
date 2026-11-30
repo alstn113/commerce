@@ -47,9 +47,9 @@ class UsageCommandListenerTest :
             )
 
         val confirmBody =
-            """{"commandId":101,"type":"CONFIRM","orderId":55,"usageId":"a1_7","data":{"discountAmount":3000}}"""
+            """{"schemaVersion":1,"commandId":101,"type":"CONFIRM","orderId":55,"usageId":"a1_7","data":{"discountAmount":3000}}"""
         val releaseBody =
-            """{"commandId":102,"type":"RELEASE","orderId":55,"usageId":"a1_7","data":{"reason":"PAYMENT_FAILED"}}"""
+            """{"schemaVersion":1,"commandId":102,"type":"RELEASE","orderId":55,"usageId":"a1_7","data":{"reason":"PAYMENT_FAILED"}}"""
 
         val signature = "signed-by-test"
 
@@ -123,7 +123,7 @@ class UsageCommandListenerTest :
                 every { restoreUsageService(any()) } returns UsageCommandResult(UsageOutcome.CONFIRM_PENDING)
                 val body =
                     """
-                    {"commandId":103,"type":"RESTORE","orderId":55,"usageId":"a1_7","extra":1,
+                    {"schemaVersion":1,"commandId":103,"type":"RESTORE","orderId":55,"usageId":"a1_7","extra":1,
                      "data":{"cancelCompletedAt":"2026-11-27T01:02:03.456Z","fault":"SELLER","extra":2}}
                     """.trimIndent()
 
@@ -187,7 +187,8 @@ class UsageCommandListenerTest :
 
         describe("읽을 수 없는 명령") {
             it("알 수 없는 type은 서비스도 발행도 ack도 없이 JSON 예외를 던진다") {
-                val body = """{"commandId":101,"type":"EXPIRE","orderId":55,"usageId":"a1_7","data":{}}"""
+                val body =
+                    """{"schemaVersion":1,"commandId":101,"type":"EXPIRE","orderId":55,"usageId":"a1_7","data":{}}"""
 
                 shouldThrow<JacksonException> { listener.on(recordOf(body), acknowledgment) }
 
@@ -201,7 +202,8 @@ class UsageCommandListenerTest :
             }
 
             it("type에 맞는 data 값이 없으면 IllegalArgumentException을 던진다") {
-                val body = """{"commandId":101,"type":"CONFIRM","orderId":55,"usageId":"a1_7","data":{}}"""
+                val body =
+                    """{"schemaVersion":1,"commandId":101,"type":"CONFIRM","orderId":55,"usageId":"a1_7","data":{}}"""
 
                 shouldThrow<IllegalArgumentException> { listener.on(recordOf(body), acknowledgment) }
 
@@ -212,8 +214,26 @@ class UsageCommandListenerTest :
                 }
             }
 
+            it("지원하지 않는 schemaVersion은 서비스도 발행도 ack도 없이 예외를 던진다") {
+                val body = confirmBody.replace("\"schemaVersion\":1", "\"schemaVersion\":2")
+
+                shouldThrow<JacksonException> { listener.on(recordOf(body), acknowledgment) }
+
+                verify(exactly = 0) {
+                    confirmUsageService(any())
+                    usageResultPublisher.publish(any())
+                    acknowledgment.acknowledge()
+                }
+            }
+
+            it("schemaVersion이 없으면 JSON 예외를 던진다") {
+                val body = confirmBody.replace("\"schemaVersion\":1,", "")
+
+                shouldThrow<JacksonException> { listener.on(recordOf(body), acknowledgment) }
+            }
+
             it("data가 없으면 JSON 예외를 던진다") {
-                val body = """{"commandId":101,"type":"CONFIRM","orderId":55,"usageId":"a1_7"}"""
+                val body = """{"schemaVersion":1,"commandId":101,"type":"CONFIRM","orderId":55,"usageId":"a1_7"}"""
 
                 shouldThrow<JacksonException> { listener.on(recordOf(body), acknowledgment) }
             }

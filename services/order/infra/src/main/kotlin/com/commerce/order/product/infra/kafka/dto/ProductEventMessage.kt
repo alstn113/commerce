@@ -5,6 +5,7 @@ import com.commerce.order.product.infra.persistence.entity.ProductEventType
 import java.time.Instant
 
 data class ProductEventMessage(
+    val schemaVersion: Int = SCHEMA_VERSION,
     val type: ProductEventType,
     val eventId: String,
     val productId: Long,
@@ -13,6 +14,8 @@ data class ProductEventMessage(
     val data: ProductSnapshotMessage,
 ) {
     companion object {
+        const val SCHEMA_VERSION = 1
+
         fun of(eventId: String, event: ProductEvent, occurredAt: Instant): ProductEventMessage {
             return ProductEventMessage(
                 type = ProductEventType.of(event),

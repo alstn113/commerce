@@ -28,7 +28,7 @@ class OrderEventMessageTest :
             eventId: String = "00000000-0000-0000-0000-000000000001",
         ): OrderEventMessage {
             val json = """
-                {"eventId":"$eventId","type":"$type","orderId":7,"userId":1,
+                {"schemaVersion":1,"eventId":"$eventId","type":"$type","orderId":7,"userId":1,
                  "occurredAt":"2026-11-26T00:00:00Z","data":$data}
             """
             return jsonMapper.readValue(json, OrderEventMessage::class.java)
@@ -85,6 +85,27 @@ class OrderEventMessageTest :
                 fixture("legacy/ORDER_PARTIALLY_CANCELED").toCommand().detail shouldBe
                     OrderEventDetail.PartiallyCanceled(5_000)
                 fixture("legacy/ORDER_CANCELED").toCommand().detail shouldBe OrderEventDetail.Canceled(17_000)
+            }
+        }
+
+        describe("스키마 버전") {
+            it("지원하지 않는 버전의 사건은 알 수 없는 종류와 상관없이 거절한다") {
+                val json = """
+                    {"schemaVersion":2,"eventId":"e-1","type":"ORDER_EXPIRED","orderId":7,"userId":1,
+                     "occurredAt":"2026-11-26T00:00:00Z","data":{}}
+                """
+
+                shouldThrow<InvalidOrderEventMessageException> {
+                    jsonMapper.readValue(json, OrderEventMessage::class.java).toCommand()
+                }
+            }
+            it("버전이 없는 사건은 읽지 못한다") {
+                val json = """
+                    {"eventId":"e-1","type":"ORDER_EXPIRED","orderId":7,"userId":1,
+                     "occurredAt":"2026-11-26T00:00:00Z","data":{}}
+                """
+
+                shouldThrow<JacksonException> { jsonMapper.readValue(json, OrderEventMessage::class.java) }
             }
         }
 

@@ -7,6 +7,7 @@ import com.fasterxml.jackson.annotation.JsonInclude
 
 @JsonInclude(JsonInclude.Include.NON_NULL)
 data class UsageResultMessage(
+    val schemaVersion: Int = SCHEMA_VERSION,
     val commandId: Long,
     val orderId: Long,
     val usageId: String,
@@ -17,6 +18,8 @@ data class UsageResultMessage(
     val expiresAt: String?,
 ) {
     companion object {
+        const val SCHEMA_VERSION = 1
+
         fun from(command: PublishUsageResultCommand): UsageResultMessage {
             val result = command.result
             return UsageResultMessage(

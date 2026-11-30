@@ -92,7 +92,7 @@ class ProductIndexingIT : AbstractCatalogIntegrationTest() {
         val withExtraFields = ProductEvents
             .json(productId = 21, version = 2, price = 21_000)
             .replace("\"data\":{", "\"data\":{\"stock\":9,")
-            .replace("{\"type\"", "{\"extra\":\"ignored\",\"type\"")
+            .replace("{\"schemaVersion\"", "{\"extra\":\"ignored\",\"schemaVersion\"")
         ProductEvents.send(key = "21", value = withExtraFields)
         ProductEvents.sendEvent(productId = 22, version = 1, status = "ALIEN")
 
@@ -130,7 +130,7 @@ class ProductIndexingIT : AbstractCatalogIntegrationTest() {
     }
 
     @Test
-    fun `서명이 틀리거나 범위를 벗어나거나 읽을 수 없는 사건은 DLT로 가고 같은 배치의 정상 사건은 색인된다`() {
+    fun `서명이 틀리거나 범위를 벗어나거나 읽을 수 없거나 지원하지 않는 버전인 사건은 DLT로 가고 같은 배치의 정상 사건은 색인된다`() {
         TopicReader(ProductEventTopics.PRODUCT_EVENTS_DEAD_LETTER).use { deadLetters ->
             val tooHigh = 9_007_199_254_740_992L
             ProductEvents.send(
@@ -142,9 +142,10 @@ class ProductIndexingIT : AbstractCatalogIntegrationTest() {
             ProductEvents.send(key = "33", value = "{not-json")
             ProductEvents.send(key = "34", value = ProductEvents.json(productId = 34), signature = null)
             ProductEvents.send(key = "99", value = ProductEvents.json(productId = 35))
+            ProductEvents.send(key = "37", value = ProductEvents.json(productId = 37, schemaVersion = 2))
             ProductEvents.sendEvent(productId = 36, version = 1)
 
-            listOf("31", "32", "33", "34", "99").forEach { key ->
+            listOf("31", "32", "33", "34", "99", "37").forEach { key ->
                 deadLetters.recordsOf(key, 1) shouldHaveSize 1
             }
             eventually {

@@ -9,6 +9,7 @@ import java.time.Instant
 
 @JsonIgnoreProperties(ignoreUnknown = true)
 data class ProductEventMessage(
+    val schemaVersion: Int,
     val type: String,
     val eventId: String,
     val productId: Long,
@@ -17,6 +18,7 @@ data class ProductEventMessage(
     val data: Data,
 ) {
     fun toRecord(origin: ProductEventOrigin): ProductEventRecord {
+        requireSupportedSchemaVersion()
         if (type.isBlank() || eventId.isBlank() || eventId.length > EVENT_ID_MAX_LENGTH) {
             throw InvalidProductEventException("event type or id is outside the accepted shape")
         }
@@ -49,6 +51,12 @@ data class ProductEventMessage(
         )
     }
 
+    private fun requireSupportedSchemaVersion() {
+        if (schemaVersion != SUPPORTED_SCHEMA_VERSION) {
+            throw InvalidProductEventException("event schemaVersion is not supported")
+        }
+    }
+
     @JsonIgnoreProperties(ignoreUnknown = true)
     data class Data(
         val name: String,
@@ -58,6 +66,7 @@ data class ProductEventMessage(
     )
 
     companion object {
+        const val SUPPORTED_SCHEMA_VERSION = 1
         const val EVENT_ID_MAX_LENGTH = 36
         const val NAME_MAX_LENGTH = 100
         const val CATEGORY_MAX_LENGTH = 40

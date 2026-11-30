@@ -11,6 +11,7 @@ import java.time.Instant
 
 @JsonIgnoreProperties(ignoreUnknown = true)
 data class OrderSaleMessage(
+    val schemaVersion: Int,
     val eventId: String,
     val type: String,
     @JsonTypeInfo(
@@ -23,6 +24,9 @@ data class OrderSaleMessage(
     val data: Data?,
 ) {
     fun toCommand(): ApplyOrderEventCommand? {
+        if (schemaVersion != SUPPORTED_SCHEMA_VERSION) {
+            throw InvalidOrderSaleException("event $eventId schemaVersion $schemaVersion is not supported")
+        }
         val sale = data ?: return null
         if (eventId.isBlank() || eventId.length > EVENT_ID_MAX_LENGTH) {
             throw InvalidOrderSaleException("event id must be 1 to $EVENT_ID_MAX_LENGTH characters")
@@ -74,6 +78,7 @@ data class OrderSaleMessage(
     }
 
     companion object {
+        const val SUPPORTED_SCHEMA_VERSION = 1
         const val EVENT_ID_MAX_LENGTH = 36
         const val MAX_ITEMS = 500
         const val QUANTITY_MAX = 100_000L

@@ -93,6 +93,12 @@ class ProductEventMessageTest :
         }
 
         describe("거절하는 사건") {
+            it("지원하지 않는 schemaVersion이면 거절한다") {
+                shouldThrow<InvalidProductEventException> {
+                    recordOf(edited { node -> node.put("schemaVersion", 2) })
+                }
+            }
+
             it("version이 1 미만이거나 2의 53제곱을 넘으면 독 메시지다") {
                 listOf(0L, -1L, 9_007_199_254_740_992L).forEach { version ->
                     shouldThrow<InvalidProductEventException> {

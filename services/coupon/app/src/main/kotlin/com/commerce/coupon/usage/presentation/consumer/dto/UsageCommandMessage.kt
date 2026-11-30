@@ -14,12 +14,19 @@ import java.time.Instant
 
 @JsonIgnoreProperties(ignoreUnknown = true)
 data class UsageCommandMessage(
+    val schemaVersion: Int,
     val commandId: Long,
     val type: UsageCommandType,
     val orderId: Long,
     val usageId: String,
     val data: Data,
 ) {
+    init {
+        require(schemaVersion == SUPPORTED_SCHEMA_VERSION) {
+            "usage command schemaVersion $schemaVersion is not supported"
+        }
+    }
+
     fun toConfirmCommand(): ConfirmUsageCommand {
         return ConfirmUsageCommand(
             usageId = usageId,
@@ -64,4 +71,8 @@ data class UsageCommandMessage(
         val cancelCompletedAt: Instant? = null,
         val fault: CancelFault? = null,
     )
+
+    companion object {
+        const val SUPPORTED_SCHEMA_VERSION = 1
+    }
 }

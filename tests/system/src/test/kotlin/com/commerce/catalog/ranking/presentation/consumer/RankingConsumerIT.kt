@@ -96,6 +96,19 @@ class RankingConsumerIT : AbstractRankingTest() {
     }
 
     @Test
+    fun `지원하지 않는 schemaVersion의 사건은 DLT로 가고 점수는 변하지 않는다`() {
+        TopicReader(RankingKafkaConfig.ORDER_EVENTS_DEAD_LETTER_TOPIC).use { deadLetters ->
+            val future = objectMapper.readTree(checkNotNull(javaClass.getResource(PAID_FIXTURE)).readText())
+            (future as ObjectNode).put("schemaVersion", 2)
+            sendRaw(future.toString())
+
+            deadLetters.recordsOf(ORDER_KEY, 1) shouldHaveSize 1
+            awaitProcessed()
+            scores().minus(SENTINEL_PRODUCT) shouldBe emptyMap()
+        }
+    }
+
+    @Test
     fun `읽을 수 없는 본문은 재시도 없이 DLT로 간다`() {
         TopicReader(RankingKafkaConfig.ORDER_EVENTS_DEAD_LETTER_TOPIC).use { deadLetters ->
             sendRaw("{not-json")
@@ -152,9 +165,10 @@ class RankingConsumerIT : AbstractRankingTest() {
     }
 
     private fun awaitProcessed() {
-        val sentinel = """{"type":"ORDER_PAID","eventId":"${UUID.randomUUID()}","orderId":1,"userId":7,""" +
-            """"occurredAt":"${TestClock.instant()}","data":{"paidAmount":1,"discountAmount":0,""" +
-            """"paidAt":"${TestClock.instant()}","items":[{"productId":$SENTINEL_PRODUCT,"quantity":1}]}}"""
+        val sentinel =
+            """{"schemaVersion":1,"type":"ORDER_PAID","eventId":"${UUID.randomUUID()}","orderId":1,"userId":7,""" +
+                """"occurredAt":"${TestClock.instant()}","data":{"paidAmount":1,"discountAmount":0,""" +
+                """"paidAt":"${TestClock.instant()}","items":[{"productId":$SENTINEL_PRODUCT,"quantity":1}]}}"""
         val before = scores()[SENTINEL_PRODUCT] ?: 0L
         sendRaw(sentinel)
         eventually { scores()[SENTINEL_PRODUCT] shouldBe before + 1 }
@@ -172,6 +186,7 @@ class RankingConsumerIT : AbstractRankingTest() {
 
     companion object {
         private const val ORDER_KEY = "1"
+        private const val PAID_FIXTURE = "/contracts/order-events/v1/ORDER_PAID.json"
         private const val SENTINEL_PRODUCT = 999_999L
     }
 }

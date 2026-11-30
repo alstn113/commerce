@@ -1,1 +1,1 @@
-{"type":"ORDER_PARTIALLY_CANCELED","eventId":"00000000-0000-0000-0000-000000000000","orderId":1,"userId":7,"occurredAt":"2026-11-27T01:02:03.456Z","data":{"refundAmount":5000,"canceledUnits":2,"paidAt":"2026-11-27T01:02:03.456Z","items":[{"productId":101,"quantity":2}]}}
+{"schemaVersion":1,"type":"ORDER_PARTIALLY_CANCELED","eventId":"00000000-0000-0000-0000-000000000000","orderId":1,"userId":7,"occurredAt":"2026-11-27T01:02:03.456Z","data":{"refundAmount":5000,"canceledUnits":2,"paidAt":"2026-11-27T01:02:03.456Z","items":[{"productId":101,"quantity":2}]}}

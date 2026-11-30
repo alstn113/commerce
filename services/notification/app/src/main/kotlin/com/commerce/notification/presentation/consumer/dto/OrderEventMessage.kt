@@ -9,6 +9,7 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo
 import java.time.Instant
 
 data class OrderEventMessage(
+    val schemaVersion: Int,
     val eventId: String,
     val type: String,
     val orderId: Long,
@@ -24,6 +25,9 @@ data class OrderEventMessage(
     val data: Data?,
 ) {
     fun toCommand(): ReceiveOrderEventCommand {
+        if (schemaVersion != SUPPORTED_SCHEMA_VERSION) {
+            throw InvalidOrderEventMessageException("event $eventId schemaVersion $schemaVersion is not supported")
+        }
         if (eventId.length > EVENT_ID_MAX_LENGTH) {
             throw InvalidOrderEventMessageException("event id longer than $EVENT_ID_MAX_LENGTH")
         }
@@ -90,6 +94,7 @@ data class OrderEventMessage(
     }
 
     companion object {
+        const val SUPPORTED_SCHEMA_VERSION = 1
         const val EVENT_ID_MAX_LENGTH = 36
         const val TYPE_MAX_LENGTH = 40
     }

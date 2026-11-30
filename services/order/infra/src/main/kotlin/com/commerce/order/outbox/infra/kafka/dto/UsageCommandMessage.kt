@@ -8,6 +8,7 @@ import com.fasterxml.jackson.annotation.JsonInclude
 import java.time.Instant
 
 data class UsageCommandMessage(
+    val schemaVersion: Int = SCHEMA_VERSION,
     val commandId: Long,
     val type: CouponCommandType,
     val orderId: Long,
@@ -23,6 +24,8 @@ data class UsageCommandMessage(
     )
 
     companion object {
+        const val SCHEMA_VERSION = 1
+
         fun from(
             commandId: Long,
             orderId: Long,

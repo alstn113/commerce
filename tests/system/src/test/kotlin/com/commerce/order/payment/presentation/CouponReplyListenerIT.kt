@@ -189,6 +189,7 @@ class CouponReplyListenerIT : AbstractIntegrationTest() {
             "복원 결과가 아닌 outcome",
             "알 수 없는 kind",
             "알 수 없는 type",
+            "지원하지 않는 schemaVersion",
             "필수 필드 없음",
         ],
     )
@@ -203,6 +204,7 @@ class CouponReplyListenerIT : AbstractIntegrationTest() {
             "복원 결과가 아닌 outcome" -> node.put("outcome", "CONFIRMED")
             "알 수 없는 kind" -> node.put("kind", "MAYBE")
             "알 수 없는 type" -> node.put("type", "EXPIRE")
+            "지원하지 않는 schemaVersion" -> node.put("schemaVersion", 2)
             else -> node.remove("commandId")
         }
         val body = objectMapper.writeValueAsString(node)

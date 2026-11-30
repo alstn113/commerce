@@ -459,6 +459,7 @@ abstract class AbstractIntegrationTest {
     ): String {
         return jacksonObjectMapper().writeValueAsString(
             mapOf(
+                "schemaVersion" to 1,
                 "commandId" to commandId,
                 "orderId" to orderId,
                 "usageId" to usageId,

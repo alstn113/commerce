@@ -17,9 +17,10 @@ class OrderSaleMessageTest :
             type: String,
             data: String,
             eventId: String = "00000000-0000-0000-0000-000000000000",
+            schemaVersion: Int = 1,
         ): OrderSaleMessage {
             val json =
-                """{"type":"$type","eventId":"$eventId","orderId":1,"userId":7,""" +
+                """{"schemaVersion":$schemaVersion,"type":"$type","eventId":"$eventId","orderId":1,"userId":7,""" +
                     """"occurredAt":"2026-11-27T01:02:03.456Z","data":$data}"""
             return objectMapper.readValue(json, OrderSaleMessage::class.java)
         }
@@ -74,6 +75,15 @@ class OrderSaleMessageTest :
                     """{"paidAt":"2026-11-27T01:02:03Z","items":[{"productId":1,"quantity":-3}]}""",
                 ).forEach { data ->
                     shouldThrow<InvalidOrderSaleException> { messageOf("ORDER_PAID", data).toCommand() }
+                }
+            }
+
+            it("지원하지 않는 schemaVersion은 판매와 상관없는 사건이어도 거절한다") {
+                shouldThrow<InvalidOrderSaleException> {
+                    messageOf("ORDER_PAID", paidData, schemaVersion = 2).toCommand()
+                }
+                shouldThrow<InvalidOrderSaleException> {
+                    messageOf("ORDER_EXPIRED", "{}", schemaVersion = 2).toCommand()
                 }
             }
 

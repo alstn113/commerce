@@ -98,6 +98,8 @@ class UsageResultMessageTest :
                     fixture("CONFIRM-CONFIRMED").replace("\"DONE\"", "\"MAYBE\""),
                     fixture("CONFIRM-CONFIRMED").replace("\"CONFIRM\"", "\"EXPIRE\""),
                     fixture("CONFIRM-CONFIRMED").replace("\"commandId\":101,", ""),
+                    fixture("CONFIRM-CONFIRMED").replace("\"schemaVersion\":1,", ""),
+                    fixture("CONFIRM-CONFIRMED").replace("\"schemaVersion\":1", "\"schemaVersion\":2"),
                     "{깨진 JSON",
                 ).forEach { body -> shouldThrow<JacksonException> { replyOf(body) } }
             }

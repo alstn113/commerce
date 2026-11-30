@@ -53,8 +53,10 @@ object ProductEvents {
         status: String = "ON_SALE",
         type: String = "PRODUCT_UPDATED",
         occurredAt: Instant = Instant.now(),
+        schemaVersion: Int = 1,
     ): String {
         val node = objectMapper.createObjectNode()
+        node.put("schemaVersion", schemaVersion)
         node.put("type", type)
         node.put("eventId", UUID.randomUUID().toString())
         node.put("productId", productId)

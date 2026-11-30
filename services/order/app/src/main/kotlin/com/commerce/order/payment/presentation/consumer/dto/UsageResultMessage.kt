@@ -10,6 +10,7 @@ import java.time.Instant
 
 @JsonIgnoreProperties(ignoreUnknown = true)
 data class UsageResultMessage(
+    val schemaVersion: Int,
     val commandId: Long,
     val orderId: Long,
     val usageId: String,
@@ -19,6 +20,12 @@ data class UsageResultMessage(
     val compensationCouponId: Long? = null,
     val expiresAt: String? = null,
 ) {
+    init {
+        require(schemaVersion == SUPPORTED_SCHEMA_VERSION) {
+            "usage result schemaVersion $schemaVersion is not supported"
+        }
+    }
+
     fun toCommand(): ReceiveCouponReplyCommand {
         return ReceiveCouponReplyCommand(
             commandId = commandId,
@@ -58,5 +65,9 @@ data class UsageResultMessage(
             reason = outcome,
             detail = kind.name,
         )
+    }
+
+    companion object {
+        const val SUPPORTED_SCHEMA_VERSION = 1
     }
 }

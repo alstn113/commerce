@@ -5,7 +5,7 @@ info:
   description: |
     commerce 서비스 사이를 Kafka로 오가는 메시지의 계약입니다. 토픽 5개와 DLT 6개의 메시지 키·발행/소비 서비스(그룹)·서명 여부를 적었고, 서명하는 토픽은 `product-events`·`coupon-usage-commands`·`coupon-usage-results` 셋입니다.
 
-    본문 모양은 `schemas/<토픽>/v1/*.schema.json`이 정하고(폴더 `v1`이 버전, 선택 필드 추가만 호환 변경), 전달 순서에 기대지 않고 받는 쪽의 멱등 처리가 정확성을 지킵니다. 규칙의 원문은 `.claude/rules/architecture-messaging.md`입니다.
+    본문 모양은 `schemas/<토픽>/v1/*.schema.json`이 정하고(본문의 `schemaVersion`과 폴더 `v1`이 버전, 선택 필드 추가만 호환 변경, 모르는 버전은 DLT), 전달 순서에 기대지 않고 받는 쪽의 멱등 처리가 정확성을 지킵니다. 규칙의 원문은 `.claude/rules/architecture-messaging.md`입니다.
 defaultContentType: application/json
 
 channels:

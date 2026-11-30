@@ -402,19 +402,30 @@ class UsageCommandListenerIT : AbstractIntegrationTest() {
                 Arguments.argumentSet("깨진 JSON", "{깨진 JSON"),
                 Arguments.argumentSet(
                     "알 수 없는 type",
-                    """{"commandId":101,"type":"EXPIRE","orderId":55,"usageId":"a_1","data":{}}""",
+                    """{"schemaVersion":1,"commandId":101,"type":"EXPIRE","orderId":55,"usageId":"a_1","data":{}}""",
                 ),
                 Arguments.argumentSet(
                     "data 없음",
-                    """{"commandId":101,"type":"CONFIRM","orderId":55,"usageId":"a_1"}""",
+                    """{"schemaVersion":1,"commandId":101,"type":"CONFIRM","orderId":55,"usageId":"a_1"}""",
                 ),
                 Arguments.argumentSet(
                     "type에 필요한 data 값 없음",
-                    """{"commandId":101,"type":"RESTORE","orderId":55,"usageId":"a_1","data":{"fault":"SELLER"}}""",
+                    """{"schemaVersion":1,"commandId":101,"type":"RESTORE","orderId":55,"usageId":"a_1",""" +
+                        """"data":{"fault":"SELLER"}}""",
                 ),
                 Arguments.argumentSet(
                     "필수 필드 없음",
-                    """{"type":"CONFIRM","orderId":55,"usageId":"a_1","data":{"discountAmount":3000}}""",
+                    """{"schemaVersion":1,"type":"CONFIRM","orderId":55,"usageId":"a_1","data":{"discountAmount":3000}}""",
+                ),
+                Arguments.argumentSet(
+                    "지원하지 않는 schemaVersion",
+                    """{"schemaVersion":2,"commandId":101,"type":"CONFIRM","orderId":55,"usageId":"a_1",""" +
+                        """"data":{"discountAmount":3000}}""",
+                ),
+                Arguments.argumentSet(
+                    "schemaVersion 없음",
+                    """{"commandId":101,"type":"CONFIRM","orderId":55,"usageId":"a_1",""" +
+                        """"data":{"discountAmount":3000}}""",
                 ),
             )
         }
