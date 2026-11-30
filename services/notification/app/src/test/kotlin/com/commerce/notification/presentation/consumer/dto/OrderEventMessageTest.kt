@@ -17,7 +17,7 @@ class OrderEventMessageTest :
             .first { directory -> File(directory, "settings.gradle.kts").exists() }
 
         fun fixture(name: String): OrderEventMessage {
-            val json = File(rootDirectory, "tests/system/src/test/resources/contracts/order-events/v1/$name.json")
+            val json = File(rootDirectory, "tests/support/src/main/resources/contracts/order-events/v1/$name.json")
                 .readText()
             return jsonMapper.readValue(json, OrderEventMessage::class.java)
         }

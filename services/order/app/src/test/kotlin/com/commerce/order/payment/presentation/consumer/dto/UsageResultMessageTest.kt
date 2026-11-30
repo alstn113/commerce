@@ -18,7 +18,7 @@ class UsageResultMessageTest :
         val objectMapper = jacksonObjectMapper()
 
         fun fixture(name: String): String {
-            return File(rootDirectory, "tests/system/src/test/resources/contracts/coupon-usage-results/v1/$name.json")
+            return File(rootDirectory, "tests/support/src/main/resources/contracts/coupon-usage-results/v1/$name.json")
                 .readText()
         }
 

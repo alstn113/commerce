@@ -1,18 +1,21 @@
 package com.commerce.support
 
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.node.ObjectNode
 import tools.jackson.module.kotlin.jacksonObjectMapper
-import java.io.File
 
 object Contracts {
-    // 왜: fixture를 tests/support 자원으로 옮기기 전까지(다른 서비스 시험이 경로로 읽음) 이 한 곳에서만 위치를 안다
-    private val directory: File = generateSequence(File("").absoluteFile) { current -> current.parentFile }
-        .first { current -> File(current, "settings.gradle.kts").exists() }
-        .resolve("tests/system/src/test/resources/contracts")
-
     fun fixture(path: String): String {
-        return File(directory, path).readText()
+        val resource = checkNotNull(Contracts::class.java.getResource("/contracts/$path")) { "fixture가 없습니다: $path" }
+        return resource.readText()
+    }
+
+    // 왜: 토픽 폴더 아래(legacy 포함)의 fixture를 jar 안에서도 찾아 `<토픽>/v1/…` 상대 경로로 돌려줌
+    fun fixturePaths(topic: String): List<String> {
+        return PathMatchingResourcePatternResolver()
+            .getResources("classpath*:contracts/$topic/**/*.json")
+            .map { resource -> resource.url.toString().substringAfter("/contracts/") }
     }
 
     // 왜: 생산자가 나중에 필드를 더해도 소비자가 읽어야 하므로 모든 객체에 모르는 필드를 얹어 소비자 모델이 열려 있는지 봄

@@ -22,7 +22,7 @@ class IssueRequestMessageTest :
                 )
                 val fixture = File(
                     rootDirectory,
-                    "tests/system/src/test/resources/contracts/coupon-issue-requests/v1/ISSUE_REQUEST.json",
+                    "tests/support/src/main/resources/contracts/coupon-issue-requests/v1/ISSUE_REQUEST.json",
                 ).readText()
 
                 val written = objectMapper.writeValueAsString(IssueRequestMessage.from(command))

@@ -11,11 +11,11 @@ class HmacMessageSignerTest :
         val rootDirectory = generateSequence(File("").absoluteFile) { directory -> directory.parentFile }
             .first { directory -> File(directory, "settings.gradle.kts").exists() }
         val vector = jacksonObjectMapper().readTree(
-            File(rootDirectory, "tests/system/src/test/resources/contracts/usage-signature/v1/vector.json"),
+            File(rootDirectory, "tests/support/src/main/resources/contracts/usage-signature/v1/vector.json"),
         )
         val signer = HmacMessageSigner(vector["secret"].asString())
         val productVector = jacksonObjectMapper().readTree(
-            File(rootDirectory, "tests/system/src/test/resources/contracts/product-events/v1/signature-vector.json"),
+            File(rootDirectory, "tests/support/src/main/resources/contracts/product-events/v1/signature-vector.json"),
         )
 
         describe("메시지 서명") {

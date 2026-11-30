@@ -21,18 +21,10 @@ dependencies {
     testImplementation(project(":tests:support"))
     testImplementation(catalog.library("spring-boot-starter-test"))
     testImplementation(catalog.library("spring-boot-starter-webmvc"))
-    testImplementation(catalog.library("spring-boot-starter-jdbc"))
-    testImplementation(catalog.library("spring-boot-starter-data-jpa"))
     testImplementation(catalog.library("spring-boot-starter-kafka"))
-    testImplementation(catalog.library("spring-boot-starter-data-redis"))
     testImplementation(catalog.library("jackson-module-kotlin"))
     testImplementation(catalog.library("archunit"))
     testImplementation(catalog.library("spring-security-oauth2-jose"))
-    testImplementation(catalog.library("resilience4j-spring-boot4"))
-    testImplementation(catalog.library("micrometer-registry-prometheus"))
-    testImplementation(catalog.library("testcontainers-mysql"))
-    testImplementation(catalog.library("testcontainers-kafka"))
-    testImplementation(catalog.library("opensearch-java"))
     testImplementation(catalog.library("json-schema-validator"))
 }
 

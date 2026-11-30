@@ -2,7 +2,7 @@ package com.commerce.order.outbox.infra
 
 import com.commerce.coupon.usage.presentation.consumer.UsageCommandListener
 import com.commerce.order.payment.presentation.consumer.CouponReplyListener
-import com.commerce.system.support.MessageSignature
+import com.commerce.support.MessageSignature
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import org.springframework.kafka.annotation.KafkaListener

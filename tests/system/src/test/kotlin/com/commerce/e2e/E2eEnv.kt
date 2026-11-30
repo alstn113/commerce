@@ -164,7 +164,7 @@ object E2eEnv {
         vararg arguments: String,
         name: String = service,
     ): ServiceProcess {
-        val config = File("src/test/resources/$service-test.yml").absolutePath
+        val config = File("src/test/resources/e2e/$service-test.yml").absolutePath
         return ServiceProcess(
             name = name,
             jar = jarOf(service),

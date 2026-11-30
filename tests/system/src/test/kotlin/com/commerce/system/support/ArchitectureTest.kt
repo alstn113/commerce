@@ -392,12 +392,7 @@ private val ROLE_SERVICES = listOf("order", "coupon", "catalog")
 
 private val ORDER_DOMAIN_DIRECTION = listOf("reconciliation", "cancel", "payment", "ordering", "outbox")
 
-private val POLLING_HELPERS =
-    mapOf(
-        "com.commerce.system.support.PollAssertionKt" to setOf("pollAssertion"),
-        "com.commerce.system.support.AbstractIntegrationTest" to setOf("consistently"),
-        "com.commerce.system.support.Env" to setOf("awaitAssignedPartitions"),
-    )
+private val POLLING_HELPERS = emptyMap<String, Set<String>>()
 
 private val CURRENT_TIME_CALL =
     DescribedPredicate.describe<JavaMethodCall>("현재 시각 직접 호출") { call ->

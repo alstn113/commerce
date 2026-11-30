@@ -32,7 +32,7 @@
 ./gradlew spotlessCheck detekt test e2eTest   # JDK 25 툴체인
 ```
 
-Docker가 켜져 있어야 합니다(Testcontainers MySQL 8.4, Kafka 4.1, Valkey 9.0 세 개(쿠폰용·랭킹용·전시용), OpenSearch 3.9). 이미지와 정확한 패치 태그는 `tests/images.properties` 한 곳에 있고 시험과 `tests/load` 스크립트가 같이 읽습니다(AWS 관리형 서비스가 지원하는 버전에 맞춤). OpenSearch는 nori 플러그인을 넣은 이미지를 처음 한 번 빌드하므로 인터넷이 필요합니다. 단위 테스트는 각 모듈에, 서비스를 같은 JVM에 각자 포트로 띄우는 통합·API·인수·경계 규칙 테스트는 `tests/system`에 있습니다.
+Docker가 켜져 있어야 합니다(Testcontainers MySQL 8.4, Kafka 4.1, Valkey 9.0 세 개(쿠폰용·랭킹용·전시용), OpenSearch 3.9). 이미지와 정확한 패치 태그는 `tests/images.properties` 한 곳에 있고 시험과 `tests/load` 스크립트가 같이 읽습니다(AWS 관리형 서비스가 지원하는 버전에 맞춤). OpenSearch는 nori 플러그인을 넣은 이미지를 처음 한 번 빌드하므로 인터넷이 필요합니다. 단위·통합·API 테스트는 각 서비스 모듈의 `src/test`에(앱 하나를 Testcontainers 위에 띄움), 서비스 jar를 모두 별도 프로세스로 띄우는 e2e와 경계 규칙 테스트는 `tests/system`에 있습니다.
 
 이전 Flyway 이력이 있는 로컬 DB는 데이터를 보존하고, 통합한 `V1__init.sql`로 초기화할 빈 로컬 DB에 연결합니다. 내 주문 목록(`GET /api/v1/orders`)이 `orders`·`order_items`에 컬럼을 더하느라 `V1__init.sql`이 다시 바뀌었으므로(Flyway 체크섬이 달라짐) 그 전에 만든 로컬 DB에는 붙지 않습니다. 기존 DB를 보존한 채 api·worker를 새 스키마의 빈 DB로 함께 옮깁니다.
 
@@ -80,7 +80,7 @@ services/user/ core · infra(JPA·BCrypt·JWT 서명) · app(가입·로그인·
 services/catalog/ core(search·indexing·ranking) · infra(OpenSearch·Redis·Kafka·order HTTP 클라이언트) · app(검색·인기 API, 색인·랭킹 소비자와 스케줄러, catalog-service.jar, 포트 8084)
 services/display/ core(exhibition·viewing) · infra(JPA·Redis·Caffeine·order HTTP 클라이언트) · app(전시 관리 API·고객 조회 API, display-service.jar, 포트 8085)
 services/gateway/ app(Spring Cloud Gateway WebFlux: 바깥 API 라우팅·Redis 요청 제한, gateway-service.jar, 포트 8000)
-tests/system/  통합·API·인수 테스트, LayerRuleTest
+tests/system/  e2e(서비스 jar 프로세스), 경계 규칙(LayerRuleTest·ArchitectureTest·CodeRuleTest), 계약 시험
 infra/monitoring/   Prometheus 규칙(SLO·알림)·Grafana 대시보드·compose, 실행과 화면 읽는 법은 infra/monitoring/README.md
 tests/load/    k6 측정 스크립트, 폴더별: checkout/(결제 흐름 run.sh·ab.sh) checks/(가벼운 확인 여섯 가지) search/(검색) popular/(인기) display/(전시 display.sh). 파일 지도와 결과는 tests/load/README.md
 ```
@@ -138,7 +138,7 @@ java -jar gateway-service.jar   # 업스트림은 spring.cloud.discovery.client.
 | `services/display/core/.../exhibition/application/ReplaceExhibitionService.kt`, `PublishExhibitionService.kt`, `WithdrawExhibitionService.kt` | 지면 행 조건부 UPDATE로 직렬화되는 편집 쓰기 계약(expectedVersion, 노출 축소 때 `min_serve_version` 올림, 트랜잭션 밖 공개 검사) |
 | `services/display/core/.../viewing/application/GetExhibitionService.kt`, `AssembleExhibitionHandler.kt`, `AssemblyLaneHandler.kt` | 머리 판정(fail-closed)·카드 제공 기한·floor, 인스턴스당 전용 스레드 하나의 단일 비행 조립과 실패 쉼 |
 | `services/display/infra/.../viewing/infra/head/LocalCachedExhibitionHeadAdapter.kt`, `.../redis/RedisExhibitionSnapshotStore.kt`, `services/display/infra/src/main/resources/lua/display/save-exhibition.lua` | 지면 머리 로컬 캐시(1.5초 갱신·2.5초 만료), Redis 카드 값과 Lua 게시 |
-| `tests/system/...` | 통합·API·인수 테스트, 경계 규칙(LayerRuleTest) |
+| `tests/system/...` | e2e(서비스 jar 프로세스), 경계 규칙(LayerRuleTest), 메시지·소스 계약 시험 |
 | `infra/monitoring/`, `tests/load/` | SLO·알림·대시보드, k6 측정과 결과 |
 
 주문 서비스의 대사·만료·보류 취소·사건 정리 배치는 MySQL `GET_LOCK`으로 한 인스턴스에서 실행합니다. 릴레이는 여러 인스턴스가 임대로 작업을 나눕니다.

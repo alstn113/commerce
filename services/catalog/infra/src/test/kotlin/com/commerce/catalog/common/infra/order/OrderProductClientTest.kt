@@ -19,7 +19,7 @@ class OrderProductClientTest :
             .first { directory -> File(directory, "settings.gradle.kts").exists() }
 
         fun fixture(name: String): String {
-            return File(rootDirectory, "tests/system/src/test/resources/contracts/order-internal-products/v1/$name")
+            return File(rootDirectory, "tests/support/src/main/resources/contracts/order-internal-products/v1/$name")
                 .readText()
         }
 

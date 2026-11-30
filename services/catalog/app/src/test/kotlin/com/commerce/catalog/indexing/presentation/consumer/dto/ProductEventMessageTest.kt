@@ -21,7 +21,7 @@ class ProductEventMessageTest :
             val directory = if (legacy) "legacy/" else ""
             return File(
                 rootDirectory,
-                "tests/system/src/test/resources/contracts/product-events/v1/$directory$type.json",
+                "tests/support/src/main/resources/contracts/product-events/v1/$directory$type.json",
             ).readText()
         }
 

@@ -16,7 +16,7 @@ class OrderClientTest :
             .first { directory -> File(directory, "settings.gradle.kts").exists() }
         val lookupFixture = File(
             rootDirectory,
-            "tests/system/src/test/resources/contracts/order-internal-products/v1/lookup-response.json",
+            "tests/support/src/main/resources/contracts/order-internal-products/v1/lookup-response.json",
         ).readText()
         val queries = CopyOnWriteArrayList<String>()
         val tokens = CopyOnWriteArrayList<String?>()

@@ -16,6 +16,7 @@ import com.commerce.order.outbox.application.MessageSigner
 import com.commerce.order.outbox.infra.kafka.ORDER_EVENTS_TOPIC
 import com.commerce.order.outbox.infra.kafka.USAGE_COMMANDS_TOPIC
 import com.commerce.order.product.infra.kafka.PRODUCT_EVENTS_TOPIC
+import com.commerce.support.Contracts
 import com.networknt.schema.InputFormat
 import com.networknt.schema.SchemaLocation
 import com.networknt.schema.SchemaRegistry
@@ -32,8 +33,6 @@ import tools.jackson.databind.node.ObjectNode
 import tools.jackson.dataformat.yaml.YAMLMapper
 import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.io.File
-import java.nio.file.Files
-import java.nio.file.Path
 import java.time.Instant
 import kotlin.io.path.name
 
@@ -184,18 +183,10 @@ class MessageSchemaContractTest {
         }
 
         private fun fixtureNames(): List<String> {
-            val root = Path.of(checkNotNull(MessageSchemaContractTest::class.java.getResource("/contracts")).toURI())
-            return TOPICS.flatMap { topic ->
-                Files.walk(root.resolve(topic)).use { paths ->
-                    paths
-                        .filter { path ->
-                            Files.isRegularFile(path) && path.name.endsWith(".json") &&
-                                !path.name.contains("vector")
-                        }
-                        .map { path -> root.relativize(path).toString() }
-                        .toList()
-                }
-            }.sorted()
+            return TOPICS
+                .flatMap { topic -> Contracts.fixturePaths(topic) }
+                .filter { path -> path.endsWith(".json") && !path.substringAfterLast('/').contains("vector") }
+                .sorted()
         }
 
         private fun fixtureJson(fixture: String): JsonNode {
