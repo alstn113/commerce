@@ -62,10 +62,6 @@
             "enum": [ "TIMEOUT", "ERROR", "CIRCUIT_OPEN", "INDEX_MISSING", "CONTINUATION" ],
             "type": [ "string", "null" ]
           },
-          "indexLagSeconds": {
-            "format": "int64",
-            "type": [ "integer", "null" ]
-          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/SearchedProductResponse"

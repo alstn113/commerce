@@ -19,9 +19,6 @@ import java.util.concurrent.atomic.AtomicInteger
 
 class OpenSearchIndexFreshnessAdapterTest :
     DescribeSpec({
-        val requests = AtomicInteger()
-        val entered = CountDownLatch(1)
-        val release = CountDownLatch(1)
         val body =
             """
             {"took":1,"timed_out":false,"_shards":{"total":1,"successful":1,"skipped":0,"failed":0},
@@ -43,12 +40,7 @@ class OpenSearchIndexFreshnessAdapterTest :
                     newValue = """"timed_out":true""",
                 )
 
-                else -> {
-                    requests.incrementAndGet()
-                    entered.countDown()
-                    release.await(30, TimeUnit.SECONDS)
-                    body
-                }
+                else -> body
             }.toByteArray(Charsets.UTF_8)
             exchange.requestBody.use { stream -> stream.readAllBytes() }
             exchange.responseHeaders.add("Content-Type", "application/json; charset=UTF-8")
@@ -60,7 +52,6 @@ class OpenSearchIndexFreshnessAdapterTest :
         val uri = "http://localhost:${server.address.port}"
 
         afterSpec {
-            release.countDown()
             server.stop(0)
             serverExecutor.shutdownNow()
         }
@@ -86,7 +77,7 @@ class OpenSearchIndexFreshnessAdapterTest :
                 }
             }
 
-            it("캐시가 만료된 순간 동시에 불러도 갱신 요청은 한 번만 나가고 나머지는 기다리지 않는다") {
+            it("검색 응답의 최댓값을 마지막으로 색인한 사건 시각으로 읽는다") {
                 val client = OpenSearchClient(
                     ApacheHttpClient5TransportBuilder
                         .builder(HttpHost.create(uri))
@@ -94,30 +85,8 @@ class OpenSearchIndexFreshnessAdapterTest :
                         .build(),
                 )
                 val adapter = OpenSearchIndexFreshnessAdapter(client, OpenSearchProperties(uri = uri))
-                val callers = 8
-                val start = CountDownLatch(1)
-                val followersDone = CountDownLatch(callers - 1)
-                val pool = Executors.newFixedThreadPool(callers)
 
-                val answers = (1..callers).map {
-                    pool.submit<Instant?> {
-                        start.await()
-                        val answer = adapter.lastIndexedOccurredAt()
-                        followersDone.countDown()
-                        answer
-                    }
-                }
-                start.countDown()
-                entered.await(10, TimeUnit.SECONDS) shouldBe true
-                followersDone.await(10, TimeUnit.SECONDS) shouldBe true
-
-                requests.get() shouldBe 1
-                release.countDown()
-                answers.mapNotNull { answer -> answer.get(10, TimeUnit.SECONDS) } shouldBe
-                    listOf(Instant.ofEpochMilli(1_700_000_000_000))
                 adapter.lastIndexedOccurredAt() shouldBe Instant.ofEpochMilli(1_700_000_000_000)
-                requests.get() shouldBe 1
-                pool.shutdown()
             }
         }
     })

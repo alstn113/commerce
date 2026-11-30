@@ -79,20 +79,13 @@ class SearchProductsServiceTest :
             val productSearcher = mockk<ProductSearcher>()
             val productConfirmer = mockk<ProductConfirmer>()
             val productFallbackSearcher = mockk<ProductFallbackSearcher>()
-            val indexFreshnessReader = mockk<IndexFreshnessReader>()
             val service = SearchProductsService(
                 productSearcher = productSearcher,
                 productConfirmer = productConfirmer,
                 productFallbackSearcher = productFallbackSearcher,
-                indexFreshnessReader = indexFreshnessReader,
                 searchPolicy = searchPolicy,
                 searchCursorCodec = searchCursorCodec,
-                clock = Clock.fixed(now, ZoneOffset.UTC),
             )
-
-            init {
-                every { indexFreshnessReader.lastIndexedOccurredAt() } returns now.minusSeconds(7)
-            }
         }
 
         describe("검색 응답 재확인") {
@@ -116,7 +109,6 @@ class SearchProductsServiceTest :
                 result.items.single().soldOut shouldBe false
                 result.confirmation shouldBe SearchConfirmation.CONFIRMED
                 result.source shouldBe SearchSource.SEARCH
-                result.indexLagSeconds shouldBe 7
             }
 
             it("DB 가격이 요청한 가격 범위를 벗어나면 색인 가격이 범위 안이어도 뺀다") {
@@ -212,7 +204,6 @@ class SearchProductsServiceTest :
                 result.fallbackReason shouldBe FallbackReason.TIMEOUT
                 result.appliedSort shouldBe SearchSort.NEWEST
                 result.items.single().verified shouldBe true
-                result.indexLagSeconds shouldBe null
                 val cursor = searchCursorCodec.decode(
                     checkNotNull(result.nextCursor),
                     searchCursorCodec.hashOf(query()),

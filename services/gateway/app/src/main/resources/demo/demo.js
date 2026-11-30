@@ -356,7 +356,7 @@ const actions = {
     const keyword = encodeURIComponent($('keyword').value);
     const result = await api('GET', `/api/v1/catalog/search?keyword=${keyword}&size=10`, undefined, { token: null, who: '손님' });
     const json = result.json || {};
-    show('search-out', `${brief(result)} · ${json.items?.length ?? 0}건 · ${json.source ?? ''} · 색인 지연 ${json.indexLagSeconds ?? '-'}초`);
+    show('search-out', `${brief(result)} · ${json.items?.length ?? 0}건 · ${json.source ?? ''}`);
     checkWatch('search', result);
   },
   searchLoop: (button) => toggleLoop('searchLoop', button, actions.search, 1000),

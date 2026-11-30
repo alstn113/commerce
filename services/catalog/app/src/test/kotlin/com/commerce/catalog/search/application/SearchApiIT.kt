@@ -151,19 +151,6 @@ class SearchApiIT : CatalogIntegrationTest() {
     }
 
     @Test
-    fun `색인한 사건의 시각으로 색인 지연 초를 응답에 싣는다`() {
-        indexProducts(
-            ProductEvents.record(productId = 1, name = "삼성전자 노트북", occurredAt = TestClock.instant().minusSeconds(40)),
-        )
-        orderStub.put(StubProduct(productId = 1, name = "삼성전자 노트북"))
-
-        eventually(timeout = Duration.ofSeconds(15)) {
-            val lag = search("q=삼성전자")["indexLagSeconds"] as Number?
-            (lag != null && lag.toLong() in 40L..90L) shouldBe true
-        }
-    }
-
-    @Test
     fun `OpenSearch가 멈추면 DB 폴백으로 degraded 표시를 하고 복구되면 다시 검색으로 응답한다`() {
         val events = (1L..4L).map { id -> ProductEvents.record(productId = id, name = "삼성전자 노트북 $id") }
         indexProducts(*events.toTypedArray())

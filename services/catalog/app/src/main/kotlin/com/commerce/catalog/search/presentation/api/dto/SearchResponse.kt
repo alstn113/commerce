@@ -16,7 +16,6 @@ data class SearchResponse(
     val appliedSort: SearchSort,
     val fallbackReason: FallbackReason?,
     val notice: SearchNotice?,
-    val indexLagSeconds: Long?,
 ) {
     companion object {
         fun from(result: SearchProductsResult): SearchResponse {
@@ -29,7 +28,6 @@ data class SearchResponse(
                 appliedSort = result.appliedSort,
                 fallbackReason = result.fallbackReason,
                 notice = result.notice,
-                indexLagSeconds = result.indexLagSeconds,
             )
         }
     }

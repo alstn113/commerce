@@ -15,7 +15,6 @@ data class SearchProductsResult(
     val appliedSort: SearchSort,
     val fallbackReason: FallbackReason?,
     val notice: SearchNotice?,
-    val indexLagSeconds: Long?,
 ) {
     val degraded: Boolean
         get() {

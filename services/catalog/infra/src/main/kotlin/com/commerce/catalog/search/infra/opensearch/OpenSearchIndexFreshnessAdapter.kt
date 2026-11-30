@@ -11,10 +11,7 @@ import org.opensearch.client.transport.httpclient5.ApacheHttpClient5Options
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import java.io.IOException
-import java.time.Duration
 import java.time.Instant
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicReference
 
 @Component
 class OpenSearchIndexFreshnessAdapter(openSearchClient: OpenSearchClient, openSearchProperties: OpenSearchProperties) :
@@ -32,24 +29,8 @@ class OpenSearchIndexFreshnessAdapter(openSearchClient: OpenSearchClient, openSe
                     .build(),
             ).build(),
     )
-    private val cached = AtomicReference(CachedValue(expiresAtNanos = System.nanoTime(), value = null))
-    private val refreshing = AtomicBoolean(false)
 
     override fun lastIndexedOccurredAt(): Instant? {
-        val current = cached.get()
-        if (System.nanoTime() - current.expiresAtNanos < 0 || !refreshing.compareAndSet(false, true)) {
-            return current.value
-        }
-        try {
-            val value = read()
-            cached.set(CachedValue(expiresAtNanos = System.nanoTime() + CACHE_TTL.toNanos(), value = value))
-            return value
-        } finally {
-            refreshing.set(false)
-        }
-    }
-
-    private fun read(): Instant? {
         try {
             val response = searchClient.search(
                 { request ->
@@ -82,10 +63,7 @@ class OpenSearchIndexFreshnessAdapter(openSearchClient: OpenSearchClient, openSe
         }
     }
 
-    private class CachedValue(val expiresAtNanos: Long, val value: Instant?)
-
     companion object {
         private const val AGGREGATION_NAME = "lastOccurredAt"
-        private val CACHE_TTL: Duration = Duration.ofSeconds(5)
     }
 }

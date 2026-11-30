@@ -18,18 +18,14 @@ import com.commerce.catalog.search.domain.SearchSource
 import com.commerce.catalog.search.domain.SearchedProduct
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
-import java.time.Clock
-import java.time.Duration
 
 @Service
 class SearchProductsService(
     private val productSearcher: ProductSearcher,
     private val productConfirmer: ProductConfirmer,
     private val productFallbackSearcher: ProductFallbackSearcher,
-    private val indexFreshnessReader: IndexFreshnessReader,
     private val searchPolicy: SearchPolicy,
     private val searchCursorCodec: SearchCursorCodec,
-    private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -90,7 +86,6 @@ class SearchProductsService(
             appliedSort = criteria.sort,
             fallbackReason = null,
             notice = null,
-            indexLagSeconds = indexLagSeconds(),
         )
     }
 
@@ -216,7 +211,6 @@ class SearchProductsService(
             appliedSort = SearchSort.NEWEST,
             fallbackReason = reason,
             notice = notice,
-            indexLagSeconds = null,
         )
     }
 
@@ -229,11 +223,6 @@ class SearchProductsService(
             soldOut = false,
             verified = true,
         )
-    }
-
-    private fun indexLagSeconds(): Long? {
-        val lastIndexedAt = indexFreshnessReader.lastIndexedOccurredAt() ?: return null
-        return Duration.between(lastIndexedAt, clock.instant()).seconds.coerceAtLeast(0)
     }
 
     companion object {
