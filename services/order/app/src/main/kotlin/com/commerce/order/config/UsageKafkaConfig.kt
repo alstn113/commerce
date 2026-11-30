@@ -1,12 +1,9 @@
 package com.commerce.order.config
 
-import com.commerce.order.outbox.infra.kafka.USAGE_COMMANDS_TOPIC
-import org.apache.kafka.clients.admin.NewTopic
 import org.apache.kafka.common.TopicPartition
 import org.slf4j.LoggerFactory
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
-import org.springframework.kafka.config.TopicBuilder
 import org.springframework.kafka.core.KafkaTemplate
 import org.springframework.kafka.listener.DeadLetterPublishingRecoverer
 import org.springframework.kafka.listener.DefaultErrorHandler
@@ -17,20 +14,6 @@ import java.time.format.DateTimeParseException
 @Configuration
 class UsageKafkaConfig {
     private val deadLetterLog = LoggerFactory.getLogger("com.commerce.order.DeadLetter")
-
-    @Bean
-    fun usageCommandsTopic(): NewTopic {
-        return TopicBuilder.name(USAGE_COMMANDS_TOPIC).partitions(PARTITIONS).replicas(1).build()
-    }
-
-    @Bean
-    fun usageResultsDeadLetterTopic(): NewTopic {
-        return TopicBuilder
-            .name("$USAGE_RESULTS_TOPIC$DEAD_LETTER_SUFFIX")
-            .partitions(PARTITIONS)
-            .replicas(1)
-            .build()
-    }
 
     @Bean
     fun errorHandler(kafkaTemplate: KafkaTemplate<Any, Any>): DefaultErrorHandler {
@@ -66,7 +49,6 @@ class UsageKafkaConfig {
         const val USAGE_RESULTS_TOPIC = "coupon-usage-results"
         const val USAGE_RESULTS_GROUP = "order-coupon-results"
         const val DEAD_LETTER_SUFFIX = ".DLT"
-        private const val PARTITIONS = 3
         private const val ANY_PARTITION = -1
         private const val INITIAL_BACKOFF_MILLIS = 500L
         private const val BACKOFF_MULTIPLIER = 2.0

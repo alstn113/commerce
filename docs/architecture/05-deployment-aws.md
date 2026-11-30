@@ -91,7 +91,7 @@ ECS on Fargate를 고른 이유와 EKS 등과의 비교는 [ADR 0006](../adr/000
 |---|---|---|---|---|
 | 결제 PG | `FakeTossPayments`는 `local`·`test` 프로필에서만 빈이 만들어지고 실제 `TossPaymentsClient` 구현이 없습니다. | 다른 프로필이면 order가 기동하지 않을 것으로 보입니다 `[판단]`(기동해 보지 않음). 가짜 PG를 AWS에서도 쓸지 별도 프로필을 둘지 정하고 `OrderConfig`를 고칩니다. | 미확인 | 예 |
 | 헬스 체크·지표 | `/actuator/health`가 노출 목록(`include: prometheus`)에 없고 접근 기본값이 `none`, 관리 포트 기본값이 `-1`이라 ALB·ECS 헬스 체크 경로가 없어 보입니다(보안 설정은 `/actuator/health/**`를 열어 둠, 기동 안 해 봄). 지표는 인수(`--management.server.port`)로 켠 관리 포트에만 열리고(바인딩 주소는 local 프로필만 루프백) Alertmanager가 없습니다. | 헬스 경로와 수집 방식을 정합니다([모니터링](../../infra/monitoring/README.md)). **운영에서는 관리 포트가 수집기의 보안 그룹에서만 닿아야 합니다.** 앱에는 주소 검사가 없고 `prometheus` 하나만 노출하는 접근 설정만 남아 있어서, 보안 그룹이 열리면 지표가 그대로 보입니다. 수집기를 사이드카로 둘지 별도 수집기로 둘지, 알림 경로는 미정입니다. | AMP·AMG 서울 지원 확인(출처 12·13), 헬스 경로·수집 방식 미확인 | 예 |
-| Kafka(MSK) | `localhost:9092`, 인증·TLS 설정이 없고 토픽은 파티션 3·복제 수 1(`NewTopic` 선언)이라 브로커 2대여도 복제본이 없습니다(`acks=all`은 그대로). | MSK Provisioned(Kafka 4.1.x)가 기본값 `[판단]`이고 접속 주소·TLS·IAM 접근 제어([ADR 0008](../adr/0008-broker-auth-instead-of-message-signing.md): 서비스 역할마다 토픽 권한)를 더하며 복제 수를 올립니다. Serverless에서 멱등 프로듀서·`NewTopic` 자동 생성·소비 그룹이 되는지와 접속 인증 방식은 확인 못 했고 `UsageKafkaConfig` 등의 토픽 생성·소비 시험으로 확인합니다. | 지원 확인(출처 3·4), 동작 미확인 | 예 |
+| Kafka(MSK) | `localhost:9092`, 인증·TLS 설정이 없고 토픽은 `local`·`test` 프로필의 `KafkaTopicConfig`가 파티션 3·복제 수 1로 만들어 브로커 2대여도 복제본이 없습니다(`acks=all`은 그대로). | MSK Provisioned(Kafka 4.1.x)가 기본값 `[판단]`이고 접속 주소·TLS·IAM 접근 제어([ADR 0008](../adr/0008-broker-auth-instead-of-message-signing.md): 서비스 역할마다 토픽 권한)를 더합니다. 토픽은 앱이 아니라 IaC가 만들고 복제 수·보존은 아래 3.1 표를 따릅니다. Serverless에서 멱등 프로듀서·소비 그룹이 되는지와 접속 인증 방식은 확인 못 했고 소비 시험(`ProductIndexingIT` 등)으로 확인합니다. | 지원 확인(출처 3·4), 동작 미확인 | 예 |
 | 이미지·배포 정의 | 컨테이너 이미지 정의(Dockerfile)·CI·배포 정의가 없고 `./gradlew`·jar를 직접 실행합니다. | 이미지를 만들어 ECR에 올리고 ECS 서비스로 정의합니다(Dockerfile·CI 신설). | 미확인 | 예 |
 | 비밀·로그 | `local` 프로필 yml에만 DB `root`/`root`(환경변수 `<서비스>_DB_USERNAME`·`_PASSWORD`의 기본값)와 고정 서비스 토큰(`local-internal-service-token`)이 있고, 기본 설정은 DB 계정을 환경변수(`SPRING_DATASOURCE_USERNAME`·`_PASSWORD`)로 받으며, 앱은 환경변수·콘솔 로그만 씁니다. | Secrets Manager 값으로 덮어쓰고 콘솔 로그를 CloudWatch Logs로 보냅니다. ECS에서 비밀·로그를 어떻게 연결하는지 공식 문서를 열지 않았습니다. | 미확인 | 예 |
 | Aurora MySQL·스키마 변경 | 시험은 `mysql:8.4.13.1`이고 ngram FULLTEXT(`products.name`, `V1__init.sql`에 있어 Flyway가 기동 때 만남)·`GET_LOCK`·`REPEATABLE READ` 읽기 스냅샷에 기댑니다. 배포 전이라 `V1__init.sql`을 직접 고칩니다. | Aurora MySQL 8.4 호환 버전이 있고 클러스터 하나에 스키마 5개를 둡니다(격리가 약함). 세 기능이 Aurora에서 같은지는 확인 못 했고(`ProductReadSnapshotIT` 등을 Aurora에서 실행), 한 번 배포하면 Flyway 체크섬 때문에 `V2` 이상을 추가해야 합니다([규칙](../../.claude/rules/architecture.md#트랜잭션과-영속성)). | 지원 확인(출처 10), 동작 호환 미확인 | 예 |
@@ -100,6 +100,27 @@ ECS on Fargate를 고른 이유와 EKS 등과의 비교는 [ADR 0006](../adr/000
 | gateway·서비스 사이 주소 | gateway가 정적 목록(`simple` 디스커버리)으로 업스트림을 찾고 `jwk-set-uri`·`coupon-base-url`도 로컬 주소입니다. 요청 제한 키는 접속 주소(`KeyResolver`)입니다. | 내부 로드밸런서 주소로 바꾸고 JWKS는 TLS 위에서만 받습니다. ALB 뒤에서는 모든 클라이언트가 한 키로 뭉칩니다([알려진 한계](../../.claude/rules/architecture-edge.md#알려진-한계)). | Service Connect 지원 확인(출처 1), 내부 LB와 무엇이 맞는지 미확인 | 아니오 |
 | 인스턴스 시계(display) | 인스턴스 시계가 DB `NOW(6)`와 1초 넘게 어긋나면 503이던 검사를 걷었습니다. 어긋남은 `display_clock_offset_seconds` 게이지로만 봅니다. | 시계 동기화는 인프라 몫입니다. EC2는 Amazon Time Sync Service(링크 로컬 NTP)에 접근할 수 있지만 Fargate에서의 동작은 확인하지 못했습니다. 알림은 `abs(display_clock_offset_seconds)`가 기준을 넘는 상태가 이어지면 울리게 합니다(규칙은 아직 없음). 예약 공개 경계는 서버마다 시계 오차만큼 갈립니다. | 미확인 | 아니오 |
 | 환경·비용 | 프로필은 `local`·`test`뿐이라 dev·prod 분리 단위(계정·VPC·네임스페이스)가 없고, 요금표를 열지 않았습니다. | 환경은 하나만 두고 올렸다 내리는 안부터 갑니다. 시간당 과금 항목은 Fargate vCPU·메모리, MSK 브로커, NAT, Aurora, OpenSearch, ElastiCache 3개이고 견적은 AWS 요금 계산기로 냅니다. | 미확인 | 아니오 |
+
+### 3.1 Kafka 토픽: 운영은 IaC가 만들고 앱은 만들지 않음
+
+앱이 토픽을 만드는 `NewTopic`은 `order`·`coupon`·`catalog`·`notification`의 `KafkaTopicConfig`(`@Profile("local", "test")`) 한 곳씩에만 있고 단일 브로커용(파티션 3·복제 1)입니다. 운영 프로필에는 이 빈이 없어 앱이 뜰 때 토픽을 만들지 않고, 서비스 IAM 역할에도 `CreateTopic`을 주지 않습니다([ADR 0008](../adr/0008-broker-auth-instead-of-message-signing.md)). 아래 값은 IaC가 만들 때의 설계 초안이며 AWS에 올려 본 적이 없습니다.
+
+| 토픽 | 파티션 | 복제 수 | `min.insync.replicas` | 보존(`retention.ms`) | 근거 |
+|---|---|---|---|---|---|
+| `order-events` | 3 | 3 | 2 | 7일 | 파티션은 코드의 소비자 동시성 3과 맞춘 값(로컬에서 쓰는 값 그대로). 정본이 DB(outbox)라 Kafka 보존은 소비자가 멈췄다 돌아올 시간만 덮으면 되며 Kafka 기본값(7일)과 같음 `[판단]` |
+| `order-events.DLT`, `order-events.catalog-ranking.DLT` | 3 | 3 | 2 | 14일 | 사람이 원인을 확인하고 재투입할 시간 `[판단]` |
+| `product-events` | 3 | 3 | 2 | 7일 | 위와 같음 |
+| `product-events.DLT` | 3 | 3 | 2 | 14일 | 위와 같음 |
+| `coupon-usage-commands` | 3 | 3 | 2 | 7일 | 결과가 없으면 주문이 기한마다 같은 명령을 다시 발행하므로 길게 둘 필요 없음 |
+| `coupon-usage-commands.DLT` | 3 | 3 | 2 | 14일 | 위와 같음 |
+| `coupon-usage-results` | 3 | 3 | 2 | 7일 | 위와 같음 |
+| `coupon-usage-results.DLT` | 3 | 3 | 2 | 14일 | 위와 같음 |
+| `coupon-issue-requests` | 3 | 3 | 2 | 7일 | 접수 뒤 배치가 다시 발행함 |
+| `coupon-issue-requests.DLT` | 3 | 3 | 2 | 14일 | 위와 같음 |
+
+- **DLT 파티션 수는 원본 이상으로 둡니다.** Spring Kafka의 `DeadLetterPublishingRecoverer` 기본 동작은 원본과 같은 파티션 번호로 `<토픽>.DLT`에 보내므로 DLT가 더 적으면 발행이 실패합니다. 이 저장소의 recoverer는 파티션을 `-1`(아무 곳)로 지정해 지금은 이 규칙에 기대지 않지만, 기본 동작에 기대는 후속 변경이 깨지지 않게 같은 값으로 둡니다. 로컬 선언은 `KafkaTopicContractTest`가 지킵니다(IaC에는 같은 시험이 없음).
+- **복제 3·`min.insync.replicas` 2는 브로커가 3대 이상이어야 합니다.** 이 문서의 기본 배치(2 AZ, AZ당 1대)에서는 만들 수 없으므로 3 AZ로 올리거나, 2대로 둔다면 복제 2·`min.insync.replicas` 1로 낮추고 내구성이 줄어든다는 것을 받아들여야 합니다. 이 결정은 아직 하지 않았습니다.
+- 프로듀서는 `acks=all`이라 `min.insync.replicas` 2에서는 복제본 한 대가 내려가도 쓰기가 계속되고 두 대가 내려가면 쓰기가 실패합니다. outbox 릴레이는 실패한 발행을 다시 시도하므로 데이터는 잃지 않습니다.
 
 ## 4. 출처 — 모두 AWS 공식 문서
 

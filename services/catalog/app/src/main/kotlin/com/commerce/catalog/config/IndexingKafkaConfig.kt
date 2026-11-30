@@ -1,11 +1,8 @@
 package com.commerce.catalog.config
 
-import com.commerce.catalog.indexing.domain.ProductEventTopics
-import org.apache.kafka.clients.admin.NewTopic
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.kafka.config.ConcurrentKafkaListenerContainerFactory
-import org.springframework.kafka.config.TopicBuilder
 import org.springframework.kafka.core.ConsumerFactory
 import org.springframework.kafka.listener.ContainerProperties
 import org.springframework.kafka.listener.DefaultErrorHandler
@@ -13,15 +10,6 @@ import org.springframework.util.backoff.ExponentialBackOff
 
 @Configuration
 class IndexingKafkaConfig {
-    @Bean
-    fun productEventsDeadLetterTopic(): NewTopic {
-        return TopicBuilder
-            .name(ProductEventTopics.PRODUCT_EVENTS_DEAD_LETTER)
-            .partitions(DEAD_LETTER_PARTITIONS)
-            .replicas(1)
-            .build()
-    }
-
     @Bean
     fun indexingKafkaListenerContainerFactory(
         consumerFactory: ConsumerFactory<Any, Any>,
@@ -44,7 +32,6 @@ class IndexingKafkaConfig {
 
     companion object {
         const val INDEXING_CONTAINER_FACTORY = "indexingKafkaListenerContainerFactory"
-        private const val DEAD_LETTER_PARTITIONS = 3
         private const val SHUTDOWN_TIMEOUT_MILLIS = 30_000L
         private const val INITIAL_BACKOFF_MILLIS = 500L
         private const val BACKOFF_MULTIPLIER = 2.0

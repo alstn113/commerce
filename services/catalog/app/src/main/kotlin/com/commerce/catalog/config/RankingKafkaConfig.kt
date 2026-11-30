@@ -1,13 +1,11 @@
 package com.commerce.catalog.config
 
 import com.commerce.catalog.ranking.application.exception.InvalidOrderSaleException
-import org.apache.kafka.clients.admin.NewTopic
 import org.apache.kafka.common.TopicPartition
 import org.slf4j.LoggerFactory
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.kafka.config.ConcurrentKafkaListenerContainerFactory
-import org.springframework.kafka.config.TopicBuilder
 import org.springframework.kafka.core.ConsumerFactory
 import org.springframework.kafka.core.KafkaTemplate
 import org.springframework.kafka.listener.ContainerProperties
@@ -19,15 +17,6 @@ import tools.jackson.core.JacksonException
 @Configuration
 class RankingKafkaConfig {
     private val deadLetterLog = LoggerFactory.getLogger("com.commerce.catalog.ranking.DeadLetter")
-
-    @Bean
-    fun orderEventsRankingDeadLetterTopic(): NewTopic {
-        return TopicBuilder
-            .name(ORDER_EVENTS_DEAD_LETTER_TOPIC)
-            .partitions(DEAD_LETTER_PARTITIONS)
-            .replicas(1)
-            .build()
-    }
 
     @Bean
     fun rankingKafkaListenerContainerFactory(
@@ -75,7 +64,6 @@ class RankingKafkaConfig {
         const val ORDER_EVENTS_DEAD_LETTER_TOPIC = "order-events.catalog-ranking.DLT"
         const val RANKING_CONTAINER_FACTORY = "rankingKafkaListenerContainerFactory"
         private const val ANY_PARTITION = -1
-        private const val DEAD_LETTER_PARTITIONS = 3
         private const val INITIAL_BACKOFF_MILLIS = 500L
         private const val BACKOFF_MULTIPLIER = 2.0
         private const val MAX_BACKOFF_MILLIS = 30_000L

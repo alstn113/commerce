@@ -6,8 +6,10 @@ import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import org.springframework.kafka.annotation.KafkaListener
 import com.commerce.coupon.config.IssueRequestKafkaConfig as CouponKafkaConfig
+import com.commerce.coupon.config.KafkaTopicConfig as CouponTopicConfig
 import com.commerce.coupon.config.UsageKafkaConfig as CouponUsageKafkaConfig
 import com.commerce.coupon.usage.infra.kafka.USAGE_RESULTS_TOPIC as COUPON_RESULTS_TOPIC
+import com.commerce.order.config.KafkaTopicConfig as OrderTopicConfig
 import com.commerce.order.config.UsageKafkaConfig as OrderUsageKafkaConfig
 import com.commerce.order.outbox.infra.kafka.USAGE_COMMANDS_TOPIC as ORDER_COMMANDS_TOPIC
 
@@ -41,8 +43,8 @@ class UsageTopicContractTest :
 
             it("DLT 이름 규칙과 파티션 수는 양쪽이 선언한 것과 같다") {
                 OrderUsageKafkaConfig.DEAD_LETTER_SUFFIX shouldBe CouponKafkaConfig.DEAD_LETTER_SUFFIX
-                val orderConfig = OrderUsageKafkaConfig()
-                val couponConfig = CouponUsageKafkaConfig()
+                val orderConfig = OrderTopicConfig()
+                val couponConfig = CouponTopicConfig()
                 orderConfig.usageCommandsTopic().name() shouldBe couponConfig.usageCommandsTopic().name()
                 orderConfig.usageCommandsTopic().numPartitions() shouldBe
                     couponConfig.usageCommandsTopic().numPartitions()

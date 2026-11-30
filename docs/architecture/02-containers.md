@@ -85,7 +85,7 @@ flowchart LR
 
 ## 4. 토픽 — 5개, 소유는 발행하는 쪽
 
-토픽 소유 = 메시지 형식과 운영을 책임지는 쪽(발행하는 서비스)입니다. 모두 파티션 3(코드의 `NewTopic` 선언)이고 복제 수는 [05](05-deployment-aws.md)의 「로컬과 다른 점」에 있으며, 실패한 소비는 [DLT](README.md#2-용어--이-문서들에-자주-나오는-말) `<토픽>.DLT`로 갑니다(catalog 랭킹은 `order-events.catalog-ranking.DLT`). 키·소비 그룹의 정본 표는 루트 [README](../../README.md#서비스포트토픽)이고, 아래 표는 거기에 계약 파일 위치를 더한 것입니다.
+토픽 소유 = 메시지 형식과 운영을 책임지는 쪽(발행하는 서비스)입니다. 모두 파티션 3(로컬은 서비스별 `KafkaTopicConfig`, 운영은 IaC)이고 복제 수·보존은 [05](05-deployment-aws.md) 3.1에 있으며, 실패한 소비는 [DLT](README.md#2-용어--이-문서들에-자주-나오는-말) `<토픽>.DLT`로 갑니다(catalog 랭킹은 `order-events.catalog-ranking.DLT`). 키·소비 그룹의 정본 표는 루트 [README](../../README.md#서비스포트토픽)이고, 아래 표는 거기에 계약 파일 위치를 더한 것입니다.
 
 | 토픽 | 키 | 소유 → 소비(그룹) | 계약 fixture · 스키마 |
 |---|---|---|---|

@@ -5,17 +5,14 @@ import com.commerce.order.ordering.application.OrderListPolicy
 import com.commerce.order.ordering.application.ProductSalesPolicy
 import com.commerce.order.outbox.infra.coupon.CouponClient
 import com.commerce.order.outbox.infra.coupon.RestCouponClient
-import com.commerce.order.outbox.infra.kafka.ORDER_EVENTS_TOPIC
 import com.commerce.order.payment.infra.tosspayments.FakeTossPayments
 import com.commerce.order.product.application.ProductReadPolicy
 import com.zaxxer.hikari.HikariDataSource
-import org.apache.kafka.clients.admin.NewTopic
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.context.annotation.Profile
-import org.springframework.kafka.config.TopicBuilder
 import java.time.Clock
 
 @Configuration
@@ -96,18 +93,5 @@ class OrderConfig {
             clock = clock,
             latency = commerceProperties.fakePgLatency,
         )
-    }
-
-    @Bean
-    fun orderEventsTopic(): NewTopic {
-        return TopicBuilder
-            .name(ORDER_EVENTS_TOPIC)
-            .partitions(ORDER_EVENTS_PARTITIONS)
-            .replicas(1)
-            .build()
-    }
-
-    companion object {
-        const val ORDER_EVENTS_PARTITIONS = 3
     }
 }
