@@ -22,16 +22,11 @@ class SearchCursorCodecTest :
             size = 20,
             cursor = null,
         )
-        val fakeSigner = FakeCursorSigner("service-secret")
-        val codec = SearchCursorCodec(fakeSigner)
+        val codec = SearchCursorCodec()
         val hash = codec.hashOf(query)
 
         fun base64Of(text: String): String {
             return Base64.getUrlEncoder().withoutPadding().encodeToString(text.toByteArray(Charsets.UTF_8))
-        }
-
-        fun signed(payload: String): String {
-            return "${base64Of(payload)}.${fakeSigner.sign(payload)}"
         }
 
         describe("검색 커서") {
@@ -67,30 +62,21 @@ class SearchCursorCodecTest :
                 }
             }
 
-            it("서명하지 않았거나 다른 키로 서명했거나 내용을 바꾼 커서는 거절한다") {
+            it("커서는 서명 없는 base64url 한 덩어리이고 점이 붙은 옛 서명 모양은 읽지 않는다") {
                 val cursor = SearchCursor(source = SearchSource.SEARCH, queryHash = hash, primary = "1", productId = 5)
                 val issued = codec.encode(cursor)
-                val forgedSource = base64Of("DATABASE|$hash|1|5")
-                val otherKey = SearchCursorCodec(FakeCursorSigner("other-secret")).encode(cursor)
 
-                listOf(
-                    base64Of("DATABASE|$hash||5"),
-                    "$forgedSource.${issued.substringAfter('.')}",
-                    "${issued.substringBefore('.')}.",
-                    otherKey,
-                    "${issued.substringBefore('.')}.${issued.substringAfter('.')}.extra",
-                ).forEach { text ->
-                    shouldThrow<InvalidCursorException> { codec.decode(text, hash) }
-                }
+                issued shouldBe base64Of("SEARCH|$hash|1|5")
+                shouldThrow<InvalidCursorException> { codec.decode("$issued.signature", hash) }
             }
 
-            it("서명이 맞아도 모양이 틀리거나 읽을 수 없는 커서는 거절한다") {
+            it("모양이 틀리거나 읽을 수 없는 커서는 거절한다") {
                 listOf(
-                    "%%%.${fakeSigner.sign("%%%")}",
-                    signed("SEARCH|$hash|1"),
-                    signed("ELSEWHERE|$hash||1"),
-                    signed("SEARCH|$hash||0"),
-                    signed("SEARCH|$hash||abc"),
+                    "%%%",
+                    base64Of("SEARCH|$hash|1"),
+                    base64Of("ELSEWHERE|$hash||1"),
+                    base64Of("SEARCH|$hash||0"),
+                    base64Of("SEARCH|$hash||abc"),
                 ).forEach { text ->
                     shouldThrow<InvalidCursorException> { codec.decode(text, hash) }
                 }

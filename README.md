@@ -162,7 +162,7 @@ java -jar gateway-service.jar   # 업스트림은 spring.cloud.discovery.client.
 | `services/coupon/core/.../firstcome/application/EnterFirstComeService.kt`, `IssueFirstComeService.kt` | 선착순 접수와 최종 발급(한도 조건부 증가, 1인 1장) |
 | `services/notification/core/.../application/ReceiveOrderEventService.kt`, `DispatchNotificationsService.kt` | inbox 중복 제거와 임대 기반 발송·재시도 |
 | `services/notification/app/.../config/KafkaConsumerConfig.kt` | Kafka 오류 처리기·DLT |
-| `services/catalog/core/.../search/application/SearchProductsService.kt` | 색인 후보 → order 재확인(`verified`) → 응답, 가용성 오류에서만 DB 폴백, 서명 커서 |
+| `services/catalog/core/.../search/application/SearchProductsService.kt` | 색인 후보 → order 재확인(`verified`) → 응답, 가용성 오류에서만 DB 폴백, DB 커서는 검색이 안 될 때만 수락 |
 | `services/catalog/core/.../indexing/application/IndexProductEventsService.kt`, `ReindexProductsHandler.kt` | 사건 색인(상품별 최신 버전만)과 전체 재색인(소비 정지 → 새 인덱스 → 별칭 교체) |
 | `services/catalog/core/.../ranking/application/ApplyOrderEventService.kt`, `services/catalog/infra/src/main/resources/lua/catalog/ranking/apply.lua` | 결제·취소 사건을 시간 버킷에 멱등 반영(Lua) |
 | `services/catalog/core/.../ranking/application/PopularSnapshotRefreshHandler.kt`, `GetPopularProductsService.kt` | 인기 스냅샷의 논리 만료·단일 비행·서빙 상한 |

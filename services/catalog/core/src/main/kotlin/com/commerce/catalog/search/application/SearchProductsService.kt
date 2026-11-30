@@ -37,6 +37,7 @@ class SearchProductsService(
         val queryHash = searchCursorCodec.hashOf(query)
         val cursor = query.cursor?.let { text -> searchCursorCodec.decode(text, queryHash) }
         if (cursor?.source == SearchSource.DATABASE) {
+            requireSearchUnavailable(query)
             return fallback(query, cursor, FallbackReason.CONTINUATION, queryHash)
         }
         try {
@@ -55,13 +56,7 @@ class SearchProductsService(
         cursor: SearchCursor?,
         queryHash: String,
     ): SearchProductsResult {
-        val criteria = SearchCriteria(
-            keyword = query.keyword,
-            category = query.category,
-            minPrice = query.minPrice,
-            maxPrice = query.maxPrice,
-            sort = appliedSortOf(query),
-        )
+        val criteria = indexCriteriaOf(query)
         val limit = searchPolicy.candidatesFor(query.size)
         val candidates = productSearcher.search(criteria, cursor, limit)
         val snapshots = confirm(candidates)
@@ -96,6 +91,26 @@ class SearchProductsService(
             fallbackReason = null,
             notice = null,
             indexLagSeconds = indexLagSeconds(),
+        )
+    }
+
+    // 왜: 커서에 서명이 없어 DB 커서를 클라이언트가 만들 수 있으므로, 검색이 정말 안 될 때만 받아 order DB 부하를 못 만들게 함
+    private fun requireSearchUnavailable(query: SearchProductsQuery) {
+        try {
+            productSearcher.search(indexCriteriaOf(query), null, PROBE_LIMIT)
+        } catch (exception: ProductSearchUnavailableException) {
+            return
+        }
+        throw InvalidCursorException("a database cursor cannot be used while the search index is available")
+    }
+
+    private fun indexCriteriaOf(query: SearchProductsQuery): SearchCriteria {
+        return SearchCriteria(
+            keyword = query.keyword,
+            category = query.category,
+            minPrice = query.minPrice,
+            maxPrice = query.maxPrice,
+            sort = appliedSortOf(query),
         )
     }
 
@@ -219,5 +234,9 @@ class SearchProductsService(
     private fun indexLagSeconds(): Long? {
         val lastIndexedAt = indexFreshnessReader.lastIndexedOccurredAt() ?: return null
         return Duration.between(lastIndexedAt, clock.instant()).seconds.coerceAtLeast(0)
+    }
+
+    companion object {
+        private const val PROBE_LIMIT = 1
     }
 }

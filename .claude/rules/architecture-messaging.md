@@ -67,7 +67,7 @@ Kafka 전달 순서에 의존하지 않습니다. 수신 쪽에서 멱등 처리
 
 ## 검색·랭킹의 장애 대응
 
-- OpenSearch 장애(타임아웃·오류·서킷 `opensearch-search`·별칭 없음) 때만 order 내부 검색으로 DB 폴백하고 `source=DATABASE`를 표시합니다. 폴백도 불가하면 503입니다(`SearchApiIT`).
+- OpenSearch 장애(타임아웃·오류·서킷 `opensearch-search`·별칭 없음) 때만 order 내부 검색으로 DB 폴백하고 `source=DATABASE`를 표시합니다. 폴백도 불가하면 503입니다(`SearchApiIT`). 폴백 응답의 DB 커서는 서명하지 않으므로, DB 커서가 오면 검색을 한 번 시도해 정상이면 400 `INVALID_CURSOR`로 거절하고(클라이언트는 첫 페이지부터 다시), 검색 커서는 검색이 안 되면 거절합니다.
 - order 재확인이 불가하면 색인 후보를 `verified=false`로 돌려주고, 되면 DB의 가격·상태가 정답이라 판매 중이 아니거나 가격 범위 밖인 후보를 뺍니다. order·OpenSearch 호출은 종류마다 타임아웃·동시 실행 상한·서킷(값은 catalog의 `application.yml`)을 두고 넘으면 보내지 않습니다.
 - 전체 재색인(worker 한 대)은 소비 정지가 60초 안에 끝나지 않으면 시작하지 않고, 새 인덱스를 DB 스캔으로 채워 건수를 대조한 뒤 별칭을 한 요청으로 바꿉니다. 거절 항목이 있거나 스캔이 실패하면 새 인덱스를 지우고 옛 인덱스를 유지합니다. 별칭이 없으면(첫 배포) 사건 소비는 재시도로 기다리고 worker가 부트스트랩 재색인을 합니다(`ReindexProductsServiceIT`, `BootstrapReindexIT`).
 - 인기 스냅샷은 논리 만료(10초) 뒤 낡은 값을 주며 갱신은 단일 비행·분산 락으로 한 번만 합니다. 만든 지 60초(`hardTtl`)가 지났거나 없으면 DB로 대신 읽지 않고 503이고, Redis가 끊기면 마지막 정상 값을 `hardTtl`까지 로컬에서 줍니다(`PopularSnapshotHotKeyIT`, `PopularSnapshotRedisOutageIT`).

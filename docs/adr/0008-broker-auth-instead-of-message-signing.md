@@ -57,7 +57,7 @@ date: 2026-11-30
 
 ### 결과 (Consequences)
 
-- 좋은 점: 서명기·서명 시험·벡터·DLT의 「서명 오류」 분기가 사라지고(서비스 3곳), 서비스 토큰은 `/internal/**` 헤더와 catalog 검색 커서 서명에만 씁니다.
+- 좋은 점: 서명기·서명 시험·벡터·DLT의 「서명 오류」 분기가 사라지고(서비스 3곳), 서비스 토큰은 `/internal/**` 헤더에만 씁니다(검색 커서 서명도 같은 변경에서 걷었음).
 - 나쁜 점: 로컬·시험에서는 아무 프로세스나 토픽에 쓸 수 있습니다. 운영에서도 브로커 권한을 가진 역할이 새면 위조가 가능하고, 그 방어는 IAM 정책과 태스크 역할 분리뿐입니다. 레코드 하나만으로는 누가 보냈는지 앱이 확인할 수 없습니다.
 - 남는 소비자 검증: 키·본문이 없는 레코드와 범위·형식이 틀린 본문은 여전히 재시도 없이 DLT로 갑니다(서명과 무관한 방어).
 
@@ -70,6 +70,6 @@ date: 2026-11-30
 ## 한계와 더 볼 것 (More Information)
 
 - 이 결정은 「위조 레코드」만 다룹니다. 재전송·순서 뒤바뀜은 멱등 처리와 `version`이 막고, 이 결정과 무관합니다.
-- 같은 토큰을 키로 쓰는 catalog 검색 커서 서명(`HmacCursorSigner`)은 남깁니다. 커서의 `source=DATABASE`가 요청을 order DB 폴백 경로로 보내므로, 서명이 없으면 클라이언트가 DB 부하를 강제할 수 있기 때문입니다.
+- 같은 토큰을 키로 쓰던 catalog 검색 커서 서명(`HmacCursorSigner`)도 걷었습니다. 대신 서버가 길을 정합니다: DB 커서는 검색이 실제로 안 될 때만 받고, 검색이 정상인데 DB 커서가 오면 400 `INVALID_CURSOR`입니다(`SearchProductsService`).
 - MSK Serverless에서의 IAM 접속과 Spring Kafka 설정(`sasl.mechanism=AWS_MSK_IAM`)은 확인하지 못했습니다.
 - 서명 코드 위치(삭제됨): order·coupon·catalog의 `HmacMessageSigner`, 리스너 `verifySignature`. 처음 도입한 이유는 [ADR 0007](0007-versioning.md)의 버전 헤더 논의에 남아 있습니다.

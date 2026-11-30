@@ -10,7 +10,7 @@ import java.util.Base64
 import java.util.HexFormat
 
 @Component
-class SearchCursorCodec(private val cursorSigner: CursorSigner) {
+class SearchCursorCodec {
     fun hashOf(query: SearchProductsQuery): String {
         val canonical = listOf(query.keyword, query.category, query.minPrice, query.maxPrice, query.sort)
             .joinToString(separator = ";") { value -> value?.toString()?.let { text -> "${text.length}:$text" } ?: "-" }
@@ -21,22 +21,14 @@ class SearchCursorCodec(private val cursorSigner: CursorSigner) {
     fun encode(cursor: SearchCursor): String {
         val payload = listOf(cursor.source.name, cursor.queryHash, cursor.primary.orEmpty(), cursor.productId)
             .joinToString(separator = SEPARATOR)
-        return "${base64Of(payload)}$SIGNATURE_SEPARATOR${cursorSigner.sign(payload)}"
+        return base64Of(payload)
     }
 
     fun decode(text: String, expectedHash: String): SearchCursor {
-        val sections = text.split(SIGNATURE_SEPARATOR)
-        if (sections.size != SECTION_COUNT) {
-            throw InvalidCursorException("cursor has an unexpected shape")
-        }
         val payload = try {
-            String(Base64.getUrlDecoder().decode(sections[0]), Charsets.UTF_8)
+            String(Base64.getUrlDecoder().decode(text), Charsets.UTF_8)
         } catch (exception: IllegalArgumentException) {
             throw InvalidCursorException("cursor is not valid base64", exception)
-        }
-        val expectedSignature = cursorSigner.sign(payload).toByteArray(Charsets.UTF_8)
-        if (!MessageDigest.isEqual(expectedSignature, sections[1].toByteArray(Charsets.UTF_8))) {
-            throw InvalidCursorException("cursor signature is wrong")
         }
         val parts = payload.split(SEPARATOR, limit = PART_COUNT)
         if (parts.size != PART_COUNT) {
@@ -63,9 +55,7 @@ class SearchCursorCodec(private val cursorSigner: CursorSigner) {
 
     companion object {
         private const val SEPARATOR = "|"
-        private const val SIGNATURE_SEPARATOR = "."
         private const val PART_COUNT = 4
-        private const val SECTION_COUNT = 2
         private const val QUERY_HASH_BYTES = 8
     }
 }

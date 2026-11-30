@@ -30,7 +30,7 @@ class SearchProductsServiceTest :
     DescribeSpec({
         val now = Instant.parse("2026-11-28T03:00:00Z")
         val searchPolicy = SearchPolicy(candidateMultiplier = 1.5)
-        val searchCursorCodec = SearchCursorCodec(FakeCursorSigner("service-secret"))
+        val searchCursorCodec = SearchCursorCodec()
 
         fun candidate(productId: Long, price: Long = 10_000): SearchCandidate {
             return SearchCandidate(
@@ -238,7 +238,7 @@ class SearchProductsServiceTest :
                 verify(exactly = 0) { fixture.productFallbackSearcher.search(any(), any(), any()) }
             }
 
-            it("폴백 커서는 OpenSearch를 부르지 않고 DB에서 이어 받는다") {
+            it("검색이 아직 안 되면 폴백 커서는 DB에서 이어 받는다") {
                 val fixture = Fixture()
                 val cursor = SearchCursor(
                     source = SearchSource.DATABASE,
@@ -246,6 +246,8 @@ class SearchProductsServiceTest :
                     primary = null,
                     productId = 9,
                 )
+                every { fixture.productSearcher.search(any(), null, 1) } throws
+                    ProductSearchUnavailableException(FallbackReason.CIRCUIT_OPEN)
                 every { fixture.productFallbackSearcher.search(any(), 9L, 20) } returns
                     FallbackPage(items = listOf(snapshot(8)), nextBefore = null)
 
@@ -254,12 +256,11 @@ class SearchProductsServiceTest :
                 result.source shouldBe SearchSource.DATABASE
                 result.fallbackReason shouldBe FallbackReason.CONTINUATION
                 result.nextCursor shouldBe null
-                verify(exactly = 0) { fixture.productSearcher.search(any(), any(), any()) }
             }
 
-            it("질의 해시가 맞아도 다른 키로 서명한 DB 커서는 거절하고 폴백도 검색도 부르지 않는다") {
+            it("검색이 정상인데 DB 커서가 오면 거절하고 order 검색 API를 부르지 않는다") {
                 val fixture = Fixture()
-                val forged = SearchCursorCodec(FakeCursorSigner("attacker-secret")).encode(
+                val forged = searchCursorCodec.encode(
                     SearchCursor(
                         source = SearchSource.DATABASE,
                         queryHash = searchCursorCodec.hashOf(query()),
@@ -267,11 +268,29 @@ class SearchProductsServiceTest :
                         productId = 9,
                     ),
                 )
+                every { fixture.productSearcher.search(any(), null, 1) } returns listOf(candidate(1))
 
                 shouldThrow<InvalidCursorException> { fixture.service(query(cursor = forged)) }
 
                 verify(exactly = 0) { fixture.productFallbackSearcher.search(any(), any(), any()) }
-                verify(exactly = 0) { fixture.productSearcher.search(any(), any(), any()) }
+            }
+
+            it("검색이 정상이면 검색 커서로 계속 이어 받는다") {
+                val fixture = Fixture()
+                val cursor = SearchCursor(
+                    source = SearchSource.SEARCH,
+                    queryHash = searchCursorCodec.hashOf(query()),
+                    primary = null,
+                    productId = 5,
+                )
+                every { fixture.productSearcher.search(any(), cursor, 30) } returns listOf(candidate(4), candidate(3))
+                every { fixture.productConfirmer.confirm(listOf(4, 3)) } returns listOf(snapshot(4), snapshot(3))
+
+                val result = fixture.service(query(cursor = searchCursorCodec.encode(cursor)))
+
+                result.source shouldBe SearchSource.SEARCH
+                result.items.map { item -> item.productId } shouldBe listOf(4L, 3L)
+                verify(exactly = 0) { fixture.productFallbackSearcher.search(any(), any(), any()) }
             }
 
             it("한 글자 검색어나 검색어가 없는 요청은 폴백에서 빈 결과와 안내를 준다") {
