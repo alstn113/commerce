@@ -1,0 +1,13 @@
+# 운영 설정 user.yml(services/user/app)과 같은 JPA·풀 값. user.yml을 바꾸면 여기도 맞춘다.
+spring:
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate.type.preferred_instant_jdbc_type: TIMESTAMP
+  datasource:
+    hikari:
+      transaction-isolation: TRANSACTION_READ_COMMITTED
+  flyway:
+    validate-migration-naming: true
+    locations: classpath:db/user
