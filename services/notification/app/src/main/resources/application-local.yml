@@ -1,0 +1,7 @@
+springdoc:
+  api-docs:
+    enabled: true
+spring:
+  datasource:
+    username: ${NOTIFICATION_DB_USERNAME:root}
+    password: ${NOTIFICATION_DB_PASSWORD:root}

@@ -3,3 +3,7 @@ commerce:
 springdoc:
   api-docs:
     enabled: true
+spring:
+  datasource:
+    username: ${COUPON_DB_USERNAME:root}
+    password: ${COUPON_DB_PASSWORD:root}

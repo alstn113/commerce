@@ -12,8 +12,6 @@ spring:
     name: coupon-service
   datasource:
     url: jdbc:mysql://localhost:3306/coupon_db?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true
-    username: root
-    password: root
     hikari:
       # REPEATABLE READ의 gap lock 데드락을 피하려고 서비스 전체를 READ COMMITTED로 둡니다.
       transaction-isolation: TRANSACTION_READ_COMMITTED
@@ -23,7 +21,6 @@ spring:
         size: 3   # 입장 배치(1초)가 재발행 배치의 Kafka 대기(건당 최대 3초)에 밀리지 않게
   flyway:
     validate-migration-naming: true
-    locations: classpath:db/coupon
   security:
     oauth2:
       resourceserver:
@@ -85,6 +82,6 @@ management:
         "[http.server.requests]": 100ms,500ms,1s,3s
 springdoc:
   api-docs:
-    enabled: false   # 운영에는 /v3/api-docs를 두지 않음. 켜는 곳은 coupon-local.yml과 시험 프로필뿐
+    enabled: false   # 운영에는 /v3/api-docs를 두지 않음. 켜는 곳은 application-local.yml과 시험 프로필뿐
   writer-with-order-by-keys: true
   default-flat-param-object: true

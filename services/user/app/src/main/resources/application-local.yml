@@ -7,3 +7,7 @@ user:
 springdoc:
   api-docs:
     enabled: true
+spring:
+  datasource:
+    username: ${USER_DB_USERNAME:root}
+    password: ${USER_DB_PASSWORD:root}

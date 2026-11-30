@@ -74,7 +74,6 @@ import java.util.concurrent.atomic.AtomicLong
     classes = [OrderApplication::class],
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = [
-        "spring.config.name=order",
         "commerce.jobs-enabled=false",
         "${SqlInterceptor.PROPERTY}=com.commerce.order.SqlInterceptor",
     ],

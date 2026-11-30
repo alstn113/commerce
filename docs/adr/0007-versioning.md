@@ -36,7 +36,7 @@ date: 2026-11-30
 
 | 계약 | 규칙 |
 |---|---|
-| 바깥 HTTP | `/api/v1/…`. 컨트롤러·`SecurityConfig`·`gateway.yml`(Path·요청 제한)·내부 클라이언트가 전체 경로를 씁니다 |
+| 바깥 HTTP | `/api/v1/…`. 컨트롤러·`SecurityConfig`·gateway의 `application.yml`(Path·요청 제한)·내부 클라이언트가 전체 경로를 씁니다 |
 | 서비스 사이 HTTP | `/internal/v1/…`. 서비스 토큰 검사는 접두 `/internal/**`라 버전과 무관합니다. gateway는 여전히 `/internal`을 라우팅하지 않습니다 |
 | 버전 없음 | `/.well-known/jwks.json`(표준 경로), `/dev/**`(개발용), `/actuator/**`·`/v3/api-docs`(운영 도구). PG 웹훅은 우리가 URL을 등록하는 바깥 API라 `/api/v1/webhooks/toss`입니다 |
 | 메시지 | 모든 토픽의 본문 첫 필드 `schemaVersion`=1. 서명 범위에 들어갑니다. 소비자는 없거나 1이 아니면 재시도 없이 DLT로 보냅니다(예외 한 종류로: notification·catalog는 각자의 `Invalid…Exception`, coupon·order는 `require`). 상품 사건의 `version`은 색인 순서용이라 따로 둡니다 |
@@ -65,7 +65,7 @@ date: 2026-11-30
 
 | 대상 | 순서 |
 |---|---|
-| 바깥 `/api/v1` → `v2` | ① 새 컨트롤러에 `/api/v2/…`를 더하고 ② `gateway.yml` 라우트·요청 제한과 `SecurityConfig`를 더한 뒤 ③ OpenAPI 스냅샷을 다시 뽑고 ④ 클라이언트가 옮겨 가면 `v1`을 지웁니다(그 사이 둘 다 열려 있음) |
+| 바깥 `/api/v1` → `v2` | ① 새 컨트롤러에 `/api/v2/…`를 더하고 ② gateway의 `application.yml` 라우트·요청 제한과 `SecurityConfig`를 더한 뒤 ③ OpenAPI 스냅샷을 다시 뽑고 ④ 클라이언트가 옮겨 가면 `v1`을 지웁니다(그 사이 둘 다 열려 있음) |
 | 내부 `/internal/v1` → `v2` | 제공하는 서비스가 `v2`를 더하고 → 부르는 서비스가 옮기고 → `v1`을 지웁니다 |
 | 메시지 | ① 새 `schemas/<토픽>/v2/`와 fixture, `asyncapi.yaml`을 먼저 쓰고 ② 소비자가 새 토픽 `<이름>.v2`를 읽도록 배포하고 ③ 생산자가 두 토픽에 함께 발행하다가 ④ 소비자가 다 옮겨 가면 옛 토픽 발행을 멈추고 지웁니다. 같은 토픽에 `schemaVersion`을 섞지 않습니다 |
 | 캐시 키 | 키의 버전 상수(`ExhibitionRedisKeys.SNAPSHOT_VERSION`·`RankingKeys.SNAPSHOT_VERSION`)를 올립니다. 옛 키는 TTL로 사라집니다 |
@@ -116,4 +116,4 @@ date: 2026-11-30
 - 이번 도입은 이행 기간이 없습니다. 옛 경로·키·메시지를 한 번에 바꿨으므로, 옛 outbox 행이나 옛 Kafka 레코드가 남은 환경은 `schemaVersion`이 없어 DLT로 갑니다(빈 DB·빈 토픽에서 시작하면 해당 없음).
 - `/api/v2`·`.v2` 토픽은 실제로 올려 본 적이 없어 위 절차는 시험하지 않았습니다. 스키마 레지스트리·Avro·날짜 버전은 쓰지 않았습니다.
 - OpenAPI `info.version`(1.0.0)은 문서 개정 번호이고 경로 버전과 별개입니다.
-- 코드 위치: `services/*/app/**/presentation/api/`, `services/gateway/app/src/main/resources/gateway.yml`, `services/*/infra/**/kafka/dto/`(생산자 `SCHEMA_VERSION`), `services/*/app/**/consumer/`(소비자 `SUPPORTED_SCHEMA_VERSION`), `services/display/infra/**/ExhibitionRedisKeys.kt`, `services/catalog/infra/**/RankingKeys.kt`
+- 코드 위치: `services/*/app/**/presentation/api/`, `services/gateway/app/src/main/resources/application.yml`, `services/*/infra/**/kafka/dto/`(생산자 `SCHEMA_VERSION`), `services/*/app/**/consumer/`(소비자 `SUPPORTED_SCHEMA_VERSION`), `services/display/infra/**/ExhibitionRedisKeys.kt`, `services/catalog/infra/**/RankingKeys.kt`

@@ -77,5 +77,5 @@ date: 2026-11-26
 |---|---|
 | 상태별 두 쿼리 (주문 사건) | `services/order/infra/src/main/kotlin/com/commerce/order/outbox/infra/persistence/repository/OrderEventJpaRepository.kt` (`pickExpiredLeases`, `pickDue`) |
 | 쿠폰 명령 · 알림 | `CouponCommandJpaRepository.kt`(같은 디렉터리), `services/notification/infra/src/main/kotlin/com/commerce/notification/infra/persistence/repository/NotificationJpaRepository.kt` |
-| 인덱스 | `services/order/infra/src/main/resources/db/order/V1__init.sql`의 `idx_order_events_status_id`·`idx_coupon_commands_status_id`, `services/notification/infra/src/main/resources/db/notification/V1__init.sql`의 `idx_notifications_status_id` |
+| 인덱스 | `services/order/infra/src/main/resources/db/migration/V1__init.sql`의 `idx_order_events_status_id`·`idx_coupon_commands_status_id`, `services/notification/infra/src/main/resources/db/migration/V1__init.sql`의 `idx_notifications_status_id` |
 | 묶음 발행 | `services/order/core/src/main/kotlin/com/commerce/order/outbox/application/RelayOrderEventsService.kt` |

@@ -69,7 +69,6 @@ class CouponRoleTest {
     private fun runCoupon(vararg arguments: String): ConfigurableApplicationContext {
         return runDefinitionsOnly(
             application = CouponApplication::class.java,
-            configName = "coupon",
             arguments = arguments,
         )
     }

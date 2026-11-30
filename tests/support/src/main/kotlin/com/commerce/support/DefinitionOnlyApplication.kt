@@ -10,13 +10,8 @@ import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.util.ClassUtils
 import org.springframework.web.bind.annotation.RestController
 
-fun runDefinitionsOnly(
-    application: Class<*>,
-    configName: String,
-    vararg arguments: String,
-): ConfigurableApplicationContext {
+fun runDefinitionsOnly(application: Class<*>, vararg arguments: String): ConfigurableApplicationContext {
     return SpringApplicationBuilder(application)
-        .properties("spring.config.name=$configName")
         .profiles("test")
         .contextFactory(ApplicationContextFactory { DefinitionOnlyContext() })
         .run("--server.port=0", *arguments)

@@ -15,15 +15,12 @@ spring:
     name: order-service
   datasource:
     url: jdbc:mysql://localhost:3306/order_db?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true
-    username: root
-    password: root
     hikari:
       transaction-isolation: TRANSACTION_READ_COMMITTED
       maximum-pool-size: 20 # 기본 10. 한 대만 도는 배치가 잠금용 커넥션을 하나씩 쥐므로(MySqlJobLock) 요청 몫을 남김
       connection-timeout: 3000 # 기본 30초. 풀이 차면 조회가 호출자(display 700ms·catalog 폴백 600ms)보다 오래 연결을 기다리며 슬롯을 쥐지 않게 3초에 끊음
   flyway:
     validate-migration-naming: true
-    locations: classpath:db/order
   security:
     oauth2:
       resourceserver:
@@ -100,7 +97,7 @@ management:
         "[http.server.requests]": 100ms,500ms,1s,3s
 springdoc:
   api-docs:
-    enabled: false   # 운영에는 /v3/api-docs를 두지 않음. 켜는 곳은 order-local.yml과 시험 프로필뿐
+    enabled: false   # 운영에는 /v3/api-docs를 두지 않음. 켜는 곳은 application-local.yml과 시험 프로필뿐
   writer-with-order-by-keys: true
   default-flat-param-object: true
   paths-to-exclude: /dev/**   # 개발용 가짜 PG 경로는 계약이 아님

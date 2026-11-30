@@ -7,7 +7,5 @@ import org.springframework.boot.runApplication
 class OrderApplication
 
 fun main(args: Array<String>) {
-    runApplication<OrderApplication>(*args) {
-        setDefaultProperties(mapOf("spring.config.name" to "order"))
-    }
+    runApplication<OrderApplication>(*args)
 }

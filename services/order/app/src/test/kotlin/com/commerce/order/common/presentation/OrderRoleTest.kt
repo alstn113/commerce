@@ -73,7 +73,6 @@ class OrderRoleTest {
     private fun runOrder(vararg arguments: String): ConfigurableApplicationContext {
         return runDefinitionsOnly(
             application = OrderApplication::class.java,
-            configName = "order",
             arguments = arguments,
         )
     }

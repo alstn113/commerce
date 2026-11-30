@@ -7,7 +7,5 @@ import org.springframework.boot.runApplication
 class UserApplication
 
 fun main(args: Array<String>) {
-    runApplication<UserApplication>(*args) {
-        setDefaultProperties(mapOf("spring.config.name" to "user"))
-    }
+    runApplication<UserApplication>(*args)
 }

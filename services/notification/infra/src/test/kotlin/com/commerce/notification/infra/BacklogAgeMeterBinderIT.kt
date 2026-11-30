@@ -208,7 +208,7 @@ class BacklogAgeMeterBinderIT {
             Flyway
                 .configure()
                 .dataSource(Containers.mysql.jdbcUrl, Containers.mysql.username, Containers.mysql.password)
-                .locations("classpath:db/notification")
+                .locations("classpath:db/migration")
                 .load()
                 .migrate()
         }

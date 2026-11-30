@@ -29,7 +29,6 @@ import org.springframework.test.context.DynamicPropertySource
     classes = [CouponApplication::class],
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = [
-        "spring.config.name=coupon",
         "coupon.jobs-enabled=false",
         "coupon.first-come.admit-per-second=3",
     ],

@@ -11,13 +11,10 @@ spring:
     name: notification-service
   datasource:
     url: jdbc:mysql://localhost:3306/notification_db?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true
-    username: root
-    password: root
     hikari:
       transaction-isolation: TRANSACTION_READ_COMMITTED
   flyway:
     validate-migration-naming: true
-    locations: classpath:db/notification
   security:
     oauth2:
       resourceserver:
@@ -74,6 +71,6 @@ management:
         "[http.server.requests]": 100ms,500ms,1s,3s
 springdoc:
   api-docs:
-    enabled: false   # 운영에는 /v3/api-docs를 두지 않음. 켜는 곳은 notification-local.yml과 시험 프로필뿐
+    enabled: false   # 운영에는 /v3/api-docs를 두지 않음. 켜는 곳은 application-local.yml과 시험 프로필뿐
   writer-with-order-by-keys: true
   default-flat-param-object: true

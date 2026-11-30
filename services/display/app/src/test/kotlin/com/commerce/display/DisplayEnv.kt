@@ -76,7 +76,6 @@ object DisplayEnv {
         vararg extraArguments: String,
     ): ServletWebServerApplicationContext {
         val context = SpringApplicationBuilder(DisplayApplication::class.java)
-            .properties("spring.config.name=display")
             .profiles("test")
             .initializers(
                 ApplicationContextInitializer<GenericApplicationContext> { applicationContext ->

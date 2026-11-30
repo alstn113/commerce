@@ -64,7 +64,7 @@ done
 scripts/demo-seed.sh        # 끝에 찍힌 주소를 엽니다. 예: http://localhost:8000/demo/?first=1&normal=2
 ```
 
-- `scripts/demo-seed.sh`는 사용자 A·B·C(`demo-a/b/c@commerce.local`)를 가입시키고 admin으로 상품 3개(일반·재고 1개·품절), 쿠폰 템플릿 2개(선착순 수량 3·일반), 전시 2개(공개·초안)를 만듭니다. admin 계정 `admin@commerce.local`은 user 서비스의 `local` 프로필이 만들며 비밀번호는 `user-local.yml`의 `USER_LOCAL_ADMIN_PASSWORD`(기본값 `local-admin-1234`)입니다. 기본값과 다르면 `DEMO_ADMIN_PASSWORD`와 `demo.js`의 `ACCOUNTS.admin`을 맞춥니다.
+- `scripts/demo-seed.sh`는 사용자 A·B·C(`demo-a/b/c@commerce.local`)를 가입시키고 admin으로 상품 3개(일반·재고 1개·품절), 쿠폰 템플릿 2개(선착순 수량 3·일반), 전시 2개(공개·초안)를 만듭니다. admin 계정 `admin@commerce.local`은 user 서비스의 `local` 프로필이 만들며 비밀번호는 user의 `application-local.yml`의 `USER_LOCAL_ADMIN_PASSWORD`(기본값 `local-admin-1234`)입니다. 기본값과 다르면 `DEMO_ADMIN_PASSWORD`와 `demo.js`의 `ACCOUNTS.admin`을 맞춥니다.
 - 지우기는 `docker rm -f demo-mysql demo-kafka demo-redis demo-redis-ranking demo-redis-display demo-opensearch`와 서비스 프로세스 종료입니다. 화면은 `services/gateway/app/src/main/resources/demo/`(HTML·CSS·JS 한 벌, 빌드 없음)에 있습니다.
 
 ## 서비스·포트·토픽
@@ -130,7 +130,7 @@ java -jar catalog-service.jar --commerce.role=worker --server.port=8092   # Open
 java -jar gateway-service.jar   # 업스트림은 spring.cloud.discovery.client.simple.instances.<서비스>[n].uri
 ```
 
-같은 호스트에서 api와 worker를 함께 띄우면 포트가 겹치므로 worker에 `--server.port`를 따로 줍니다. gateway의 업스트림 주소와 order의 `commerce.coupon-base-url`은 api 인스턴스만 가리킵니다. 외부에는 gateway(8000)만 열고 서비스 포트는 사설 네트워크에 둡니다. 재색인은 worker 한 대 전제이고 별칭이 없으면(첫 배포) worker가 기동 뒤 한 번 만듭니다.
+`local`이 아닌 프로필의 DB 계정은 기본 설정에 없으니 `SPRING_DATASOURCE_USERNAME`·`SPRING_DATASOURCE_PASSWORD`로 줍니다(`local` 프로필은 `<서비스>_DB_USERNAME`·`<서비스>_DB_PASSWORD`, 기본 `root`). 같은 호스트에서 api와 worker를 함께 띄우면 포트가 겹치므로 worker에 `--server.port`를 따로 줍니다. gateway의 업스트림 주소와 order의 `commerce.coupon-base-url`은 api 인스턴스만 가리킵니다. 외부에는 gateway(8000)만 열고 서비스 포트는 사설 네트워크에 둡니다. 재색인은 worker 한 대 전제이고 별칭이 없으면(첫 배포) worker가 기동 뒤 한 번 만듭니다.
 
 - 빌드 설정은 `build-logic/`의 convention plugin(`commerce.kotlin`·`core`·`infra`·`app`·`jpa`·`gateway`·`systemtest`)에 있고, 각 모듈 `build.gradle.kts`가 자기 종류와 쓰는 라이브러리를 직접 적습니다. 의존성 좌표는 `gradle/libs.versions.toml`에 있습니다([빌드 구성](.claude/rules/architecture-build.md#빌드-구성-convention-plugin)).
 - core에는 Spring context·tx와 SLF4J가 있습니다. 모듈과 계층 경계는 [아키텍처 규칙](.claude/rules/architecture.md#서비스와-모듈)을 따릅니다.

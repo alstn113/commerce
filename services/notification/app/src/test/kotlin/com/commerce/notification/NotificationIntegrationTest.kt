@@ -28,7 +28,7 @@ import java.util.UUID
 @SpringBootTest(
     classes = [NotificationApplication::class],
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    properties = ["spring.config.name=notification", "notification.jobs-enabled=false"],
+    properties = ["notification.jobs-enabled=false"],
 )
 @ActiveProfiles("test")
 @ContextConfiguration(initializers = [TestClockInitializer::class])

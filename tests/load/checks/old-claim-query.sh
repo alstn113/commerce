@@ -8,7 +8,7 @@ trap 'docker rm -f load-checks-mysql >/dev/null 2>&1' EXIT
 docker rm -f load-checks-mysql >/dev/null 2>&1
 docker run -d --name load-checks-mysql -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=order_db -p 127.0.0.1:3307:3306 $MYSQL_IMAGE --max-connections=100 >/dev/null
 until q -e "SELECT 1" >/dev/null; do sleep 2; done; sleep 5
-SCHEMA=$APPS/order/infra/src/main/resources/db/order/V1__init.sql
+SCHEMA=$APPS/order/infra/src/main/resources/db/migration/V1__init.sql
 OLD="SELECT e.id, e.order_id, e.payload, e.attempts FROM order_events e
  WHERE ((e.status = 'PENDING' AND e.next_attempt_at <= NOW(6)) OR (e.status = 'SENDING' AND e.lease_until <= NOW(6)))
  AND NOT EXISTS (SELECT 1 FROM order_events p WHERE p.order_id = e.order_id AND p.id < e.id AND p.status <> 'PUBLISHED')

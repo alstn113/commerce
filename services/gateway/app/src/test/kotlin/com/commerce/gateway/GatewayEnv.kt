@@ -97,7 +97,6 @@ object GatewayEnv {
         System.setProperty(MANAGEMENT_PORT_KEY, managementPort.toString())
         try {
             SpringApplicationBuilder(GatewayApplication::class.java)
-                .properties("spring.config.name=gateway")
                 .web(WebApplicationType.REACTIVE)
                 .run(
                     "--server.port=$port",

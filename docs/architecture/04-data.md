@@ -6,7 +6,7 @@
 
 **이 문서가 답하는 질문:** 어떤 데이터가 어느 서비스의 원본이고, 서비스 사이는 무엇으로 이어지며, Redis·OpenSearch에는 무엇을 두나.
 
-스키마의 정본은 `services/<서비스>/infra/src/main/resources/db/<서비스>/V1__init.sql`입니다(배포 전이라 새 마이그레이션을 쌓지 않고 `V1`을 직접 고칩니다). 전 컬럼은 그 파일을 보고, 여기에는 테이블·키·논리 참조 컬럼만 둡니다. 외래 키를 두지 않는 이유는 `order` 스키마 맨 위 주석과 [아키텍처 규칙](../../.claude/rules/architecture.md#트랜잭션과-영속성)(자식 행을 쓸 때 부모에 공유 잠금이 걸려 잠금 순서가 어긋남)입니다. 서비스가 서로의 데이터 저장소를 직접 읽지 않는 점은 [database-per-service](https://docs.aws.amazon.com/prescriptive-guidance/latest/modernization-data-persistence/database-per-service.html)의 정의와 같습니다.
+스키마의 정본은 `services/<서비스>/infra/src/main/resources/db/migration/V1__init.sql`입니다(배포 전이라 새 마이그레이션을 쌓지 않고 `V1`을 직접 고칩니다). 전 컬럼은 그 파일을 보고, 여기에는 테이블·키·논리 참조 컬럼만 둡니다. 외래 키를 두지 않는 이유는 `order` 스키마 맨 위 주석과 [아키텍처 규칙](../../.claude/rules/architecture.md#트랜잭션과-영속성)(자식 행을 쓸 때 부모에 공유 잠금이 걸려 잠금 순서가 어긋남)입니다. 서비스가 서로의 데이터 저장소를 직접 읽지 않는 점은 [database-per-service](https://docs.aws.amazon.com/prescriptive-guidance/latest/modernization-data-persistence/database-per-service.html)의 정의와 같습니다.
 
 ## 1. 서비스별 소유 — 원본은 한 곳, 파생은 잃어도 복구
 

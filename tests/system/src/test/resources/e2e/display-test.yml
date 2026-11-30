@@ -17,3 +17,7 @@ display:
 springdoc:
   api-docs:
     enabled: true
+spring:
+  datasource:
+    username: root
+    password: root

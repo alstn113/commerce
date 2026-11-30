@@ -34,7 +34,7 @@ date: 2026-11-26
 | 보내지 않음 | 서킷이 열려 호출 자체를 안 한 경우는 「모름」과 구분해, 대사가 아직 건드리지 않은 시도만 `READY`, 주문을 `PENDING`으로 되돌림 |
 
 - **이유:** 「모름」을 「실패」로 바꾸면 돈과 쿠폰이 어긋나므로, 모르는 동안은 쥔 채로 묻습니다. 같은 `attemptId`를 키로 쓰면 다시 보내도 PG가 이중 승인하지 않는다고 기대할 수 있습니다.
-- 설정: `reconcile-after` 1분, `manual-review-after` 30분 (`services/order/app/src/main/resources/order.yml`).
+- 설정: `reconcile-after` 1분, `manual-review-after` 30분 (`services/order/app/src/main/resources/application.yml`).
 
 ### 확인 방법 (Confirmation)
 

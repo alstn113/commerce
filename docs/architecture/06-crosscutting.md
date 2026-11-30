@@ -40,7 +40,7 @@
 |---|---|---|---|---|
 | 관측 | 지표는 루프백 관리 포트의 `/actuator/prometheus`로만 낸다 | `기동 실패` | 7개 모두 | [모니터링](../../infra/monitoring/README.md#slo) |
 | 오류·로그 | 응답엔 공개 오류 코드만, 인증값·개인정보는 로그에 안 남긴다 | `리뷰` | 모든 서비스 | [예외와 오류 응답](../../.claude/rules/exception.md), [로그](../../.claude/rules/exception.md#로그) |
-| 설정·비밀 | 설정은 `<서비스>(-<프로필>).yml`, 비밀은 환경변수로 받는다 | `기동 실패` | 모든 서비스 | [서비스와 모듈](../../.claude/rules/architecture.md#서비스와-모듈), [인증](../../.claude/rules/architecture-edge.md#인증) |
+| 설정·비밀 | 설정은 `application(-<프로필>).yml`, 비밀은 환경변수로 받는다 | `기동 실패` | 모든 서비스 | [서비스와 모듈](../../.claude/rules/architecture.md#서비스와-모듈), [인증](../../.claude/rules/architecture-edge.md#인증) |
 | 역할 분리 | `commerce.role`(all·api·worker)이 HTTP와 배치를 나눈다 | `빌드 실패` | order·coupon·catalog | [서버 분리와 내부 호출](../../.claude/rules/architecture-edge.md#서버-분리와-내부-호출) |
 
 ### 1.5 구조 — 서비스끼리 얽히지 않기

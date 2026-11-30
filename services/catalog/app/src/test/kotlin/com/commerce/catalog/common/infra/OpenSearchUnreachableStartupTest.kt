@@ -13,7 +13,6 @@ class OpenSearchUnreachableStartupTest {
         val redisPort = CatalogIntegrationTest.rankingRedis.getMappedPort(Containers.VALKEY_PORT)
 
         SpringApplicationBuilder(CatalogApplication::class.java)
-            .properties("spring.config.name=catalog")
             .profiles("test")
             .run(
                 "--server.port=0",

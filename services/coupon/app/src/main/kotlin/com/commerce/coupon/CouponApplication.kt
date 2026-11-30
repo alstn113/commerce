@@ -7,7 +7,5 @@ import org.springframework.boot.runApplication
 class CouponApplication
 
 fun main(args: Array<String>) {
-    runApplication<CouponApplication>(*args) {
-        setDefaultProperties(mapOf("spring.config.name" to "coupon"))
-    }
+    runApplication<CouponApplication>(*args)
 }

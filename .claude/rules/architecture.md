@@ -20,7 +20,7 @@
 |---|---|
 | 서비스는 각자의 DB를 소유하고 다른 서비스와는 HTTP·Kafka로 통신합니다. `tests/system`의 E2E는 모든 서비스의 bootJar를 별도 프로세스로 띄웁니다. | Gradle 모듈 설정 검토, 통합 테스트 |
 | gateway는 `app` 모듈 하나이고 core·infra·도메인이 없으며 서비스 모듈에 의존하지 않습니다. `LayerRuleTest`·`ArchitectureTest`는 서비스 모듈에만 걸려 gateway는 `CodeRuleTest`만 받습니다(새 서비스는 두 테스트의 서비스 목록에 넣어야 검사됨). WebFlux라 서비스의 webmvc와 클래스패스를 섞지 않습니다. | `CodeRuleTest`, E2E |
-| 설정 파일은 서비스마다 `<서비스>.yml`·`<서비스>-<프로필>.yml`이고 진입점이 `spring.config.name`을 지정합니다(한 클래스패스에 서비스가 둘 이상 있을 때 `application.yml`이 섞이지 않게). | 기동 실패, `OrderRoleTest`, `GatewayEndToEndTest` |
+| 설정 파일은 서비스마다 `services/<서비스>/app/src/main/resources/`의 표준 이름 `application.yml`·`application-<프로필>.yml`이고 Flyway 스크립트는 `<서비스>/infra/src/main/resources/db/migration/`에 둡니다(서비스마다 jar가 따로라 이름을 지정하지 않음, 서비스 시험은 자기 모듈 클래스패스만 읽음). DB 계정은 기본 설정에 두지 않고 환경변수(`SPRING_DATASOURCE_USERNAME`·`_PASSWORD`)로 받으며, `application-local.yml`만 `<서비스>_DB_USERNAME`·`<서비스>_DB_PASSWORD`(기본 `root`)를 둡니다. | 기동 실패, `OrderRoleTest`, `ApiDocsExposureTest`, E2E |
 | `core`는 domain·application을 담습니다. domain은 Kotlin·Java와 자기 서비스의 domain에만 의존합니다. application은 domain·application과 Spring의 stereotype·transaction·dao, SLF4J를 씁니다. | Gradle 컴파일, `LayerRuleTest` |
 | `infra`는 자기 서비스의 `core`에, `app`은 자기 서비스의 `core`·`infra`에 의존합니다. presentation과 infra는 서로 직접 참조하지 않습니다. | Gradle 컴파일, `LayerRuleTest` |
 | 모듈이 막는 것: `core`의 프레임워크 의존(JPA·Jackson·Kafka·Redis·웹), `app`의 영속성·Redis 라이브러리 의존, `infra`의 웹 의존(`order:infra`·`user:infra`는 MVC·서블릿만). 나머지는 `ArchitectureTest`·`LayerRuleTest`가 막습니다. | Gradle 컴파일, `ArchitectureTest`, `LayerRuleTest` |

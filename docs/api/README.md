@@ -59,7 +59,7 @@ OpenAPI 스냅샷의 서비스 6개가 어떻게 열려 있는지입니다(gatew
 
 ## `/v3/api-docs` 노출
 
-- 운영: `springdoc.api-docs.enabled=false`라서 엔드포인트가 없습니다. `local` 프로필(`<서비스>-local.yml`)과 시험 프로필에서만 켭니다.
+- 운영: `springdoc.api-docs.enabled=false`라서 엔드포인트가 없습니다. `local` 프로필(`application-local.yml`)과 시험 프로필에서만 켭니다.
 - 켜도 익명으로는 못 받습니다. order·coupon·notification·user는 유효한 JWT, catalog는 서비스 토큰(`X-Internal-Service-Token`), display는 `ADMIN` JWT가 필요합니다. 공개 경로는 늘리지 않았습니다.
 - gateway는 `/v3/**`를 라우팅하지 않고 gateway 자신은 문서 대상이 아닙니다.
 - 지키는 시험: `ApiDocsExposureTest`(서비스 6개의 기본 yml은 끄고 local yml만 켬), 각 서비스의 `OpenApiSnapshotIT`(익명 401)와 notification의 `OpenApiDisabledIT`(운영 설정으로 끄면 인증해도 404).

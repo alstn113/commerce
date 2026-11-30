@@ -55,7 +55,6 @@ class CatalogRoleTest {
     private fun runCatalog(vararg arguments: String): ConfigurableApplicationContext {
         return runDefinitionsOnly(
             application = CatalogApplication::class.java,
-            configName = "catalog",
             arguments = arguments,
         )
     }

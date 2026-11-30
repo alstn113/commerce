@@ -9,7 +9,5 @@ import org.springframework.boot.runApplication
 class DisplayApplication
 
 fun main(args: Array<String>) {
-    runApplication<DisplayApplication>(*args) {
-        setDefaultProperties(mapOf("spring.config.name" to "display"))
-    }
+    runApplication<DisplayApplication>(*args)
 }

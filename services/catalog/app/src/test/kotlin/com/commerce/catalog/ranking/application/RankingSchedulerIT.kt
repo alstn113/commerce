@@ -48,7 +48,6 @@ class RankingSchedulerIT : CatalogIntegrationTest() {
     private fun startScheduledCatalog(): ConfigurableApplicationContext {
         val redisPort = rankingRedis.getMappedPort(Containers.VALKEY_PORT)
         return SpringApplicationBuilder(CatalogApplication::class.java)
-            .properties("spring.config.name=catalog")
             .profiles("test")
             .run(
                 "--server.port=0",

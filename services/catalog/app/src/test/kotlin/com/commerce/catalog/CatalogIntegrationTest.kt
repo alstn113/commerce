@@ -58,7 +58,6 @@ import com.commerce.support.eventually as pollUntil
     classes = [CatalogApplication::class],
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = [
-        "spring.config.name=catalog",
         "commerce.jobs-enabled=false",
         "catalog.ranking.refresh-lock-ttl=1s",
         "catalog.ranking.refresh-attempt-gap=100ms",

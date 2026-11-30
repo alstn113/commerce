@@ -12,8 +12,6 @@ spring:
     name: display-service
   datasource:
     url: jdbc:mysql://localhost:3306/display_db?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&connectTimeout=1000&socketTimeout=3000
-    username: root
-    password: root
     hikari:
       transaction-isolation: TRANSACTION_READ_COMMITTED
       maximum-pool-size: 10
@@ -21,7 +19,6 @@ spring:
       connection-timeout: 1000   # 머리 읽기 기한(300ms)이 지난 뒤에도 커넥션을 오래 기다리며 스레드를 쥐지 않게
   flyway:
     validate-migration-naming: true
-    locations: classpath:db/display
   security:
     oauth2:
       resourceserver:
@@ -105,6 +102,6 @@ management:
         "[http.server.requests]": 100ms,500ms,1s,3s
 springdoc:
   api-docs:
-    enabled: false   # 운영에는 /v3/api-docs를 두지 않음. 켜는 곳은 display-local.yml과 시험 프로필뿐
+    enabled: false   # 운영에는 /v3/api-docs를 두지 않음. 켜는 곳은 application-local.yml과 시험 프로필뿐
   writer-with-order-by-keys: true
   default-flat-param-object: true

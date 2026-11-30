@@ -9,7 +9,5 @@ import org.springframework.boot.runApplication
 class CatalogApplication
 
 fun main(args: Array<String>) {
-    runApplication<CatalogApplication>(*args) {
-        setDefaultProperties(mapOf("spring.config.name" to "catalog"))
-    }
+    runApplication<CatalogApplication>(*args)
 }

@@ -34,7 +34,6 @@ class GatewayManagementTest {
     fun `gateway는 관리 주소를 루프백이 아닌 값으로 풀면 기동하지 못한다`() {
         val failure = shouldThrow<Exception> {
             SpringApplicationBuilder(GatewayApplication::class.java)
-                .properties("spring.config.name=gateway")
                 .web(WebApplicationType.REACTIVE)
                 .run(
                     "--server.port=${GatewayEnv.freePort()}",

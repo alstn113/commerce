@@ -12,7 +12,6 @@ class OpenApiDisabledIT {
     @Test
     fun `운영 설정으로 문서를 끄면 인증해도 문서 경로가 없다`() {
         SpringApplicationBuilder(NotificationApplication::class.java)
-            .properties("spring.config.name=notification")
             .profiles("test")
             .run(
                 "--server.port=0",

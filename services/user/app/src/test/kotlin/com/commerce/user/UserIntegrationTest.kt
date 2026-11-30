@@ -15,7 +15,6 @@ import org.springframework.test.context.DynamicPropertySource
 @SpringBootTest(
     classes = [UserApplication::class],
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    properties = ["spring.config.name=user"],
 )
 @ActiveProfiles("test")
 abstract class UserIntegrationTest {

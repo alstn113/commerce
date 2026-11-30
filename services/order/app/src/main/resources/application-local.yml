@@ -3,3 +3,7 @@ commerce:
 springdoc:
   api-docs:
     enabled: true
+spring:
+  datasource:
+    username: ${ORDER_DB_USERNAME:root}
+    password: ${ORDER_DB_PASSWORD:root}
