@@ -64,7 +64,7 @@ done
 scripts/demo-seed.sh        # 끝에 찍힌 주소를 엽니다. 예: http://localhost:8000/demo/?first=1&normal=2
 ```
 
-- `scripts/demo-seed.sh`는 사용자 A·B·C(`demo-a/b/c@commerce.local`)를 가입시키고 admin으로 상품 3개(일반·재고 1개·품절), 쿠폰 템플릿 2개(선착순 수량 3·일반), 전시 2개(공개·초안)를 만듭니다. admin 계정 `admin@commerce.local`은 user 서비스의 `local` 프로필이 만들며 비밀번호는 `user-local.yml`의 값입니다. 기본값 `admin-local-1234`와 다르면 `DEMO_ADMIN_PASSWORD`와 `demo.js`의 `ACCOUNTS.admin`을 맞춥니다.
+- `scripts/demo-seed.sh`는 사용자 A·B·C(`demo-a/b/c@commerce.local`)를 가입시키고 admin으로 상품 3개(일반·재고 1개·품절), 쿠폰 템플릿 2개(선착순 수량 3·일반), 전시 2개(공개·초안)를 만듭니다. admin 계정 `admin@commerce.local`은 user 서비스의 `local` 프로필이 만들며 비밀번호는 `user-local.yml`의 `USER_LOCAL_ADMIN_PASSWORD`(기본값 `local-admin-1234`)입니다. 기본값과 다르면 `DEMO_ADMIN_PASSWORD`와 `demo.js`의 `ACCOUNTS.admin`을 맞춥니다.
 - 지우기는 `docker rm -f demo-mysql demo-kafka demo-redis demo-redis-ranking demo-redis-display demo-opensearch`와 서비스 프로세스 종료입니다. 화면은 `services/gateway/app/src/main/resources/demo/`(HTML·CSS·JS 한 벌, 빌드 없음)에 있습니다.
 
 ## 서비스·포트·토픽

@@ -30,9 +30,9 @@ class DemoConfig {
         }
     }
 
-    // 왜: 가짜 PG의 결제 승인 키는 order의 /dev가 주는데 앞문은 /dev를 막아서, 데모 화면이 부를 이 한 경로만 local에서 연다
+    // 왜: 가짜 PG의 승인 키와 다음 승인 결과(거절·응답 유실)는 order의 /dev가 다루는데 앞문은 /dev를 막아서, 데모 화면이 부를 이 경로들만 local에서 연다
     @Bean
-    fun demoFakePaymentKeyRoute(builder: RouteLocatorBuilder): RouteLocator {
+    fun demoFakePaymentRoutes(builder: RouteLocatorBuilder): RouteLocator {
         return builder
             .routes()
             .route("demo-fake-payment-key") { predicates ->
@@ -40,6 +40,13 @@ class DemoConfig {
                     .method(HttpMethod.POST)
                     .and()
                     .path("/dev/toss/authenticate")
+                    .uri("lb://order")
+            }
+            .route("demo-fake-payment-faults") { predicates ->
+                predicates
+                    .method(HttpMethod.POST, HttpMethod.GET)
+                    .and()
+                    .path("/dev/toss/faults")
                     .uri("lb://order")
             }
             .build()

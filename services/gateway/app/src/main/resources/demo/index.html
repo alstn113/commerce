@@ -50,7 +50,7 @@
     </p>
     <h2>주문 → 결제</h2>
     <p>
-      <button data-do="orderPlace">주문하기(장바구니 전체)</button>
+      <button data-do="orderPlace">주문하기(체크한 줄)</button>
       주문 id <input id="order-id" type="number">
       <button data-do="orderShow">주문 조회</button>
     </p>
@@ -64,10 +64,12 @@
       시도 id <input id="attempt-id" size="38" readonly>
       금액 <input id="amount" type="number" readonly>
     </p>
-    <div id="pg-outcome-slot" class="slot">
-      <!-- TODO(후속): 가짜 PG 결과 선택(성공·실패·결과 불명)이 이 자리에 들어옵니다 -->
-      가짜 PG 결과 선택(성공·실패·결과 불명) 자리입니다. 후속 작업에서 채웁니다. 지금은 가짜 PG 기본 결과로 승인합니다.
-    </div>
+    <p id="pg-outcome">
+      가짜 PG 결과(다음 승인 한 번에만 적용)
+      <label><input type="radio" name="pg-outcome" value="" checked> 성공</label>
+      <label><input type="radio" name="pg-outcome" value="DECLINE"> 카드 거절(402)</label>
+      <label><input type="radio" name="pg-outcome" value="TIMEOUT_AFTER_APPROVE"> 결과 불명(202)</label>
+    </p>
     <p>
       <button data-do="confirm">승인 키 받기 + 결제 확인</button>
       <span class="hint">202면 결과 불명이라 「주문 조회」로 확정을 기다립니다.</span>

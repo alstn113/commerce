@@ -8,7 +8,7 @@ set -euo pipefail
 GATEWAY=${GATEWAY:-http://localhost:8000}
 PASSWORD=demo-pass-1234 # 로컬 예시 값입니다. 화면(demo.js)의 값과 같습니다
 ADMIN_EMAIL=admin@commerce.local
-ADMIN_PASSWORD=${DEMO_ADMIN_PASSWORD:-admin-local-1234} # user 서비스 local 설정의 admin 비밀번호와 같아야 합니다
+ADMIN_PASSWORD=${DEMO_ADMIN_PASSWORD:-local-admin-1234} # user 서비스 local 설정의 admin 비밀번호와 같아야 합니다
 STATE=${DEMO_SEED_STATE:-${TMPDIR:-/tmp}/commerce-demo-seed.env}
 NAME_NORMAL='데모 일반 상품'
 NAME_LAST_ONE='데모 재고 1개'

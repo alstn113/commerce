@@ -7,7 +7,7 @@ const ACCOUNTS = {
   A: { email: 'demo-a@commerce.local', password: PASSWORD },
   B: { email: 'demo-b@commerce.local', password: PASSWORD },
   C: { email: 'demo-c@commerce.local', password: PASSWORD },
-  admin: { email: 'admin@commerce.local', password: 'admin-local-1234' },
+  admin: { email: 'admin@commerce.local', password: 'local-admin-1234' },
 };
 const PROBES = {
   user: '/.well-known/jwks.json',
@@ -93,7 +93,7 @@ function renderTable(id, rows, columns) {
   columns.forEach(([title]) => head.append(Object.assign(document.createElement('th'), { textContent: title })));
   rows.forEach((row) => {
     const line = table.insertRow();
-    columns.forEach(([, pick]) => { line.insertCell().textContent = pick(row) ?? ''; });
+    columns.forEach(([, pick]) => { line.insertCell().append(pick(row) ?? ''); });
   });
   holder.append(table);
 }
@@ -234,11 +234,12 @@ const actions = {
   async cartShow() {
     const result = await api('GET', '/api/v1/cart');
     show('order-out', brief(result));
-    renderTable('cart-table', result.json, [['sku', (line) => line.skuId], ['상품', (line) => line.name], ['수량', (line) => line.quantity], ['가격', (line) => line.price], ['구매 가능', (line) => (line.purchasable ? '예' : line.unavailableReason)]]);
+    renderTable('cart-table', result.json, [['주문', (line) => Object.assign(document.createElement('input'), { type: 'checkbox', className: 'cart-pick', value: line.skuId, checked: line.purchasable })], ['sku', (line) => line.skuId], ['상품', (line) => line.name], ['수량', (line) => line.quantity], ['가격', (line) => line.price], ['구매 가능', (line) => (line.purchasable ? '예' : line.unavailableReason)]]);
   },
   async orderPlace() {
-    // 주문 생성은 지금 장바구니 전체를 주문한다(다른 작업이 장바구니에서 고른 항목을 받도록 바꾸는 중이라 그때 이 호출의 본문을 맞춘다).
-    const result = await api('POST', '/api/v1/orders');
+    if (!document.querySelector('#cart-table .cart-pick')) await actions.cartShow(); // 줄을 아직 안 불러왔으면 먼저 불러와 살 수 있는 줄에 체크해 둔다
+    const skuIds = [...document.querySelectorAll('#cart-table .cart-pick:checked')].map((box) => Number(box.value));
+    const result = await api('POST', '/api/v1/orders', { skuIds });
     show('order-out', brief(result));
     if (result.json?.orderId) $('order-id').value = result.json.orderId;
   },
@@ -266,11 +267,18 @@ const actions = {
     const amount = idOf('amount');
     const before = await api('GET', '/api/v1/users/me/notifications');
     const known = Array.isArray(before.json) ? before.json.length : 0;
-    // TODO(후속): #pg-outcome-slot에서 고른 결과(성공·실패·결과 불명)를 이 승인 키 요청에 실어 보낸다. 지금은 가짜 PG 기본 결과(승인)다.
     const authenticated = await api('POST', '/dev/toss/authenticate', { orderId: attemptId, amount });
     if (!authenticated.json?.paymentKey) {
       show('order-out', `승인 키를 못 받았습니다(${brief(authenticated)})`);
       return;
+    }
+    const fault = document.querySelector('input[name=pg-outcome]:checked').value;
+    if (fault) { // 왜: 가짜 PG는 다음 승인 한 번에만 이 결과를 쓰므로 승인 요청 바로 앞에서 건다
+      const injected = await api('POST', '/dev/toss/faults', { fault });
+      if (injected.status !== 200) {
+        show('order-out', `결제 결과를 못 걸었습니다(${brief(injected)})`);
+        return;
+      }
     }
     const result = await api('POST', `/api/v1/orders/${orderId}/payments/confirm`, { paymentKey: authenticated.json.paymentKey, paymentAttemptId: attemptId, amount });
     show('order-out', `${brief(result)}${result.status === 202 ? ' · 접수만 됨, 「주문 조회」로 확정을 기다립니다' : ''}`);
