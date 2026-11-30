@@ -10,7 +10,7 @@
 - 이름은 줄이지 않고, 함수는 `{ return }` 블록 본문으로 씁니다. 주석은 `// 왜:` 한 줄 예외만 허용합니다. 파일에는 최상위 타입을 하나만 둡니다([코드 작성](.claude/rules/code-style.md)).
 - Controller는 `Request`·`Params`를 `Command`·`Query`로 만들어 Service에 넘깁니다([DTO·폴더 배치](.claude/rules/dto.md)).
 - 나가는 쪽 인터페이스는 `application/` 바로 아래에 두고, `port` 패키지와 `XxxPort` 이름은 쓰지 않습니다. 이름은 `PaymentGateway`·`MessageSender`·`EventPublisher`처럼 역할을 말하게 짓습니다([DTO·폴더 배치](.claude/rules/dto.md)).
-- Controller 본문은 `val command`(읽기는 `val query`), `val result = xxxService(command)`, `return XxxResponse.from(result)` 세 단계로 나눠 쓰고 한 식으로 뭉치지 않습니다. 요청 본문은 `@RequestBody @Valid` 순서입니다([코드 작성](.claude/rules/code-style.md)). 응답은 `val response`로 먼저 만들고 `ResponseEntity`는 호출마다 줄을 나눠 씁니다.
+- Controller 본문은 `val command`(읽기는 `val query`), `val result = xxxService(command)`, `val response = XxxResponse.from(result)` 세 단계로 나눠 쓰고 한 식으로 뭉치지 않습니다. 요청 본문은 `@RequestBody @Valid` 순서입니다([코드 작성](.claude/rules/code-style.md)). 요청 처리 메서드는 모두 `ResponseEntity<T>`를 돌려주고, `ResponseEntity`는 호출마다 줄을 나눠 `return ResponseEntity`로 씁니다.
 - 줄을 나누는 기준은 [줄바꿈과 서식](.claude/rules/code-style.md#줄바꿈과-서식) 표가 정하고 ktlint(`.editorconfig`)가 `spotlessCheck`로 막습니다. 고칠 때는 `./gradlew spotlessApply`를 돌립니다.
 
 ## 작업별 규칙

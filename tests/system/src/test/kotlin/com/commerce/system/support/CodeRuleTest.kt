@@ -138,6 +138,16 @@ class CodeRuleTest :
                 violations.shouldBeEmpty()
             }
 
+            it("Controller의 요청 처리 메서드는 모두 ResponseEntity를 돌려준다") {
+                val violations = sourceFiles
+                    .filter { sourceFile -> isController(sourceFile.path) }
+                    .flatMap { sourceFile ->
+                        findNonResponseEntityHandlerLines(sourceFile.lines)
+                            .map { lineIndex -> "${sourceFile.path}:${lineIndex + 1}" }
+                    }
+                violations.shouldBeEmpty()
+            }
+
             it("catch 파라미터 이름을 한두 글자로 줄이지 않는다(그 밖의 이름은 detekt가 봄)") {
                 val violations = sourceFiles.flatMap { sourceFile ->
                     sourceFile.lines
@@ -249,6 +259,35 @@ class CodeRuleTest :
                     "import org.springframework.http.ResponseEntity",
                 )
                 findResponseEntityChainLines(lines).shouldBeEmpty()
+            }
+
+            it("요청 처리 메서드가 ResponseEntity가 아닌 타입이나 Unit을 돌려주면 위반이다") {
+                val lines = listOf(
+                    "    @GetMapping(\"/api/v1/cart\")",
+                    "    fun cart(@CurrentUserId userId: Long): List<CartLineResponse> {",
+                    "    @PostMapping(\"/api/v1/cart/items/{skuId}\")",
+                    "    fun add(@CurrentUserId userId: Long, @RequestBody @Valid request: AddCartItemRequest) {",
+                    "    @DeleteMapping(\"/api/v1/exhibitions/{exhibitionId}\")",
+                    "    @ResponseStatus(HttpStatus.NO_CONTENT)",
+                    "    fun delete(",
+                    "        @PathVariable exhibitionId: Long,",
+                    "    ) {",
+                )
+                findNonResponseEntityHandlerLines(lines) shouldBe listOf(1, 3, 6)
+            }
+
+            it("ResponseEntity를 돌려주는 요청 처리 메서드와 매핑 없는 보조 함수는 통과시킨다") {
+                val lines = listOf(
+                    "    @PostMapping(\"/api/v1/users\")",
+                    "    fun register(@RequestBody @Valid request: Request): ResponseEntity<RegisteredUserResponse> {",
+                    "    @DeleteMapping(\"/api/v1/products/{productId}\")",
+                    "    @ApiResponse(responseCode = \"204\", description = \"No Content\")",
+                    "    fun delete(",
+                    "        @PathVariable productId: Long,",
+                    "    ): ResponseEntity<Void> {",
+                    "    private fun respond(result: UsageCommandResult): UsageReply {",
+                )
+                findNonResponseEntityHandlerLines(lines).shouldBeEmpty()
             }
 
             it("여러 줄 문자열 안의 // 는 주석으로 보지 않는다") {
@@ -518,6 +557,36 @@ private fun findResponseEntityChainLines(lines: List<String>): List<Int> {
                         !RESPONSE_ENTITY_BODY_VARIABLE_PATTERN.matches(indexedLine.value)
                     )
         }.map { indexedLine -> indexedLine.index }
+}
+
+private val REQUEST_MAPPING_PATTERN = Regex("""^\s*@(Get|Post|Put|Patch|Delete|Request)Mapping\b""")
+
+private val RESPONSE_ENTITY_RETURN_PATTERN = Regex("""\)\s*:\s*ResponseEntity<""")
+
+private fun findNonResponseEntityHandlerLines(lines: List<String>): List<Int> {
+    val codeLines = lines.map { line -> removeStringLiterals(line) }
+    val functionIndexes = codeLines.indices
+        .filter { lineIndex -> REQUEST_MAPPING_PATTERN.containsMatchIn(codeLines[lineIndex]) }
+        .map { mappingIndex -> findFunctionStartIndex(codeLines, mappingIndex) }
+    return functionIndexes.filterNot { functionIndex ->
+        val signature = readSignature(codeLines, functionIndex)
+        RESPONSE_ENTITY_RETURN_PATTERN.containsMatchIn(signature)
+    }
+}
+
+private fun findFunctionStartIndex(codeLines: List<String>, mappingIndex: Int): Int {
+    return (mappingIndex until codeLines.size).first { lineIndex ->
+        FUNCTION_START_PATTERN.containsMatchIn(codeLines[lineIndex])
+    }
+}
+
+private fun readSignature(codeLines: List<String>, functionIndex: Int): String {
+    val signatureEnd = (functionIndex until codeLines.size).first { lineIndex ->
+        codeLines[lineIndex].trimEnd().endsWith("{")
+    }
+    return codeLines
+        .subList(functionIndex, signatureEnd + 1)
+        .joinToString(" ")
 }
 
 private fun isController(path: String): Boolean {
