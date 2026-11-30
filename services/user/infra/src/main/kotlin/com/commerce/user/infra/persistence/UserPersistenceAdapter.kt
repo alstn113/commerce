@@ -4,6 +4,7 @@ import com.commerce.user.application.UserRepository
 import com.commerce.user.application.exception.EmailAlreadyUsedException
 import com.commerce.user.domain.Email
 import com.commerce.user.domain.User
+import com.commerce.user.domain.UserRole
 import com.commerce.user.infra.persistence.entity.UserEntity
 import com.commerce.user.infra.persistence.repository.UserJpaRepository
 import org.hibernate.exception.ConstraintViolationException
@@ -21,12 +22,14 @@ class UserPersistenceAdapter(private val userJpaRepository: UserJpaRepository) :
         passwordHash: String,
         name: String,
         createdAt: Instant,
+        role: UserRole,
     ): Long {
         val entity = UserEntity(
             email = email.value,
             passwordHash = passwordHash,
             name = name,
             createdAt = createdAt,
+            role = role,
         )
         try {
             return checkNotNull(userJpaRepository.saveAndFlush(entity).id) { "user not persisted" }

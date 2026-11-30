@@ -36,7 +36,7 @@ flowchart LR
 | 누가 | 무엇을 | 어디로 들어오나 | 언제·조건 | 왜(근거) |
 |---|---|---|---|---|
 | 구매자 | 가입·로그인, 상품 검색·조회, 장바구니·주문·결제·취소, 쿠폰 발급·선착순 응모, 인기 순위·전시 조회, 내 알림 | gateway → 각 서비스 | `Authorization: Bearer <JWT>`. 상품 조회·검색·인기·전시 조회·가입·로그인은 토큰 없이 | [인증](../../.claude/rules/architecture-edge.md#인증) |
-| 관리자 | 상품·SKU 등록·수정·삭제, 쿠폰 템플릿 생성, 전시 편집·공개·철회 | gateway → order·coupon·display | JWT `roles`에 `ADMIN`. user DB의 `users.role`을 바꿔 만듦 | 같은 문서 |
+| 관리자 | 상품·SKU 등록·수정·삭제, 쿠폰 템플릿 생성, 전시 편집·공개·철회 | gateway → order·coupon·display | JWT `roles`에 `ADMIN`. user DB의 `users.role`을 바꿔 만들고, 로컬(`local` 프로필)에서는 user가 기동 때 `admin@commerce.local` 계정을 만듦 | 같은 문서 |
 | 결제 PG(가짜) | 승인(confirm)·조회·취소·거래·정산 대조에 답하고, 결과를 웹훅으로 알림 | order → PG, PG → gateway → order | 승인 지연 300ms는 `[가정]`. 가짜 PG를 켜는 프로필 조건은 [05](05-deployment-aws.md)가 정본 | [ADR 0002](../adr/0002-payment-result-unknown.md) |
 | 문자·푸시 업체(가짜) | 알림 발송(수신자는 사용자 ID로 넘김) | notification → 업체 | 실패 5번이면 `DEAD`, 업체 서킷이 열리면 보내지 않고 미룸 | [외부 호출 장애 처리](../../.claude/rules/architecture.md#외부-호출-장애-처리) |
 

@@ -26,7 +26,7 @@ abstract class UserIntegrationTest {
     val userApi by lazy { Http { "http://localhost:${environment.getProperty("local.server.port")}" } }
 
     @BeforeEach
-    fun clean() {
+    open fun clean() {
         DataCleaner.clean(userDatabase)
     }
 
