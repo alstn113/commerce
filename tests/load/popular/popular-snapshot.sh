@@ -5,7 +5,7 @@
 # catalog는 --commerce.role=api로 띄워 스케줄러가 이 키를 덮어쓰지 않게 합니다. 쓴 뒤 키 TTL은 hardTtl에서 AGE를 뺀 값입니다.
 set -euo pipefail
 REDIS=$1; MYSQL=$2; AGE=${3:-0}; SOFT=${4:-600}; HARD_TTL=${5:-60}
-KEY='catalog:ranking:{popular}:snapshot'
+KEY='catalog:ranking:{popular}:snapshot:v1'
 BODY=$(docker exec "$MYSQL" mysql -uroot -proot -N -B --default-character-set=utf8mb4 order_db -e \
   "SELECT JSON_ARRAYAGG(JSON_OBJECT('productId', id, 'name', name, 'price', price)) FROM (SELECT id, name, representative_amount AS price FROM products WHERE status = 'ON_SALE' ORDER BY id LIMIT 100) AS top" 2>/dev/null)
 NOW_MS=$(($(date +%s) * 1000))

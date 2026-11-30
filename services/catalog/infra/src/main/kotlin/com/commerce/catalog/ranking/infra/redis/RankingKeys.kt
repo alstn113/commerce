@@ -6,7 +6,8 @@ object RankingKeys {
     const val PREFIX = "catalog:ranking:{popular}:"
     const val TEMPORARY_PREFIX = "${PREFIX}tmp:"
     const val REBUILDING = "${PREFIX}rebuilding"
-    const val SNAPSHOT = "${PREFIX}snapshot"
+    const val SNAPSHOT_VERSION = "v1"
+    const val SNAPSHOT = "${PREFIX}snapshot:$SNAPSHOT_VERSION"
     const val META = "${PREFIX}meta"
     private const val PRODUCT_ID_WIDTH = 19
 

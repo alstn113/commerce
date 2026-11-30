@@ -319,8 +319,8 @@ java -jar services/display/app/build/libs/display-service.jar --spring.profiles.
 
 ```bash
 docker exec display-mysql mysql -uroot -proot display_db -e "SELECT id, status, content_version, min_serve_version FROM display_pages"
-docker exec display-redis valkey-cli --scan --pattern 'display:exhibition:*'
-curl -s -o /dev/null -w '%{http_code}\n' localhost:8085/display/exhibitions/1   # 404면 정상(지면이 없음), 503이면 DB·Redis·order 연결 확인, 000이면 기동 전
+docker exec display-redis valkey-cli --scan --pattern 'display:exhibition:v1:*'
+curl -s -o /dev/null -w '%{http_code}\n' localhost:8085/api/v1/display/exhibitions/1   # 404면 정상(지면이 없음), 503이면 DB·Redis·order 연결 확인, 000이면 기동 전
 ```
 
 ## 두 대 운영 배포 조건

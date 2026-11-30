@@ -257,9 +257,9 @@ ERD의 `외부` 컬럼이 무엇을 가리키는지는 이 표가 유일한 정�
 |---|---|---|---|---|
 | Redis 6379(쿠폰용) | coupon | 선착순 한도·응모자·순번·대기열(ZSET)·입장권 | `fc:{<템플릿 ID>}:max·count·queue·passes·admit·seq·entries` | 접수를 닫고 DB 기준으로 다시 엶([ADR 0003](../adr/0003-first-come-coupon-loss.md)) |
 | 같은 Redis(기본 설정) | gateway | 요청 제한 카운터 | Spring Cloud Gateway가 만듦 | 제한 없이 통과 |
-| Redis 6380(랭킹용, `noeviction`) | catalog | 1시간 버킷 24개, 사건 중복 제거 키, 인기 스냅샷 | `catalog:ranking:{popular}:bucket:<n>`·`applied:<eventId>`·`snapshot`·`meta` | 1시간 주기 재구축이 유일한 보정 |
-| Redis 6381(전시용, `allkeys-lru`) | display | 지면 카드 값 | `display:exhibition:<지면 ID>` | 잃어도 무해, 직접 조립 |
+| Redis 6380(랭킹용, `noeviction`) | catalog | 1시간 버킷 24개, 사건 중복 제거 키, 인기 스냅샷 | `catalog:ranking:{popular}:bucket:<n>`·`applied:<eventId>`·`snapshot:v1`·`meta` | 1시간 주기 재구축이 유일한 보정 |
+| Redis 6381(전시용, `allkeys-lru`) | display | 지면 카드 값 | `display:exhibition:v1:<지면 ID>` | 잃어도 무해, 직접 조립 |
 | OpenSearch 9200 | catalog | 상품 색인: `productId`·`name`(nori)·`category`·`price`·`status`·`version`·`occurredAt`·`indexedAt` | 인덱스 `products-v<N>`, 별칭 `products`(쓰기)·`products-visible`(판매중만) | 전체 재색인으로 order DB에서 복구 |
 | Kafka | 전부 | 토픽 5개와 DLT | [02-containers](02-containers.md) 4절 | outbox 행이 남아 있어 order·coupon이 재발행 |
 
-랭킹 Redis는 쿠폰 Redis와 접속 대상이 같거나 `noeviction`이 아니면 catalog가 기동을 거절합니다(`RankingRedisGuard`). 키·매핑의 정본은 `services/*/infra`의 `RankingKeys.kt`·`FirstComeRedisKeys.kt`·`ExhibitionRedisKeys.kt`·`products-mappings.json`입니다.
+랭킹 Redis는 쿠폰 Redis와 접속 대상이 같거나 `noeviction`이 아니면 catalog가 기동을 거절합니다(`RankingRedisGuard`). 캐시(직렬화한 값)의 키에만 `v1` 세그먼트를 두고 상태 키(`fc:…`·버킷·`applied`·`meta`)에는 두지 않습니다([ADR 0007](../adr/0007-versioning.md)). 키·매핑의 정본은 `services/*/infra`의 `RankingKeys.kt`·`FirstComeRedisKeys.kt`·`ExhibitionRedisKeys.kt`·`products-mappings.json`입니다.
