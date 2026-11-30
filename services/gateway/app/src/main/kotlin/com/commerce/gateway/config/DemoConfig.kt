@@ -1,0 +1,47 @@
+package com.commerce.gateway.config
+
+import org.springframework.cloud.gateway.route.RouteLocator
+import org.springframework.cloud.gateway.route.builder.RouteLocatorBuilder
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Configuration
+import org.springframework.context.annotation.Profile
+import org.springframework.core.io.ClassPathResource
+import org.springframework.http.HttpMethod
+import org.springframework.http.MediaType
+import org.springframework.web.reactive.function.server.RouterFunction
+import org.springframework.web.reactive.function.server.ServerResponse
+import org.springframework.web.reactive.function.server.router
+import java.net.URI
+
+@Configuration
+@Profile("local")
+class DemoConfig {
+    @Bean
+    fun demoPages(): RouterFunction<ServerResponse> {
+        val index = ClassPathResource("demo/index.html")
+        return router {
+            GET("/demo/") {
+                ServerResponse.ok().contentType(MediaType.TEXT_HTML).bodyValue(index)
+            }
+            GET("/demo") {
+                ServerResponse.temporaryRedirect(URI.create("/demo/")).build()
+            }
+            resources("/demo/**", ClassPathResource("demo/"))
+        }
+    }
+
+    // 왜: 가짜 PG의 결제 승인 키는 order의 /dev가 주는데 앞문은 /dev를 막아서, 데모 화면이 부를 이 한 경로만 local에서 연다
+    @Bean
+    fun demoFakePaymentKeyRoute(builder: RouteLocatorBuilder): RouteLocator {
+        return builder
+            .routes()
+            .route("demo-fake-payment-key") { predicates ->
+                predicates
+                    .method(HttpMethod.POST)
+                    .and()
+                    .path("/dev/toss/authenticate")
+                    .uri("lb://order")
+            }
+            .build()
+    }
+}

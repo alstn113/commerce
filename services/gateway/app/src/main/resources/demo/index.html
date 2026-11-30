@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>commerce 빠른 시험 화면</title>
+<link rel="stylesheet" href="demo.css">
+</head>
+<body>
+<header>
+  <h1>commerce 빠른 시험 화면</h1>
+  <p id="who">로그인하지 않았습니다</p>
+  <nav id="tabs">
+    <button data-tab="start" class="on">0 시작</button>
+    <button data-tab="order">1 주문·결제</button>
+    <button data-tab="coupon">2 선착순 쿠폰</button>
+    <button data-tab="display">3 전시·검색</button>
+    <button data-tab="notification">4 알림</button>
+  </nav>
+</header>
+
+<main>
+  <section data-panel="start">
+    <h2>사용자 전환</h2>
+    <p>토큰은 이 페이지 메모리에만 있어서 새로고침하면 다시 눌러야 합니다(15분 뒤에도 만료).</p>
+    <p>
+      <button data-do="login" data-account="A">A</button>
+      <button data-do="login" data-account="B">B</button>
+      <button data-do="login" data-account="C">C</button>
+      <button data-do="login" data-account="admin">admin</button>
+      <button data-do="me">내 정보</button>
+    </p>
+    <p id="me-out" class="out"></p>
+    <h2>서비스 상태</h2>
+    <p>토큰 없이 서비스마다 가벼운 요청 하나를 보내서, 500 미만이면 살아 있다고 봅니다.</p>
+    <p><button data-do="health">확인</button> <span id="health-out"></span></p>
+    <p class="hint">데이터가 비어 있으면 <code>scripts/demo-seed.sh</code>를 먼저 돌립니다. 쿠폰 템플릿 id는 시드가 찍어 주는 주소(<code>?first=1&amp;normal=2</code>)로 열면 채워집니다.</p>
+  </section>
+
+  <section data-panel="order" hidden>
+    <h2>상품 고르기 → 장바구니</h2>
+    <p>
+      <button data-do="products">상품 목록</button>
+      <select id="product-select"></select>
+      <select id="sku-select"></select>
+      수량 <input id="cart-quantity" type="number" value="1" min="1">
+      <button data-do="cartAdd">담기</button>
+      <button data-do="cartRemove">빼기</button>
+      <button data-do="cartShow">장바구니 보기</button>
+    </p>
+    <h2>주문 → 결제</h2>
+    <p>
+      <button data-do="orderPlace">주문하기(장바구니 전체)</button>
+      주문 id <input id="order-id" type="number">
+      <button data-do="orderShow">주문 조회</button>
+    </p>
+    <p>
+      일반 쿠폰 템플릿 id <input id="normal-id" type="number">
+      <button data-do="couponIssue">쿠폰 받기</button>
+      쓸 쿠폰 id <input id="coupon-id" type="number" placeholder="없으면 비움">
+    </p>
+    <p>
+      <button data-do="prepare">결제 준비</button>
+      시도 id <input id="attempt-id" size="38" readonly>
+      금액 <input id="amount" type="number" readonly>
+    </p>
+    <div id="pg-outcome-slot" class="slot">
+      <!-- TODO(후속): 가짜 PG 결과 선택(성공·실패·결과 불명)이 이 자리에 들어옵니다 -->
+      가짜 PG 결과 선택(성공·실패·결과 불명) 자리입니다. 후속 작업에서 채웁니다. 지금은 가짜 PG 기본 결과로 승인합니다.
+    </div>
+    <p>
+      <button data-do="confirm">승인 키 받기 + 결제 확인</button>
+      <span class="hint">202면 결과 불명이라 「주문 조회」로 확정을 기다립니다.</span>
+    </p>
+    <p id="order-out" class="out"></p>
+    <div id="cart-table"></div>
+  </section>
+
+  <section data-panel="coupon" hidden>
+    <h2>선착순 쿠폰</h2>
+    <p>
+      선착순 템플릿 id <input id="first-id" type="number">
+      수량 <input id="first-quantity" type="number" value="3" min="1">
+      <button data-do="firstCreate">admin: 새 템플릿 만들기</button>
+    </p>
+    <p>
+      <button data-do="queueJoin">① 대기열 참가</button>
+      <button data-do="queuePosition">② 순번 조회</button>
+      <label><input id="first-auto" type="checkbox" checked> 입장될 때까지 반복</label>
+      <button data-do="firstEnter">③ 응모(202)</button>
+      <button data-do="firstResult">④ 결과 조회</button>
+      <button data-do="myCoupons">⑤ 내 쿠폰</button>
+    </p>
+    <p id="first-out" class="out"></p>
+    <h2>여러 명이 동시에</h2>
+    <p>
+      새 사용자 <input id="crowd-count" type="number" value="5" min="1" max="20">명을 가입·로그인시키고 같은 템플릿에 한꺼번에 응모합니다.
+      <button data-do="crowd">동시에 응모</button>
+    </p>
+    <p id="crowd-out" class="out"></p>
+    <div id="coupon-table"></div>
+  </section>
+
+  <section data-panel="display" hidden>
+    <h2>전시(admin이 바꾸고 손님이 반복해서 봅니다)</h2>
+    <p>
+      <button data-do="exList">admin: 목록</button>
+      <select id="ex-select"></select>
+      <button data-do="exEdit">admin: 제목 수정</button>
+      <button data-do="exPublish">admin: 공개</button>
+      <button data-do="exWithdraw">admin: 내리기</button>
+    </p>
+    <p>
+      <button data-do="exView">손님: 보기</button>
+      <button data-do="exLoop" data-label="손님: 1초마다 반복">손님: 1초마다 반복</button>
+      <span id="exhibition-watch"></span>
+    </p>
+    <p id="view-out" class="out"></p>
+    <h2>검색</h2>
+    <p>
+      <input id="keyword" placeholder="검색어">
+      <button data-do="search">검색</button>
+      <button data-do="searchLoop" data-label="1초마다 반복">1초마다 반복</button>
+      <button data-do="popular">인기</button>
+      <button data-do="searchProduct">admin: 검색용 상품 만들기</button>
+      <span id="search-watch"></span>
+    </p>
+    <p id="search-out" class="out"></p>
+  </section>
+
+  <section data-panel="notification" hidden>
+    <h2>내 알림</h2>
+    <p>
+      <button data-do="notifications">새로고침</button>
+      <button data-do="notificationLoop" data-label="2초마다 반복">2초마다 반복</button>
+      <span id="notification-watch"></span>
+    </p>
+    <p id="notification-out" class="out"></p>
+    <div id="notification-table"></div>
+  </section>
+</main>
+
+<section id="log-panel">
+  <h2>요청 로그 <button data-do="logClear">지우기</button></h2>
+  <div id="log"></div>
+</section>
+
+<script src="demo.js"></script>
+</body>
+</html>

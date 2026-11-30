@@ -36,6 +36,37 @@ Docker가 켜져 있어야 합니다(Testcontainers MySQL 8.4, Kafka 4.1, Valkey
 
 이전 Flyway 이력이 있는 로컬 DB는 데이터를 보존하고, 통합한 `V1__init.sql`로 초기화할 빈 로컬 DB에 연결합니다. 내 주문 목록(`GET /api/v1/orders`)이 `orders`·`order_items`에 컬럼을 더하느라 `V1__init.sql`이 다시 바뀌었으므로(Flyway 체크섬이 달라짐) 그 전에 만든 로컬 DB에는 붙지 않습니다. 기존 DB를 보존한 채 api·worker를 새 스키마의 빈 DB로 함께 옮깁니다.
 
+## 데모 화면
+
+gateway가 `local` 프로필일 때만 `/demo/`에서 빠른 시험 화면(주문·결제, 선착순 쿠폰, 전시·검색, 알림)을 내줍니다. 화면은 gateway HTTP만 부르고 요청마다 메서드·경로·상태 코드·본문 원문을 아래 로그 칸에 쌓습니다. `local`이 아니면 `/demo/`는 404이고, 가짜 PG 승인 키 발급(`POST /dev/toss/authenticate`) 한 경로만 `local`에서 gateway가 order로 보냅니다.
+
+```bash
+# 1. 인프라(저장소 루트에서). OpenSearch는 nori 플러그인을 넣은 이미지를 한 번 빌드합니다(인터넷 필요)
+. tests/images.properties
+docker run -d --name demo-mysql -e MYSQL_ROOT_PASSWORD=root -p 3306:3306 "$MYSQL_IMAGE"
+docker run -d --name demo-kafka -p 9092:9092 "$KAFKA_IMAGE"
+docker run -d --name demo-redis -p 6379:6379 "$VALKEY_IMAGE"                                           # 쿠폰·gateway 요청 제한
+docker run -d --name demo-redis-ranking -p 6380:6379 "$VALKEY_IMAGE" --maxmemory-policy noeviction    # catalog 랭킹
+docker run -d --name demo-redis-display -p 6381:6379 "$VALKEY_IMAGE" --maxmemory-policy allkeys-lru   # display
+printf 'FROM %s\nRUN /usr/share/opensearch/bin/opensearch-plugin install --batch analysis-nori\n' "$OPENSEARCH_IMAGE" | docker build -t commerce/opensearch-nori -
+docker run -d --name demo-opensearch -p 9200:9200 -e discovery.type=single-node -e DISABLE_SECURITY_PLUGIN=true \
+  -e DISABLE_INSTALL_DEMO_CONFIG=true -e OPENSEARCH_JAVA_OPTS='-Xms512m -Xmx512m' commerce/opensearch-nori
+until docker exec demo-mysql mysql -uroot -proot -e 'SELECT 1' >/dev/null 2>&1; do sleep 2; done
+docker exec demo-mysql mysql -uroot -proot -e 'CREATE DATABASE order_db; CREATE DATABASE coupon_db; CREATE DATABASE notification_db; CREATE DATABASE user_db; CREATE DATABASE display_db'
+
+# 2. 서비스를 local 프로필로
+./gradlew bootJar
+for service in user order coupon notification catalog display gateway; do
+  java -jar "services/$service/app/build/libs/$service-service.jar" --spring.profiles.active=local > "/tmp/demo-$service.log" 2>&1 &
+done
+
+# 3. 시험 데이터(gateway가 뜬 뒤. 여러 번 돌려도 같은 결과)
+scripts/demo-seed.sh        # 끝에 찍힌 주소를 엽니다. 예: http://localhost:8000/demo/?first=1&normal=2
+```
+
+- `scripts/demo-seed.sh`는 사용자 A·B·C(`demo-a/b/c@commerce.local`)를 가입시키고 admin으로 상품 3개(일반·재고 1개·품절), 쿠폰 템플릿 2개(선착순 수량 3·일반), 전시 2개(공개·초안)를 만듭니다. admin 계정 `admin@commerce.local`은 user 서비스의 `local` 프로필이 만들며 비밀번호는 `user-local.yml`의 값입니다. 기본값 `admin-local-1234`와 다르면 `DEMO_ADMIN_PASSWORD`와 `demo.js`의 `ACCOUNTS.admin`을 맞춥니다.
+- 지우기는 `docker rm -f demo-mysql demo-kafka demo-redis demo-redis-ranking demo-redis-display demo-opensearch`와 서비스 프로세스 종료입니다. 화면은 `services/gateway/app/src/main/resources/demo/`(HTML·CSS·JS 한 벌, 빌드 없음)에 있습니다.
+
 ## 서비스·포트·토픽
 
 | 서비스 | 포트(관리 포트) | 저장소 |
@@ -65,6 +96,7 @@ Docker가 켜져 있어야 합니다(Testcontainers MySQL 8.4, Kafka 4.1, Valkey
 ```
 services/   서비스 7개. 각각 core·infra·app(gateway는 app만), Gradle 경로 :services:<서비스>:<층>
 tests/      system(서비스 통합·API·계약·규칙·e2e, :tests:system)  load(k6 부하 시험 스크립트, Gradle 밖)
+scripts/    demo-seed.sh(데모 화면용 시험 데이터를 gateway HTTP로 넣음)
 infra/      monitoring(Prometheus·Grafana compose)
 config/     detekt 설정·기준선
 .claude/    rules(규칙 원본, Claude가 자동으로 읽음)
