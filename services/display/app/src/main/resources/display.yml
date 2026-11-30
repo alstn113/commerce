@@ -20,6 +20,7 @@ spring:
       validation-timeout: 500
       connection-timeout: 1000   # 머리 읽기 기한(300ms)이 지난 뒤에도 커넥션을 오래 기다리며 스레드를 쥐지 않게
   flyway:
+    validate-migration-naming: true
     locations: classpath:db/display
   security:
     oauth2:

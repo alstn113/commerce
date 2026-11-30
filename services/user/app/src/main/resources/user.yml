@@ -16,6 +16,7 @@ spring:
     hikari:
       transaction-isolation: TRANSACTION_READ_COMMITTED
   flyway:
+    validate-migration-naming: true
     locations: classpath:db/user
 user:
   token-issuer: http://user-service

@@ -22,6 +22,7 @@ spring:
       pool:
         size: 3   # 입장 배치(1초)가 재발행 배치의 Kafka 대기(건당 최대 3초)에 밀리지 않게
   flyway:
+    validate-migration-naming: true
     locations: classpath:db/coupon
   security:
     oauth2:

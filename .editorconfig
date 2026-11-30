@@ -18,3 +18,9 @@ ktlint_function_signature_rule_force_multiline_when_parameter_count_greater_or_e
 ktlint_standard_class-signature = enabled
 ktlint_standard_function-signature = enabled
 ij_kotlin_packages_to_use_import_on_demand = unset
+
+[*.{sql,py}]
+indent_size = 4
+
+[*.bat]
+end_of_line = crlf

@@ -15,10 +15,6 @@ group = if (parentProject == rootProject || parentProject.parent == rootProject)
     "com.commerce.${parentProject.name}"
 }
 
-repositories {
-    mavenCentral()
-}
-
 dependencyManagement {
     imports {
         mavenBom(catalog.library("spring-boot-bom").get().toString())

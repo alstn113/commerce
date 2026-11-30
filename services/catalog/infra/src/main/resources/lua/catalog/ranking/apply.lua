@@ -1,3 +1,4 @@
+-- 임시 버킷 키를 스크립트 안에서 만들어 클러스터 슬롯을 보장하지 못함. 단일 노드 전제(RankingRedisGuard가 클러스터·센티넬을 기동 때 거절)
 local bucketKey = KEYS[1]
 local dedupKey = KEYS[2]
 local markerKey = KEYS[3]

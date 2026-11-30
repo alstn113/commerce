@@ -6,3 +6,6 @@ build/
 tests/load/out/
 bin/
 .DS_Store
+out/
+hs_err_pid*
+replay_pid*
