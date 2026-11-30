@@ -1,6 +1,6 @@
 # 모니터링
 
-SLO 6개, 알림 4개, 대시보드 2장이 전부입니다. Prometheus는 서비스 7개(order, coupon, notification, user, catalog, display, gateway)의 관리 포트에서 15초마다 지표를 수집하고 Grafana는 그 지표를 읽습니다. Alertmanager는 없어서 알림은 Prometheus·Grafana 화면으로만 봅니다.
+SLO 6개, 알림 4개, 대시보드 2장이 전부입니다(SLO의 정의와 오류 예산 정책은 [07-slo](../../docs/architecture/07-slo.md), 이 폴더는 그 정의를 계산하는 규칙과 화면). Prometheus는 서비스 7개(order, coupon, notification, user, catalog, display, gateway)의 관리 포트에서 15초마다 지표를 수집하고 Grafana는 그 지표를 읽습니다. Alertmanager는 없어서 알림은 Prometheus·Grafana 화면으로만 봅니다.
 
 ## 기동
 
@@ -35,7 +35,7 @@ Prometheus 보존 기간은 35일입니다(SLO 28일 창을 계산하려고). �
 **운영**(`commerce-ops`): 하루 한 번, 배포·부하 시험 뒤에 봅니다.
 
 - 「울리는 알림」이 비어 있으면 정상입니다. page는 지금 보고, ticket은 오늘 안에 봅니다.
-- 「SLO 현황」의 예산 잔량이 10% 미만(빨강)이면 그 SLO를 가장 많이 태운 원인 1건을 먼저 처리합니다. 1시간 번레이트가 1이면 예산을 딱 소진하는 속도이고 14.4가 page 기준입니다.
+- 「SLO 현황」의 예산 잔량이 30% 미만(주황)·10% 미만(빨강)일 때 할 일은 [07-slo](../../docs/architecture/07-slo.md) 4절 오류 예산 정책입니다. 1시간 번레이트가 1이면 예산을 딱 소진하는 속도이고 14.4가 page 기준입니다([07-slo](../../docs/architecture/07-slo.md) 3절).
 - 요청형 SLO(`order-request`, `coupon-request`)는 부하가 없으면 「데이터 없음」이 정상입니다. 신선도형 4개는 요청이 없어도 항상 계산됩니다.
 - 「관측률」이 100%보다 많이 낮으면 Prometheus가 꺼져 있던 구간이 달성률에서 빠진 것입니다.
 
@@ -43,20 +43,7 @@ Prometheus 보존 기간은 35일입니다(SLO 28일 창을 계산하려고). �
 
 ## SLO
 
-| SLO(`slo` 라벨) | 목표 28일 | 좋은 사건 |
-|---|---|---|
-| `order-request` | 99.5% | order의 주문·장바구니·결제 요청 중 5xx와 결제 확인 중(202)이 아니고 1초 이내 |
-| `coupon-request` | 99% | coupon의 발급·선착순·내 쿠폰 요청 중 5xx가 아니고 1초 이내 |
-| `coupon-followup` | 99% | `coupon-command`·`first-come` 적체 나이가 각각 120초 이하인 분 |
-| `notification-fresh` | 99% | `order-event`·`notification` 적체 나이가 각각 60초 이하인 분 |
-| `payment-safety` | 99.5% | `payment-recheck` 180초, `reconcile` 30분 이하인 분 |
-| `ranking-fresh` | 99% | 랭킹 스냅샷 신선도: `popular-snapshot` 나이가 30초 이하인 분 |
-
-모든 임계와 목표는 첫 값이라 2~4주 관측 뒤에 조정합니다. 429는 유효 요청에서 뺍니다. 신선도형은 필수 시리즈가 빠진 분을 나쁨으로 셉니다(서비스를 안 띄운 SLO는 나쁨). 한 pipeline을 api·worker가 둘 다 내면 인스턴스마다 임계를 먼저 비교하고 하나라도 넘거나 NaN이면 나쁨입니다.
-
-`index-lag`(마지막으로 색인한 상품 사건의 나이)은 SLO에 넣지 않았습니다. 상품 변경이 없으면 적체가 없어도 나이가 계속 늘어나 정상 상태에서 page가 울립니다. 게이지는 남아 있고 「장애 확인」의 적체 나이 패널에서만 봅니다. 검색 반영이 늦다는 신고가 있으면 이 값과 `catalog` 로그를 같이 봅니다. 검색 응답에는 색인 지연(`indexLagSeconds`)을 싣지 않으므로 요청마다 OpenSearch에 최댓값 집계를 보내지 않고, 이 게이지만 15초마다 읽습니다.
-
-`commerce_backlog_age_seconds{pipeline}`는 아직 끝나지 않은 가장 오래된 항목의 나이(초)입니다. 서비스마다 15초 주기로 DB(catalog는 OpenSearch·Redis)를 읽어 메모리에 두고, 스크레이프는 그 값으로 나이만 계산합니다. 갱신이 실패하면 나이가 계속 늘어납니다.
+SLO 6개의 정의(목표 28일, 좋은 사건), 판정 규칙의 이유, 번레이트 알림, 오류 예산 정책, 아직 없는 SLO 후보, SLO별 규칙·패널 대응표는 [docs/architecture/07-slo.md](../../docs/architecture/07-slo.md)로 옮겼습니다. 이 폴더의 `prometheus/rules/`가 그 정의를 계산하고, 값은 아래 「화면 읽는 법」의 두 대시보드로 봅니다.
 
 ## 배포 점검
 
@@ -72,7 +59,7 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:9080/actuator/env   # 
 
 ## display 지표
 
-SLO·알림은 아직 없고(새 SLO는 운영 목표가 생길 때 `display-request`로 추가) 합격선은 `tests/load/display/display.js`의 임계값과 `tests/load/README.md`에서 봅니다. 기본 대상은 한 대(`9085`)뿐입니다. 두 번째 display를 띄우면 `prometheus/prometheus.yml`의 display 대상 아래에 `- targets: ["host.docker.internal:9185"]`와 `labels: {application: display, role: all, instance_name: display-2}`를 추가합니다(안 그러면 두 번째 인스턴스는 긁히지 않고, 반대로 대상만 넣고 띄우지 않으면 `TargetDown`이 울립니다).
+SLO·알림은 아직 없고(후보는 [07-slo](../../docs/architecture/07-slo.md) 5절의 `display-request`) 합격선은 `tests/load/display/display.js`의 임계값과 `tests/load/README.md`에서 봅니다. 기본 대상은 한 대(`9085`)뿐입니다. 두 번째 display를 띄우면 `prometheus/prometheus.yml`의 display 대상 아래에 `- targets: ["host.docker.internal:9185"]`와 `labels: {application: display, role: all, instance_name: display-2}`를 추가합니다(안 그러면 두 번째 인스턴스는 긁히지 않고, 반대로 대상만 넣고 띄우지 않으면 `TargetDown`이 울립니다).
 
 | 지표 | 라벨 | 볼 때 |
 |---|---|---|

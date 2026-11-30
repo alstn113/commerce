@@ -1,6 +1,6 @@
 # 06. 횡단 관심사: 모든 서비스 공통 규칙
 
-[← 아키텍처 안내](README.md) · [이전: 05 AWS 배포](05-deployment-aws.md)
+[← 아키텍처 안내](README.md) · [이전: 05 AWS 배포](05-deployment-aws.md) · [다음: 07 SLO →](07-slo.md)
 
 > **결론:** 서비스 7개가 같이 지키는 규칙은 14개이고 5묶음입니다: 전달(멱등·outbox·메시지 계약), 신뢰(인증·서비스 토큰·경계), 안정성(외부 호출·트랜잭션·시간), 운영(관측·오류·설정·역할 분리), 구조. 어기면 9개는 빌드가, 2개는 기동이 막고 3개는 리뷰로만 봅니다. 이 문서는 한 줄 요약과 정본 링크만 두고, **정본은 항상 링크 쪽**입니다. 규칙이 어긋나면 [아키텍처 규칙](../../.claude/rules/architecture.md) 쪽이 맞습니다.
 
@@ -38,7 +38,7 @@
 
 | 주제 | 규칙 한 줄 | 어기면 | 적용 범위 | 정본 |
 |---|---|---|---|---|
-| 관측 | 지표는 관리 포트의 `/actuator/prometheus`로만 낸다(접근 기본값 `none`, local은 루프백, 운영은 보안 그룹) | `빌드 실패` | 7개 모두 | [모니터링](../../infra/monitoring/README.md#slo) |
+| 관측 | 지표는 관리 포트의 `/actuator/prometheus`로만 낸다(접근 기본값 `none`, local은 루프백, 운영은 보안 그룹) | `빌드 실패` | 7개 모두 | [모니터링](../../infra/monitoring/README.md), SLO 정의·예산 정책은 [07](07-slo.md) |
 | 오류·로그 | 응답엔 공개 오류 코드만, 인증값·개인정보는 로그에 안 남긴다 | `리뷰` | 모든 서비스 | [예외와 오류 응답](../../.claude/rules/exception.md), [로그](../../.claude/rules/exception.md#로그) |
 | 설정·비밀 | 설정은 `application(-<프로필>).yml`, 비밀은 환경변수로 받는다 | `기동 실패` | 모든 서비스 | [서비스와 모듈](../../.claude/rules/architecture.md#서비스와-모듈), [인증](../../.claude/rules/architecture-edge.md#인증) |
 | 역할 분리 | `api`·`worker` 프로필이 HTTP와 배치를 나눈다(없으면 전부) | `빌드 실패` | order·coupon·catalog | [서버 분리와 내부 호출](../../.claude/rules/architecture-edge.md#서버-분리와-내부-호출) |

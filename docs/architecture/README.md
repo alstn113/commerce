@@ -19,10 +19,11 @@
 | 데이터는 누가 갖고, 서비스 사이는 무엇으로 참조하나 | [04-data](04-data.md) | erDiagram(서비스별) |
 | AWS에 놓으면 어디에 어떻게 놓나, 무엇이 모호한가 | [05-deployment-aws](05-deployment-aws.md), [ADR 0006](../adr/0006-aws-compute-ecs-fargate.md), [ADR 0009](../adr/0009-ecs-service-connect-for-internal-calls.md) | flowchart(VPC·AZ·서브넷) |
 | 모든 서비스에 공통인 규칙은 | [06-crosscutting](06-crosscutting.md) | 없음 |
+| 무엇을 얼마나 지키기로 했나, 오류 예산이 줄면 무엇을 멈추나 | [07-slo](07-slo.md), 실행과 화면은 [모니터링 안내](../../infra/monitoring/README.md) | 없음 |
 | 왜 그렇게 정했나 | [ADR 목록](../adr/) | – |
 | 엔드포인트·메시지 계약은 | [API 계약](../api/README.md) | Redoc(OpenAPI·AsyncAPI) |
 
-육하원칙으로 찾을 때: 누가 = 01·02, 무엇 = 02·04, 어디 = 02(코드 위치)·05(배치), 언제 = 03, 왜 = [ADR](../adr/)·06, 어떻게 = 03·06·규칙 문서.
+육하원칙으로 찾을 때: 누가 = 01·02, 무엇 = 02·04, 어디 = 02(코드 위치)·05(배치), 언제 = 03, 왜 = [ADR](../adr/)·06, 어떻게 = 03·06·규칙 문서, 얼마나(운영 목표) = 07.
 
 ## 2. 용어 — 이 문서들에 자주 나오는 말
 
@@ -38,6 +39,7 @@
 | JWKS | user가 공개하는 JWT 검증용 공개 키 목록(`/.well-known/jwks.json`) | [06](06-crosscutting.md) 1.2, [인증](../../.claude/rules/architecture-edge.md#인증) |
 | 서킷 브레이커 | 외부 호출이 계속 실패하면 일정 시간 호출 자체를 막는 장치(Resilience4j) | [외부 호출 장애 처리](../../.claude/rules/architecture.md#외부-호출-장애-처리) |
 | 웹훅 | PG가 결제 결과를 우리 쪽 주소(`POST /api/v1/webhooks/toss`)로 직접 알리는 호출 | [01](01-context.md) 2절, [03](03-runtime.md) 2절 |
+| SLO·오류 예산 | SLO는 28일 창에서 지키기로 한 목표(좋은 사건의 비율)이고, 오류 예산은 `1 − 목표`로 나쁜 사건을 써도 되는 몫입니다. 예산이 빨리 줄면 알리고 바닥나면 위험한 배포를 멈춥니다 | [07](07-slo.md) |
 | SKU | 구매 단위(상품 + 옵션 조합). 장바구니·주문·재고·가격의 기준입니다 | [01](01-context.md) 3절, [04](04-data.md) 2절 |
 
 ## 3. 쓰는 규칙
@@ -63,7 +65,7 @@
 | Cloud (AWS) | 클라우드 서비스·VPC·AZ·서브넷 배치 | AWS 아키텍처 다이어그램(VPC 상자 모양) | [05](05-deployment-aws.md), [ADR 0006](../adr/0006-aws-compute-ecs-fargate.md) |
 | Security | 인증·인가·비밀·경계 | arc42 횡단 관심사 | [06](06-crosscutting.md) 요약, 규칙 원문은 [인증·gateway](../../.claude/rules/architecture-edge.md#인증) |
 
-arc42 12개 절과의 대응: 소개·목표·품질·위험은 루트 README, [트래픽 가정](../traffic-assumptions.md), 각 규칙 문서의 「알려진 한계」 표가 맡고, 용어는 이 문서의 2절이 맡습니다. 제약·해결 전략 절은 만들지 않았습니다. 컨텍스트 = 01, 빌딩 블록 = 02, 런타임 = 03, 배포 = 05, 횡단 = 06, 결정 = [ADR](../adr/)입니다.
+arc42 12개 절과의 대응: 소개·목표·위험은 루트 README, [트래픽 가정](../traffic-assumptions.md), 각 규칙 문서의 「알려진 한계」 표가 맡고, 품질 요구(운영 목표)는 [07](07-slo.md), 용어는 이 문서의 2절이 맡습니다. 제약·해결 전략 절은 만들지 않았습니다. 컨텍스트 = 01, 빌딩 블록 = 02, 런타임 = 03, 배포 = 05, 횡단 = 06, 결정 = [ADR](../adr/)입니다.
 
 **따로 만들지 않은 관점**
 
