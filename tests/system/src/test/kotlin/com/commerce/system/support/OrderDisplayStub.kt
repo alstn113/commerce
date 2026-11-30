@@ -1,17 +1,12 @@
 package com.commerce.system.support
 
 import com.sun.net.httpserver.HttpExchange
-import com.sun.net.httpserver.HttpServer
 import tools.jackson.module.kotlin.jacksonObjectMapper
-import java.net.InetSocketAddress
-import java.net.URLDecoder
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
 
 class OrderDisplayStub : AutoCloseable {
     data class StubProduct(
@@ -23,12 +18,12 @@ class OrderDisplayStub : AutoCloseable {
     )
 
     private val objectMapper = jacksonObjectMapper()
-    private val server = HttpServer.create(InetSocketAddress("localhost", 0), 0)
+    private val server = StubHttpServer("order-display-stub")
 
     val products = ConcurrentHashMap<Long, StubProduct>()
     val lookupRequests = CopyOnWriteArrayList<List<Long>>()
-    val rejectedTokens = AtomicInteger()
-    val url: String
+    val rejectedTokens = server.rejectedTokens
+    val url = server.url
 
     @Volatile var gate: CountDownLatch? = null
 
@@ -43,12 +38,8 @@ class OrderDisplayStub : AutoCloseable {
     @Volatile var delayMillis: Long = 0
 
     init {
-        server.executor = Executors.newFixedThreadPool(HANDLER_THREADS) { task ->
-            Thread(task, "order-display-stub").apply { isDaemon = true }
-        }
-        server.createContext("/internal/v1/display/products") { exchange -> handle(exchange) }
+        server.route("/internal/v1/display/products") { exchange -> respond(exchange) }
         server.start()
-        url = "http://localhost:${server.address.port}"
     }
 
     fun reset() {
@@ -81,25 +72,12 @@ class OrderDisplayStub : AutoCloseable {
     }
 
     override fun close() {
-        server.stop(0)
-    }
-
-    private fun handle(exchange: HttpExchange) {
-        try {
-            val token = exchange.requestHeaders.getFirst("X-Internal-Service-Token")
-            if (token != Env.internalServiceToken) {
-                rejectedTokens.incrementAndGet()
-                send(exchange, STATUS_UNAUTHORIZED, """{"code":"UNAUTHORIZED"}""")
-                return
-            }
-            respond(exchange)
-        } finally {
-            exchange.close()
-        }
+        server.close()
     }
 
     private fun respond(exchange: HttpExchange) {
-        val ids = queryOf(exchange)["ids"].orEmpty().split(",").filter { text -> text.isNotBlank() }.map { it.toLong() }
+        val query = server.queryOf(exchange)
+        val ids = query["ids"].orEmpty().split(",").filter { text -> text.isNotBlank() }.map { it.toLong() }
         lookupRequests += ids
         gate?.await(GATE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
         if (holdFirstLookup != null && firstLookupHeld.compareAndSet(false, true)) {
@@ -109,7 +87,7 @@ class OrderDisplayStub : AutoCloseable {
             CountDownLatch(1).await(delayMillis, TimeUnit.MILLISECONDS)
         }
         if (status != STATUS_OK) {
-            send(exchange, status, """{"code":"$errorCode"}""")
+            server.send(exchange, status, """{"code":"$errorCode"}""")
             return
         }
         val items = ids.mapNotNull { id -> products[id] }.map { product ->
@@ -122,33 +100,13 @@ class OrderDisplayStub : AutoCloseable {
                 "version" to 1,
             )
         }
-        send(exchange, STATUS_OK, objectMapper.writeValueAsString(mapOf("items" to items)))
-    }
-
-    private fun queryOf(exchange: HttpExchange): Map<String, String> {
-        val raw = exchange.requestURI.rawQuery ?: return emptyMap()
-        return raw
-            .split("&")
-            .filter { pair -> pair.isNotBlank() }
-            .associate { pair ->
-                URLDecoder.decode(pair.substringBefore('='), Charsets.UTF_8) to
-                    URLDecoder.decode(pair.substringAfter('=', ""), Charsets.UTF_8)
-            }
-    }
-
-    private fun send(exchange: HttpExchange, status: Int, body: String) {
-        val bytes = body.toByteArray(Charsets.UTF_8)
-        exchange.responseHeaders.add("Content-Type", "application/json")
-        exchange.sendResponseHeaders(status, bytes.size.toLong())
-        exchange.responseBody.use { stream -> stream.write(bytes) }
+        server.send(exchange, STATUS_OK, objectMapper.writeValueAsString(mapOf("items" to items)))
     }
 
     companion object {
         const val STATUS_OK = 200
         const val ON_SALE = "ON_SALE"
         const val DEFAULT_PRICE = 10_000L
-        private const val STATUS_UNAUTHORIZED = 401
-        private const val HANDLER_THREADS = 32
         private const val GATE_TIMEOUT_SECONDS = 30L
     }
 }

@@ -3,18 +3,13 @@ package com.commerce.system.support
 import com.commerce.catalog.common.domain.ProductStatus
 import com.commerce.catalog.ranking.domain.SoldItem
 import com.sun.net.httpserver.HttpExchange
-import com.sun.net.httpserver.HttpServer
 import tools.jackson.module.kotlin.jacksonObjectMapper
-import java.net.InetSocketAddress
-import java.net.URLDecoder
 import java.time.Instant
 import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicInteger
 
 class OrderRankingStub : AutoCloseable {
     data class StubProduct(
@@ -34,14 +29,14 @@ class OrderRankingStub : AutoCloseable {
     )
 
     private val objectMapper = jacksonObjectMapper()
-    private val server = HttpServer.create(InetSocketAddress("localhost", 0), 0)
+    private val server = StubHttpServer("order-ranking-stub")
 
     val products = ConcurrentHashMap<Long, StubProduct>()
     val orders = CopyOnWriteArrayList<StubOrder>()
     val lookupRequests = CopyOnWriteArrayList<List<Long>>()
     val salesRequests = CopyOnWriteArrayList<SalesRequest>()
-    val rejectedTokens = AtomicInteger()
-    val url: String
+    val rejectedTokens = server.rejectedTokens
+    val url = server.url
 
     @Volatile var lookupGate: CountDownLatch? = null
 
@@ -52,13 +47,9 @@ class OrderRankingStub : AutoCloseable {
     @Volatile var onSalesRequest: (Int) -> Unit = {}
 
     init {
-        server.executor = Executors.newFixedThreadPool(HANDLER_THREADS) { task ->
-            Thread(task, "order-ranking-stub").apply { isDaemon = true }
-        }
-        server.createContext("/internal/v1/products") { exchange -> handle(exchange) { respondLookup(exchange) } }
-        server.createContext("/internal/v1/product-sales") { exchange -> handle(exchange) { respondSales(exchange) } }
+        server.route("/internal/v1/products") { exchange -> respondLookup(exchange) }
+        server.route("/internal/v1/product-sales") { exchange -> respondSales(exchange) }
         server.start()
-        url = "http://localhost:${server.address.port}"
     }
 
     fun reset() {
@@ -79,29 +70,16 @@ class OrderRankingStub : AutoCloseable {
     }
 
     override fun close() {
-        server.stop(0)
-    }
-
-    private fun handle(exchange: HttpExchange, respond: () -> Unit) {
-        try {
-            val token = exchange.requestHeaders.getFirst("X-Internal-Service-Token")
-            if (token != Env.internalServiceToken) {
-                rejectedTokens.incrementAndGet()
-                send(exchange, STATUS_UNAUTHORIZED, """{"code":"UNAUTHORIZED"}""")
-                return
-            }
-            respond()
-        } finally {
-            exchange.close()
-        }
+        server.close()
     }
 
     private fun respondLookup(exchange: HttpExchange) {
-        val ids = queryOf(exchange)["ids"].orEmpty().split(",").filter { text -> text.isNotBlank() }.map { it.toLong() }
+        val query = server.queryOf(exchange)
+        val ids = query["ids"].orEmpty().split(",").filter { text -> text.isNotBlank() }.map { it.toLong() }
         lookupRequests += ids
         lookupGate?.await(GATE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
         if (lookupStatus != STATUS_OK) {
-            send(exchange, lookupStatus, """{"code":"BROKEN"}""")
+            server.send(exchange, lookupStatus, """{"code":"BROKEN"}""")
             return
         }
         val items = ids.mapNotNull { id -> products[id] }.map { product ->
@@ -115,11 +93,11 @@ class OrderRankingStub : AutoCloseable {
                 "version" to 1,
             )
         }
-        send(exchange, STATUS_OK, objectMapper.writeValueAsString(mapOf("items" to items)))
+        server.send(exchange, STATUS_OK, objectMapper.writeValueAsString(mapOf("items" to items)))
     }
 
     private fun respondSales(exchange: HttpExchange) {
-        val query = queryOf(exchange)
+        val query = server.queryOf(exchange)
         val request = SalesRequest(
             from = Instant.parse(query.getValue("from")),
             to = Instant.parse(query.getValue("to")),
@@ -129,7 +107,7 @@ class OrderRankingStub : AutoCloseable {
         salesRequests += request
         onSalesRequest(salesRequests.size)
         if (salesStatus != STATUS_OK) {
-            send(exchange, salesStatus, """{"code":"BROKEN"}""")
+            server.send(exchange, salesStatus, """{"code":"BROKEN"}""")
             return
         }
         val position = request.cursor?.let { cursor -> decodeCursor(cursor) }
@@ -145,7 +123,7 @@ class OrderRankingStub : AutoCloseable {
             .sortedBy { item -> item["productId"] as Long }
         val nextCursor = if (page.size == request.pageOrders) encodeCursor(page.last()) else null
         val body = objectMapper.writeValueAsString(mapOf("items" to summed, "nextCursor" to nextCursor))
-        send(exchange, STATUS_OK, body)
+        server.send(exchange, STATUS_OK, body)
     }
 
     private fun isAfter(order: StubOrder, position: Pair<Instant, String>): Boolean {
@@ -163,30 +141,10 @@ class OrderRankingStub : AutoCloseable {
         return Instant.parse(text.substringBefore('|')) to text.substringAfter('|')
     }
 
-    private fun queryOf(exchange: HttpExchange): Map<String, String> {
-        val raw = exchange.requestURI.rawQuery ?: return emptyMap()
-        return raw
-            .split("&")
-            .filter { pair -> pair.isNotBlank() }
-            .associate { pair ->
-                URLDecoder.decode(pair.substringBefore('='), Charsets.UTF_8) to
-                    URLDecoder.decode(pair.substringAfter('=', ""), Charsets.UTF_8)
-            }
-    }
-
-    private fun send(exchange: HttpExchange, status: Int, body: String) {
-        val bytes = body.toByteArray(Charsets.UTF_8)
-        exchange.responseHeaders.add("Content-Type", "application/json")
-        exchange.sendResponseHeaders(status, bytes.size.toLong())
-        exchange.responseBody.use { stream -> stream.write(bytes) }
-    }
-
     companion object {
         const val STATUS_OK = 200
         const val DEFAULT_PRICE = 10_000L
-        private const val STATUS_UNAUTHORIZED = 401
         private const val STOCK = 5
-        private const val HANDLER_THREADS = 32
         private const val GATE_TIMEOUT_SECONDS = 30L
         private const val DEFAULT_PAGE_ORDERS = 2_000
     }
