@@ -59,10 +59,9 @@ object E2eEnv {
     val notificationUrl = "http://localhost:$notificationPort"
     val catalogUrl = "http://localhost:$catalogPort"
 
-    // 왜: 가짜 PG가 주문 서버마다 따로라 gateway 뒤에는 첫째만 두고, 둘째는 동시 주문 시험이 직접 부름
+    // 왜: gateway는 서비스마다 주소 하나만 받고 가짜 PG도 주문 서버마다 따로라, 주문·전시 모두 첫째만 gateway 뒤에 두고 둘째는 시험이 직접 부름
     val orderUrls: List<String> = orderPorts.map { port -> "http://localhost:$port" }
 
-    // 왜: gateway가 서비스마다 주소 하나만 받아서 앞에는 첫째만 두고, 둘째는 시험이 직접 읽어 두 서버의 일치를 봄
     val displayUrls: List<String> = displayPorts.map { port -> "http://localhost:$port" }
 
     private val jwkSetUri = "$userUrl/.well-known/jwks.json"
