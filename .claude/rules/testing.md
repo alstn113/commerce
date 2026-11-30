@@ -5,7 +5,7 @@
 | 층 | 위치와 도구 | 확인하는 것 |
 |---|---|---|
 | 단위 | 각 모듈의 `src/test/`, Kotest·MockK | 도메인 규칙과 유스케이스 분기 |
-| 통합 | `tests/system/src/test/kotlin/com/commerce/<서비스>/application/`·`infra/`, `AbstractIntegrationTest`, Testcontainers. 서비스 모듈로 옮긴 시험은 `<서비스>/<모듈>/src/test/`에 두고 `commerce.integrationtest`로 `tests/support`(MySQL·Kafka·Valkey 컨테이너·이미지·`DataCleaner`·`Http`·`TestJwt`·`JwksStub`·`KafkaSupport`·`TopicReader`·`MessageSignature`·`valkeyCli`·`TestClock`·`eventually`)를 씁니다 | DB 전이, 트랜잭션, 외부 연동, 장애 후 복구 |
+| 통합 | `tests/system/src/test/kotlin/com/commerce/<서비스>/application/`·`infra/`, `AbstractIntegrationTest`, Testcontainers. 서비스 모듈로 옮긴 시험은 `<서비스>/<모듈>/src/test/`에 두고 `commerce.integrationtest`로 `tests/support`(MySQL·Kafka·Valkey 컨테이너·이미지·`DataCleaner`·`Http`·`TestJwt`·`JwksStub`·`KafkaSupport`·`TopicReader`·`MessageSignature`·`valkeyCli`·`StubHttpServer`·`TestClock`·`eventually`)를 씁니다 | DB 전이, 트랜잭션, 외부 연동, 장애 후 복구 |
 | API | `…/<서비스>/presentation/`, `AbstractApiTest` | HTTP 상태, 공개 오류 코드, 응답 JSON |
 | 인수 | `…/<서비스>/acceptance/`, 공용 단계 `system/support/acceptance/` | 여러 단계에 걸친 사용자 흐름 |
 | 경계 규칙 | `tests/system/…/system/support/`, `src/test/resources/boundary/` | `LayerRuleTest`(허용 목록 `layer-allowlist.txt`)와 `ArchitectureTest`(ArchUnit, 동결 저장소 `archunit-store`)가 계층·서비스 경계·배치를, `CodeRuleTest`가 소스 모양을 확인합니다. 새 서비스는 두 테스트의 서비스 목록에 넣어야 검사되고, gateway와 각 모듈의 단위 테스트는 ArchUnit이 읽지 않습니다. 동결 저장소는 자동으로 바뀌지 않으므로 위반을 고친 변경에서 `archunit-store`와 `layer-allowlist.txt`의 대응 줄을, 규칙 설명을 바꾸면 `stored.rules`의 설명 줄도 같이 고칩니다(안 고치면 `StoreUpdateFailedException`). |

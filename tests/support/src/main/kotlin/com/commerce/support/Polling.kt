@@ -5,7 +5,11 @@ import java.time.Duration
 private const val DEFAULT_TIMEOUT_MILLIS = 15_000L
 private const val POLL_INTERVAL_MILLIS = 100L
 
-fun eventually(timeoutMillis: Long = DEFAULT_TIMEOUT_MILLIS, block: () -> Unit) {
+fun eventually(
+    timeoutMillis: Long = DEFAULT_TIMEOUT_MILLIS,
+    pollIntervalMillis: Long = POLL_INTERVAL_MILLIS,
+    block: () -> Unit,
+) {
     val deadline = System.nanoTime() + Duration.ofMillis(timeoutMillis).toNanos()
     while (true) {
         try {
@@ -15,7 +19,7 @@ fun eventually(timeoutMillis: Long = DEFAULT_TIMEOUT_MILLIS, block: () -> Unit) 
                 throw error
             }
         }
-        Thread.sleep(POLL_INTERVAL_MILLIS)
+        Thread.sleep(pollIntervalMillis)
     }
 }
 
