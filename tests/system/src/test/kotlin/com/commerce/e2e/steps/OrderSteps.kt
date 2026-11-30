@@ -3,8 +3,11 @@ package com.commerce.e2e.steps
 import io.kotest.matchers.shouldBe
 
 class OrderSteps {
-    fun place(account: Account): Long {
-        val response = account.api.post("/api/v1/orders")
+    fun place(account: Account, vararg products: Product): Long {
+        val response = account.api.post(
+            path = "/api/v1/orders",
+            body = mapOf("skuIds" to products.map { product -> product.skuId }),
+        )
         response.status shouldBe 200
         return (response.map["orderId"] as Number).toLong()
     }

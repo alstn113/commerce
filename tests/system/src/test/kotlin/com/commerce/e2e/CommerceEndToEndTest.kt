@@ -70,7 +70,7 @@ class CommerceEndToEndTest {
             body = mapOf("quantity" to quantity),
         )
         cartResponse.status shouldBe 200
-        return server.post("/api/v1/orders")
+        return server.post("/api/v1/orders", mapOf("skuIds" to listOf(skuIds.getValue(productId))))
     }
 
     private fun directTo(serverIndex: Int, userId: Long): Http {
@@ -402,7 +402,8 @@ class CommerceEndToEndTest {
             clientOf(userId).post("/api/v1/cart/items/$skuId", mapOf("quantity" to quantity)).status shouldBe 200
         }
 
-        val orderId = orderIdOf(clientOf(userId).post("/api/v1/orders"))
+        val orderId =
+            orderIdOf(clientOf(userId).post("/api/v1/orders", mapOf("skuIds" to listOf(redMedium, blueMedium))))
 
         skuStock(redMedium) shouldBe 4
         skuStock(blueMedium) shouldBe 3

@@ -74,7 +74,7 @@ class CouponCommandDeliveryEndToEndTest {
         val account = accountSteps.register()
         val couponId = couponSteps.issue(account, templateId)
         cartSteps.add(account = account, product = product, quantity = 1)
-        val orderId = orderSteps.place(account)
+        val orderId = orderSteps.place(account, product)
         val preparation = paymentSteps.prepare(account = account, orderId = orderId, couponId = couponId)
         return Reserved(account, couponId, orderId, preparation)
     }

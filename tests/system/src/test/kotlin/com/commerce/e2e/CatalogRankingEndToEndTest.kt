@@ -172,7 +172,9 @@ class CatalogRankingEndToEndTest {
                 .post(path = "/api/v1/cart/items/${skuIds.getValue(productId)}", body = mapOf("quantity" to quantity))
                 .status shouldBe 200
         }
-        val orderId = (buyer.post("/api/v1/orders").map["orderId"] as Number).toLong()
+        val lineSkuIds = lines.map { line -> skuIds.getValue(line.first) }
+        val placed = buyer.post("/api/v1/orders", mapOf("skuIds" to lineSkuIds))
+        val orderId = (placed.map["orderId"] as Number).toLong()
         val prepared = buyer.post(
             path = "/api/v1/orders/$orderId/payments/prepare",
             body = mapOf<String, Any?>("userCouponId" to null),

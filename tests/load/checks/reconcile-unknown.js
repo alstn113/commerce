@@ -23,7 +23,7 @@ export function setup() {
     http.post(`${U}/api/v1/users`, JSON.stringify({ email, password: PASSWORD, name: 'u' }), J);
     const token = http.post(`${U}/api/v1/auth/tokens`, JSON.stringify({ email, password: PASSWORD }), J).json('accessToken');
     http.post(`${O}/api/v1/cart/items/${sku}`, JSON.stringify({ quantity: 1 }), auth(token));
-    const orderId = http.post(`${O}/api/v1/orders`, null, auth(token)).json('orderId');
+    const orderId = http.post(`${O}/api/v1/orders`, JSON.stringify({ skuIds: [sku] }), auth(token)).json('orderId');
     const prepared = http.post(`${O}/api/v1/orders/${orderId}/payments/prepare`, JSON.stringify({}), auth(token));
     if (prepared.status !== 200) throw new Error(`prepare ${prepared.status} ${prepared.body}`);
     const attemptId = prepared.json('attemptId'), amount = prepared.json('amount');

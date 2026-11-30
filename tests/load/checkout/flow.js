@@ -92,7 +92,7 @@ export default function (d) {
   const couponId = r.json('userCouponId');
 
   http.post(`${O}/api/v1/cart/items/${sku}`, JSON.stringify({ quantity: 1 }), T);
-  r = http.post(`${O}/api/v1/orders`, null, T);
+  r = http.post(`${O}/api/v1/orders`, JSON.stringify({ skuIds: [sku] }), T);
   step.order.add(r.timings.duration);
   if (r.status !== 200) return fail.add(1, { step: 'order', status: `${r.status}` }); // 품절(409)도 여기
   const orderId = r.json('orderId');

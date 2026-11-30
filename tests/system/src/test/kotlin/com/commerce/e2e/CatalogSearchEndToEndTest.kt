@@ -72,7 +72,7 @@ class CatalogSearchEndToEndTest {
     private fun buy(skuId: Long) {
         val buyer = gateway.withToken(tokenOf(admin = false))
         buyer.post("/api/v1/cart/items/$skuId", mapOf("quantity" to 1)).status shouldBe 200
-        buyer.post("/api/v1/orders").status shouldBe 200
+        buyer.post("/api/v1/orders", mapOf("skuIds" to listOf(skuId))).status shouldBe 200
     }
 
     private fun search(keyword: String, extra: String = ""): List<Long> {

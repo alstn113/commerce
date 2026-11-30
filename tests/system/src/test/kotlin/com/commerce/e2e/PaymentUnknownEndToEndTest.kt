@@ -29,7 +29,7 @@ class PaymentUnknownEndToEndTest {
         val laptop = productSteps.create(admin = admin, price = 20_000)
         val couponId = couponSteps.issue(customer, couponSteps.createFixedAmountTemplate(admin, discount = 3_000))
         cartSteps.add(account = customer, product = laptop, quantity = 1)
-        val orderId = orderSteps.place(customer)
+        val orderId = orderSteps.place(customer, laptop)
         val preparation = paymentSteps.prepare(account = customer, orderId = orderId, couponId = couponId)
 
         E2eEnv.fakePg.inject("TIMEOUT_AFTER_APPROVE")
