@@ -1,0 +1,45 @@
+---
+status: proposed
+date: 2026-11-30
+---
+
+# 0006. AWS에 놓는다면 서비스는 ECS on Fargate를 기본값으로 한다
+
+[← ADR 목록](../adr/) · [배치 설계: 05 AWS 배포 →](../architecture/05-deployment-aws.md)
+
+> **결론:** AWS에 놓는다면 컨테이너 실행 환경은 ECS on Fargate를 기본값으로 둡니다. 혼자 운영하는 jar 7개(실행 단위 10개)에는 운영 부담이 낮은 쪽이 맞고, AWS 전용이라는 약점은 학습용이라 받아들입니다. **배포하지 않았고 시험·측정도 없어 `proposed`입니다.** 학습 목표가 Kubernetes 운영이면 EKS로 뒤집습니다.
+
+## 배경과 문제 (Context and Problem Statement)
+
+- 트래픽 단계와 무관합니다. 처리량이 아니라 「누가 운영하나」와 「이식성이 필요한가」를 정하는 결정입니다([트래픽 가정](../traffic-assumptions.md)).
+- jar 7개 / 실행 단위 10개(order·coupon·catalog는 같은 jar를 `api`·`worker`로 나눠 띄움)입니다([02](../architecture/02-containers.md), [05](../architecture/05-deployment-aws.md)).
+- 지금은 이미지 정의(Dockerfile)·CI·배포 정의가 없어서 오케스트레이터부터 정해야 합니다.
+
+## 결정 기준 (Decision Drivers)
+
+- 혼자(와 에이전트)가 운영하는 부담, AWS 전용을 받아들일 수 있는가, 태스크 크기 한도 안에 드는가(크기는 측정하지 않았음 `[판단]`)
+- 어느 쪽이든 따로 풀어야 하는 이 저장소의 제약: 관리 포트 루프백 전용, 정적 업스트림, 롤링 배포 때 display 태스크를 늘리지 않기([근거](../../.claude/rules/architecture-messaging.md#전시-읽기의-장애-대응): order의 display 몫이 2칸이라 3대부터 503)
+
+## 고려한 선택지 (Considered Options)
+
+- **A. ECS on Fargate.** 좋음: 인스턴스 관리가 없고 AWS 문서가 낮은 운영 부담을 이유로 권함. 나쁨: AWS 전용, 태스크 한도 32 vCPU·244 GiB(Linux)·GPU 없음(이 프로젝트에는 문제가 안 될 것으로 봄 `[판단]`)
+- **B. EKS(Auto Mode 또는 관리형 노드 그룹).** 좋음: Kubernetes API·이식성, 경험이 있으면 유리. 나쁨: 클러스터 요금이 따로 붙고 마이너 버전 업그레이드를 따라가야 함(문서가 연 3회 안팎이라고 적음)
+- **C. ECS on EC2(관리형 인스턴스 포함).** 좋음: 인스턴스 종류·크기를 고름. 나쁨: 인스턴스 패치·확장을 직접 하거나(관리형은 관리 요금 추가) 필요한 이유가 없음
+
+## 결정 (Decision Outcome)
+
+고른 선택지: "A. ECS on Fargate". 이유: 운영 부담이 가장 낮고, 이식성·Kubernetes 생태계가 필요한 이유가 없으며, 서비스 7개에 클러스터 운영·업그레이드 부담을 더할 까닭이 없습니다. B는 학습 목표가 Kubernetes일 때, C는 Fargate 한도나 특정 인스턴스가 필요할 때 다시 봅니다.
+
+### 결과 (Consequences)
+
+- 좋은 점: 서비스마다 ECS 서비스 하나로 끝나고 롤링 배포·확장을 ECS가 맡습니다. 요금은 태스크에 요청한 vCPU·메모리 기준입니다.
+- 나쁜 점: AWS에 묶입니다. 이미지, 헬스 체크 경로, 지표 수집 사이드카, 실제 PG 설정은 이 결정으로 사라지지 않습니다.
+
+### 확인 방법 (Confirmation)
+
+`accepted`로 올리는 조건은 둘입니다. ① order api 하나를 Fargate에 올려 Aurora·MSK에 붙이고 주문 API가 응답함([05](../architecture/05-deployment-aws.md)의 「모호함」 중 PG·헬스 체크·MSK 항목을 먼저 풂) ② 서비스 하나의 실제 vCPU·메모리 사용을 재서 태스크 크기를 정함.
+
+## 한계와 더 볼 것 (More Information)
+
+- 비용은 요금표를 열지 않아 비교하지 않았고, 성능·크기도 측정하지 않았습니다.
+- 근거 문서: [컨테이너 서비스 선택](https://docs.aws.amazon.com/decision-guides/latest/containers-on-aws-how-to-choose/choosing-aws-container-service.html)(ECS·EKS·Fargate 비교와 한도). 코드 위치: 서비스 진입점 `services/*/app`, 역할 분리 `commerce.role`([서버 분리](../../.claude/rules/architecture-edge.md#서버-분리와-내부-호출)).
