@@ -4,7 +4,9 @@ import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
+import org.springframework.boot.context.properties.bind.Bindable
 import org.springframework.boot.context.properties.bind.Binder
+import org.springframework.boot.context.properties.bind.PropertySourcesPlaceholdersResolver
 import org.springframework.boot.context.properties.source.ConfigurationPropertySources
 import org.springframework.boot.env.YamlPropertySourceLoader
 import org.springframework.cloud.gateway.config.GatewayProperties
@@ -15,7 +17,14 @@ class GatewayRoutesTest :
         val propertySource = YamlPropertySourceLoader()
             .load("gateway", ClassPathResource("application.yml"))
             .single()
-        val routes = Binder(ConfigurationPropertySources.from(propertySource).filterNotNull())
+        val binder = Binder(
+            ConfigurationPropertySources.from(propertySource).filterNotNull(),
+            PropertySourcesPlaceholdersResolver(listOf(propertySource)),
+        )
+        val upstream = binder
+            .bind("gateway.upstream", Bindable.mapOf(String::class.java, String::class.java))
+            .get()
+        val routes = binder
             .bind("spring.cloud.gateway.server.webflux", GatewayProperties::class.java)
             .get()
             .routes
@@ -53,7 +62,7 @@ class GatewayRoutesTest :
             it("catalog 라우트는 공개 검색·인기 읽기 요청만 catalog 서비스로 보낸다") {
                 val catalogRoute = routes.single { route -> route.id == "catalog" }
 
-                catalogRoute.uri.toString() shouldBe "lb://catalog"
+                catalogRoute.uri.toString() shouldBe upstream.getValue("catalog")
                 catalogRoute.predicates.map { predicate -> predicate.name to predicate.args.values.toList() } shouldBe
                     listOf(
                         "Method" to listOf("GET"),
@@ -66,7 +75,7 @@ class GatewayRoutesTest :
                 val createRoute = routes.single { route -> route.id == "order-product-webhook" }
                 val adminRoute = routes.single { route -> route.id == "order-product-admin" }
 
-                readRoute.uri.toString() shouldBe "lb://order"
+                readRoute.uri.toString() shouldBe upstream.getValue("order")
                 readRoute.predicates.map { predicate -> predicate.name to predicate.args.values.toList() } shouldBe
                     listOf("Method" to listOf("GET"), "Path" to listOf("/api/v1/products", "/api/v1/products/*"))
                 createRoute.predicates.map { predicate -> predicate.name to predicate.args.values.toList() } shouldBe
@@ -74,7 +83,7 @@ class GatewayRoutesTest :
                         "Method" to listOf("POST"),
                         "Path" to listOf("/api/v1/products", "/api/v1/products/*/skus", "/api/v1/webhooks/toss"),
                     )
-                adminRoute.uri.toString() shouldBe "lb://order"
+                adminRoute.uri.toString() shouldBe upstream.getValue("order")
                 adminRoute.predicates.map { predicate -> predicate.name to predicate.args.values.toList() } shouldBe
                     listOf(
                         "Method" to listOf("PATCH", "DELETE"),
@@ -86,13 +95,34 @@ class GatewayRoutesTest :
                 val readRoute = routes.single { route -> route.id == "display-exhibition" }
                 val adminRoute = routes.single { route -> route.id == "display-admin" }
 
-                readRoute.uri.toString() shouldBe "lb://display"
+                readRoute.uri.toString() shouldBe upstream.getValue("display")
                 readRoute.predicates.map { predicate -> predicate.name to predicate.args.values.toList() } shouldBe
                     listOf("Method" to listOf("GET"), "Path" to listOf("/api/v1/display/exhibitions/*"))
                 readRoute.filters.map { filter -> filter.name } shouldBe listOf("RequestRateLimiter")
-                adminRoute.uri.toString() shouldBe "lb://display"
+                adminRoute.uri.toString() shouldBe upstream.getValue("display")
                 adminRoute.predicates.map { predicate -> predicate.name to predicate.args.values.toList() } shouldBe
                     listOf("Path" to listOf("/api/v1/display/admin/**"))
+            }
+
+            it("업스트림은 서비스마다 http 주소 하나이고 라우트마다 그 서비스의 주소로 보낸다") {
+                upstream.keys shouldContainExactlyInAnyOrder
+                    listOf("user", "order", "coupon", "notification", "catalog", "display")
+                upstream.values.all { address -> address.startsWith("http://") } shouldBe true
+                routes.associate { route -> route.id to route.uri.toString() } shouldBe mapOf(
+                    "user-account" to upstream.getValue("user"),
+                    "user" to upstream.getValue("user"),
+                    "order" to upstream.getValue("order"),
+                    "order-product-webhook" to upstream.getValue("order"),
+                    "product-read" to upstream.getValue("order"),
+                    "order-product-admin" to upstream.getValue("order"),
+                    "coupon-first-come" to upstream.getValue("coupon"),
+                    "coupon" to upstream.getValue("coupon"),
+                    "coupon-mine" to upstream.getValue("coupon"),
+                    "notification" to upstream.getValue("notification"),
+                    "catalog" to upstream.getValue("catalog"),
+                    "display-exhibition" to upstream.getValue("display"),
+                    "display-admin" to upstream.getValue("display"),
+                )
             }
 
             it("선착순 입장이 쿠폰 전체 라우트보다 앞에 있다") {

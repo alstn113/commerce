@@ -61,6 +61,8 @@ object E2eEnv {
 
     // 왜: 가짜 PG가 주문 서버마다 따로라 gateway 뒤에는 첫째만 두고, 둘째는 동시 주문 시험이 직접 부름
     val orderUrls: List<String> = orderPorts.map { port -> "http://localhost:$port" }
+
+    // 왜: gateway가 서비스마다 주소 하나만 받아서 앞에는 첫째만 두고, 둘째는 시험이 직접 읽어 두 서버의 일치를 봄
     val displayUrls: List<String> = displayPorts.map { port -> "http://localhost:$port" }
 
     private val jwkSetUri = "$userUrl/.well-known/jwks.json"
@@ -219,9 +221,6 @@ object E2eEnv {
         replenishRate: Int,
         burstCapacity: Int,
     ): ServiceProcess {
-        val displayInstances = displayUrls.mapIndexed { index, displayUrl ->
-            "--spring.cloud.discovery.client.simple.instances.display[$index].uri=$displayUrl"
-        }
         return ServiceProcess(
             name = name,
             jar = jarOf("gateway"),
@@ -239,12 +238,13 @@ object E2eEnv {
                 "--commerce.rate-limit.catalog.burst-capacity=$burstCapacity",
                 "--commerce.rate-limit.display.replenish-rate=$replenishRate",
                 "--commerce.rate-limit.display.burst-capacity=$burstCapacity",
-                "--spring.cloud.discovery.client.simple.instances.user[0].uri=$userUrl",
-                "--spring.cloud.discovery.client.simple.instances.coupon[0].uri=$couponUrl",
-                "--spring.cloud.discovery.client.simple.instances.notification[0].uri=$notificationUrl",
-                "--spring.cloud.discovery.client.simple.instances.catalog[0].uri=$catalogUrl",
-                "--spring.cloud.discovery.client.simple.instances.order[0].uri=${orderUrls.first()}",
-            ) + displayInstances,
+                "--gateway.upstream.user=$userUrl",
+                "--gateway.upstream.coupon=$couponUrl",
+                "--gateway.upstream.notification=$notificationUrl",
+                "--gateway.upstream.catalog=$catalogUrl",
+                "--gateway.upstream.order=${orderUrls.first()}",
+                "--gateway.upstream.display=${displayUrls.first()}",
+            ),
         ).start()
     }
 
