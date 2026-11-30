@@ -7,3 +7,6 @@ spring:
   datasource:
     username: ${ORDER_DB_USERNAME:root}
     password: ${ORDER_DB_PASSWORD:root}
+management:
+  server:
+    address: 127.0.0.1   # 관리 포트를 열어도 내 PC 밖에서는 닿지 않게

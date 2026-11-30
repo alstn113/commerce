@@ -79,7 +79,7 @@ scripts/demo-seed.sh        # 끝에 찍힌 주소를 엽니다. 예: http://loc
 | display | 8085(9085) | MySQL `display_db`(전시 지면·구좌·편성), 전시 전용 Redis(기본 6381, `allkeys-lru`) |
 | gateway | 8000(9000) | Redis(요청 제한) |
 
-관리 포트는 실행 인수 `--management.server.port`로 켤 때만 열립니다.
+관리 포트는 실행 인수 `--management.server.port`로 켤 때만 열립니다(`local` 프로필은 127.0.0.1에만 바인딩, 운영은 보안 그룹으로 제한).
 
 | 토픽(키) | 발행 → 소비(그룹) |
 |---|---|

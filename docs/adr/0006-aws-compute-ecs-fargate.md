@@ -18,7 +18,7 @@ date: 2026-11-30
 ## 결정 기준 (Decision Drivers)
 
 - 혼자(와 에이전트)가 운영하는 부담, AWS 전용을 받아들일 수 있는가, 태스크 크기 한도 안에 드는가(크기는 측정하지 않았음 `[판단]`)
-- 어느 쪽이든 따로 풀어야 하는 이 저장소의 제약: 관리 포트 루프백 전용, 정적 업스트림, 롤링 배포 때 display 태스크를 늘리지 않기([근거](../../.claude/rules/architecture-messaging.md#전시-읽기의-장애-대응): order의 display 몫이 2칸이라 3대부터 503)
+- 어느 쪽이든 따로 풀어야 하는 이 저장소의 제약: 관리 포트를 보안 그룹으로 수집기에서만 닿게 하기, 정적 업스트림, 롤링 배포 때 display 태스크를 늘리지 않기([근거](../../.claude/rules/architecture-messaging.md#전시-읽기의-장애-대응): order의 display 몫이 2칸이라 3대부터 503)
 
 ## 고려한 선택지 (Considered Options)
 

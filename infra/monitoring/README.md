@@ -4,7 +4,7 @@ SLO 6개, 알림 4개, 대시보드 2장이 전부입니다. Prometheus는 서�
 
 ## 기동
 
-서비스는 관리 포트를 **실행 인수로 켭니다.** 기본값은 `-1`(닫힘)이라 인수를 빼먹으면 대상이 DOWN으로 보입니다. 관리 포트는 `127.0.0.1`에만 열리고 `/actuator/prometheus` 하나만 노출합니다. 포트가 열렸는데 주소가 루프백이 아니거나 서비스 포트와 같으면 서비스가 기동을 거절합니다(`ManagementLoopbackGuard`). 엔드포인트 접근 기본값도 `none`이라 `management.endpoints.web.exposure.include`를 넓혀도 prometheus 밖은 열리지 않습니다.
+서비스는 관리 포트를 **실행 인수로 켭니다.** 기본값은 `-1`(닫힘)이라 인수를 빼먹으면 대상이 DOWN으로 보입니다. `local` 프로필은 관리 포트를 `127.0.0.1`에만 열고(`application-local.yml`) `/actuator/prometheus` 하나만 노출합니다. 앱은 바인딩 주소를 검사하지 않으므로 **local이 아닌 환경에서는 관리 포트가 모든 주소에 열립니다.** 운영에서는 보안 그룹으로 수집기(AMP 수집기·사이드카)에서만 관리 포트로 들어오게 막아야 합니다. 엔드포인트 접근 기본값도 `none`이라 `management.endpoints.web.exposure.include`를 넓혀도 prometheus 밖은 열리지 않습니다.
 
 | 서비스 | 주 포트 | 관리 포트 인수 |
 |---|---|---|
@@ -26,7 +26,7 @@ docker compose down         # 데이터는 이름 있는 볼륨에 남습니다.
 
 `tests/load/checkout/run.sh up`은 서비스 네 개를 위 관리 포트(9080~9083)로 띄웁니다. catalog·gateway를 띄우지 않아 발생하는 알림은 알려진 한계에 적었습니다.
 
-Docker Desktop 컨테이너에서 `host.docker.internal`로 호스트의 루프백 포트에 접속할 수 있음을 확인했습니다. 안 닿는 환경이면 **주소를 풀지 말고** Prometheus·Grafana를 호스트 프로세스로 실행하고 `prometheus.yml`의 `host.docker.internal`을 `127.0.0.1`로 바꿉니다. gateway에는 보안 계층이 없어 루프백 바인딩이 유일한 보호입니다.
+Docker Desktop 컨테이너에서 `host.docker.internal`로 호스트의 루프백 포트에 접속할 수 있음을 확인했습니다. 안 닿는 환경이면 **주소를 풀지 말고** Prometheus·Grafana를 호스트 프로세스로 실행하고 `prometheus.yml`의 `host.docker.internal`을 `127.0.0.1`로 바꿉니다. gateway에는 보안 계층이 없어 바인딩 주소(local은 루프백, 운영은 보안 그룹)가 유일한 보호입니다.
 
 Prometheus 보존 기간은 35일입니다(SLO 28일 창을 계산하려고). 컨테이너를 지워도 볼륨이 남아 있으면 창이 이어지고, 볼륨까지 지우면 처음부터 채워집니다.
 
@@ -63,12 +63,12 @@ Prometheus 보존 기간은 35일입니다(SLO 28일 창을 계산하려고). �
 서비스를 띄운 뒤 한 번 확인합니다.
 
 ```bash
-lsof -nP -iTCP:9080 -sTCP:LISTEN     # 관리 포트가 127.0.0.1에만 붙어 있어야 합니다(서비스별로 9081~9084, 9000)
+lsof -nP -iTCP:9080 -sTCP:LISTEN     # local 프로필이면 관리 포트가 127.0.0.1에만 붙어 있어야 합니다(서비스별로 9081~9085, 9000)
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:9080/actuator/env   # 200이 아니어야 합니다(401·403·404)
 ```
 
 - 운영 JDBC URL에는 드라이버의 `connectTimeout`·`socketTimeout`을 둡니다. 기본 URL에는 없어서 응답이 멈춘 DB에서는 적체 나이 갱신 읽기가 인터럽트로 끊기지 않습니다. 갱신기는 pipeline마다 이전 읽기가 끝나기 전에는 새 읽기를 시작하지 않으므로 남는 연결은 pipeline당 하나입니다.
-- gateway는 보안 계층이 없어 루프백 바인딩과 `ManagementLoopbackGuard`가 보호의 전부입니다. 관리 포트를 열 때는 위 명령으로 바인딩 주소를 꼭 확인합니다.
+- gateway는 보안 계층이 없어 바인딩 주소가 보호의 전부입니다(`prometheus` 엔드포인트는 접근 `read-only`로 열려 있음). `local` 프로필 밖에서 관리 포트를 열면 모든 주소에 열리므로 위 명령으로 바인딩 주소를, 운영에서는 보안 그룹을 꼭 확인합니다.
 
 ## display 지표
 

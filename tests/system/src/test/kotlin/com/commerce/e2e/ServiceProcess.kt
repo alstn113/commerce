@@ -54,15 +54,6 @@ class ServiceProcess(
         check(stopping.waitFor(STOP_TIMEOUT_SECONDS, TimeUnit.SECONDS)) { "$name 가 종료하지 않음: $logFile" }
     }
 
-    fun exitedWithFailure(): Boolean {
-        val exited = checkNotNull(process) { "$name 가 뜬 적 없음" }
-        return exited.waitFor(STARTUP_TIMEOUT_SECONDS, TimeUnit.SECONDS) && exited.exitValue() != 0
-    }
-
-    fun log(): String {
-        return logFile.readText()
-    }
-
     private val isAlive: Boolean
         get() {
             return process?.isAlive == true

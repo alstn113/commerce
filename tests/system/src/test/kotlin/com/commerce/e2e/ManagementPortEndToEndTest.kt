@@ -64,20 +64,6 @@ class ManagementPortEndToEndTest {
         }
     }
 
-    @Test
-    fun `관리 주소를 루프백이 아닌 값으로 풀면 기동하지 못한다`() {
-        val open = E2eEnv.service(
-            "user",
-            E2eEnv.freePort(),
-            "--spring.datasource.url=${E2eEnv.url("user_db")}",
-            "--management.server.address=0.0.0.0",
-            name = "user-open-management",
-        )
-
-        open.exitedWithFailure() shouldBe true
-        open.log() shouldContain "management.server.address는 루프백이어야 합니다: 0.0.0.0"
-    }
-
     private fun loginToken(): String {
         return accountSteps.register().accessToken
     }

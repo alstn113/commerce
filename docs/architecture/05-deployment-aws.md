@@ -69,7 +69,7 @@ ECS on Fargate를 고른 이유와 EKS 등과의 비교는 [ADR 0006](../adr/000
 | OpenSearch | OpenSearch Service 도메인 1개(3.9), 2 AZ | nori 포함 | 버전·nori는 3절 표 |
 | 비밀 | Secrets Manager | `INTERNAL_SERVICE_TOKEN`, `USER_SIGNING_KEY`(PKCS#8 PEM), DB 비밀번호를 태스크에 주입 | 앞 둘은 비면 기동에 실패하는 값 |
 | 없음 | 서비스(또는 공통)마다 태스크 IAM 역할(실행 역할) `[판단]` | ECR 이미지 받기·Secrets Manager 읽기·CloudWatch Logs 쓰기에 필요하다고 봄. 앱 코드는 AWS API를 부르지 않음 | 「미확인」: 역할 구분과 정책을 공식 문서로 확인하지 않았음 |
-| 지표 | AMP + AMG(또는 CloudWatch) | 관리 포트가 루프백 전용이라 같은 태스크에 수집기 사이드카가 필요 | AMP·AMG는 서울 지원 확인(출처 12·13). 사이드카는 3절 표 「헬스 체크·지표」 |
+| 지표 | AMP + AMG(또는 CloudWatch) | 관리 포트는 보안 그룹으로 수집기에서만 닿게 막아야 하고(앱은 주소를 검사하지 않음) 같은 태스크의 사이드카가 아니어도 수집기가 읽을 수 있음 | AMP·AMG는 서울 지원 확인(출처 12·13). 사이드카는 3절 표 「헬스 체크·지표」 |
 | 로그 | CloudWatch Logs | 앱은 콘솔 출력만 함(로그 설정 파일 없음) | 연결 방법은 3절 표 「비밀·로그」 |
 
 **서비스별 api·worker 배치 `[판단]`.** 같은 jar를 `--commerce.role=api` / `--commerce.role=worker`로 나눠 ECS 서비스 둘로 올립니다. 규칙은 [서버 분리](../../.claude/rules/architecture-edge.md#서버-분리와-내부-호출)입니다.
@@ -90,7 +90,7 @@ ECS on Fargate를 고른 이유와 EKS 등과의 비교는 [ADR 0006](../adr/000
 | 무엇 | 지금(로컬) | AWS에서 | 상태 | ADR 0006 `accepted`를 막나 |
 |---|---|---|---|---|
 | 결제 PG | `FakeTossPayments`는 `local`·`test` 프로필에서만 빈이 만들어지고 실제 `TossPaymentsClient` 구현이 없습니다. | 다른 프로필이면 order가 기동하지 않을 것으로 보입니다 `[판단]`(기동해 보지 않음). 가짜 PG를 AWS에서도 쓸지 별도 프로필을 둘지 정하고 `OrderConfig`를 고칩니다. | 미확인 | 예 |
-| 헬스 체크·지표 | `/actuator/health`가 노출 목록(`include: prometheus`)에 없고 접근 기본값이 `none`, 관리 포트 기본값이 `-1`이라 ALB·ECS 헬스 체크 경로가 없어 보입니다(보안 설정은 `/actuator/health/**`를 열어 둠, 기동 안 해 봄). 지표는 인수(`--management.server.port`)로 켠 루프백 관리 포트에만 열리고 Alertmanager가 없습니다. | 헬스 경로와 수집 방식을 정한 뒤 `ManagementLoopbackGuard`와 맞춥니다([모니터링](../../infra/monitoring/README.md)). 지표는 같은 태스크의 수집기 사이드카가 루프백을 읽어야 하는데 컨테이너가 localhost를 공유하는지는 확인 못 했고 알림 경로도 미정입니다. | AMP·AMG 서울 지원 확인(출처 12·13), 헬스 경로·수집 방식 미확인 | 예 |
+| 헬스 체크·지표 | `/actuator/health`가 노출 목록(`include: prometheus`)에 없고 접근 기본값이 `none`, 관리 포트 기본값이 `-1`이라 ALB·ECS 헬스 체크 경로가 없어 보입니다(보안 설정은 `/actuator/health/**`를 열어 둠, 기동 안 해 봄). 지표는 인수(`--management.server.port`)로 켠 관리 포트에만 열리고(바인딩 주소는 local 프로필만 루프백) Alertmanager가 없습니다. | 헬스 경로와 수집 방식을 정합니다([모니터링](../../infra/monitoring/README.md)). **운영에서는 관리 포트가 수집기의 보안 그룹에서만 닿아야 합니다.** 앱에는 주소 검사가 없고 `prometheus` 하나만 노출하는 접근 설정만 남아 있어서, 보안 그룹이 열리면 지표가 그대로 보입니다. 수집기를 사이드카로 둘지 별도 수집기로 둘지, 알림 경로는 미정입니다. | AMP·AMG 서울 지원 확인(출처 12·13), 헬스 경로·수집 방식 미확인 | 예 |
 | Kafka(MSK) | `localhost:9092`, 인증·TLS 설정이 없고 토픽은 파티션 3·복제 수 1(`NewTopic` 선언)이라 브로커 2대여도 복제본이 없습니다(`acks=all`은 그대로). | MSK Provisioned(Kafka 4.1.x)가 기본값 `[판단]`이고 접속 주소·TLS·IAM 접근 제어([ADR 0008](../adr/0008-broker-auth-instead-of-message-signing.md): 서비스 역할마다 토픽 권한)를 더하며 복제 수를 올립니다. Serverless에서 멱등 프로듀서·`NewTopic` 자동 생성·소비 그룹이 되는지와 접속 인증 방식은 확인 못 했고 `UsageKafkaConfig` 등의 토픽 생성·소비 시험으로 확인합니다. | 지원 확인(출처 3·4), 동작 미확인 | 예 |
 | 이미지·배포 정의 | 컨테이너 이미지 정의(Dockerfile)·CI·배포 정의가 없고 `./gradlew`·jar를 직접 실행합니다. | 이미지를 만들어 ECR에 올리고 ECS 서비스로 정의합니다(Dockerfile·CI 신설). | 미확인 | 예 |
 | 비밀·로그 | `local` 프로필 yml에만 DB `root`/`root`(환경변수 `<서비스>_DB_USERNAME`·`_PASSWORD`의 기본값)와 고정 서비스 토큰(`local-internal-service-token`)이 있고, 기본 설정은 DB 계정을 환경변수(`SPRING_DATASOURCE_USERNAME`·`_PASSWORD`)로 받으며, 앱은 환경변수·콘솔 로그만 씁니다. | Secrets Manager 값으로 덮어쓰고 콘솔 로그를 CloudWatch Logs로 보냅니다. ECS에서 비밀·로그를 어떻게 연결하는지 공식 문서를 열지 않았습니다. | 미확인 | 예 |

@@ -63,8 +63,7 @@ coupon:
     local-limit-per-second: 2000 # 서버 한 대가 받는 선착순 요청 상한, 넘치면 429
 management:
   server:
-    port: -1   # 관리 포트를 켤 때는 실행 인수 --management.server.port=<서비스 포트 + 1000>. 루프백에만 바인딩
-    address: 127.0.0.1
+    port: -1   # 관리 포트는 실행 인수 --management.server.port=<서비스 포트 + 1000>로만 켠다. 바인딩 주소는 local 프로필이 127.0.0.1로 좁히고, 운영은 보안 그룹으로 수집기에서만 닿게 한다
   endpoints:
     access:
       default: none
