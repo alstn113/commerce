@@ -3,6 +3,6 @@ build/
 .idea/
 *.iml
 .kotlin/
-load-test/out/
+tests/load/out/
 bin/
 .DS_Store

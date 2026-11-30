@@ -1,7 +1,7 @@
 ---
 paths:
-  - "gateway/**"
-  - "user/**"
+  - "services/gateway/**"
+  - "services/user/**"
   - "**/app/**/config/**"
   - "**/src/main/resources/*.yml"
   - "**/presentation/api/Internal*Controller.kt"

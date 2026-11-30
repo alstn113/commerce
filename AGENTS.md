@@ -33,7 +33,7 @@
 ```bash
 ./gradlew spotlessApply
 ./gradlew spotlessCheck detekt test e2eTest
-./gradlew :order:core:test
+./gradlew :services:order:core:test
 ```
 
 JDK 25 툴체인을 쓰고, 통합·E2E 테스트에는 Docker가 필요합니다. `test`·`e2eTest`는 detekt를 부르지 않으니 `detekt`를 빼지 않습니다. 완료 보고에 실행한 명령과 결과를 적습니다.

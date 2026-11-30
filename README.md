@@ -20,7 +20,7 @@
 - 구매 단위(SKU): 장바구니·주문·재고·가격은 `skuId` 기준이고 상품은 이름·옵션 축 이름·판매 상태·대표가(판매중 SKU 최저가)만 가집니다. 상품 상태는 `skus.product_status`에 같은 트랜잭션으로 복제해 주문이 SKU 행 하나로 판매 가능 여부와 재고를 판정하고, SKU 행은 모든 경로가 PK 오름차순으로만 잠급니다(관리자만 상품 행을 맨 앞에 잡음). 장바구니는 줄 50·줄당 100·전체 300개로 제한하고 사용자별 `carts` 행 잠금 아래에서 검사합니다. 설계와 근거는 [잠금 순서](.claude/rules/architecture.md#도메인-이벤트와-잠금-순서)입니다.
 - 인기 순위: `order-events`의 결제·취소를 랭킹 전용 Redis의 1시간 버킷 24개에 Lua로 멱등 집계해 5초마다 TOP 스냅샷을 만들고(주기 재구축은 order의 판매 집계 내부 API) `GET /catalog/popular`가 읽습니다.
 - 핫 키: 인기 스냅샷은 읽기가 한 키에 몰립니다. 논리 만료(10초) 뒤 갱신은 한 번만 하고(단일 비행 + 분산 락), 요청은 기다리지 않고 낡은 값을 받으며, 로컬 캐시 2초, 만든 지 60초가 지나면 503입니다. 지터만 넣으면 키 하나가 만료될 때 요청 수만큼 갱신한다는 것을 `PopularSnapshotHotKeyIT`가 보입니다.
-- 모니터링: 서비스 여섯 개가 Prometheus 지표를 관리 포트로 내고 SLO 6개·알림 4개·Grafana 대시보드 2장이 `monitoring/`에 있습니다. [모니터링 안내](monitoring/README.md)
+- 모니터링: 서비스 여섯 개가 Prometheus 지표를 관리 포트로 내고 SLO 6개·알림 4개·Grafana 대시보드 2장이 `infra/monitoring/`에 있습니다. [모니터링 안내](infra/monitoring/README.md)
 
 목적은 "흐름에서 무엇이 실패하고 어떻게 맞추나"를 코드와 테스트로 보는 것입니다. 설명은 `../굿폰-재설계/66-커머스-흐름에서-배운것.md`에 있습니다.
 
@@ -30,7 +30,7 @@
 ./gradlew spotlessCheck detekt test e2eTest   # JDK 25 툴체인
 ```
 
-Docker가 켜져 있어야 합니다(Testcontainers MySQL 8.4, Kafka 4.1, Redis 7.4 두 개(쿠폰용·랭킹용), OpenSearch 3.10.1). OpenSearch는 nori 플러그인을 넣은 이미지를 처음 한 번 빌드하므로 인터넷이 필요합니다. 단위 테스트는 각 모듈에, 서비스를 같은 JVM에 각자 포트로 띄우는 통합·API·인수·경계 규칙 테스트는 `system-test`에 있습니다.
+Docker가 켜져 있어야 합니다(Testcontainers MySQL 8.4, Kafka 4.1, Redis 7.4 두 개(쿠폰용·랭킹용), OpenSearch 3.10.1). OpenSearch는 nori 플러그인을 넣은 이미지를 처음 한 번 빌드하므로 인터넷이 필요합니다. 단위 테스트는 각 모듈에, 서비스를 같은 JVM에 각자 포트로 띄우는 통합·API·인수·경계 규칙 테스트는 `tests/system`에 있습니다.
 
 이전 Flyway 이력이 있는 로컬 DB는 데이터를 보존하고, 통합한 `V1__init.sql`로 초기화할 빈 로컬 DB에 연결합니다. 내 주문 목록(`GET /orders`)이 `orders`·`order_items`에 컬럼을 더하느라 `V1__init.sql`이 다시 바뀌었으므로(Flyway 체크섬이 달라짐) 그 전에 만든 로컬 DB에는 붙지 않습니다. 기존 DB를 보존한 채 api·worker를 새 스키마의 빈 DB로 함께 옮깁니다.
 
@@ -58,19 +58,29 @@ Docker가 켜져 있어야 합니다(Testcontainers MySQL 8.4, Kafka 4.1, Redis 
 
 실패한 소비는 각 토픽의 `.DLT`로 갑니다(catalog 랭킹은 그룹 전용 `order-events.catalog-ranking.DLT`).
 
+## 폴더
+
+```
+services/   서비스 7개. 각각 core·infra·app(gateway는 app만), Gradle 경로 :services:<서비스>:<층>
+tests/      system(서비스 통합·API·계약·규칙·e2e, :tests:system)  load(k6 부하 시험 스크립트, Gradle 밖)
+infra/      monitoring(Prometheus·Grafana compose)
+config/     detekt 설정·기준선
+.claude/    rules(규칙 원본, Claude가 자동으로 읽음)
+```
+
 ## 모듈
 
 ```
-order/        core(domain+application) · infra(JPA·Querydsl·토스·쿠폰 HTTP·Kafka) · app(presentation+조립, order-service.jar)
-coupon/       core · infra(JPA·Querydsl·Kafka·Redis) · app(coupon-service.jar)
-notification/ core · infra(JPA·Querydsl·가짜 업체) · app(Kafka 소비자, notification-service.jar)
-user/         core · infra(JPA·BCrypt·JWT 서명) · app(가입·로그인·JWKS, user-service.jar, 포트 8083)
-catalog/      core(search·indexing·ranking) · infra(OpenSearch·Redis·Kafka·order HTTP 클라이언트) · app(검색·인기 API, 색인·랭킹 소비자와 스케줄러, catalog-service.jar, 포트 8084)
-display/      core(exhibition·viewing) · infra(JPA·Redis·Caffeine·order HTTP 클라이언트) · app(전시 관리 API·고객 조회 API, display-service.jar, 포트 8085)
-gateway/      app(Spring Cloud Gateway WebFlux: 바깥 API 라우팅·Redis 요청 제한, gateway-service.jar, 포트 8000)
-system-test/  통합·API·인수 테스트, LayerRuleTest
-monitoring/   Prometheus 규칙(SLO·알림)·Grafana 대시보드·compose, 실행과 화면 읽는 법은 monitoring/README.md
-load-test/    k6 결제 흐름 측정(run.sh)과 검색·인기 측정 스크립트(search.js·popular.js·opensearch-direct.js·index-lag.sh), 전시 측정(display.sh·display.js·display-lag.js), 결과는 load-test/README.md
+services/order/ core(domain+application) · infra(JPA·Querydsl·토스·쿠폰 HTTP·Kafka) · app(presentation+조립, order-service.jar)
+services/coupon/ core · infra(JPA·Querydsl·Kafka·Redis) · app(coupon-service.jar)
+services/notification/ core · infra(JPA·Querydsl·가짜 업체) · app(Kafka 소비자, notification-service.jar)
+services/user/ core · infra(JPA·BCrypt·JWT 서명) · app(가입·로그인·JWKS, user-service.jar, 포트 8083)
+services/catalog/ core(search·indexing·ranking) · infra(OpenSearch·Redis·Kafka·order HTTP 클라이언트) · app(검색·인기 API, 색인·랭킹 소비자와 스케줄러, catalog-service.jar, 포트 8084)
+services/display/ core(exhibition·viewing) · infra(JPA·Redis·Caffeine·order HTTP 클라이언트) · app(전시 관리 API·고객 조회 API, display-service.jar, 포트 8085)
+services/gateway/ app(Spring Cloud Gateway WebFlux: 바깥 API 라우팅·Redis 요청 제한, gateway-service.jar, 포트 8000)
+tests/system/  통합·API·인수 테스트, LayerRuleTest
+infra/monitoring/   Prometheus 규칙(SLO·알림)·Grafana 대시보드·compose, 실행과 화면 읽는 법은 infra/monitoring/README.md
+tests/load/    k6 결제 흐름 측정(run.sh)과 검색·인기 측정 스크립트(search.js·popular.js·opensearch-direct.js·index-lag.sh), 전시 측정(display.sh·display.js·display-lag.js), 결과는 tests/load/README.md
 ```
 
 루트 패키지는 `com.daon.commerce`이고 서비스 코드는 `com.daon.commerce.<서비스>.<도메인>.<계층>`(`domain`·`application`·`infra`·`presentation`)입니다.
@@ -90,39 +100,39 @@ java -jar gateway-service.jar   # 업스트림은 spring.cloud.discovery.client.
 
 - 모듈 구성은 각 모듈 `gradle.properties`의 `type=`(LINE build-recipe-plugin), 의존성 좌표는 `gradle/libs.versions.toml`에 있습니다([빌드 type](.claude/rules/architecture-build.md#빌드-type)).
 - core에는 Spring context·tx와 SLF4J가 있습니다. 모듈과 계층 경계는 [아키텍처 규칙](.claude/rules/architecture.md#서비스와-모듈)을 따릅니다.
-- 서비스는 서로의 모듈에 의존하지 않고 HTTP·Kafka로만 통신합니다. 서버를 나눌 때 `order/*`만 떼어 가면 됩니다.
+- 서비스는 서로의 모듈에 의존하지 않고 HTTP·Kafka로만 통신합니다. 서버를 나눌 때 `services/order/*`만 떼어 가면 됩니다.
 
 ## 어디를 보면 되나
 
 | 파일 | 무엇 |
 |---|---|
-| `order/core/.../payment/application/PreparePaymentService.kt`, `ConfirmPaymentService.kt` | 결제 사가의 준비·승인(금액 대조, PENDING → PAYING) |
-| `order/core/.../payment/application/PaymentResultHandler.kt`, `order/core/.../reconciliation/application/ReconcilePaymentsService.kt` | PG 결과 반영과 대사 |
-| `order/core/.../payment/application/RelayCouponCommandsService.kt`, `outbox/application/RelayOrderEventsService.kt` | 쿠폰 명령의 Kafka 발행(결과 기한·재발행)과 주문 사건의 주문별 Kafka 발행 |
-| `order/core/.../cancel/application/CancelOrderService.kt`, `PgCancelHandler.kt` | 취소 의도 커밋, 주문 잠금 아래 PG 취소와 결과 반영, 마지막 수량에서 restore |
-| `order/core/.../ordering/application/ListOrdersService.kt`, `order/app/.../ordering/presentation/api/OrderController.kt` | 내 주문 목록: 토큰 소유자의 주문만 `before` 커서로 읽고(`user_id` 조건 고정), 대표 이름·줄 수·취소 카운터는 주문 행에 저장한 값을 읽음 |
-| `order/core/.../ordering/domain/Order.kt`, `order/core/.../payment/domain/service/DiscountAllocator.kt` | 주문 상태 판정과 할인 안분 |
-| `order/infra/.../payment/infra/tosspayments/TossPaymentsAdapter.kt` | 토스 오류 코드·조회 상태를 승인·최종 실패·결과 불명으로 변환 |
-| `order/infra/.../outbox/infra/coupon/CouponAdapter.kt` | 쿠폰 `reserve` HTTP 상태를 예약·거절·결과 불명으로 변환 |
-| `order/core/.../payment/application/ReceiveCouponReplyService.kt`, `order/app/.../payment/presentation/consumer/CouponReplyListener.kt` | 쿠폰 결과를 `coupon_commands` 행에 조건부로 반영하고 후속 처리(해제 완료·보상 사건·보류) |
-| `order/core/.../product/application/ProductChangeHandler.kt`, `AddSkuService.kt`·`ChangeSkuService.kt`·`DeleteSkuService.kt`, `RelayProductEventsService.kt` | 상품·SKU 변경(상품 행 → 모든 SKU 행 PK 순 잠금, 상태 복제·대표가·한도·버전)과 같은 트랜잭션의 `product_events` 기록, `product-events` 발행 |
-| `order/app/.../product/presentation/api/InternalProductController.kt`, `order/app/.../ordering/presentation/api/InternalProductSalesController.kt` | catalog가 부르는 내부 읽기 API(서비스 토큰, 종류별 동시 실행 상한·쿼리 기한) |
-| `coupon/app/.../usage/presentation/consumer/UsageCommandListener.kt` | 서명 검증 → 확정·해제·복원 Service → 결과 발행 → ack |
-| `coupon/core/.../usage/application/ReserveCouponService.kt` 외 `*UsageService.kt` | reserve·confirm·release·restore, 명령 기록, 묘비 |
-| `coupon/core/.../usage/domain/CouponUsage.kt`, `UsageStatus.kt` | 사용 기록과 상태 값. 확정·해제·복원 판단은 위 `*UsageService.kt`가 직접 합니다 |
-| `coupon/core/.../firstcome/application/EnterFirstComeService.kt`, `IssueFirstComeService.kt` | 선착순 접수와 최종 발급(한도 조건부 증가, 1인 1장) |
-| `notification/core/.../application/ReceiveOrderEventService.kt`, `DispatchNotificationsService.kt` | inbox 중복 제거와 임대 기반 발송·재시도 |
-| `notification/app/.../config/KafkaConsumerConfig.kt` | Kafka 오류 처리기·DLT |
-| `catalog/core/.../search/application/SearchProductsService.kt` | 색인 후보 → order 재확인(`verified`) → 응답, 가용성 오류에서만 DB 폴백, 서명 커서 |
-| `catalog/core/.../indexing/application/IndexProductEventsService.kt`, `ReindexProductsHandler.kt` | 사건 색인(상품별 최신 버전만)과 전체 재색인(소비 정지 → 새 인덱스 → 별칭 교체) |
-| `catalog/core/.../ranking/application/ApplyOrderEventService.kt`, `catalog/infra/src/main/resources/lua/catalog/ranking/apply.lua` | 결제·취소 사건을 시간 버킷에 멱등 반영(Lua) |
-| `catalog/core/.../ranking/application/PopularSnapshotRefreshHandler.kt`, `GetPopularProductsService.kt` | 인기 스냅샷의 논리 만료·단일 비행·서빙 상한 |
-| `catalog/core/.../ranking/application/RebuildRankingService.kt` | order 판매 집계로 새 세대를 채우고 한 번에 교체하는 재구축 |
-| `display/core/.../exhibition/application/ReplaceExhibitionService.kt`, `PublishExhibitionService.kt`, `WithdrawExhibitionService.kt` | 지면 행 조건부 UPDATE로 직렬화되는 편집 쓰기 계약(expectedVersion, 노출 축소 때 `min_serve_version` 올림, 트랜잭션 밖 공개 검사) |
-| `display/core/.../viewing/application/GetExhibitionService.kt`, `AssembleExhibitionHandler.kt`, `AssemblyLaneHandler.kt` | 머리 판정(fail-closed)·카드 제공 기한·floor, 인스턴스당 전용 스레드 하나의 단일 비행 조립과 실패 쉼 |
-| `display/infra/.../viewing/infra/head/LocalCachedExhibitionHeadAdapter.kt`, `.../redis/RedisExhibitionSnapshotStore.kt`, `display/infra/src/main/resources/lua/display/save-exhibition.lua` | 지면 머리 로컬 캐시(1.5초 갱신·2.5초 만료), Redis 카드 값과 Lua 게시 |
-| `system-test/...` | 통합·API·인수 테스트, 경계 규칙(LayerRuleTest) |
-| `monitoring/`, `load-test/` | SLO·알림·대시보드, k6 측정과 결과 |
+| `services/order/core/.../payment/application/PreparePaymentService.kt`, `ConfirmPaymentService.kt` | 결제 사가의 준비·승인(금액 대조, PENDING → PAYING) |
+| `services/order/core/.../payment/application/PaymentResultHandler.kt`, `services/order/core/.../reconciliation/application/ReconcilePaymentsService.kt` | PG 결과 반영과 대사 |
+| `services/order/core/.../payment/application/RelayCouponCommandsService.kt`, `outbox/application/RelayOrderEventsService.kt` | 쿠폰 명령의 Kafka 발행(결과 기한·재발행)과 주문 사건의 주문별 Kafka 발행 |
+| `services/order/core/.../cancel/application/CancelOrderService.kt`, `PgCancelHandler.kt` | 취소 의도 커밋, 주문 잠금 아래 PG 취소와 결과 반영, 마지막 수량에서 restore |
+| `services/order/core/.../ordering/application/ListOrdersService.kt`, `services/order/app/.../ordering/presentation/api/OrderController.kt` | 내 주문 목록: 토큰 소유자의 주문만 `before` 커서로 읽고(`user_id` 조건 고정), 대표 이름·줄 수·취소 카운터는 주문 행에 저장한 값을 읽음 |
+| `services/order/core/.../ordering/domain/Order.kt`, `services/order/core/.../payment/domain/service/DiscountAllocator.kt` | 주문 상태 판정과 할인 안분 |
+| `services/order/infra/.../payment/infra/tosspayments/TossPaymentsAdapter.kt` | 토스 오류 코드·조회 상태를 승인·최종 실패·결과 불명으로 변환 |
+| `services/order/infra/.../outbox/infra/coupon/CouponAdapter.kt` | 쿠폰 `reserve` HTTP 상태를 예약·거절·결과 불명으로 변환 |
+| `services/order/core/.../payment/application/ReceiveCouponReplyService.kt`, `services/order/app/.../payment/presentation/consumer/CouponReplyListener.kt` | 쿠폰 결과를 `coupon_commands` 행에 조건부로 반영하고 후속 처리(해제 완료·보상 사건·보류) |
+| `services/order/core/.../product/application/ProductChangeHandler.kt`, `AddSkuService.kt`·`ChangeSkuService.kt`·`DeleteSkuService.kt`, `RelayProductEventsService.kt` | 상품·SKU 변경(상품 행 → 모든 SKU 행 PK 순 잠금, 상태 복제·대표가·한도·버전)과 같은 트랜잭션의 `product_events` 기록, `product-events` 발행 |
+| `services/order/app/.../product/presentation/api/InternalProductController.kt`, `services/order/app/.../ordering/presentation/api/InternalProductSalesController.kt` | catalog가 부르는 내부 읽기 API(서비스 토큰, 종류별 동시 실행 상한·쿼리 기한) |
+| `services/coupon/app/.../usage/presentation/consumer/UsageCommandListener.kt` | 서명 검증 → 확정·해제·복원 Service → 결과 발행 → ack |
+| `services/coupon/core/.../usage/application/ReserveCouponService.kt` 외 `*UsageService.kt` | reserve·confirm·release·restore, 명령 기록, 묘비 |
+| `services/coupon/core/.../usage/domain/CouponUsage.kt`, `UsageStatus.kt` | 사용 기록과 상태 값. 확정·해제·복원 판단은 위 `*UsageService.kt`가 직접 합니다 |
+| `services/coupon/core/.../firstcome/application/EnterFirstComeService.kt`, `IssueFirstComeService.kt` | 선착순 접수와 최종 발급(한도 조건부 증가, 1인 1장) |
+| `services/notification/core/.../application/ReceiveOrderEventService.kt`, `DispatchNotificationsService.kt` | inbox 중복 제거와 임대 기반 발송·재시도 |
+| `services/notification/app/.../config/KafkaConsumerConfig.kt` | Kafka 오류 처리기·DLT |
+| `services/catalog/core/.../search/application/SearchProductsService.kt` | 색인 후보 → order 재확인(`verified`) → 응답, 가용성 오류에서만 DB 폴백, 서명 커서 |
+| `services/catalog/core/.../indexing/application/IndexProductEventsService.kt`, `ReindexProductsHandler.kt` | 사건 색인(상품별 최신 버전만)과 전체 재색인(소비 정지 → 새 인덱스 → 별칭 교체) |
+| `services/catalog/core/.../ranking/application/ApplyOrderEventService.kt`, `services/catalog/infra/src/main/resources/lua/catalog/ranking/apply.lua` | 결제·취소 사건을 시간 버킷에 멱등 반영(Lua) |
+| `services/catalog/core/.../ranking/application/PopularSnapshotRefreshHandler.kt`, `GetPopularProductsService.kt` | 인기 스냅샷의 논리 만료·단일 비행·서빙 상한 |
+| `services/catalog/core/.../ranking/application/RebuildRankingService.kt` | order 판매 집계로 새 세대를 채우고 한 번에 교체하는 재구축 |
+| `services/display/core/.../exhibition/application/ReplaceExhibitionService.kt`, `PublishExhibitionService.kt`, `WithdrawExhibitionService.kt` | 지면 행 조건부 UPDATE로 직렬화되는 편집 쓰기 계약(expectedVersion, 노출 축소 때 `min_serve_version` 올림, 트랜잭션 밖 공개 검사) |
+| `services/display/core/.../viewing/application/GetExhibitionService.kt`, `AssembleExhibitionHandler.kt`, `AssemblyLaneHandler.kt` | 머리 판정(fail-closed)·카드 제공 기한·floor, 인스턴스당 전용 스레드 하나의 단일 비행 조립과 실패 쉼 |
+| `services/display/infra/.../viewing/infra/head/LocalCachedExhibitionHeadAdapter.kt`, `.../redis/RedisExhibitionSnapshotStore.kt`, `services/display/infra/src/main/resources/lua/display/save-exhibition.lua` | 지면 머리 로컬 캐시(1.5초 갱신·2.5초 만료), Redis 카드 값과 Lua 게시 |
+| `tests/system/...` | 통합·API·인수 테스트, 경계 규칙(LayerRuleTest) |
+| `infra/monitoring/`, `tests/load/` | SLO·알림·대시보드, k6 측정과 결과 |
 
 주문 서비스의 대사·만료·보류 취소·사건 정리 배치는 MySQL `GET_LOCK`으로 한 인스턴스에서 실행합니다. 릴레이는 여러 인스턴스가 임대로 작업을 나눕니다.
 

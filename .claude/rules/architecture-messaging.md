@@ -11,7 +11,7 @@ paths:
   - "**/catalog/**/ranking/**"
   - "**/catalog/**/search/**"
   - "**/config/*Kafka*.kt"
-  - "system-test/src/test/resources/contracts/**"
+  - "tests/system/src/test/resources/contracts/**"
 ---
 
 Kafka 전달 순서에 의존하지 않습니다. 수신 쪽에서 멱등 처리하고 조건부로 종료합니다. 발행에 실패하면 저장한 기록을 재발행합니다.

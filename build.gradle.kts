@@ -22,10 +22,13 @@ plugins {
 
 val catalog = libs
 
-val services = listOf("order", "coupon", "notification", "user", "catalog", "display")
+val services = rootProject.subprojects
+    .filter { subproject -> subproject.name == "app" && subproject.parent?.parent?.path == ":services" }
+    .map { subproject -> subproject.parent!!.name }
+    .filterNot { service -> service == "gateway" }
 
 configureByTypePrefix("kotlin") {
-    group = if (parent == rootProject) "com.daon.commerce" else "com.daon.commerce.${parent!!.name}"
+    group = if (parent == rootProject || parent!!.parent == rootProject) "com.daon.commerce" else "com.daon.commerce.${parent!!.name}"
 
     apply(plugin = "org.jetbrains.kotlin.jvm")
     apply(plugin = "org.jetbrains.kotlin.plugin.spring")
@@ -112,7 +115,7 @@ configureByTypeHaving("infra") {
     val service = parent!!.name
 
     dependencies {
-        "implementation"(project(":$service:core"))
+        "implementation"(project(":services:$service:core"))
         "implementation"(catalog.jackson.module.kotlin)
     }
 }
@@ -123,8 +126,8 @@ configureByTypeHaving("app") {
     val service = parent!!.name
 
     dependencies {
-        "implementation"(project(":$service:core"))
-        "implementation"(project(":$service:infra"))
+        "implementation"(project(":services:$service:core"))
+        "implementation"(project(":services:$service:infra"))
         "implementation"(catalog.spring.boot.starter.webmvc)
         "implementation"(catalog.spring.boot.starter.actuator)
         "runtimeOnly"(catalog.micrometer.registry.prometheus)
@@ -242,9 +245,9 @@ configureByTypeHaving("caffeine") {
 configureByTypeHaving("systemtest") {
     dependencies {
         services.forEach { service ->
-            "testImplementation"(project(":$service:core"))
-            "testImplementation"(project(":$service:infra"))
-            "testImplementation"(project(":$service:app"))
+            "testImplementation"(project(":services:$service:core"))
+            "testImplementation"(project(":services:$service:infra"))
+            "testImplementation"(project(":services:$service:app"))
         }
         "testImplementation"(catalog.spring.boot.starter.test)
         "testImplementation"(catalog.spring.boot.starter.webmvc)
@@ -263,9 +266,15 @@ configureByTypeHaving("systemtest") {
     }
 
     val testSourceSet = the<SourceSetContainer>()["test"]
-    val gatewayJar = project(":gateway:app").tasks.named<BootJar>("bootJar")
+    val gatewayJar = project(":services:gateway:app").tasks.named<BootJar>("bootJar")
     val serviceProjectPaths = rootProject.subprojects.map { subproject -> subproject.path }
-        .filterNot { path -> path in setOf(":gateway", ":gateway:app", ":system-test") }
+        .filter { path -> path.startsWith(":services:") && !path.startsWith(":services:gateway") }
+        .map { path -> path.removePrefix(":services") }
+        .sorted()
+        .joinToString(",")
+    val moduleDirectories = rootProject.subprojects
+        .filter { subproject -> subproject.childProjects.isEmpty() }
+        .map { subproject -> subproject.projectDir.relativeTo(rootProject.projectDir).invariantSeparatorsPath }
         .sorted()
         .joinToString(",")
 
@@ -274,6 +283,8 @@ configureByTypeHaving("systemtest") {
         maxHeapSize = "1g"
         inputs.property("architecture.serviceProjectPaths", serviceProjectPaths)
         systemProperty("architecture.serviceProjectPaths", serviceProjectPaths)
+        inputs.property("architecture.moduleDirectories", moduleDirectories)
+        systemProperty("architecture.moduleDirectories", moduleDirectories)
     }
 
     val e2e =

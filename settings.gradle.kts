@@ -1,29 +1,29 @@
 rootProject.name = "commerce"
 
-include(":order:core")
-include(":order:infra")
-include(":order:app")
+include(":services:order:core")
+include(":services:order:infra")
+include(":services:order:app")
 
-include(":coupon:core")
-include(":coupon:infra")
-include(":coupon:app")
+include(":services:coupon:core")
+include(":services:coupon:infra")
+include(":services:coupon:app")
 
-include(":notification:core")
-include(":notification:infra")
-include(":notification:app")
+include(":services:notification:core")
+include(":services:notification:infra")
+include(":services:notification:app")
 
-include(":user:core")
-include(":user:infra")
-include(":user:app")
+include(":services:user:core")
+include(":services:user:infra")
+include(":services:user:app")
 
-include(":catalog:core")
-include(":catalog:infra")
-include(":catalog:app")
+include(":services:catalog:core")
+include(":services:catalog:infra")
+include(":services:catalog:app")
 
-include(":display:core")
-include(":display:infra")
-include(":display:app")
+include(":services:display:core")
+include(":services:display:infra")
+include(":services:display:app")
 
-include(":gateway:app")
+include(":services:gateway:app")
 
-include(":system-test")
+include(":tests:system")
