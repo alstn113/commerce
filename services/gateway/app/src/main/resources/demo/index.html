@@ -48,21 +48,26 @@
       <button data-do="cartRemove">빼기</button>
       <button data-do="cartShow">장바구니 보기</button>
     </p>
-    <h2>주문 → 결제</h2>
+    <h2>구매하기 → 주문서 → 결제하기</h2>
     <p>
-      <button data-do="orderPlace">주문하기(체크한 줄)</button>
-      주문 id <input id="order-id" type="number">
-      <button data-do="orderShow">주문 조회</button>
+      <button data-do="checkoutCreate">구매하기(체크한 줄)</button>
+      주문서 id <input id="checkout-id" type="number">
+      <button data-do="checkoutShow">주문서 조회</button>
     </p>
+    <div id="checkout-table"></div>
     <p>
       일반 쿠폰 템플릿 id <input id="normal-id" type="number">
       <button data-do="couponIssue">쿠폰 받기</button>
-      쓸 쿠폰 id <input id="coupon-id" type="number" placeholder="없으면 비움">
+      쓸 쿠폰 <select id="coupon-select"><option value="">쿠폰 안 씀</option></select>
+      결제 금액 <strong id="pay-amount">-</strong>
+      <button data-do="checkoutPay">결제하기</button>
     </p>
     <p>
-      <button data-do="prepare">결제 준비</button>
+      주문 id <input id="order-id" type="number">
+      <button data-do="orderShow">주문 조회</button>
       시도 id <input id="attempt-id" size="38" readonly>
       금액 <input id="amount" type="number" readonly>
+      <button data-do="prepare">결제 다시 준비(고른 쿠폰)</button>
     </p>
     <p id="pg-outcome">
       가짜 PG 결과(다음 승인 한 번에만 적용)

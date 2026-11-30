@@ -26,7 +26,7 @@ import json, sys
 d = json.load(open(sys.argv[1]))['metrics']
 g = lambda m, k: d.get(m, {}).get(k)
 print(f"k6: 반복 {g('iterations','count')}회 = {g('iterations','rate'):.1f}/초, 결제 완료 {g('paid','count')}, 드롭 {g('dropped_iterations','count')}, 실패 {g('step_fail','count')}")
-for s in ('step_order', 'step_prepare', 'step_confirm'):
+for s in ('step_checkout', 'step_order', 'step_confirm'):
     print(f"  {s}: avg {g(s,'avg'):.0f}ms p95 {g(s,'p(95)'):.0f}ms p99 {g(s,'p(99)'):.0f}ms")
 PY
 cat $D/summary.txt $D/load-start.txt $D/consistency.json

@@ -115,6 +115,25 @@ class GatewayApiTest {
         GatewayEnv.upstream.requests.single().authorization shouldBe "Bearer not-a-jwt"
     }
 
+    @Test
+    fun `주문서 경로는 주문과 같은 order 라우트로 토큰을 그대로 넘긴다`() {
+        val user = Http(accessToken = "not-a-jwt") { GatewayEnv.gatewayUrl }
+
+        user.post("/api/v1/checkouts", mapOf("skuIds" to listOf(1)))
+        user.put("/api/v1/checkouts/1/coupon", mapOf("userCouponId" to null))
+        user.get("/api/v1/checkouts/1")
+        user.post("/api/v1/checkouts/1/orders", mapOf("expectedAmount" to 1_000))
+
+        GatewayEnv.upstream.requests.map { request -> request.method to request.path } shouldBe
+            listOf(
+                "POST" to "/api/v1/checkouts",
+                "PUT" to "/api/v1/checkouts/1/coupon",
+                "GET" to "/api/v1/checkouts/1",
+                "POST" to "/api/v1/checkouts/1/orders",
+            )
+        GatewayEnv.upstream.requests.all { request -> request.authorization == "Bearer not-a-jwt" } shouldBe true
+    }
+
     private fun login(client: Http): HttpResult {
         return client.post(
             path = "/api/v1/auth/tokens",

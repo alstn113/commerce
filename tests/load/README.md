@@ -7,7 +7,7 @@
 
 모든 명령은 저장소 루트에서 실행합니다. 공통으로 Docker, k6, JDK 25(macOS `/usr/libexec/java_home -v 25`), python3가 필요합니다. 아래 「결과를 쓰는 곳」이 「아직 없음」이면 스크립트만 있고 결과는 저장소 어디에도 없습니다.
 
-### `checkout/` 결제 흐름 (쿠폰 발급 → 장바구니 → 주문 → 쿠폰 예약 → 승인)
+### `checkout/` 결제 흐름 (쿠폰 발급 → 장바구니 → 주문서 → 결제하기(주문 + 쿠폰 예약) → 승인)
 
 전제: `run.sh up`이 MySQL(3307)·Kafka(9092)와 order(18080)·coupon(18081)·notification(18082)·user(18083)를 띄우고 관리자 계정을 만듭니다(끝나면 `down`). 앱은 `./gradlew -q bootJar`로 먼저 빌드합니다.
 
@@ -89,7 +89,7 @@ tests/load/checkout/run.sh down
 
 이전 Flyway 이력이 있으면 폐기 가능한 부하 실험 전용 DB에 한해 `tests/load/checkout/run.sh down` 후 `tests/load/checkout/run.sh up`으로 초기화합니다.
 
-한 회 = (VU마다 처음 한 번 가입·로그인) 쿠폰 발급 → 장바구니 → 주문 → `prepare`(쿠폰 예약) → 결제창 인증(가짜) → `confirm`(승인). 회마다 HTTP를 6번 호출합니다.
+한 회 = (VU마다 처음 한 번 가입·로그인) 쿠폰 발급 → 장바구니 → 주문서 만들기(`POST /api/v1/checkouts`) → 쿠폰 고르기(`PUT …/coupon`) → 결제하기(`POST …/orders`: 주문 + 쿠폰 예약 + 결제 준비) → 결제창 인증(가짜) → `confirm`(승인). 회마다 HTTP를 7번 호출합니다. 단계 지표는 `step_checkout`(주문서 + 쿠폰 고르기, 재고·쿠폰을 잡지 않는 읽기·계산)·`step_order`(결제하기)·`step_confirm`이고, 2026-12-01 이전 결과표의 `step_order`(주문 생성)·`step_prepare`(쿠폰 예약)는 흐름이 바뀌기 전의 단계라 새 결과와 경계가 다릅니다(결제하기 = 옛 주문 + 옛 예약).
 setup()에서 관리자로 로그인해 상품·템플릿을 만듭니다. VU마다 가입·로그인한 사용자 토큰을 재사용합니다(템플릿 수 `TEMPLATES`만큼 돌면 새 사용자). 앱은 JDK 25로 실행하고 루프백(127.0.0.1)에만 바인딩합니다.
 측정 뒤 `/dev/consistency`와 쿠폰 DB 집계로 정합성을 봅니다. 결과는 `tests/load/out/`(git 제외)에 남습니다.
 

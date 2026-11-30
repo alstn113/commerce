@@ -51,4 +51,4 @@ for round in A1 B1 A2 B2; do
   kill $op $cp $np $up; wait $op $cp $np $up 2>/dev/null; sleep 3
 done
 docker rm -f commerce-k6-mysql commerce-k6-kafka >/dev/null
-for r in A1 B1 A2 B2; do echo "== $r"; cat $OUT/$r-load.txt | sed 's/.*load averages/load/'; grep -E "paid\.|step_order|step_prepare|step_confirm|dropped" $OUT/$r.txt; cat $OUT/$r-consistency.json; echo; cat $OUT/$r-events.txt | tr '\n' ' '; echo; done
+for r in A1 B1 A2 B2; do echo "== $r"; cat $OUT/$r-load.txt | sed 's/.*load averages/load/'; grep -E "paid\.|step_checkout|step_order|step_prepare|step_confirm|dropped" $OUT/$r.txt; cat $OUT/$r-consistency.json; echo; cat $OUT/$r-events.txt | tr '\n' ' '; echo; done

@@ -13,7 +13,7 @@ k6 run -q $K6ENV -e SMOKE=1 -e SALT=$RANDOM -e TEMPLATES=1 $FLOW > $D/smoke.txt 
 k6 run -q $K6ENV -e RATE=100 -e DUR=30s -e SALT=$RANDOM $FLOW > $D/warmup.txt 2>&1; grep -E "step_fail|paid" $D/warmup.txt
 sleep 5
 confirms() { curl -s localhost:$OM/actuator/prometheus | grep 'http_server_requests_seconds_count.*confirm' | grep '200' | awk '{s+=$2} END {print s+0}'; }
-orders() { curl -s localhost:$OM/actuator/prometheus | grep 'http_server_requests_seconds_count.*uri="/api/v1/orders"' | grep 'status="200"' | awk '{s+=$2} END {print s+0}'; }
+orders() { curl -s localhost:$OM/actuator/prometheus | grep 'http_server_requests_seconds_count.*uri="/api/v1/checkouts/{checkoutId}/orders"' | grep 'status="200"' | awk '{s+=$2} END {print s+0}'; }
 O0=$(orders); date +%s > $D/main-start
 k6 run -q $K6ENV -e RATE=$RATE -e HOT=1 -e SALT=$RANDOM --summary-export $D/k6.json $FLOW > $D/k6.txt 2>&1 &
 K6PID=$!
@@ -45,7 +45,7 @@ import json, sys
 d = json.load(open(sys.argv[1]))['metrics']
 g = lambda m, k: d.get(m, {}).get(k)
 print(f"k6: 반복 {g('iterations','count')}회 = {g('iterations','rate'):.1f}/초, 결제 완료 {g('paid','count')}, 드롭 {g('dropped_iterations','count')}, 실패 {g('step_fail','count')}")
-for s in ('step_order', 'step_prepare', 'step_confirm'):
+for s in ('step_checkout', 'step_order', 'step_confirm'):
     print(f"  {s}: avg {g(s,'avg'):.0f}ms p95 {g(s,'p(95)'):.0f}ms p99 {g(s,'p(99)'):.0f}ms")
 PY
 curl -s localhost:$OP/dev/consistency > $D/consistency.json

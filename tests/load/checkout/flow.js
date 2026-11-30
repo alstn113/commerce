@@ -1,4 +1,4 @@
-// 쿠폰 발급 → 장바구니 → 주문 → 쿠폰 예약(prepare) → 결제창 인증(가짜) → 승인(confirm) 한 바퀴를 초당 RATE번.
+// 쿠폰 발급 → 장바구니 → 주문서(checkout) 만들기·쿠폰 고르기 → 결제하기(주문 + 쿠폰 예약 + 결제 준비) → 결제창 인증(가짜) → 승인(confirm) 한 바퀴를 초당 RATE번.
 // 단계별 지연을 따로 재서 어느 단계가 먼저 무너지는지 봅니다. 노트북 측정값이라 운영 처리량이 아닙니다.
 // 토큰: setup()에서 관리자로 로그인해 상품·템플릿을 만들고, VU마다 처음 쓰는 사용자를 가입·로그인해 토큰을 재사용합니다.
 // SMOKE=1이면 결제 1회만 돌리고, 결제가 안 되면 실패로 끝납니다(측정 전에 먼저 돌림).
@@ -29,8 +29,8 @@ export const options = {
 };
 
 const step = {
-  order: new Trend('step_order', true),
-  prepare: new Trend('step_prepare', true),
+  checkout: new Trend('step_checkout', true), // 주문서 만들기 + 쿠폰 고르기(쿠폰·재고를 잡지 않는 읽기·계산 단계)
+  order: new Trend('step_order', true), // 결제하기: 주문 + 재고 차감 + 쿠폰 예약 + 결제 준비
   confirm: new Trend('step_confirm', true),
 };
 const fail = new Counter('step_fail');
@@ -92,15 +92,19 @@ export default function (d) {
   const couponId = r.json('userCouponId');
 
   http.post(`${O}/api/v1/cart/items/${sku}`, JSON.stringify({ quantity: 1 }), T);
-  r = http.post(`${O}/api/v1/orders`, JSON.stringify({ skuIds: [sku] }), T);
+  r = http.post(`${O}/api/v1/checkouts`, JSON.stringify({ skuIds: [sku] }), T);
+  const took = r.timings.duration;
+  if (r.status !== 201) return fail.add(1, { step: 'checkout', status: `${r.status}` });
+  const checkoutId = r.json('checkoutId');
+  r = http.put(`${O}/api/v1/checkouts/${checkoutId}/coupon`, JSON.stringify({ userCouponId: couponId }), T);
+  step.checkout.add(took + r.timings.duration);
+  if (r.status !== 200) return fail.add(1, { step: 'coupon', status: `${r.status}` });
+  const payAmount = r.json('payAmount');
+
+  r = http.post(`${O}/api/v1/checkouts/${checkoutId}/orders`, JSON.stringify({ expectedAmount: payAmount }), T);
   step.order.add(r.timings.duration);
   if (r.status !== 200) return fail.add(1, { step: 'order', status: `${r.status}` }); // 품절(409)도 여기
-  const orderId = r.json('orderId');
-
-  r = http.post(`${O}/api/v1/orders/${orderId}/payments/prepare`, JSON.stringify({ userCouponId: couponId }), T);
-  step.prepare.add(r.timings.duration);
-  if (r.status !== 200) return fail.add(1, { step: 'prepare', status: `${r.status}` });
-  const attemptId = r.json('attemptId'), amount = r.json('amount');
+  const orderId = r.json('orderId'), attemptId = r.json('attemptId'), amount = r.json('amount');
 
   const pk = http.post(`${O}/dev/toss/authenticate`, JSON.stringify({ orderId: attemptId, amount }), J).json('paymentKey');
   r = http.post(`${O}/api/v1/orders/${orderId}/payments/confirm`,
