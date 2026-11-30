@@ -11,12 +11,9 @@ import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.transaction.support.TransactionTemplate
 
 class SkuLockPlanIT : OrderIntegrationTest() {
     @Autowired lateinit var orderRepository: OrderRepository
-
-    @Autowired lateinit var transactionTemplate: TransactionTemplate
 
     private data class Plan(val type: String?, val key: String?, val extra: String)
 
@@ -91,9 +88,11 @@ class SkuLockPlanIT : OrderIntegrationTest() {
                 .sql(
                     """
                     INSERT INTO orders (
-                        user_id, status, total_amount, discount_amount, paid_amount,
+                        user_id, checkout_id, status, total_amount, discount_amount, paid_amount,
                         pay_deadline, created_at, item_count, representative_name
-                    ) VALUES (1, 'PENDING', 1000, 0, 1000, '2099-01-01 00:00:00', '2026-11-01 00:00:00', 1, '시드$index')
+                    ) VALUES (
+                        1, $index, 'PENDING', 1000, 0, 1000, '2099-01-01 00:00:00', '2026-11-01 00:00:00', 1, '시드$index'
+                    )
                     """.trimIndent(),
                 ).update()
             orderDatabase.sql("SELECT MAX(id) FROM orders").query(Long::class.java).single()

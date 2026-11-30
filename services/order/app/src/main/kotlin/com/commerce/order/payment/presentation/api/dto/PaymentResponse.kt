@@ -20,7 +20,7 @@ data class PaymentResponse(
             )
         }
 
-        private fun statusOf(result: PayResult): Int {
+        fun statusOf(result: PayResult): Int {
             val status = when (result.outcome) {
                 PayOutcome.READY, PayOutcome.PAID -> HttpStatus.OK
                 PayOutcome.PAYMENT_UNKNOWN -> HttpStatus.ACCEPTED

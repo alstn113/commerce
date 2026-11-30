@@ -1,15 +1,53 @@
 package com.commerce.e2e.steps
 
+import com.commerce.support.HttpResult
 import io.kotest.matchers.shouldBe
 
 class OrderSteps {
-    fun place(account: Account, vararg products: Product): Long {
+    fun checkout(account: Account, vararg products: Product): HttpResult {
         val response = account.api.post(
-            path = "/api/v1/orders",
+            path = "/api/v1/checkouts",
             body = mapOf("skuIds" to products.map { product -> product.skuId }),
         )
+        response.status shouldBe 201
+        return response
+    }
+
+    fun selectCoupon(account: Account, checkoutId: Long, couponId: Long?): HttpResult {
+        val response = account.api.put(
+            path = "/api/v1/checkouts/$checkoutId/coupon",
+            body = mapOf("userCouponId" to couponId),
+        )
         response.status shouldBe 200
-        return (response.map["orderId"] as Number).toLong()
+        return response
+    }
+
+    fun pay(account: Account, checkoutId: Long, expectedAmount: Long): HttpResult {
+        return account.api.post(
+            path = "/api/v1/checkouts/$checkoutId/orders",
+            body = mapOf("expectedAmount" to expectedAmount),
+        )
+    }
+
+    fun place(account: Account, couponId: Long?, vararg products: Product): PlacedOrder {
+        var sheet = checkout(account, *products)
+        val checkoutId = (sheet.map["checkoutId"] as Number).toLong()
+        if (couponId != null) {
+            sheet = selectCoupon(account = account, checkoutId = checkoutId, couponId = couponId)
+        }
+        val response = pay(
+            account = account,
+            checkoutId = checkoutId,
+            expectedAmount = (sheet.map["payAmount"] as Number).toLong(),
+        )
+        response.status shouldBe 200
+        return PlacedOrder(
+            orderId = (response.map["orderId"] as Number).toLong(),
+            preparation = PaymentPreparation(
+                attemptId = response.map["attemptId"] as String,
+                amount = (response.map["amount"] as Number).toLong(),
+            ),
+        )
     }
 
     fun status(account: Account, orderId: Long): String {

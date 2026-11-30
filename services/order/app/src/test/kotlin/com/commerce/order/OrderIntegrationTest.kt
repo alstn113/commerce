@@ -8,18 +8,21 @@ import com.commerce.order.cart.application.GetCartService
 import com.commerce.order.cart.application.RemoveCartItemService
 import com.commerce.order.cart.application.dto.AddCartItemCommand
 import com.commerce.order.cart.application.dto.CartQuery
+import com.commerce.order.checkout.application.CheckoutOrderHandler
+import com.commerce.order.checkout.application.CreateCheckoutService
+import com.commerce.order.checkout.application.PlaceCheckoutOrderService
+import com.commerce.order.checkout.application.dto.CreateCheckoutCommand
+import com.commerce.order.checkout.application.dto.PlaceCheckoutOrderCommand
 import com.commerce.order.config.UsageKafkaConfig
 import com.commerce.order.ordering.application.ExpireUnpaidOrdersService
 import com.commerce.order.ordering.application.GetOrderService
 import com.commerce.order.ordering.application.ListOrdersService
-import com.commerce.order.ordering.application.PlaceOrderService
 import com.commerce.order.ordering.application.dto.ListOrdersQuery
 import com.commerce.order.ordering.application.dto.OrderListItemResult
 import com.commerce.order.ordering.application.dto.OrderPageResult
 import com.commerce.order.ordering.application.dto.OrderQuery
 import com.commerce.order.ordering.application.dto.OrderUnitResult
 import com.commerce.order.ordering.application.dto.PaymentAttemptResult
-import com.commerce.order.ordering.application.dto.PlaceOrderCommand
 import com.commerce.order.ordering.domain.OrderStatus
 import com.commerce.order.outbox.application.RelayOrderEventsService
 import com.commerce.order.payment.application.ConfirmPaymentService
@@ -63,6 +66,7 @@ import org.springframework.kafka.config.KafkaListenerEndpointRegistry
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
+import org.springframework.transaction.support.TransactionTemplate
 import tools.jackson.databind.JsonNode
 import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.time.Instant
@@ -104,7 +108,13 @@ abstract class OrderIntegrationTest {
 
     @Autowired lateinit var getCartService: GetCartService
 
-    @Autowired lateinit var placeOrderService: PlaceOrderService
+    @Autowired lateinit var createCheckoutService: CreateCheckoutService
+
+    @Autowired lateinit var placeCheckoutOrderService: PlaceCheckoutOrderService
+
+    @Autowired lateinit var checkoutOrderHandler: CheckoutOrderHandler
+
+    @Autowired lateinit var transactionTemplate: TransactionTemplate
 
     @Autowired lateinit var getOrderService: GetOrderService
 
@@ -261,7 +271,29 @@ abstract class OrderIntegrationTest {
 
     fun placeWholeCart(userId: Long): Long {
         val skuIds = getCartService(CartQuery(userId = userId)).map { line -> line.skuId }.toSet()
-        return placeOrderService(PlaceOrderCommand(userId = userId, skuIds = skuIds))
+        return placeOrder(userId = userId, skuIds = skuIds)
+    }
+
+    fun placeOrder(userId: Long, skuIds: Set<Long>): Long {
+        val checkout = createCheckoutService(CreateCheckoutCommand(userId = userId, skuIds = skuIds))
+        return orderCheckout(
+            userId = userId,
+            checkoutId = checkout.checkoutId,
+            expectedAmount = checkout.payAmount,
+        )
+    }
+
+    fun orderCheckout(userId: Long, checkoutId: Long, expectedAmount: Long): Long {
+        val placed = transactionTemplate.execute {
+            checkoutOrderHandler.place(
+                PlaceCheckoutOrderCommand(
+                    userId = userId,
+                    checkoutId = checkoutId,
+                    expectedAmount = expectedAmount,
+                ),
+            )
+        }
+        return checkNotNull(placed).orderId
     }
 
     fun orderPage(

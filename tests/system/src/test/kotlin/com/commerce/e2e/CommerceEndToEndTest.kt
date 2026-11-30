@@ -64,28 +64,38 @@ class CommerceEndToEndTest {
         productId: Long,
         quantity: Int,
         server: Http = clientOf(userId),
+        userCouponId: Long? = null,
     ): HttpResult {
         val cartResponse = server.post(
             path = "/api/v1/cart/items/${skuIds.getValue(productId)}",
             body = mapOf("quantity" to quantity),
         )
         cartResponse.status shouldBe 200
-        return server.post("/api/v1/orders", mapOf("skuIds" to listOf(skuIds.getValue(productId))))
+        return placeCart(server = server, skuIdsToBuy = listOf(skuIds.getValue(productId)), userCouponId = userCouponId)
+    }
+
+    private fun placeCart(server: Http, skuIdsToBuy: List<Long>, userCouponId: Long? = null): HttpResult {
+        val checkout = server.post("/api/v1/checkouts", mapOf("skuIds" to skuIdsToBuy))
+        checkout.status shouldBe 201
+        val checkoutId = (checkout.map["checkoutId"] as Number).toLong()
+        var payAmount = (checkout.map["payAmount"] as Number).toLong()
+        if (userCouponId != null) {
+            val selected = server.put("/api/v1/checkouts/$checkoutId/coupon", mapOf("userCouponId" to userCouponId))
+            selected.status shouldBe 200
+            payAmount = (selected.map["payAmount"] as Number).toLong()
+        }
+        return server.post("/api/v1/checkouts/$checkoutId/orders", mapOf("expectedAmount" to payAmount))
     }
 
     private fun directTo(serverIndex: Int, userId: Long): Http {
         return Http { environment.orderUrls[serverIndex] }.withToken(accessTokens.getValue(userId))
     }
 
-    private fun prepare(userId: Long, orderId: Long, userCouponId: Long? = null): ReadyPayment {
-        val response = clientOf(userId).post(
-            path = "/api/v1/orders/$orderId/payments/prepare",
-            body = mapOf("userCouponId" to userCouponId),
-        )
-        response.status shouldBe 200
+    private fun readyOf(placed: HttpResult): ReadyPayment {
+        placed.status shouldBe 200
         return ReadyPayment(
-            attemptId = response.map["attemptId"] as String,
-            amount = (response.map["amount"] as Number).toLong(),
+            attemptId = placed.map["attemptId"] as String,
+            amount = (placed.map["amount"] as Number).toLong(),
         )
     }
 
@@ -189,9 +199,10 @@ class CommerceEndToEndTest {
         val userId = newUser()
         val productId = product(price = 20_000, stock = 10)
         val userCouponId = couponFor(userId)
-        val orderId = orderIdOf(placeOrder(userId = userId, productId = productId, quantity = 1))
+        val placed = placeOrder(userId = userId, productId = productId, quantity = 1, userCouponId = userCouponId)
+        val orderId = orderIdOf(placed)
 
-        val ready = prepare(userId = userId, orderId = orderId, userCouponId = userCouponId)
+        val ready = readyOf(placed)
         ready.amount shouldBe 17_000L
         couponStatus(userId = userId, userCouponId = userCouponId) shouldBe "RESERVED"
         confirm(userId = userId, orderId = orderId, ready = ready).status shouldBe 200
@@ -269,9 +280,9 @@ class CommerceEndToEndTest {
         val userId = newUser()
         val productId = product(price = 20_000, stock = 3)
         val userCouponId = couponFor(userId)
-        val orderId = orderIdOf(placeOrder(userId = userId, productId = productId, quantity = 1))
-        val ready = prepare(userId = userId, orderId = orderId, userCouponId = userCouponId)
-        confirm(userId = userId, orderId = orderId, ready = ready).status shouldBe 200
+        val placed = placeOrder(userId = userId, productId = productId, quantity = 1, userCouponId = userCouponId)
+        val orderId = orderIdOf(placed)
+        confirm(userId = userId, orderId = orderId, ready = readyOf(placed)).status shouldBe 200
         eventually { couponStatus(userId = userId, userCouponId = userCouponId) shouldBe "USED" }
 
         val cancelResponse = clientOf(userId).post(
@@ -319,8 +330,7 @@ class CommerceEndToEndTest {
 
         winners.forEach { (userId, response) ->
             val orderId = orderIdOf(response)
-            val ready = prepare(userId = userId, orderId = orderId)
-            confirm(userId = userId, orderId = orderId, ready = ready).status shouldBe 200
+            confirm(userId = userId, orderId = orderId, ready = readyOf(response)).status shouldBe 200
         }
         eventually {
             winners.forEach { (userId, response) ->
@@ -336,8 +346,9 @@ class CommerceEndToEndTest {
         val userId = newUser()
         val productId = product(price = 20_000, stock = 10)
         val userCouponId = couponFor(userId)
-        val orderId = orderIdOf(placeOrder(userId = userId, productId = productId, quantity = 1))
-        val ready = prepare(userId = userId, orderId = orderId, userCouponId = userCouponId)
+        val placed = placeOrder(userId = userId, productId = productId, quantity = 1, userCouponId = userCouponId)
+        val orderId = orderIdOf(placed)
+        val ready = readyOf(placed)
 
         environment.fakePg.inject("TIMEOUT_AFTER_APPROVE")
         confirm(userId = userId, orderId = orderId, ready = ready).status shouldBe 202
@@ -358,8 +369,9 @@ class CommerceEndToEndTest {
         val userId = newUser()
         val productId = product(price = 20_000, stock = 2)
         val userCouponId = couponFor(userId)
-        val orderId = orderIdOf(placeOrder(userId = userId, productId = productId, quantity = 2))
-        prepare(userId = userId, orderId = orderId, userCouponId = userCouponId)
+        val orderId = orderIdOf(
+            placeOrder(userId = userId, productId = productId, quantity = 2, userCouponId = userCouponId),
+        )
         stock(productId) shouldBe 0
         couponStatus(userId = userId, userCouponId = userCouponId) shouldBe "RESERVED"
 
@@ -402,12 +414,12 @@ class CommerceEndToEndTest {
             clientOf(userId).post("/api/v1/cart/items/$skuId", mapOf("quantity" to quantity)).status shouldBe 200
         }
 
-        val orderId =
-            orderIdOf(clientOf(userId).post("/api/v1/orders", mapOf("skuIds" to listOf(redMedium, blueMedium))))
+        val placed = placeCart(server = clientOf(userId), skuIdsToBuy = listOf(redMedium, blueMedium))
+        val orderId = orderIdOf(placed)
 
         skuStock(redMedium) shouldBe 4
         skuStock(blueMedium) shouldBe 3
-        val ready = prepare(userId = userId, orderId = orderId)
+        val ready = readyOf(placed)
         ready.amount shouldBe 34_000L
         confirm(userId = userId, orderId = orderId, ready = ready).status shouldBe 200
         eventually { orderView(userId = userId, orderId = orderId)["status"] shouldBe "PAID" }

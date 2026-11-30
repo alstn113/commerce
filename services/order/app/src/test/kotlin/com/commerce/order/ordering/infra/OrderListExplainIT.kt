@@ -8,13 +8,10 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldNotContain
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.transaction.support.TransactionTemplate
 import java.io.File
 
 class OrderListExplainIT : OrderIntegrationTest() {
     @Autowired lateinit var orderRepository: OrderRepository
-
-    @Autowired lateinit var transactionTemplate: TransactionTemplate
 
     private data class Plan(
         val type: String?,
@@ -40,16 +37,20 @@ class OrderListExplainIT : OrderIntegrationTest() {
 
     private val report = StringBuilder()
 
+    private var nextCheckoutId = 1L
+
     private fun insertOrders(userId: Long, count: Int, statusOf: (Int) -> String) {
         (0 until count).chunked(SEED_CHUNK).forEach { chunk ->
             val values = chunk.joinToString(",") { index ->
-                "($userId,'${statusOf(index)}',1000,0,1000,'2026-11-02 00:00:00','2026-11-01 00:00:00',1,'시드')"
+                "($userId,${nextCheckoutId++},'${statusOf(
+                    index,
+                )}',1000,0,1000,'2026-11-02 00:00:00','2026-11-01 00:00:00',1,'시드')"
             }
             orderDatabase
                 .sql(
                     """
                     INSERT INTO orders (
-                        user_id, status, total_amount, discount_amount, paid_amount,
+                        user_id, checkout_id, status, total_amount, discount_amount, paid_amount,
                         pay_deadline, created_at, item_count, representative_name
                     ) VALUES $values
                     """.trimIndent(),

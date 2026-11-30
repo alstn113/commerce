@@ -3,7 +3,6 @@
   <ManuallySuppressedIssues/>
   <CurrentIssues>
     <ID>LongMethod:CancelOrderService.kt:CancelOrderService$private fun sendAndApply: Long</ID>
-    <ID>LongMethod:PreparePaymentService.kt:PreparePaymentService$operator fun invoke: PayResult</ID>
     <ID>LongMethod:ReconcileSettlementsService.kt:ReconcileSettlementsService$private fun run: SettlementReconciliationResult</ID>
     <ID>LongMethod:ReconcileTransactionsService.kt:ReconcileTransactionsService$private fun run: TransactionReconciliationResult</ID>
     <ID>LongParameterList:CancelOrderService.kt:CancelOrderService</ID>

@@ -43,15 +43,17 @@ class OrderPersistenceAdapter(
 
     override fun insert(
         userId: Long,
-        total: Long,
+        checkoutId: Long,
         payDeadline: Instant,
         lines: List<OrderLine>,
         now: Instant,
     ): Long {
         require(lines.isNotEmpty()) { "order needs at least one line" }
+        val total = lines.sumOf { line -> line.price * line.quantity }
         val created =
             OrderEntity(
                 userId = userId,
+                checkoutId = checkoutId,
                 status = OrderStatus.PENDING,
                 totalAmount = total,
                 paidAmount = total,

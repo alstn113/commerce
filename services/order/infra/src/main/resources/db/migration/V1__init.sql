@@ -79,6 +79,7 @@ CREATE TABLE checkout_items (
 CREATE TABLE orders (
     id                  BIGINT AUTO_INCREMENT PRIMARY KEY,
     user_id             BIGINT      NOT NULL,
+    checkout_id         BIGINT      NOT NULL,
     status              VARCHAR(20) NOT NULL,
     total_amount        BIGINT      NOT NULL,
     discount_amount     BIGINT      NOT NULL DEFAULT 0,
@@ -97,6 +98,7 @@ CREATE TABLE orders (
         total_amount >= 0 AND discount_amount >= 0 AND paid_amount >= 0 AND canceled_amount >= 0
     ),
     CONSTRAINT chk_orders_counts CHECK (item_count > 0 AND canceled_unit_count >= 0),
+    UNIQUE KEY uk_orders_checkout_id (checkout_id),
     KEY idx_orders_status_pay_deadline (status, pay_deadline),
     KEY idx_orders_user_id_status (user_id, status),
     KEY idx_orders_user_id_id (user_id, id),

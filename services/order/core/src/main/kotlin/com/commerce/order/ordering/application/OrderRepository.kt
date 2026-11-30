@@ -14,7 +14,7 @@ import java.time.Instant
 interface OrderRepository {
     fun insert(
         userId: Long,
-        total: Long,
+        checkoutId: Long,
         payDeadline: Instant,
         lines: List<OrderLine>,
         now: Instant,

@@ -19,9 +19,11 @@ class CouponCircuitBreakerIT : OrderIntegrationTest() {
 
     @Test
     fun `예약 실패가 쌓이면 회로가 열려 쿠폰 서비스를 부르지 않고 503으로 돌리고 반열림에서 성공하면 닫힌다`() {
-        repeat(FAILURES_TO_OPEN) { index ->
+        val failingOrders = (1..FAILURES_TO_OPEN).map { index -> orderFor(index.toLong()) }
+        couponCircuitBreaker.reset()
+        failingOrders.forEachIndexed { index, orderId ->
             faultyCouponClient.fail("/reserve", Mode.FAIL_BEFORE)
-            prepareWithCoupon(userId = index + 1L).code shouldBe "COUPON_UNAVAILABLE"
+            prepareWithCoupon(orderId = orderId, userId = index + 1L).code shouldBe "COUPON_UNAVAILABLE"
         }
         couponCircuitBreaker.state shouldBe CircuitBreaker.State.OPEN
 
@@ -30,17 +32,20 @@ class CouponCircuitBreakerIT : OrderIntegrationTest() {
             userId = BLOCKED_USER,
         )
         prepareWithCoupon(
+            orderId = orderFor(BLOCKED_USER),
             userId = BLOCKED_USER,
             userCouponId = userCouponId,
         ).code shouldBe "COUPON_UNAVAILABLE"
         couponStatus(userCouponId) shouldBe "ISSUED"
 
+        val halfOpenOrders = (1..HALF_OPEN_CALLS).map { index -> orderFor(BLOCKED_USER + index) }
         couponCircuitBreaker.transitionToHalfOpenState()
-        repeat(HALF_OPEN_CALLS) { index ->
-            prepareWithCoupon(userId = BLOCKED_USER + 1 + index).code shouldBe "READY"
+        halfOpenOrders.forEachIndexed { index, orderId ->
+            prepareWithCoupon(orderId = orderId, userId = BLOCKED_USER + 1 + index).code shouldBe "READY"
         }
         couponCircuitBreaker.state shouldBe CircuitBreaker.State.CLOSED
         prepareWithCoupon(
+            orderId = orderFor(BLOCKED_USER),
             userId = BLOCKED_USER,
             userCouponId = userCouponId,
         ).code shouldBe "READY"
@@ -87,6 +92,7 @@ class CouponCircuitBreakerIT : OrderIntegrationTest() {
             userId = BLOCKED_USER + 1,
         )
         prepareWithCoupon(
+            orderId = orderFor(BLOCKED_USER + 1),
             userId = BLOCKED_USER + 1,
             userCouponId = releasedCouponId,
         ).code shouldBe "READY"
@@ -110,6 +116,7 @@ class CouponCircuitBreakerIT : OrderIntegrationTest() {
         repeat(FAILURES_TO_OPEN) { index ->
             val userId = index + 1L
             prepareWithCoupon(
+                orderId = orderFor(userId),
                 userId = userId,
                 userCouponId = issued(
                     templateId = templateId,
@@ -121,7 +128,12 @@ class CouponCircuitBreakerIT : OrderIntegrationTest() {
         couponCircuitBreaker.metrics.numberOfFailedCalls shouldBe 0
     }
 
+    private fun orderFor(userId: Long): Long {
+        return orderOf(userId, product(20_000) to 1)
+    }
+
     private fun prepareWithCoupon(
+        orderId: Long,
         userId: Long,
         userCouponId: Long = issued(
             templateId = template(),
@@ -130,7 +142,7 @@ class CouponCircuitBreakerIT : OrderIntegrationTest() {
     ): PayResult {
         return preparePaymentService(
             PreparePaymentCommand(
-                orderId = orderOf(userId, product(20_000) to 1),
+                orderId = orderId,
                 userId = userId,
                 userCouponId = userCouponId,
             ),

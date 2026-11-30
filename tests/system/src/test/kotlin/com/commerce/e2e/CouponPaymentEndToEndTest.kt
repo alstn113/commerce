@@ -34,8 +34,7 @@ class CouponPaymentEndToEndTest {
         val couponId = couponSteps.issue(customer, couponSteps.createFixedAmountTemplate(admin, discount = 3_000))
 
         cartSteps.add(account = customer, product = laptop, quantity = 1)
-        val orderId = orderSteps.place(customer, laptop)
-        val preparation = paymentSteps.prepare(account = customer, orderId = orderId, couponId = couponId)
+        val (orderId, preparation) = orderSteps.place(customer, couponId, laptop)
         preparation.amount shouldBe 17_000L
         couponSteps.status(customer, couponId) shouldBe "RESERVED"
 
@@ -55,10 +54,8 @@ class CouponPaymentEndToEndTest {
         val laptop = productSteps.create(admin = admin, price = 20_000)
         val couponId = couponSteps.issue(customer, couponSteps.createFixedAmountTemplate(admin, discount = 3_000))
         cartSteps.add(account = customer, product = laptop, quantity = 1)
-        val orderId = orderSteps.place(customer, laptop)
-
         E2eEnv.fakePg.inject("DECLINE")
-        val firstAttempt = paymentSteps.prepare(account = customer, orderId = orderId, couponId = couponId)
+        val (orderId, firstAttempt) = orderSteps.place(customer, couponId, laptop)
         confirm(orderId, firstAttempt).status shouldBe 402
         eventually { couponSteps.status(customer, couponId) shouldBe "ISSUED" }
 
@@ -73,8 +70,7 @@ class CouponPaymentEndToEndTest {
         val laptop = productSteps.create(admin = admin, price = 20_000, stock = 5)
         val couponId = couponSteps.issue(customer, couponSteps.createFixedAmountTemplate(admin, discount = 3_000))
         cartSteps.add(account = customer, product = laptop, quantity = 1)
-        val orderId = orderSteps.place(customer, laptop)
-        val preparation = paymentSteps.prepare(account = customer, orderId = orderId, couponId = couponId)
+        val (orderId, preparation) = orderSteps.place(customer, couponId, laptop)
         confirm(orderId, preparation).status shouldBe 200
         eventually { couponSteps.status(customer, couponId) shouldBe "USED" }
 
@@ -92,8 +88,7 @@ class CouponPaymentEndToEndTest {
         val pen = productSteps.create(admin = admin, price = 10_000)
         val couponId = couponSteps.issue(customer, couponSteps.createFixedAmountTemplate(admin, discount = 3_000))
         cartSteps.add(account = customer, product = pen, quantity = 2)
-        val orderId = orderSteps.place(customer, pen)
-        val preparation = paymentSteps.prepare(account = customer, orderId = orderId, couponId = couponId)
+        val (orderId, preparation) = orderSteps.place(customer, couponId, pen)
         confirm(orderId, preparation).status shouldBe 200
         eventually { couponSteps.status(customer, couponId) shouldBe "USED" }
         val itemId = orderSteps.itemIds(customer, orderId).single()

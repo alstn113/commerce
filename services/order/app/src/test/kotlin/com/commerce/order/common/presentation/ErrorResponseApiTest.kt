@@ -19,7 +19,7 @@ class ErrorResponseApiTest : OrderIntegrationTest() {
         wrongMethod.status shouldBe 405
         wrongMethod.body shouldBe mapOf("code" to "METHOD_NOT_ALLOWED")
 
-        val malformed = user.post("/api/v1/orders", "{")
+        val malformed = user.post("/api/v1/checkouts", "{")
         malformed.status shouldBe 400
         malformed.body shouldBe mapOf("code" to "BAD_REQUEST")
     }

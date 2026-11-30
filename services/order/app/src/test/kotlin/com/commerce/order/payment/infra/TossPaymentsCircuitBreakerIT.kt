@@ -22,7 +22,6 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.transaction.support.TransactionTemplate
 import java.time.Duration
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -38,8 +37,6 @@ class TossPaymentsCircuitBreakerIT : OrderIntegrationTest() {
     @Autowired lateinit var paymentResultHandler: PaymentResultHandler
 
     @Autowired lateinit var paymentPolicy: PaymentPolicy
-
-    @Autowired lateinit var transactionTemplate: TransactionTemplate
 
     private val tossPaymentsCircuitBreaker: CircuitBreaker
         get() {

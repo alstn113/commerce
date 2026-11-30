@@ -6,6 +6,7 @@ import com.commerce.order.cancel.application.exception.NothingToCancelException
 import com.commerce.order.cancel.application.exception.OrderNotCancelableException
 import com.commerce.order.cart.application.exception.CartLimitExceededException
 import com.commerce.order.checkout.application.exception.CheckoutAlreadyOrderedException
+import com.commerce.order.checkout.application.exception.CheckoutAmountMismatchException
 import com.commerce.order.checkout.application.exception.CheckoutCouponUnavailableException
 import com.commerce.order.checkout.application.exception.CheckoutExpiredException
 import com.commerce.order.checkout.application.exception.CheckoutNotFoundException
@@ -17,6 +18,7 @@ import com.commerce.order.ordering.application.exception.InvalidProductSalesQuer
 import com.commerce.order.ordering.application.exception.OrderListTimeoutException
 import com.commerce.order.ordering.application.exception.OrderNotFoundException
 import com.commerce.order.ordering.application.exception.OutOfStockException
+import com.commerce.order.ordering.application.exception.PriceChangedException
 import com.commerce.order.ordering.application.exception.ProductSalesBusyException
 import com.commerce.order.ordering.application.exception.ProductSalesTimeoutException
 import com.commerce.order.ordering.application.exception.SelectedItemNotInCartException
@@ -45,6 +47,8 @@ fun errorTypeOf(exception: BaseException): ErrorType {
         is CheckoutNotFoundException -> return ErrorType.CHECKOUT_NOT_FOUND
         is CheckoutExpiredException -> return ErrorType.CHECKOUT_EXPIRED
         is CheckoutAlreadyOrderedException -> return ErrorType.CHECKOUT_ALREADY_ORDERED
+        is PriceChangedException -> return ErrorType.CHECKOUT_PRICE_CHANGED
+        is CheckoutAmountMismatchException -> return ErrorType.CHECKOUT_AMOUNT_MISMATCH
         is CouponNotApplicableException -> return ErrorType.COUPON_NOT_APPLICABLE
         is CheckoutCouponUnavailableException -> return ErrorType.COUPON_UNAVAILABLE
         is OrderNotFoundException -> return ErrorType.ORDER_NOT_FOUND

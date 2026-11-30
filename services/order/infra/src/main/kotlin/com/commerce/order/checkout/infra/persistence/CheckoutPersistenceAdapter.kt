@@ -60,6 +60,18 @@ class CheckoutPersistenceAdapter(
         return checkout.toDomain(items)
     }
 
+    override fun lock(checkoutId: Long, userId: Long): Checkout? {
+        val checkout = checkoutJpaRepository.findOwnedForUpdate(id = checkoutId, userId = userId) ?: return null
+        val items = checkoutItemJpaRepository
+            .findAllByCheckoutIdOrderBySkuId(checkoutId)
+            .map { item -> item.toDomain() }
+        return checkout.toDomain(items)
+    }
+
+    override fun markOrdered(checkoutId: Long, orderId: Long): Boolean {
+        return checkoutJpaRepository.markOrdered(id = checkoutId, orderId = orderId) == 1
+    }
+
     override fun selectCoupon(
         checkoutId: Long,
         userId: Long,

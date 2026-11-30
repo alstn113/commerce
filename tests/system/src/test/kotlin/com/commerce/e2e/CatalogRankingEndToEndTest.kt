@@ -173,15 +173,16 @@ class CatalogRankingEndToEndTest {
                 .status shouldBe 200
         }
         val lineSkuIds = lines.map { line -> skuIds.getValue(line.first) }
-        val placed = buyer.post("/api/v1/orders", mapOf("skuIds" to lineSkuIds))
-        val orderId = (placed.map["orderId"] as Number).toLong()
-        val prepared = buyer.post(
-            path = "/api/v1/orders/$orderId/payments/prepare",
-            body = mapOf<String, Any?>("userCouponId" to null),
+        val checkout = buyer.post("/api/v1/checkouts", mapOf("skuIds" to lineSkuIds))
+        checkout.status shouldBe 201
+        val placed = buyer.post(
+            path = "/api/v1/checkouts/${(checkout.map["checkoutId"] as Number).toLong()}/orders",
+            body = mapOf("expectedAmount" to (checkout.map["payAmount"] as Number).toLong()),
         )
-        prepared.status shouldBe 200
-        val attemptId = prepared.map["attemptId"] as String
-        val amount = (prepared.map["amount"] as Number).toLong()
+        placed.status shouldBe 200
+        val orderId = (placed.map["orderId"] as Number).toLong()
+        val attemptId = placed.map["attemptId"] as String
+        val amount = (placed.map["amount"] as Number).toLong()
         val paymentKey = environment.fakePg.authenticate(attemptId = attemptId, amount = amount)
         val confirmed = buyer.post(
             path = "/api/v1/orders/$orderId/payments/confirm",

@@ -133,8 +133,7 @@ class CartControllerApiTest : OrderIntegrationTest() {
         user.post("/api/v1/cart/items/$redMedium", mapOf("quantity" to 1)).status shouldBe 200
         user.post("/api/v1/cart/items/$blueMedium", mapOf("quantity" to 1)).status shouldBe 200
 
-        val placed = user.post("/api/v1/orders", mapOf("skuIds" to listOf(redMedium, blueMedium)))
-        val orderId = (placed.map["orderId"] as Number).toLong()
+        val orderId = placeOrder(userId = 1, skuIds = setOf(redMedium, blueMedium))
         pay(orderId = orderId, userId = 1).code shouldBe "PAID"
 
         @Suppress("UNCHECKED_CAST")
@@ -148,7 +147,7 @@ class CartControllerApiTest : OrderIntegrationTest() {
     }
 
     @Test
-    fun `판매 불가 줄이 있는 장바구니로 주문하면 409 SKU_UNAVAILABLE이고 한도를 넘으면 409 CART_LIMIT_EXCEEDED다`() {
+    fun `판매 불가 줄이 있는 장바구니로 주문서를 만들면 409 SKU_UNAVAILABLE이고 한도를 넘으면 409 CART_LIMIT_EXCEEDED다`() {
         val created = productWithSkus(
             skus = listOf(
                 NewSku(price = 1_000, stock = 5, firstOptionValue = "정상"),
@@ -164,13 +163,13 @@ class CartControllerApiTest : OrderIntegrationTest() {
             ChangeSkuCommand(productId = created.productId, skuId = suspended, status = SkuStatus.SUSPENDED),
         )
 
-        user.post("/api/v1/orders", mapOf("skuIds" to listOf(fine, suspended))).let { response ->
+        user.post("/api/v1/checkouts", mapOf("skuIds" to listOf(fine, suspended))).let { response ->
             response.status shouldBe 409
             response.map shouldBe mapOf("code" to "SKU_UNAVAILABLE")
         }
         skuStock(fine) shouldBe 5
         user.delete("/api/v1/cart/items/$suspended").status shouldBe 200
         orderDatabase.sql("UPDATE cart_items SET quantity = 301 WHERE user_id = 1").update()
-        user.post("/api/v1/orders", mapOf("skuIds" to listOf(fine))).map["code"] shouldBe "CART_LIMIT_EXCEEDED"
+        user.post("/api/v1/checkouts", mapOf("skuIds" to listOf(fine))).map["code"] shouldBe "CART_LIMIT_EXCEEDED"
     }
 }

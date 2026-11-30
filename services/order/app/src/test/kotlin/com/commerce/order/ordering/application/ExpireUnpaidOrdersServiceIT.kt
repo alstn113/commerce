@@ -12,7 +12,6 @@ import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.transaction.support.TransactionTemplate
 import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.time.Duration
 
@@ -22,8 +21,6 @@ class ExpireUnpaidOrdersServiceIT : OrderIntegrationTest() {
     @Autowired lateinit var attemptReleaseHandler: AttemptReleaseHandler
 
     @Autowired lateinit var orderEventRecorder: OrderEventRecorder
-
-    @Autowired lateinit var transactionTemplate: TransactionTemplate
 
     @Test
     fun `쿠폰 해제 기록이 실패하면 주문 만료·재고 복구·사건·시도 전이를 함께 되돌린다`() {

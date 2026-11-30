@@ -1,4 +1,4 @@
-package com.commerce.order.ordering.application
+package com.commerce.order.checkout.application
 
 import com.commerce.order.FaultyTossPayments.Fault
 import com.commerce.order.OrderIntegrationTest
@@ -7,10 +7,11 @@ import com.commerce.order.cart.application.dto.CartQuery
 import com.commerce.order.cart.application.dto.ChangeCartItemQuantityCommand
 import com.commerce.order.common.application.exception.BaseException
 import com.commerce.order.common.presentation.api.exception.errorTypeOf
+import com.commerce.order.ordering.application.OrderRepository
 import com.commerce.order.ordering.application.dto.OrderQuery
-import com.commerce.order.ordering.application.dto.PlaceOrderCommand
 import com.commerce.order.ordering.application.exception.CartEmptyException
 import com.commerce.order.ordering.application.exception.OutOfStockException
+import com.commerce.order.ordering.application.exception.PriceChangedException
 import com.commerce.order.product.application.dto.ChangeProductCommand
 import com.commerce.order.product.application.dto.ChangeSkuCommand
 import com.commerce.order.product.application.dto.DeleteSkuCommand
@@ -26,16 +27,13 @@ import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.transaction.support.TransactionTemplate
 import java.time.Duration
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-class PlaceOrderServiceIT : OrderIntegrationTest() {
+class PlaceCheckoutOrderIT : OrderIntegrationTest() {
     @Autowired lateinit var orderRepository: OrderRepository
-
-    @Autowired lateinit var transactionTemplate: TransactionTemplate
 
     @Test
     fun `주문 시점의 상품 가격으로 스냅샷한다`() {
@@ -212,7 +210,7 @@ class PlaceOrderServiceIT : OrderIntegrationTest() {
         addToCart(red, 2)
         addToCart(blue, 4)
 
-        val orderId = placeOrderService(PlaceOrderCommand(userId = 1, skuIds = setOf(red)))
+        val orderId = placeOrder(userId = 1, skuIds = setOf(red))
 
         val order = getOrderService(OrderQuery(orderId = orderId))
         order.items.map { item -> item.skuId to item.quantity } shouldBe listOf(red to 2)
@@ -241,11 +239,11 @@ class PlaceOrderServiceIT : OrderIntegrationTest() {
         )
 
         shouldThrow<SkuUnavailableException> {
-            placeOrderService(PlaceOrderCommand(userId = 1, skuIds = setOf(fine, suspended)))
+            placeOrder(userId = 1, skuIds = setOf(fine, suspended))
         }
         skuStock(fine) shouldBe 5
 
-        val orderId = placeOrderService(PlaceOrderCommand(userId = 1, skuIds = setOf(fine)))
+        val orderId = placeOrder(userId = 1, skuIds = setOf(fine))
 
         getOrderService(OrderQuery(orderId = orderId)).items.map { item -> item.skuId } shouldBe listOf(fine)
         skuStock(fine) shouldBe 4
@@ -257,10 +255,10 @@ class PlaceOrderServiceIT : OrderIntegrationTest() {
         val blue = skuOf(product(5_000, stock = 3))
         addToCart(red, 2)
         addToCart(blue, 1)
-        val first = placeOrderService(PlaceOrderCommand(userId = 1, skuIds = setOf(red)))
+        val first = placeOrder(userId = 1, skuIds = setOf(red))
         skuStock(red) shouldBe 1
 
-        val second = placeOrderService(PlaceOrderCommand(userId = 1, skuIds = setOf(blue)))
+        val second = placeOrder(userId = 1, skuIds = setOf(blue))
 
         orderStatus(first) shouldBe "EXPIRED"
         orderStatus(second) shouldBe "PENDING"
@@ -527,7 +525,7 @@ class PlaceOrderServiceIT : OrderIntegrationTest() {
     }
 
     @Test
-    fun `주문 가격은 상품 잠금을 잡은 뒤 읽으므로 잠금을 기다리는 동안 커밋된 가격 변경을 따른다`() {
+    fun `상품 잠금을 기다리는 동안 가격 변경이 커밋되면 주문서의 가격과 달라 거절하고 주문도 재고 차감도 없다`() {
         val productId = product(10_000)
         addCartItemService(
             AddCartItemCommand(
@@ -555,14 +553,16 @@ class PlaceOrderServiceIT : OrderIntegrationTest() {
         commit.countDown()
 
         changed.get(30, TimeUnit.SECONDS)
-        val orderId = placing.get(30, TimeUnit.SECONDS)
+        val failure = runCatching { placing.get(30, TimeUnit.SECONDS) }.exceptionOrNull()
         pool.shutdown()
 
-        getOrderService(OrderQuery(orderId = orderId)).totalAmount shouldBe 30_000L
+        failure?.cause?.javaClass shouldBe PriceChangedException::class.java
+        orderPage(userId = 1).items shouldBe emptyList()
+        stock(productId) shouldBe 100
     }
 
     @Test
-    fun `관리자가 이름과 가격을 함께 바꾸면 품목 이름과 대표 이름과 가격이 모두 새 값이다`() {
+    fun `관리자가 이름만 바꾸면 주문서에 얼린 옛 이름이 아니라 잠금 뒤 읽은 새 이름으로 품목과 대표 이름이 확정된다`() {
         val productId = product(price = 10_000, name = "옛 이름")
         addCartItemService(
             AddCartItemCommand(
@@ -577,10 +577,6 @@ class PlaceOrderServiceIT : OrderIntegrationTest() {
         val changed = pool.submit<Unit> {
             transactionTemplate.execute {
                 changeProductService(ChangeProductCommand(productId = productId, name = "새 이름"))
-                changePrice(
-                    productId = productId,
-                    price = 15_000,
-                )
                 changing.countDown()
                 commit.await(30, TimeUnit.SECONDS)
             }
@@ -598,9 +594,9 @@ class PlaceOrderServiceIT : OrderIntegrationTest() {
         }
 
         val order = getOrderService(OrderQuery(orderId = orderId))
-        order.totalAmount shouldBe 30_000L
+        order.totalAmount shouldBe 20_000L
         order.items.single().productName shouldBe "새 이름"
-        order.items.single().unitPrice shouldBe 15_000L
+        order.items.single().unitPrice shouldBe 10_000L
         listedOrder(orderId).representativeName shouldBe "새 이름"
     }
 

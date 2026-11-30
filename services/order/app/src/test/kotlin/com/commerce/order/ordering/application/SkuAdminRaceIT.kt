@@ -7,6 +7,7 @@ import com.commerce.order.common.application.exception.BaseException
 import com.commerce.order.common.domain.CancelFault
 import com.commerce.order.ordering.application.dto.OrderQuery
 import com.commerce.order.ordering.application.exception.OutOfStockException
+import com.commerce.order.ordering.application.exception.PriceChangedException
 import com.commerce.order.product.application.dto.ChangeProductCommand
 import com.commerce.order.product.application.dto.ChangeSkuCommand
 import com.commerce.order.product.application.dto.NewSku
@@ -18,14 +19,11 @@ import com.commerce.support.eventually
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.transaction.support.TransactionTemplate
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 class SkuAdminRaceIT : OrderIntegrationTest() {
-    @Autowired lateinit var transactionTemplate: TransactionTemplate
-
     private data class ReversedProduct(val productId: Long, val skuIds: List<Long>)
 
     private fun reversedProduct(stock: Int = 100): ReversedProduct {
@@ -67,42 +65,75 @@ class SkuAdminRaceIT : OrderIntegrationTest() {
         }
     }
 
-    @Test
-    fun `관리자가 SKU 가격과 상품 이름·옵션 축 이름을 함께 바꾸는 동안 들어온 주문은 둘 다 새 값으로 확정된다`() {
-        val created = productWithSkus(
-            skus = listOf(NewSku(price = 10_000, stock = 5, firstOptionValue = "빨강", secondOptionValue = "M")),
-        )
-        val skuId = created.skuIds.single()
+    private fun placeWhileAdminChanges(skuId: Long, change: () -> Unit): Result<Long> {
         add(userId = 1, skuId = skuId, quantity = 2)
         val changing = CountDownLatch(1)
         val commit = CountDownLatch(1)
         val pool = Executors.newFixedThreadPool(2)
         val changed = pool.submit<Unit> {
             transactionTemplate.execute {
-                changeProductService(
-                    ChangeProductCommand(
-                        productId = created.productId,
-                        name = "새 이름",
-                        optionNames = listOf("컬러", "크기"),
-                    ),
-                )
-                changeSkuService(ChangeSkuCommand(productId = created.productId, skuId = skuId, price = 15_000))
+                change()
                 changing.countDown()
                 commit.await(30, TimeUnit.SECONDS)
             }
         }
         changing.await()
         val placing = pool.submit<Long> { place(userId = 1) }
-        val orderId = try {
+        try {
             eventually(10_000) { (lockWaiters("skus") > 0) shouldBe true }
             commit.countDown()
             changed.get(30, TimeUnit.SECONDS)
-            placing.get(30, TimeUnit.SECONDS)
+            return runCatching { placing.get(30, TimeUnit.SECONDS) }
         } finally {
             commit.countDown()
             pool.shutdownNow()
         }
+    }
 
+    @Test
+    fun `관리자가 상품 이름과 옵션 축 이름을 바꾸는 동안 들어온 주문은 둘 다 새 값으로 확정된다`() {
+        val created = productWithSkus(
+            skus = listOf(NewSku(price = 10_000, stock = 5, firstOptionValue = "빨강", secondOptionValue = "M")),
+        )
+        val skuId = created.skuIds.single()
+
+        val orderId = placeWhileAdminChanges(skuId) {
+            changeProductService(
+                ChangeProductCommand(
+                    productId = created.productId,
+                    name = "새 이름",
+                    optionNames = listOf("컬러", "크기"),
+                ),
+            )
+        }.getOrThrow()
+
+        val order = getOrderService(OrderQuery(orderId = orderId))
+        order.totalAmount shouldBe 20_000L
+        order.items.single().productName shouldBe "새 이름"
+        order.items.single().optionSummary shouldBe "컬러: 빨강 / 크기: M"
+    }
+
+    @Test
+    fun `관리자가 가격까지 함께 바꾸는 동안 들어온 주문은 얼린 가격과 달라 거절되고 새 주문서의 주문은 새 값으로 확정된다`() {
+        val created = productWithSkus(
+            skus = listOf(NewSku(price = 10_000, stock = 5, firstOptionValue = "빨강", secondOptionValue = "M")),
+        )
+        val skuId = created.skuIds.single()
+
+        val placed = placeWhileAdminChanges(skuId) {
+            changeProductService(
+                ChangeProductCommand(
+                    productId = created.productId,
+                    name = "새 이름",
+                    optionNames = listOf("컬러", "크기"),
+                ),
+            )
+            changeSkuService(ChangeSkuCommand(productId = created.productId, skuId = skuId, price = 15_000))
+        }
+
+        (placed.exceptionOrNull()?.cause is PriceChangedException) shouldBe true
+        stock(created.productId) shouldBe 5
+        val orderId = place(userId = 1)
         val order = getOrderService(OrderQuery(orderId = orderId))
         order.totalAmount shouldBe 30_000L
         order.items.single().productName shouldBe "새 이름"

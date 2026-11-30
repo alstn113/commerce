@@ -9,12 +9,9 @@ import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.dao.InvalidDataAccessApiUsageException
-import org.springframework.transaction.support.TransactionTemplate
 
 class OrderCancelUnitsIT : OrderIntegrationTest() {
     @Autowired lateinit var orderRepository: OrderRepository
-
-    @Autowired lateinit var transactionTemplate: TransactionTemplate
 
     private fun cancelInTransaction(orderId: Long, units: List<OrderUnit>) {
         transactionTemplate.execute {

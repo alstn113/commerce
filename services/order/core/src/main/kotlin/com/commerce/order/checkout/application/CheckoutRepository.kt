@@ -14,6 +14,10 @@ interface CheckoutRepository {
 
     fun find(checkoutId: Long, userId: Long): Checkout?
 
+    fun lock(checkoutId: Long, userId: Long): Checkout?
+
+    fun markOrdered(checkoutId: Long, orderId: Long): Boolean
+
     fun selectCoupon(
         checkoutId: Long,
         userId: Long,

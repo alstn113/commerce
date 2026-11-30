@@ -760,27 +760,39 @@
         "required": [ "code", "status" ],
         "type": "object"
       },
-      "PlaceOrderRequest": {
+      "PlaceCheckoutOrderRequest": {
         "properties": {
-          "skuIds": {
-            "items": {
-              "format": "int64",
-              "type": "integer"
-            },
-            "type": "array"
-          }
-        },
-        "required": [ "skuIds" ],
-        "type": "object"
-      },
-      "PlacedOrderResponse": {
-        "properties": {
-          "orderId": {
+          "expectedAmount": {
+            "exclusiveMinimum": 0,
             "format": "int64",
             "type": "integer"
           }
         },
-        "required": [ "orderId" ],
+        "required": [ "expectedAmount" ],
+        "type": "object"
+      },
+      "PlaceCheckoutOrderResponse": {
+        "properties": {
+          "amount": {
+            "format": "int64",
+            "type": [ "integer", "null" ]
+          },
+          "attemptId": {
+            "type": [ "string", "null" ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "orderId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [ "code", "orderId", "status" ],
         "type": "object"
       },
       "PreparePaymentRequest": {
@@ -1182,6 +1194,16 @@
           "required": true
         },
         "responses": {
+          "201": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckoutResponse"
+                }
+              }
+            },
+            "description": "주문서를 만들었습니다. 본문의 checkoutId로 쿠폰을 고르고 결제하기를 합니다."
+          },
           "400": {
             "content": {
               "*/*": {
@@ -1232,7 +1254,17 @@
                 }
               }
             },
-            "description": "OK"
+            "description": "주문서입니다."
+          },
+          "404": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckoutResponse"
+                }
+              }
+            },
+            "description": "내 주문서가 아닙니다(CHECKOUT_NOT_FOUND)."
           }
         },
         "security": [ {
@@ -1266,6 +1298,26 @@
           "required": true
         },
         "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckoutResponse"
+                }
+              }
+            },
+            "description": "쿠폰과 결제 금액을 바꿨습니다."
+          },
+          "404": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckoutResponse"
+                }
+              }
+            },
+            "description": "내 주문서가 아닙니다(CHECKOUT_NOT_FOUND)."
+          },
           "409": {
             "content": {
               "*/*": {
@@ -1304,9 +1356,81 @@
         "tags": [ "checkout-controller" ]
       }
     },
+    "/api/v1/checkouts/{checkoutId}/orders": {
+      "post": {
+        "description": "얼려 둔 주문서의 품목으로 주문을 만들고(재고 차감, 결제 대기 중이던 이전 주문은 대체) 주문서에서 고른 쿠폰으로 결제를 준비합니다. 주문서 하나에 주문은 하나라서 같은 요청을 다시 보내면 새 주문 없이 같은 orderId와 (아직 쓸 수 있는) 같은 attemptId·amount를 돌려줍니다. 결제 준비가 실패해도(쿠폰 거절 등) 주문은 이미 만들어졌으므로 본문에 orderId가 있고 준비만 POST /api/v1/orders/{orderId}/payments/prepare로 다시 합니다.",
+        "operationId": "placeOrder",
+        "parameters": [ {
+          "in": "path",
+          "name": "checkoutId",
+          "required": true,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        } ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaceCheckoutOrderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceCheckoutOrderResponse"
+                }
+              }
+            },
+            "description": "주문을 만들었고 결제를 준비했습니다. 본문의 attemptId와 amount로 PG 결제를 진행한 뒤 승인(confirm)을 요청합니다."
+          },
+          "409": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceCheckoutOrderResponse"
+                }
+              }
+            },
+            "description": "expectedAmount가 주문서의 결제 금액과 다르거나(CHECKOUT_AMOUNT_MISMATCH) 얼린 가격과 지금 가격이 다르거나(CHECKOUT_PRICE_CHANGED) 주문서가 만료됐습니다(CHECKOUT_EXPIRED). 주문서를 다시 만들어 보여 줍니다. 재고 부족(OUT_OF_STOCK)·판매 중지(SKU_UNAVAILABLE)도 409입니다."
+          },
+          "422": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceCheckoutOrderResponse"
+                }
+              }
+            },
+            "description": "쿠폰 할인 뒤 결제 금액이 0원 이하이거나 쿠폰을 거절했습니다(결제 준비와 같은 code)."
+          },
+          "503": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceCheckoutOrderResponse"
+                }
+              }
+            },
+            "description": "쿠폰 서비스를 쓸 수 없습니다(COUPON_UNAVAILABLE). 주문은 만들어졌습니다."
+          }
+        },
+        "security": [ {
+          "userJwt": [ ]
+        } ],
+        "summary": "결제하기: 주문서로 주문을 만들고 결제를 준비",
+        "tags": [ "checkout-controller" ]
+      }
+    },
     "/api/v1/orders": {
       "get": {
-        "operationId": "list",
+        "operationId": "list_1",
         "parameters": [ {
           "in": "query",
           "name": "before",
@@ -1351,37 +1475,6 @@
           "userJwt": [ ]
         } ],
         "summary": "내 주문 목록",
-        "tags": [ "order-controller" ]
-      },
-      "post": {
-        "description": "skuIds의 중복은 하나로 셉니다. 고르지 않은 줄은 장바구니에 그대로 남습니다.",
-        "operationId": "place",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PlaceOrderRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/PlacedOrderResponse"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "security": [ {
-          "userJwt": [ ]
-        } ],
-        "summary": "장바구니에서 고른 SKU로 주문 만들기",
         "tags": [ "order-controller" ]
       }
     },
@@ -2016,7 +2109,7 @@
     },
     "/internal/v1/product-sales": {
       "get": {
-        "operationId": "list_1",
+        "operationId": "list",
         "parameters": [ {
           "in": "query",
           "name": "from",

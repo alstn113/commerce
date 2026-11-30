@@ -19,6 +19,7 @@ class OrderEntity(
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     var id: Long? = null,
     var userId: Long,
+    var checkoutId: Long,
     @Enumerated(EnumType.STRING)
     var status: OrderStatus,
     var totalAmount: Long,
