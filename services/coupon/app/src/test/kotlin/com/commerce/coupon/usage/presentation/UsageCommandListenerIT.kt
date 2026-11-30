@@ -8,8 +8,12 @@ import com.commerce.support.InternalService
 import com.commerce.support.KafkaSupport
 import com.commerce.support.MessageSignature
 import com.commerce.support.TestClock
+import com.commerce.support.eventually
+import io.kotest.matchers.ints.shouldBeGreaterThanOrEqual
+import io.kotest.matchers.longs.shouldBeLessThanOrEqual
 import io.kotest.matchers.shouldBe
 import org.apache.kafka.clients.admin.AdminClient
+import org.apache.kafka.common.TopicPartition
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
@@ -163,6 +167,47 @@ class UsageCommandListenerIT : CouponIntegrationTest() {
         }
         couponStatus(reserved.userCouponId) shouldBe "USED"
         usageStatus(reserved.usageId) shouldBe "COMPENSATED"
+    }
+
+    @Test
+    fun `쿠폰 DB 커밋 뒤 결과 발행이 실패하면 명령을 넘기지 않고 재전달해 저장된 결과를 한 번 발행하며 보상은 한 번이다`() {
+        val orderId = nextOrderId()
+        val reserved = reserve(orderId)
+        topicReader(RESULTS_TOPIC).use { results ->
+            send(orderId, commandOf("CONFIRM", orderId, reserved))
+            results.valuesOf(orderId.toString(), count = 1)
+            topicReader(COMMANDS_TOPIC).use { commands ->
+                faultyUsageResultPublisher.failing = true
+                send(orderId, commandOf("RESTORE-SELLER", orderId, reserved))
+                val restore = commands.recordsOf(orderId.toString(), count = 1).single()
+
+                eventually(RECOVERY_TIMEOUT_MILLIS) {
+                    faultyUsageResultPublisher.failureCount shouldBeGreaterThanOrEqual 2
+                }
+                commandLogCount(reserved.usageId, CommandSequence.FINISH) shouldBe 1
+                compensationCouponCount(reserved.usageId) shouldBe 1
+                usageStatus(reserved.usageId) shouldBe "COMPENSATED"
+                (committedCommandOffset(restore.partition()) ?: 0L) shouldBeLessThanOrEqual restore.offset()
+
+                faultyUsageResultPublisher.failing = false
+                eventually(RECOVERY_TIMEOUT_MILLIS) {
+                    committedCommandOffset(restore.partition()) shouldBe restore.offset() + 1
+                }
+
+                val published = results.valuesWithin(orderId.toString(), Duration.ofSeconds(1))
+                published.size shouldBe 2
+                objectMapper.readTree(published.last()) shouldBe
+                    expectedResult(
+                        "RESTORE-COMPENSATED",
+                        orderId,
+                        reserved,
+                        compensationCouponId(reserved.usageId),
+                    )
+                commands.valuesWithin(orderId.toString(), Duration.ofSeconds(1)) shouldBe listOf(restore.value())
+            }
+        }
+        commandLogCount(reserved.usageId, CommandSequence.FINISH) shouldBe 1
+        compensationCouponCount(reserved.usageId) shouldBe 1
     }
 
     @ParameterizedTest(name = "{argumentSetName}")
@@ -372,6 +417,26 @@ class UsageCommandListenerIT : CouponIntegrationTest() {
             .single()
     }
 
+    private fun compensationCouponCount(usageId: String): Int {
+        return couponDatabase
+            .sql("SELECT COUNT(*) FROM user_coupons WHERE source_usage_id = ?")
+            .param(usageId)
+            .query(Int::class.java)
+            .single()
+    }
+
+    private fun committedCommandOffset(partition: Int): Long? {
+        return AdminClient.create(
+            mapOf<String, Any>("bootstrap.servers" to Containers.kafka.bootstrapServers),
+        ).use { admin ->
+            admin
+                .listConsumerGroupOffsets(COMMANDS_GROUP)
+                .partitionsToOffsetAndMetadata()
+                .get()[TopicPartition(COMMANDS_TOPIC, partition)]
+                ?.offset()
+        }
+    }
+
     private fun compensationCouponId(usageId: String): Long {
         return couponDatabase
             .sql("SELECT id FROM user_coupons WHERE source_usage_id = ?")
@@ -382,6 +447,8 @@ class UsageCommandListenerIT : CouponIntegrationTest() {
 
     companion object {
         private const val COMMANDS_TOPIC = "coupon-usage-commands"
+        private const val COMMANDS_GROUP = "coupon-usage"
+        private const val RECOVERY_TIMEOUT_MILLIS = 60_000L
         private const val RESULTS_TOPIC = "coupon-usage-results"
         private const val DEAD_LETTER_TOPIC = "coupon-usage-commands.DLT"
         private const val FIXTURE_ORDER_ID = 55L

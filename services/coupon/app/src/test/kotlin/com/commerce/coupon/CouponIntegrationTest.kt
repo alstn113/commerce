@@ -16,6 +16,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.ApplicationContext
+import org.springframework.context.annotation.Import
 import org.springframework.core.env.Environment
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.kafka.config.KafkaListenerEndpointRegistry
@@ -33,6 +34,7 @@ import org.springframework.test.context.DynamicPropertySource
         "coupon.first-come.admit-per-second=3",
     ],
 )
+@Import(TestBeans::class)
 @ActiveProfiles("test")
 @ContextConfiguration(initializers = [TestClockInitializer::class])
 abstract class CouponIntegrationTest {
@@ -43,6 +45,8 @@ abstract class CouponIntegrationTest {
     @Autowired lateinit var applicationContext: ApplicationContext
 
     @Autowired lateinit var kafkaListenerEndpointRegistry: KafkaListenerEndpointRegistry
+
+    @Autowired lateinit var faultyUsageResultPublisher: FaultyUsageResultPublisher
 
     val couponUrl: String
         get() {
@@ -59,6 +63,7 @@ abstract class CouponIntegrationTest {
         DataCleaner.clean(couponDatabase)
         Containers.valkey.valkeyCli("FLUSHALL")
         TestClock.reset()
+        faultyUsageResultPublisher.reset()
     }
 
     fun template(
