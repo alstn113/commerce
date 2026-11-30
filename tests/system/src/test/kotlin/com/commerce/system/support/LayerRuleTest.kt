@@ -9,7 +9,7 @@ class LayerRuleTest :
     DescribeSpec({
         val rootDirectory = generateSequence(File("").absoluteFile) { directory -> directory.parentFile }
             .first { directory -> File(directory, "settings.gradle.kts").exists() }
-        val modules = gradleModuleDirectories()
+        val modules = gradleModuleDirectories().filter { module -> module.startsWith("services/") }
         val sources = modules.flatMap { module -> readLayerSources(rootDirectory, module) }
         val allowlist = File(rootDirectory, "tests/system/src/test/resources/boundary/layer-allowlist.txt")
             .readLines()

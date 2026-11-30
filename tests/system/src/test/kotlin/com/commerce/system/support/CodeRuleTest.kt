@@ -2,6 +2,7 @@ package com.commerce.system.support
 
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
 import java.io.File
@@ -59,6 +60,42 @@ class CodeRuleTest :
                         .withIndex()
                         .filter { indexedLine -> coordinate.containsMatchIn(indexedLine.value) }
                         .map { indexedLine -> "${buildScript.path}:${indexedLine.index + 1}" }
+                }
+                violations.shouldBeEmpty()
+            }
+
+            it("tests/support는 서비스 프로젝트와 서비스 패키지에 의존하지 않는다") {
+                val supportFiles = (sourceFiles + buildScripts).filter { sourceFile ->
+                    sourceFile.path.startsWith("tests/support/")
+                }
+                supportFiles.shouldNotBeEmpty()
+                val servicePackages = gradleServiceProjectPaths()
+                    .filter { path -> ':' !in path }
+                    .map { service -> "com.commerce.$service." }
+                val violations = supportFiles.flatMap { sourceFile ->
+                    sourceFile.lines
+                        .withIndex()
+                        .filter { indexedLine ->
+                            indexedLine.value.contains("project(\":services") ||
+                                servicePackages.any { servicePackage -> indexedLine.value.contains(servicePackage) }
+                        }
+                        .map { indexedLine -> "${sourceFile.path}:${indexedLine.index + 1}" }
+                }
+                violations.shouldBeEmpty()
+            }
+
+            it("모듈 시험은 고정 시간 대기 대신 조건을 기다린다(tests/system은 ArchitectureTest가 봄)") {
+                val moduleTestFiles = sourceFiles.filter { sourceFile ->
+                    sourceFile.path.contains("/src/test/") && !sourceFile.path.startsWith("tests/system/")
+                }
+                moduleTestFiles.shouldNotBeEmpty()
+                val violations = moduleTestFiles.flatMap { sourceFile ->
+                    sourceFile.lines
+                        .withIndex()
+                        .filter { indexedLine ->
+                            FIXED_SLEEP_PATTERN.containsMatchIn(removeStringLiterals(indexedLine.value))
+                        }
+                        .map { indexedLine -> "${sourceFile.path}:${indexedLine.index + 1}" }
                 }
                 violations.shouldBeEmpty()
             }
@@ -353,6 +390,12 @@ class CodeRuleTest :
                 findCommentViolations("Sample.kt", lines).size shouldBe 1
             }
 
+            it("고정 시간 대기 호출을 찾고 조건을 기다리는 호출은 넘긴다") {
+                FIXED_SLEEP_PATTERN.containsMatchIn("Thread.sleep(100)") shouldBe true
+                FIXED_SLEEP_PATTERN.containsMatchIn("TimeUnit.SECONDS.sleep(1)") shouldBe true
+                FIXED_SLEEP_PATTERN.containsMatchIn("eventually { ready() }") shouldBe false
+            }
+
             it("SQL은 줄 전체를 쓰는 왜 주석만 허용하고 줄 끝 주석과 블록 주석은 위반이다") {
                 val lines = listOf(
                     "-- 왜: 이유",
@@ -415,6 +458,8 @@ private val CONDITION_FUNCTION_NAME_PATTERN =
             "(?:try(?!Acquire\\b)[A-Z]\\w*|\\w+If[A-Z]\\w*|\\w+Without[A-Z]\\w*|forget\\w*|executeFresh\\w*)" +
             "\\s*\\(",
     )
+
+private val FIXED_SLEEP_PATTERN = Regex("""\bThread\.sleep\(|\bTimeUnit\.[A-Z_]+\.sleep\(""")
 
 private val FORBIDDEN_MAIN_CODE =
     listOf("runCatching", "Map<String, Any", "flushAutomatically", "clearAutomatically")

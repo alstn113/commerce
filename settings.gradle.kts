@@ -41,4 +41,5 @@ include(":services:display:app")
 
 include(":services:gateway:app")
 
+include(":tests:support")
 include(":tests:system")
