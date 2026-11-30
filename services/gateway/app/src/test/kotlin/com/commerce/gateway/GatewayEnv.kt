@@ -32,6 +32,16 @@ object GatewayEnv {
         )
     }
 
+    val localGatewayUrl: String by lazy {
+        startGateway(
+            redisPort = valkeyPort(),
+            redisDatabase = 0,
+            replenishRate = OPEN_RATE,
+            burstCapacity = OPEN_RATE,
+            profile = "local",
+        )
+    }
+
     val gatewayWithoutRedisUrl: String by lazy {
         startGateway(
             redisPort = freePort(),
@@ -73,6 +83,7 @@ object GatewayEnv {
         replenishRate: Int,
         burstCapacity: Int,
         managementPort: Int = MANAGEMENT_DISABLED,
+        profile: String? = null,
     ): String {
         val port = freePort()
         val rateLimits = listOf("account", "first-come", "catalog", "display").flatMap { name ->
@@ -95,6 +106,7 @@ object GatewayEnv {
                     "--spring.data.redis.port=$redisPort",
                     "--spring.data.redis.database=$redisDatabase",
                     *rateLimits.toTypedArray(),
+                    *listOfNotNull(profile?.let { name -> "--spring.profiles.active=$name" }).toTypedArray(),
                     *gatewayArguments(),
                 )
         } finally {
