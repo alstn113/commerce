@@ -2,7 +2,7 @@
 
 [← 아키텍처 안내](README.md) · [이전: 04 데이터](04-data.md) · [다음: 06 횡단 관심사 →](06-crosscutting.md)
 
-> **결론:** **AWS에 배포한 적이 없고, 이 문서는 「놓는다면」의 설계 초안입니다.** 기본값은 실행 단위 10개를 모두 ECS on Fargate의 프라이빗 서브넷에 두고(ALB → gateway가 유일한 입구, 서비스 사이 호출은 서비스별 내부 LB 없이 ECS Service Connect 이름으로, [ADR 0009](../adr/0009-ecs-service-connect-for-internal-calls.md)), 데이터는 Aurora MySQL·MSK·ElastiCache·OpenSearch Service 관리형으로 두는 것입니다([ADR 0006](../adr/0006-aws-compute-ecs-fargate.md), `proposed`). 시험의 엔진 버전은 AWS 지원 범위에 맞춰 두었고(Valkey 9.0·OpenSearch 3.9·MySQL 8.4·Kafka 4.1, 3절 표의 「지원 확인」), 가장 큰 모호함은 실제 PG 연결 코드가 없다는 것, 헬스 체크·지표 수집 경로가 아직 없다는 것, AWS에 올려 보지 않아 TLS·권한·nori 패키지 연결을 모른다는 것입니다.
+> **결론:** **AWS에 배포한 적이 없고, 이 문서는 「놓는다면」의 설계 초안입니다.** 기본값은 실행 단위 10개를 모두 ECS on Fargate의 프라이빗 서브넷에 2대 이상(2 AZ에 나눠) 두고(ALB → gateway가 유일한 입구, 서비스 사이 호출은 서비스별 내부 LB 없이 ECS Service Connect 이름으로, [ADR 0009](../adr/0009-ecs-service-connect-for-internal-calls.md)), 데이터는 Aurora MySQL·MSK·ElastiCache·OpenSearch Service 관리형으로 두는 것입니다([ADR 0006](../adr/0006-aws-compute-ecs-fargate.md), `proposed`). 시험의 엔진 버전은 AWS 지원 범위에 맞춰 두었고(Valkey 9.0·OpenSearch 3.9·MySQL 8.4·Kafka 4.1, 3절 표의 「지원 확인」), 가장 큰 모호함은 실제 PG 연결 코드가 없다는 것, 헬스 체크·지표 수집 경로가 아직 없다는 것, AWS에 올려 보지 않아 TLS·권한·nori 패키지 연결을 모른다는 것입니다.
 
 **이 문서가 답하는 질문:** 서비스와 저장소를 AWS의 무엇에 어떻게 놓나, 로컬과 무엇이 다르며 무엇을 아직 모르나.
 
@@ -21,8 +21,8 @@ flowchart TB
             nat["NAT Gateway<br/>(AZ마다 1)"]
         end
         subgraph priv["프라이빗 서브넷 ×2 (AZ마다 1)"]
-            subgraph ecs["ECS 클러스터: Fargate 태스크"]
-                gw["gateway ×2"]
+            subgraph ecs["ECS 클러스터: Fargate 태스크, 서비스마다 2대 이상(AZ마다 1)"]
+                gw["gateway"]
                 apps["user · order-api<br/>coupon-api · notification<br/>catalog-api · display"]
                 workers["order-worker · coupon-worker<br/>catalog-worker"]
             end
@@ -48,6 +48,7 @@ flowchart TB
 | 항목 | 값 | 이유 |
 |---|---|---|
 | 서브넷 | 퍼블릭 2 + 프라이빗 2, AZ 2개 | EKS 문서가 최소 요건(AZ 2개의 서브넷 2개)과 권장 구성으로 적은 것을 VPC 배치의 참고로 씀(출처 2) |
+| 태스크 수 | 실행 단위 10개(api·worker 포함)를 모두 2대 이상으로 시작하고 AZ마다 1대씩 | 프로덕션 컴퓨트는 AZ 2곳 이상에 두라는 권고(출처 22). Fargate의 AZ 분산은 best-effort이고 서비스 AZ 재균형은 AZ마다 태스크가 1개 이상이어야 하며 `maximumPercent` 100%에서는 못 씁니다(출처 24·25). AZ 하나를 잃어도 정상 용량을 지키려면 2 AZ에서는 정상 필요량의 2배를 둡니다(출처 23). 시작 2대는 최소값이고 실제 크기는 측정하지 않았습니다 `[판단]` |
 | 데이터 노드 위치 | 프라이빗 서브넷(앱과 같은 서브넷) `[판단]` | 데이터 전용 서브넷 2개를 더 두는 안은 모호함으로 둠 |
 | NAT | AZ마다 1개 | AZ 독립과 AZ 간 비용 절감을 권함(출처 2). 비용은 3절 표 「환경·비용」 |
 | 보안 그룹 | ALB → gateway, 부르는 서비스 → 받는 서비스의 컨테이너 포트(Service Connect 프록시가 그 포트로 받음, 출처 15), 서비스 → 데이터 저장소 순으로만 허용 `[판단]` | 서비스 포트를 바깥에 열면 gateway의 요청 제한·경로 차단을 건너뜀([알려진 한계](../../.claude/rules/architecture-edge.md#알려진-한계)) |
@@ -72,16 +73,34 @@ ECS on Fargate를 고른 이유와 EKS 등과의 비교는 [ADR 0006](../adr/000
 | 지표 | AMP + AMG(또는 CloudWatch) | 관리 포트는 보안 그룹으로 수집기에서만 닿게 막아야 하고(앱은 주소를 검사하지 않음) 같은 태스크의 사이드카가 아니어도 수집기가 읽을 수 있음 | AMP·AMG는 서울 지원 확인(출처 12·13). 사이드카는 3절 표 「헬스 체크·지표」 |
 | 로그 | CloudWatch Logs | 앱은 콘솔 출력만 함(로그 설정 파일 없음) | 연결 방법은 3절 표 「비밀·로그」 |
 
-**서비스별 api·worker 배치 `[판단]`.** 같은 jar를 Spring 프로필 `api` / `worker`로 나눠 ECS 서비스 둘로 올립니다(태스크 정의의 환경 변수 `SPRING_PROFILES_ACTIVE=api` 또는 `worker`, 프로필을 안 주면 한 프로세스가 둘을 다 함). 규칙은 [서버 분리](../../.claude/rules/architecture-edge.md#서버-분리와-내부-호출)입니다.
+**서비스별 api·worker 배치 `[판단]`.** 같은 jar를 Spring 프로필 `api` / `worker`로 나눠 ECS 서비스 둘로 올립니다(태스크 정의의 환경 변수 `SPRING_PROFILES_ACTIVE=api` 또는 `worker`, 프로필을 안 주면 한 프로세스가 둘을 다 함). 규칙은 [서버 분리](../../.claude/rules/architecture-edge.md#서버-분리와-내부-호출)입니다. **모든 서비스는 api도 worker도 2대 이상, 2 AZ에 나눠 올립니다.**
 
 | 서비스 | api(HTTP만) | worker(스케줄러·Kafka 소비자만) | 시작 개수 | 이유 |
 |---|---|---|---|---|
-| order | 결제·주문·상품 API, 내부 읽기 API | [릴레이](README.md#2-용어--이-문서들에-자주-나오는-말) 3종, [대사](README.md#2-용어--이-문서들에-자주-나오는-말)·만료·보류 취소·사건 정리, 쿠폰 결과 소비자 | api 2 / worker 1 | 릴레이는 [임대](README.md#2-용어--이-문서들에-자주-나오는-말)로 나누고 대사류는 ShedLock으로 한 대만 일해서 worker를 늘려도 일이 늘지 않음 |
-| coupon | 발급·reserve·응모 API | 명령 소비자, 선착순 소비자, 입장 배치, 재발행 배치 | api 2 / worker 1 | 입장·재발행·정리 배치는 ShedLock(MySQL)이라 worker가 여러 대여도 한 곳만 돈다 |
-| catalog | 검색·인기 API | 색인·랭킹 소비자, 재색인·재구축·스냅샷 갱신 | api 2 / worker 1 | 재색인은 ShedLock 임대로 한 번에 하나([ADR 0010](../adr/0010-reindex-with-multiple-workers.md)). 스냅샷 갱신은 ShedLock(랭킹 Redis) 임대로 worker가 몇 대여도 주기당 한 곳만 집계하고 api는 갱신하지 않아 모든 worker가 멈추면 낡은 값을 최대 60초 준 뒤 503 |
-| notification | 나누지 않음, 2 | 같은 태스크에 소비자·발송 배치 | 2 | 임대로 나눠 발송 |
-| display | 나누지 않음 | – | 상시 2, 롤링 때 추가 태스크 없이, 오토스케일 상한 2 | order의 display 몫이 2칸이라 3대 이상이면 503 `PRODUCT_READ_BUSY`([전시 읽기 장애 대응](../../.claude/rules/architecture-messaging.md#전시-읽기의-장애-대응)) |
+| order | 결제·주문·상품 API, 내부 읽기 API | [릴레이](README.md#2-용어--이-문서들에-자주-나오는-말) 3종, [대사](README.md#2-용어--이-문서들에-자주-나오는-말)·만료·보류 취소·사건 정리, 쿠폰 결과 소비자 | api 2 / worker 2 | 릴레이는 [임대](README.md#2-용어--이-문서들에-자주-나오는-말)로 나누고 대사류는 ShedLock이라 worker를 늘려도 일이 겹치지 않음. 소비자는 2대여야 한 대가 내려가도 이어받음 |
+| coupon | 발급·reserve·응모 API | 명령 소비자, 선착순 소비자, 입장 배치, 재발행 배치 | api 2 / worker 2 | 입장(1초)·재발행(30초)·정리 배치는 ShedLock(MySQL)이라 worker가 여러 대여도 한 곳만 돎. 입장 배치가 겹치면 입장 속도가 worker 수만큼 곱해짐 |
+| catalog | 검색·인기 API | 색인·랭킹 소비자, 재색인·재구축·스냅샷 갱신 | api 2 / worker 2 | 재색인은 ShedLock 임대 하나 + 새 인덱스 이중 쓰기라 worker가 몇 대여도 맞음([ADR 0010](../adr/0010-reindex-with-multiple-workers.md)). 스냅샷 갱신은 ShedLock(랭킹 Redis) 임대로 주기당 한 곳만 집계하고 api는 갱신하지 않아, worker가 모두 멈추면 낡은 값을 최대 60초 준 뒤 503 |
+| notification | 나누지 않음, 2 | 같은 태스크에 소비자·발송 배치 | 2 | 발송은 행마다 임대 토큰, 정리는 ShedLock이라 2대가 겹치지 않음 |
+| display | 나누지 않음 | – | 상시 2, 롤링 `maximumPercent` 150%(추가 1대), 오토스케일 상한 2 | 정상 2대를 유지하며 교체하려면 추가 1대의 여유가 필요함. 아래 「display 롤링」 |
 | user·gateway | 나누지 않음 | – | 각 2(AZ마다 1) | user는 모든 서비스의 [JWKS](README.md#2-용어--이-문서들에-자주-나오는-말) 원천 |
+
+**worker가 1대여도 겹칩니다 `[판단]`.** ECS 롤링 배포의 기본값은 `minimumHealthyPercent` 100%·`maximumPercent` 200%라 새 태스크를 먼저 띄우고 옛 태스크를 내립니다(출처 26·27). 그래서 worker가 1대여도 배포 중에는 두 태스크가 잠깐 같이 돌고, 모든 상시 배치와 소비자는 이미 「2대 이상이 동시에 돈다」를 전제로 ShedLock·임대·멱등으로 짜여 있습니다([아키텍처 규칙](../../.claude/rules/architecture.md#도메인-이벤트와-잠금-순서)). 락은 중복 실행을 막을 뿐 내려간 태스크 대신 일해 주지 않으므로, 소비와 배치가 끊기지 않으려면 worker도 2대에서 시작합니다. 새 상시 배치는 이 전제로 락이나 임대를 둡니다.
+
+**소비자 worker의 오토스케일 `[판단]`.** 태스크 수는 소비 지연(앱이 내는 `kafka_consumer_fetch_manager_records_lag_max`, [모니터링](../../infra/monitoring/README.md))으로 늘리고 상한은 그 그룹이 읽는 토픽의 파티션 수(지금 모든 토픽 3)입니다. 한 그룹 안에서 파티션 하나는 소비자 하나에게만 가므로 파티션보다 많은 소비자는 놉니다(출처 32). MSK도 소비자 수를 파티션 수 이상으로 두라고 하되 처리량이 낮은 토픽은 적게 둬도 된다고 합니다(출처 31). 리스너가 이미 `concurrency = 3`이라 태스크 하나가 스레드 3개를 쓰므로, 처리량이 모자라면 태스크보다 파티션 수를 먼저 늘립니다. 소비자 수가 바뀌면 리밸런스로 처리 지연이나 중복이 생기므로(출처 B5) 스케일 인은 천천히 하고, 스케줄 배치는 태스크를 늘려도 빨라지지 않습니다(락으로 한 곳만 돎). MSK 문서의 클라이언트 권장(`group.instance.id`에 태스크 ID, SIGTERM 종료 훅, `session.timeout.ms` 60초, `client.rack`에 AZ ID, 출처 31)은 앱이 아직 설정하지 않았고 올려서 정할 항목입니다.
+
+**display 롤링 `[판단]`.** `minimumHealthyPercent` 100%, `maximumPercent` 150%로 두어 롤링 중 최대 3대가 되게 합니다. `maximumPercent` 100%에서는 정상 2대를 지키며 교체할 여유가 없어 하나를 먼저 내려 잠시 1대만 남고, AZ 재균형도 쓸 수 없습니다(출처 24·27). 503 `PRODUCT_READ_BUSY`는 대수가 아니라 **같은 order 태스크에서 display용 동시 호출 칸이 찼을 때** 납니다. order 태스크 하나의 display 몫은 동시 2칸이고 display 한 대는 order를 동시에 1건만 부르므로(조립 전용 스레드 하나), 한 order 태스크에 display 호출이 동시에 3건 닿을 때 거절합니다. 대수 계약은 `D_peak ≤ (O − 1) × display-concurrency`(`D_peak` = 오토스케일 상한 + 롤링 추가 태스크, `O` = order 태스크 수)이고, order 2대에서 롤링 3대(`D_peak` 3)는 order 한 대가 빠진 채 롤링하는 때만 2칸을 넘습니다. 그래서 운영에서는 `commerce.product-read.display-concurrency`를 3으로 올리고(읽기 동시 실행 합 16 < DB 풀 20) `hikaricp.connections.pending`과 `display_order_lookups_total{result="busy"}`를 롤링 시험에서 봅니다. 넘쳐도 display는 카드 기한(120초) 안에서 낡은 카드를 씁니다.
+
+**스케줄 배치는 worker 안에서 락으로 돌립니다 `[판단]`.** 비교한 방식은 아래와 같습니다. 통계는 없고, 어느 쪽이 더 흔한지는 조사한 회사 글에 근거한 추정입니다.
+
+| 방식 | 맞는 일 | 근거 | 약점 | 이 저장소 |
+|---|---|---|---|---|
+| 상시 worker + ShedLock·임대 | 1초~1시간 주기의 반복 배치 | ShedLock은 스케줄러가 아니라 락이고(출처 33), 우아한형제들은 작업 선점은 Redis 락·복구 스케줄러는 ShedLock으로 둠(출처 B1) | 락 쥔 태스크가 죽으면 `lockAtMostFor`가 지날 때까지 멈추고, 리더 선출식은 0명이거나 2명일 수 있어 멱등 설계가 필요함(출처 36) | 지금 전부(order 대사·만료·정리, coupon 입장·재발행·정리, catalog 스냅샷·재색인, notification 정리) |
+| EventBridge Scheduler → ECS RunTask | 분~일 주기의 무겁거나 실행마다 격리할 배치 | 정밀도 60초·rate 최소 단위 분(출처 28), 전달은 at-least-once(출처 29), ECS 작업 실행 연결(출처 30) | 1초·5초·10초 주기는 못 하고, 겹침 방지는 문서에서 못 찾아 락·멱등이 여전히 필요하며, 독립 태스크는 Fargate 교체 때 자동으로 살아나지 않음(출처 26) | 안 씀(후보: 일일 정산 대사, 전량 재색인) |
+| Step Functions Standard · AWS Batch | 다단계 재시도·감사 · 큰 처리량·큐 | Standard는 exactly-once이고 같은 이름 실행은 겹쳐 시작하지 않음(출처 34), Batch는 몇 초짜리 잡에 부적합하고 3~5분 단위로 묶으라고 함(출처 35) | 상태 전이 과금·배치 오버헤드 `[판단]` | 안 씀 |
+
+- **긴 배치는 지금 worker에 남깁니다.** 일일 정산 대사(cron 07:00 KST, 놓친 날은 다음 실행이 최대 며칠 치를 따라잡음)와 전량 재색인이 해당합니다. 소비자와 CPU·메모리를 다투거나 `lockAtMostFor`를 넘겨 다른 태스크의 같은 배치를 못 막게 될 때만 EventBridge Scheduler → ECS RunTask로 옮깁니다. 그러려면 한 번 실행하고 끝나는 진입점(지금은 `@Scheduled`)이 새로 필요합니다. `KeepAliveLockProvider`가 실행 중인 잠금을 연장하므로 `lockAtMostFor`는 실행 시간의 상한이 아니라 태스크가 죽었을 때 풀리는 시간입니다.
+- **초 단위 배치는 옮길 수 없습니다.** EventBridge Scheduler는 정밀도가 60초라 입장 배치(1초)·만료·보류 취소·결제 대사(10초)·스냅샷(5초)은 worker 안에 둡니다.
+- **둘 중 어느 쪽이든 락·멱등은 남습니다.** 사례도 같습니다: 카카오페이는 5분 스케줄러를 여러 대 두는 안을 복잡하고 송금 서버 부하가 커서 기각했고(출처 B2), 토스페이먼츠는 K8s CronJob이 같은 배치를 두 번 돌려 정확히 한 번이 필요해 Jenkins를 골랐고(출처 B3), Slack은 리더 선출로 pod 하나만 스케줄하고 실행 기록 테이블로 겹침을 막았습니다(출처 B4).
 
 **서비스 사이 호출: ECS Service Connect `[판단]`.** 근거와 대안 비교는 [ADR 0009](../adr/0009-ecs-service-connect-for-internal-calls.md)입니다. Cloud Map 네임스페이스 하나(예: `commerce`)에 아래 ECS 서비스를 모두 넣습니다. 서비스는 네임스페이스 하나에만 속하고, 부르는 서비스의 네임스페이스에는 그가 부를 서버가 모두 들어 있어야 합니다(출처 14·16). 앱 코드와 모양은 그대로이고 **설정 주소만** 바뀝니다.
 
@@ -108,7 +127,7 @@ ECS on Fargate를 고른 이유와 EKS 등과의 비교는 [ADR 0006](../adr/000
 | order·coupon·notification·display → user | `spring.security.oauth2.resourceserver.jwt.jwk-set-uri` | `http://localhost:8083/.well-known/jwks.json` | `http://user:8083/.well-known/jwks.json` |
 
 - **프록시가 하는 일(문서):** 호출하는 태스크 안의 프록시가 받는 서비스의 태스크를 라운드 로빈으로 고르고, 최근 연결이 실패한 태스크는 피하고(30초 안에 5회 이상 실패하면 30~300초), 실패한 연결을 다른 태스크로 2회 다시 시도합니다(출처 15). 앱은 서비스마다 주소 하나만 알면 됩니다.
-- **사이드카 자원:** 프록시 컨테이너는 태스크 정의에 없고 ECS가 태스크마다 붙입니다. 태스크 CPU·메모리에 256 CPU 단위와 64 MiB 이상을 더하라는 권장이고, 태스크당 초당 500건을 넘기면 512 CPU 단위, 네임스페이스에 서비스 100개·태스크 2,000개를 넘기면 128 MiB를 더합니다(출처 15). 추가 요금은 없지만 프록시가 쓰는 vCPU·메모리는 태스크 크기에 얹어 냅니다(출처 14). 이 문서의 시작 개수로는 프록시가 붙는 태스크가 15개(gateway·user·order-api·coupon-api·notification·catalog-api·display 각 2 + catalog-worker 1)라 최소 3.75 vCPU·960 MiB가 더 필요합니다 `[판단]`(계산일 뿐 측정하지 않음).
+- **사이드카 자원:** 프록시 컨테이너는 태스크 정의에 없고 ECS가 태스크마다 붙입니다. 태스크 CPU·메모리에 256 CPU 단위와 64 MiB 이상을 더하라는 권장이고, 태스크당 초당 500건을 넘기면 512 CPU 단위, 네임스페이스에 서비스 100개·태스크 2,000개를 넘기면 128 MiB를 더합니다(출처 15). 추가 요금은 없지만 프록시가 쓰는 vCPU·메모리는 태스크 크기에 얹어 냅니다(출처 14). 이 문서의 시작 개수로는 프록시가 붙는 태스크가 16개(gateway·user·order-api·coupon-api·notification·catalog-api·display·catalog-worker 각 2)라 256 CPU 단위 × 16 = 4 vCPU, 64 MiB × 16 = 1,024 MiB가 최소로 더 필요합니다 `[판단]`(계산일 뿐 측정하지 않음). order-worker·coupon-worker 4대는 가입하지 않아 프록시가 없습니다.
 - **부르는 쪽은 모두 같은 네임스페이스에 가입해야 합니다.** 다른 네임스페이스·Service Connect 없는 태스크·ECS 밖 앱·단독 태스크는 이름을 풀지 못하므로(출처 14·15) 운영 스크립트나 부하 도구는 이름으로 서비스를 직접 부르지 못하고 gateway(ALB)를 거쳐야 합니다 `[판단]`.
 - **배포 순서:** 엔드포인트를 새로 만들거나 바꾸면 기존 태스크는 새 이름을 풀지 못하고 부르는 서비스를 다시 배포해야 합니다(출처 15). 받는 서비스를 먼저, gateway를 마지막에 올립니다 `[판단]`. 새 태스크는 essential 컨테이너의 헬스 체크가 정의돼 있어야 바로 트래픽을 받고, 없으면(`UNKNOWN`) 최대 8분 뒤에 받습니다(출처 16).
 - **타임아웃:** 프록시의 요청당 타임아웃 기본값은 15초입니다(출처 15). gateway의 `response-timeout`(30초)을 살리려면 받는 서비스의 Service Connect 설정에서 `perRequestTimeout`을 30초 이상으로 줍니다 `[판단]`. gateway의 `connect-timeout`(2초)은 같은 태스크 안의 프록시까지의 연결에만 걸립니다 `[판단]`.
@@ -154,7 +173,7 @@ ECS on Fargate를 고른 이유와 EKS 등과의 비교는 [ADR 0006](../adr/000
 - **복제 3·`min.insync.replicas` 2는 브로커가 3대 이상이어야 합니다.** 이 문서의 기본 배치(2 AZ, AZ당 1대)에서는 만들 수 없으므로 3 AZ로 올리거나, 2대로 둔다면 복제 2·`min.insync.replicas` 1로 낮추고 내구성이 줄어든다는 것을 받아들여야 합니다. 이 결정은 아직 하지 않았습니다.
 - 프로듀서는 `acks=all`이라 `min.insync.replicas` 2에서는 복제본 한 대가 내려가도 쓰기가 계속되고 두 대가 내려가면 쓰기가 실패합니다. outbox 릴레이는 실패한 발행을 다시 시도하므로 데이터는 잃지 않습니다.
 
-## 4. 출처 — 모두 AWS 공식 문서
+## 4. 출처 — AWS 공식 문서와 라이브러리 문서
 
 | # | 문서 | 확인한 사실 | 쓴 곳 |
 |---|---|---|---|
@@ -179,3 +198,28 @@ ECS on Fargate를 고른 이유와 EKS 등과의 비교는 [ADR 0006](../adr/000
 | 19 | [ECS 서비스 상호 연결](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/interconnecting-services.html) | 로드밸런서 없이 서비스끼리 잇는 방법으로 Service Connect(권장)·서비스 디스커버리(Cloud Map DNS)·VPC Lattice가 있고, DNS 방식은 재시도·장애 처리를 앱이 해야 한다 | [ADR 0009](../adr/0009-ecs-service-connect-for-internal-calls.md) |
 | 20 | [ECS 서비스 디스커버리](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/service-discovery.html) | Cloud Map DNS 기반, 요금은 Route 53·Cloud Map 쪽, 헬스 체크가 안 통과한 태스크는 DNS에서 빠짐 | [ADR 0009](../adr/0009-ecs-service-connect-for-internal-calls.md) |
 | 21 | [ECS와 VPC Lattice](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ecs-vpc-lattice.html) | 태스크를 VPC Lattice 대상 그룹에 등록해 클러스터·VPC·계정을 넘는 연결, IAM 인증 정책, 경로·헤더 기반 라우팅을 얻는다 | [ADR 0009](../adr/0009-ecs-service-connect-for-internal-calls.md) |
+| 22 | [안정성 원칙 REL10-BP01](https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_fault_isolation_multiaz_region_system.html) | 프로덕션 워크로드는 컴퓨트(Fargate 포함)를 최소 2개 AZ에 분산하라고 권한다 | 1절 태스크 수 |
+| 23 | [ECS 용량과 가용성](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/capacity-availability-best-practice.html) | AZ 하나를 잃어도 용량을 유지하려면 2 AZ는 정상 필요량의 2배, 3 AZ는 1.5배를 둔다 | 1절 태스크 수 |
+| 24 | [ECS 서비스 AZ 재균형](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/service-rebalancing.html) | AZ마다 태스크가 최소 1개 있어야 하고 `maximumPercent` 100%에서는 쓸 수 없다 | 1절 태스크 수, 2절 display 롤링 |
+| 25 | [ECS 태스크 배치](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task-placement.html) | Fargate는 서비스 태스크를 AZ에 best-effort로 분산한다 | 1절 태스크 수 |
+| 26 | [ECS 태스크 유지보수](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task-maintenance.html) | 서비스의 태스크는 자동 교체되고 독립 태스크는 교체되지 않으며, 롤링 배포 기본 `maximumPercent`는 200%다 | 2절 worker 겹침, 스케줄 배치 |
+| 27 | [ECS 서비스 정의 매개변수](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/service_definition_parameters.html) | `minimumHealthyPercent`·`maximumPercent`의 기본값과 동작 | 2절 worker 겹침, display 롤링 |
+| 28 | [EventBridge Scheduler 일정 유형](https://docs.aws.amazon.com/scheduler/latest/UserGuide/schedule-types.html) | 정밀도 60초, `rate` 식의 최소 단위는 분이다 | 2절 스케줄 배치 |
+| 29 | [EventBridge Scheduler란](https://docs.aws.amazon.com/scheduler/latest/UserGuide/what-is-scheduler.html) | 호출 전달은 at-least-once다 | 2절 스케줄 배치 |
+| 30 | [ECS 예약 태스크](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/scheduled_tasks.html) | EventBridge Scheduler로 ECS 태스크를 실행하는 방법 | 2절 스케줄 배치 |
+| 31 | [MSK 클라이언트 모범 사례](https://docs.aws.amazon.com/msk/latest/developerguide/bestpractices-kafka-client.html) | 소비자 수를 파티션 수 이상으로 권하되 처리량이 낮은 토픽은 적게 둬도 된다. 권장 설정은 `group.instance.id`(태스크 ID)·SIGTERM 종료 훅·`session.timeout.ms` 60초·`client.rack`(AZ ID) | 2절 오토스케일 |
+| 32 | [Kafka KafkaConsumer](https://kafka.apache.org/44/javadoc/org/apache/kafka/clients/consumer/KafkaConsumer.html), [Kafka 2.0 distribution](https://kafka.apache.org/20/implementation/distribution/) | 한 그룹 안에서 파티션은 소비자 하나에게만 가고 파티션보다 많은 소비자는 논다(초과 문장은 2.0 문서) | 2절 오토스케일 |
+| 33 | [ShedLock(GitHub)](https://github.com/lukas-krecan/ShedLock) | 락일 뿐 스케줄러가 아니다. `lockAtMostFor`·`lockAtLeastFor`의 의미 | 2절 스케줄 배치 |
+| 34 | [Step Functions 워크플로 유형](https://docs.aws.amazon.com/step-functions/latest/dg/choosing-workflow-type.html) | Standard는 exactly-once이고 같은 이름의 실행이 진행 중이면 새로 시작하지 않는다 | 2절 스케줄 배치 |
+| 35 | [AWS Batch 모범 사례](https://docs.aws.amazon.com/batch/latest/userguide/bestpractice1.html) | 몇 초짜리 잡은 Batch에 부적합하고 3~5분 단위로 묶으라고 한다 | 2절 스케줄 배치 |
+| 36 | [분산 시스템의 리더 선출](https://builder.aws.com/content/3Ev0vH0hfkcUizISUWYTvHibtcp/leader-election-in-distributed-systems) | 리더 선출은 최후 수단이고 리더가 0명이거나 2명일 수 있어 멱등 설계를 권한다(옛 aws.amazon.com 주소에서 넘어온 페이지) | 2절 스케줄 배치 |
+
+### 4.1 회사 기술블로그 — 스케줄 배치·소비자 사례(각 1곳 출처)
+
+| # | 글 | 확인한 사실 |
+|---|---|---|
+| B1 | [우아한형제들(엑셀 비동기 처리)](https://techblog.woowahan.com/23625/) | API와 worker를 나누고 Kafka 대신 RDB 작업 큐를 썼다. 작업 선점은 Redis 락, 2분마다 도는 복구 스케줄러는 ShedLock이다. worker 10대 |
+| B2 | [카카오페이(지연이체)](https://tech.kakaopay.com/post/ifkakao2024-delayed-transfer/) | 5분 스케줄러가 Kafka로 발행하고 소비자가 처리한다. 스케줄러를 여러 대 두는 안은 복잡하고 송금 서버 부하가 커서 기각했다. 파티션 3, 소비자 2대에서 3대로 늘렸다 |
+| B3 | [토스페이먼츠(정산 배치)](https://toss.tech/article/payments-legacy-6) | K8s CronJob이 같은 배치를 두 번 돌려서 정확히 한 번이 필요해 Jenkins를 골랐다 |
+| B4 | [Slack(cron 스크립트 실행)](https://slack.engineering/executing-cron-scripts-reliably-at-scale/) | 리더 선출로 pod 하나만 스케줄하고 실행은 잡 큐가 맡으며 실행 기록 테이블로 겹침을 막는다 |
+| B5 | [우아한형제들(Kafka 소비자 수)](https://techblog.woowahan.com/20156/) | 소비자 수를 바꾸면 리밸런스가 나서 처리 지연이나 중복이 생긴다 |

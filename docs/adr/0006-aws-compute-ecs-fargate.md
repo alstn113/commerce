@@ -18,7 +18,7 @@ date: 2026-11-30
 ## 결정 기준 (Decision Drivers)
 
 - 혼자(와 에이전트)가 운영하는 부담, AWS 전용을 받아들일 수 있는가, 태스크 크기 한도 안에 드는가(크기는 측정하지 않았음 `[판단]`)
-- 어느 쪽이든 따로 풀어야 하는 이 저장소의 제약: 관리 포트를 보안 그룹으로 수집기에서만 닿게 하기, 서비스 사이 주소([ADR 0009](0009-ecs-service-connect-for-internal-calls.md)), 롤링 배포 때 display 태스크를 늘리지 않기([근거](../../.claude/rules/architecture-messaging.md#전시-읽기의-장애-대응): order의 display 몫이 2칸이라 3대부터 503)
+- 어느 쪽이든 따로 풀어야 하는 이 저장소의 제약: 관리 포트를 보안 그룹으로 수집기에서만 닿게 하기, 서비스 사이 주소([ADR 0009](0009-ecs-service-connect-for-internal-calls.md)), 롤링 배포 중 display 대수와 order의 display 몫을 함께 정하기([근거](../../.claude/rules/architecture-messaging.md#전시-읽기의-장애-대응): 한 order 태스크에 display 호출이 동시에 3건 닿으면 503이라 `maximumPercent` 150%와 `display-concurrency` 3을 같이 봄)
 
 ## 고려한 선택지 (Considered Options)
 
@@ -33,6 +33,7 @@ date: 2026-11-30
 ### 결과 (Consequences)
 
 - 좋은 점: 서비스마다 ECS 서비스 하나로 끝나고 롤링 배포·확장을 ECS가 맡습니다. 요금은 태스크에 요청한 vCPU·메모리 기준입니다.
+- 배치 전제: 학습용이지만 대규모 트래픽 커머스의 AWS 운영을 가정하므로 실행 단위 10개(api·worker 포함)를 모두 2대 이상, 2 AZ로 시작합니다. 롤링 배포(`maximumPercent` 200%)에서는 worker가 1대여도 잠깐 겹치므로 모든 상시 배치는 락·임대를 둡니다. 소비자 worker는 소비 지연으로 오토스케일하되 상한은 파티션 수이고, 일일 대사·전량 재색인 같은 긴 배치는 소비자와 자원을 다투거나 `lockAtMostFor`를 넘길 때만 EventBridge Scheduler → ECS RunTask로 옮깁니다(1~10초 주기 배치는 정밀도 60초라 못 옮김). 근거와 출처는 [05](../architecture/05-deployment-aws.md)의 2절·4절입니다.
 - 나쁜 점: AWS에 묶입니다. 이미지, 헬스 체크 경로, 지표 수집 사이드카, 실제 PG 설정은 이 결정으로 사라지지 않습니다.
 
 ### 확인 방법 (Confirmation)

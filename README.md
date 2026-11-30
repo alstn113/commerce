@@ -130,7 +130,7 @@ java -jar catalog-service.jar --spring.profiles.active=worker --server.port=8092
 java -jar gateway-service.jar   # 업스트림은 gateway.upstream.<서비스>(환경변수 GATEWAY_UPSTREAM_<서비스>), 서비스마다 주소 하나
 ```
 
-`local`이 아닌 프로필의 DB 계정은 기본 설정에 없으니 `SPRING_DATASOURCE_USERNAME`·`SPRING_DATASOURCE_PASSWORD`로 줍니다(`local` 프로필은 `<서비스>_DB_USERNAME`·`<서비스>_DB_PASSWORD`, 기본 `root`). 같은 호스트에서 api와 worker를 함께 띄우면 포트가 겹치므로 worker에 `--server.port`를 따로 줍니다. gateway의 업스트림 주소와 order의 `commerce.coupon-base-url`은 api 인스턴스만 가리키고, 인스턴스가 여럿이면 앞단(로드밸런서·Service Connect)이 나눕니다. 외부에는 gateway(8000)만 열고 서비스 포트는 사설 네트워크에 둡니다. 재색인은 ShedLock 임대로 worker 중 하나만 돌고(worker는 몇 대여도 됨) 별칭이 없으면(첫 배포) worker가 기동 뒤 한 번 만듭니다.
+`local`이 아닌 프로필의 DB 계정은 기본 설정에 없으니 `SPRING_DATASOURCE_USERNAME`·`SPRING_DATASOURCE_PASSWORD`로 줍니다(`local` 프로필은 `<서비스>_DB_USERNAME`·`<서비스>_DB_PASSWORD`, 기본 `root`). 같은 호스트에서 api와 worker를 함께 띄우면 포트가 겹치므로 worker에 `--server.port`를 따로 줍니다. gateway의 업스트림 주소와 order의 `commerce.coupon-base-url`은 api 인스턴스만 가리키고, 인스턴스가 여럿이면 앞단(로드밸런서·Service Connect)이 나눕니다. 외부에는 gateway(8000)만 열고 서비스 포트는 사설 네트워크에 둡니다. 재색인은 ShedLock 임대로 worker 중 하나만 돌고(worker는 몇 대여도 됨) 별칭이 없으면(첫 배포) worker가 기동 뒤 한 번 만듭니다. AWS에 놓는다면 모든 서비스를 api·worker 가리지 않고 2대 이상, 2 AZ에 나눠 올리고 롤링 배포 중에는 worker가 잠깐 겹치므로 상시 배치는 모두 락이나 임대를 둡니다([05 배포](docs/architecture/05-deployment-aws.md)).
 
 - 빌드 설정은 `build-logic/`의 convention plugin(`commerce.kotlin`·`core`·`infra`·`app`·`jpa`·`gateway`·`systemtest`)에 있고, 각 모듈 `build.gradle.kts`가 자기 종류와 쓰는 라이브러리를 직접 적습니다. 의존성 좌표는 `gradle/libs.versions.toml`에 있습니다([빌드 구성](.claude/rules/architecture-build.md#빌드-구성-convention-plugin)).
 - core에는 Spring context·tx와 SLF4J가 있습니다. 모듈과 계층 경계는 [아키텍처 규칙](.claude/rules/architecture.md#서비스와-모듈)을 따릅니다.
