@@ -9,7 +9,6 @@ import com.commerce.order.cancel.application.exception.OrderNotCancelableExcepti
 import com.commerce.order.cart.application.dto.AddCartItemCommand
 import com.commerce.order.common.domain.CancelFault
 import com.commerce.order.ordering.application.dto.OrderQuery
-import com.commerce.order.ordering.application.dto.PlaceOrderCommand
 import com.commerce.order.product.application.dto.NewSku
 import com.commerce.order.toTimestamp
 import com.commerce.support.TestClock
@@ -587,7 +586,7 @@ class CancelOrderServiceIT : OrderIntegrationTest() {
         val (redSkuId, blueSkuId) = created.skuIds
         addCartItemService(AddCartItemCommand(userId = 1, skuId = redSkuId, quantity = 3))
         addCartItemService(AddCartItemCommand(userId = 1, skuId = blueSkuId, quantity = 1))
-        val orderId = placeOrderService(PlaceOrderCommand(userId = 1))
+        val orderId = placeWholeCart(1)
         val attemptId = pay(
             orderId = orderId,
             userId = 1,

@@ -611,6 +611,19 @@
         "required": [ "code", "status" ],
         "type": "object"
       },
+      "PlaceOrderRequest": {
+        "properties": {
+          "skuIds": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [ "skuIds" ],
+        "type": "object"
+      },
       "PlacedOrderResponse": {
         "properties": {
           "orderId": {
@@ -1045,7 +1058,18 @@
         "tags": [ "order-controller" ]
       },
       "post": {
+        "description": "skuIds의 중복은 하나로 셉니다. 고르지 않은 줄은 장바구니에 그대로 남습니다.",
         "operationId": "place",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaceOrderRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -1061,7 +1085,7 @@
         "security": [ {
           "userJwt": [ ]
         } ],
-        "summary": "장바구니로 주문 만들기",
+        "summary": "장바구니에서 고른 SKU로 주문 만들기",
         "tags": [ "order-controller" ]
       }
     },

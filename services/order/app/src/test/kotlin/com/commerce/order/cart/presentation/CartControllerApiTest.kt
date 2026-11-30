@@ -133,7 +133,8 @@ class CartControllerApiTest : OrderIntegrationTest() {
         user.post("/api/v1/cart/items/$redMedium", mapOf("quantity" to 1)).status shouldBe 200
         user.post("/api/v1/cart/items/$blueMedium", mapOf("quantity" to 1)).status shouldBe 200
 
-        val orderId = (user.post("/api/v1/orders").map["orderId"] as Number).toLong()
+        val placed = user.post("/api/v1/orders", mapOf("skuIds" to listOf(redMedium, blueMedium)))
+        val orderId = (placed.map["orderId"] as Number).toLong()
         pay(orderId = orderId, userId = 1).code shouldBe "PAID"
 
         @Suppress("UNCHECKED_CAST")
@@ -163,13 +164,13 @@ class CartControllerApiTest : OrderIntegrationTest() {
             ChangeSkuCommand(productId = created.productId, skuId = suspended, status = SkuStatus.SUSPENDED),
         )
 
-        user.post("/api/v1/orders").let { response ->
+        user.post("/api/v1/orders", mapOf("skuIds" to listOf(fine, suspended))).let { response ->
             response.status shouldBe 409
             response.map shouldBe mapOf("code" to "SKU_UNAVAILABLE")
         }
         skuStock(fine) shouldBe 5
         user.delete("/api/v1/cart/items/$suspended").status shouldBe 200
         orderDatabase.sql("UPDATE cart_items SET quantity = 301 WHERE user_id = 1").update()
-        user.post("/api/v1/orders").map["code"] shouldBe "CART_LIMIT_EXCEEDED"
+        user.post("/api/v1/orders", mapOf("skuIds" to listOf(fine))).map["code"] shouldBe "CART_LIMIT_EXCEEDED"
     }
 }

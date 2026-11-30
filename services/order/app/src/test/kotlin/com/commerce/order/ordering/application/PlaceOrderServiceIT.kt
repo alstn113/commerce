@@ -67,7 +67,7 @@ class PlaceOrderServiceIT : OrderIntegrationTest() {
             price = 12_000,
         )
 
-        val orderId = placeOrderService(PlaceOrderCommand(userId = 1))
+        val orderId = placeWholeCart(1)
 
         getOrderService(OrderQuery(orderId = orderId)).totalAmount shouldBe 24_000L
         getCartService(CartQuery(userId = 1)).single().quantity shouldBe 2
@@ -91,7 +91,7 @@ class PlaceOrderServiceIT : OrderIntegrationTest() {
             ),
         )
         shouldThrow<CartEmptyException> {
-            placeOrderService(PlaceOrderCommand(userId = 1))
+            placeWholeCart(1)
         }
     }
 
@@ -112,7 +112,7 @@ class PlaceOrderServiceIT : OrderIntegrationTest() {
         val results = (1L..10L).map { userId ->
             pool.submit<String> {
                 start.await()
-                runCatching { placeOrderService(PlaceOrderCommand(userId = userId)) }.fold(
+                runCatching { placeWholeCart(userId) }.fold(
                     onSuccess = { "OK" },
                     onFailure = { exception -> errorTypeOf(exception as BaseException).code },
                 )
@@ -143,7 +143,7 @@ class PlaceOrderServiceIT : OrderIntegrationTest() {
             ),
         )
         shouldThrow<OutOfStockException> {
-            placeOrderService(PlaceOrderCommand(userId = 1))
+            placeWholeCart(1)
         }
         stock(inStockProductId) shouldBe 5
     }
@@ -166,7 +166,7 @@ class PlaceOrderServiceIT : OrderIntegrationTest() {
                 quantity = 1,
             ),
         )
-        val paidOrderId = placeOrderService(PlaceOrderCommand(userId = 1))
+        val paidOrderId = placeWholeCart(1)
         addCartItemService(
             AddCartItemCommand(
                 userId = 1,
@@ -180,7 +180,7 @@ class PlaceOrderServiceIT : OrderIntegrationTest() {
         ).code shouldBe "PAID"
         cartQuantities() shouldBe listOf(firstProductId to 1)
 
-        val expiredOrderId = placeOrderService(PlaceOrderCommand(userId = 1))
+        val expiredOrderId = placeWholeCart(1)
         TestClock.advance(Duration.ofMinutes(16))
         expireUnpaidOrdersService()
         orderStatus(expiredOrderId) shouldBe "EXPIRED"
@@ -197,12 +197,75 @@ class PlaceOrderServiceIT : OrderIntegrationTest() {
                 quantity = 2,
             ),
         )
-        val first = placeOrderService(PlaceOrderCommand(userId = 1))
+        val first = placeWholeCart(1)
         stock(productId) shouldBe 1
-        val second = placeOrderService(PlaceOrderCommand(userId = 1))
+        val second = placeWholeCart(1)
         orderStatus(first) shouldBe "EXPIRED"
         orderStatus(second) shouldBe "PENDING"
         stock(productId) shouldBe 1
+    }
+
+    @Test
+    fun `고른 줄만 재고를 잡고 금액에 넣으며 고르지 않은 줄은 장바구니에 그대로 둔다`() {
+        val red = skuOf(product(10_000, stock = 5))
+        val blue = skuOf(product(3_000, stock = 5))
+        addToCart(red, 2)
+        addToCart(blue, 4)
+
+        val orderId = placeOrderService(PlaceOrderCommand(userId = 1, skuIds = setOf(red)))
+
+        val order = getOrderService(OrderQuery(orderId = orderId))
+        order.items.map { item -> item.skuId to item.quantity } shouldBe listOf(red to 2)
+        order.totalAmount shouldBe 20_000L
+        skuStock(red) shouldBe 3
+        skuStock(blue) shouldBe 5
+        getCartService(CartQuery(userId = 1))
+            .map { line -> line.skuId to line.quantity }
+            .shouldContainExactlyInAnyOrder(red to 2, blue to 4)
+    }
+
+    @Test
+    fun `고르지 않은 줄이 판매 중지여도 고른 줄은 주문되고 고른 줄이 판매 중지이면 거절된다`() {
+        val created = productWithSkus(
+            skus = listOf(
+                NewSku(price = 1_000, stock = 5, firstOptionValue = "정상"),
+                NewSku(price = 1_000, stock = 5, firstOptionValue = "중지"),
+            ),
+            optionNames = listOf("옵션"),
+        )
+        val (fine, suspended) = created.skuIds
+        addToCart(fine, 1)
+        addToCart(suspended, 1)
+        changeSkuService(
+            ChangeSkuCommand(productId = created.productId, skuId = suspended, status = SkuStatus.SUSPENDED),
+        )
+
+        shouldThrow<SkuUnavailableException> {
+            placeOrderService(PlaceOrderCommand(userId = 1, skuIds = setOf(fine, suspended)))
+        }
+        skuStock(fine) shouldBe 5
+
+        val orderId = placeOrderService(PlaceOrderCommand(userId = 1, skuIds = setOf(fine)))
+
+        getOrderService(OrderQuery(orderId = orderId)).items.map { item -> item.skuId } shouldBe listOf(fine)
+        skuStock(fine) shouldBe 4
+    }
+
+    @Test
+    fun `다른 줄을 골라 다시 주문하면 이전 결제 대기 주문을 대체하고 그 재고를 돌려준다`() {
+        val red = skuOf(product(10_000, stock = 3))
+        val blue = skuOf(product(5_000, stock = 3))
+        addToCart(red, 2)
+        addToCart(blue, 1)
+        val first = placeOrderService(PlaceOrderCommand(userId = 1, skuIds = setOf(red)))
+        skuStock(red) shouldBe 1
+
+        val second = placeOrderService(PlaceOrderCommand(userId = 1, skuIds = setOf(blue)))
+
+        orderStatus(first) shouldBe "EXPIRED"
+        orderStatus(second) shouldBe "PENDING"
+        skuStock(red) shouldBe 3
+        skuStock(blue) shouldBe 2
     }
 
     @Test
@@ -215,13 +278,13 @@ class PlaceOrderServiceIT : OrderIntegrationTest() {
                 quantity = 1,
             ),
         )
-        val first = placeOrderService(PlaceOrderCommand(userId = 1))
+        val first = placeWholeCart(1)
         fakeTossPayments.inject(Fault.TIMEOUT_AFTER_APPROVE)
         pay(
             orderId = first,
             userId = 1,
         ).code shouldBe "PAYMENT_UNKNOWN"
-        placeOrderService(PlaceOrderCommand(userId = 1))
+        placeWholeCart(1)
         orderStatus(first) shouldBe "PAYING"
     }
 
@@ -235,7 +298,7 @@ class PlaceOrderServiceIT : OrderIntegrationTest() {
                 quantity = 2,
             ),
         )
-        concurrently(5) { placeOrderService(PlaceOrderCommand(userId = 1)) }
+        concurrently(5) { placeWholeCart(1) }
         orderDatabase
             .sql("SELECT COUNT(*) FROM orders WHERE user_id = 1 AND status = 'PENDING'")
             .query(Int::class.java)
@@ -258,7 +321,7 @@ class PlaceOrderServiceIT : OrderIntegrationTest() {
                         quantity = 1,
                     ),
                 )
-                placeOrderService(PlaceOrderCommand(userId = reorderingUserId))
+                placeWholeCart(reorderingUserId)
                 orderDatabase.sql("DELETE FROM cart_items WHERE user_id = ?").param(reorderingUserId).update()
                 addCartItemService(
                     AddCartItemCommand(
@@ -289,7 +352,7 @@ class PlaceOrderServiceIT : OrderIntegrationTest() {
                     pool.submit<String?> {
                         start.await()
                         runCatching {
-                            placeOrderService(PlaceOrderCommand(userId = userId))
+                            placeWholeCart(userId)
                         }.exceptionOrNull()?.toString()
                     }
                 }
@@ -330,7 +393,7 @@ class PlaceOrderServiceIT : OrderIntegrationTest() {
             }
         }
         locked.await()
-        val placing = pool.submit<Long> { placeOrderService(PlaceOrderCommand(userId = 2)) }
+        val placing = pool.submit<Long> { placeWholeCart(2) }
         eventually(10_000) { (placing.isDone || lockWaiters("orders") > 0) shouldBe true }
         proceed.countDown()
 
@@ -365,7 +428,7 @@ class PlaceOrderServiceIT : OrderIntegrationTest() {
             }
         }
         locked.await()
-        val placing = pool.submit<Long> { placeOrderService(PlaceOrderCommand(userId = 1)) }
+        val placing = pool.submit<Long> { placeWholeCart(1) }
         val placedOrderId = try {
             eventually(10_000) { (placing.isDone || lockWaiters("orders") > 0) shouldBe true }
             proceed.countDown()
@@ -400,7 +463,7 @@ class PlaceOrderServiceIT : OrderIntegrationTest() {
             ),
         )
 
-        shouldThrow<SkuUnavailableException> { placeOrderService(PlaceOrderCommand(userId = 1)) }
+        shouldThrow<SkuUnavailableException> { placeWholeCart(1) }
 
         stock(productId) shouldBe 5
     }
@@ -422,7 +485,7 @@ class PlaceOrderServiceIT : OrderIntegrationTest() {
             ),
         )
 
-        shouldThrow<SkuUnavailableException> { placeOrderService(PlaceOrderCommand(userId = 1)) }
+        shouldThrow<SkuUnavailableException> { placeWholeCart(1) }
     }
 
     @Test
@@ -487,7 +550,7 @@ class PlaceOrderServiceIT : OrderIntegrationTest() {
             }
         }
         changing.await()
-        val placing = pool.submit<Long> { placeOrderService(PlaceOrderCommand(userId = 1)) }
+        val placing = pool.submit<Long> { placeWholeCart(1) }
         eventually(10_000) { (lockWaiters("skus") > 0) shouldBe true }
         commit.countDown()
 
@@ -523,7 +586,7 @@ class PlaceOrderServiceIT : OrderIntegrationTest() {
             }
         }
         changing.await()
-        val placing = pool.submit<Long> { placeOrderService(PlaceOrderCommand(userId = 1)) }
+        val placing = pool.submit<Long> { placeWholeCart(1) }
         val orderId = try {
             eventually(10_000) { (lockWaiters("skus") > 0) shouldBe true }
             commit.countDown()
@@ -588,7 +651,7 @@ class PlaceOrderServiceIT : OrderIntegrationTest() {
             }
         }
         suspending.await()
-        val placing = pool.submit<Long> { placeOrderService(PlaceOrderCommand(userId = 1)) }
+        val placing = pool.submit<Long> { placeWholeCart(1) }
         val placingFailure = try {
             eventually(10_000) { (lockWaiters("skus") > 0) shouldBe true }
             commit.countDown()
@@ -623,16 +686,16 @@ class PlaceOrderServiceIT : OrderIntegrationTest() {
             ChangeSkuCommand(productId = created.productId, skuId = suspended, status = SkuStatus.SUSPENDED),
         )
 
-        shouldThrow<SkuUnavailableException> { placeOrderService(PlaceOrderCommand(userId = 1)) }
+        shouldThrow<SkuUnavailableException> { placeWholeCart(1) }
 
         skuStock(fine) shouldBe 5
         skuStock(suspended) shouldBe 5
         orderDatabase.sql("SELECT COUNT(*) FROM orders").query(Int::class.java).single() shouldBe 0
         orderDatabase.sql("DELETE FROM cart_items WHERE user_id = 1 AND sku_id = ?").param(suspended).update()
         orderDatabase.sql("INSERT INTO cart_items (user_id, sku_id, quantity) VALUES (1, ?, 1)").param(soldOut).update()
-        shouldThrow<OutOfStockException> { placeOrderService(PlaceOrderCommand(userId = 1)) }
+        shouldThrow<OutOfStockException> { placeWholeCart(1) }
         deleteSkuService(DeleteSkuCommand(productId = created.productId, skuId = soldOut))
-        shouldThrow<SkuUnavailableException> { placeOrderService(PlaceOrderCommand(userId = 1)) }
+        shouldThrow<SkuUnavailableException> { placeWholeCart(1) }
         skuStock(fine) shouldBe 5
     }
 
@@ -665,24 +728,34 @@ class PlaceOrderServiceIT : OrderIntegrationTest() {
             } shouldBe true
         }
         cartOnly(skuA to 2)
-        val first = placeOrderService(PlaceOrderCommand(userId = 1))
+        val first = placeWholeCart(1)
         payingThenPending(first, "attempt-1")
         cartOnly(skuB to 3)
-        val second = placeOrderService(PlaceOrderCommand(userId = 1))
+        val second = placeWholeCart(1)
         payingThenPending(second, "attempt-2")
         cartOnly(skuC to 4)
-        val third = placeOrderService(PlaceOrderCommand(userId = 1))
+        val third = placeWholeCart(1)
         returnToPending(first, "attempt-1")
         returnToPending(second, "attempt-2")
         listOf(first, second, third).map { orderId -> orderStatus(orderId) } shouldBe List(3) { "PENDING" }
         listOf(skuA, skuB, skuC).map { skuId -> skuStock(skuId) } shouldBe listOf(8, 7, 6)
         cartOnly(skuA to 1, skuC to 1)
 
-        val fourth = placeOrderService(PlaceOrderCommand(userId = 1))
+        val fourth = placeWholeCart(1)
 
         listOf(first, second, third).map { orderId -> orderStatus(orderId) } shouldBe List(3) { "EXPIRED" }
         orderStatus(fourth) shouldBe "PENDING"
         listOf(skuA, skuB, skuC).map { skuId -> skuStock(skuId) } shouldBe listOf(9, 10, 9)
+    }
+
+    private fun addToCart(skuId: Long, quantity: Int) {
+        addCartItemService(
+            AddCartItemCommand(
+                userId = 1,
+                skuId = skuId,
+                quantity = quantity,
+            ),
+        )
     }
 
     private fun cartQuantities(): List<Pair<Long, Int>> {

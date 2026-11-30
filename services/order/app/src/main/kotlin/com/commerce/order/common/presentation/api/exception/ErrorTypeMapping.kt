@@ -14,6 +14,7 @@ import com.commerce.order.ordering.application.exception.OrderNotFoundException
 import com.commerce.order.ordering.application.exception.OutOfStockException
 import com.commerce.order.ordering.application.exception.ProductSalesBusyException
 import com.commerce.order.ordering.application.exception.ProductSalesTimeoutException
+import com.commerce.order.ordering.application.exception.SelectedItemNotInCartException
 import com.commerce.order.payment.application.exception.AttemptInProgressException
 import com.commerce.order.payment.application.exception.AttemptNotFoundException
 import com.commerce.order.payment.application.exception.OrderExpiredException
@@ -34,6 +35,7 @@ import com.commerce.order.product.application.exception.SkuUnavailableException
 fun errorTypeOf(exception: BaseException): ErrorType {
     when (exception) {
         is CartEmptyException -> return ErrorType.CART_EMPTY
+        is SelectedItemNotInCartException -> return ErrorType.SELECTED_ITEM_NOT_IN_CART
         is OutOfStockException -> return ErrorType.OUT_OF_STOCK
         is OrderNotFoundException -> return ErrorType.ORDER_NOT_FOUND
         is OrderNotPayableException -> return ErrorType.ORDER_NOT_PAYABLE

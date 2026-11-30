@@ -4,7 +4,6 @@ import com.commerce.order.OrderIntegrationTest
 import com.commerce.order.SqlInterceptor
 import com.commerce.order.cart.application.dto.AddCartItemCommand
 import com.commerce.order.ordering.application.OrderRepository
-import com.commerce.order.ordering.application.dto.PlaceOrderCommand
 import com.commerce.order.product.application.dto.ChangeSkuCommand
 import com.commerce.order.product.application.dto.NewSku
 import io.kotest.matchers.shouldBe
@@ -68,7 +67,7 @@ class SkuLockPlanIT : OrderIntegrationTest() {
         skuIds.forEach { skuId -> addCartItemService(AddCartItemCommand(userId = 1, skuId = skuId, quantity = 1)) }
 
         val skuLock = Regex("from skus\\s+force index \\(primary\\)[\\s\\S]*for update", RegexOption.IGNORE_CASE)
-        val orderLockSql = capture(skuLock) { placeOrderService(PlaceOrderCommand(userId = 1)) }
+        val orderLockSql = capture(skuLock) { placeWholeCart(1) }
         val adminLockSql = capture(skuLock) {
             changeSkuService(
                 ChangeSkuCommand(productId = productIdOf(skuIds.first()), skuId = skuIds.first(), price = 2_000),

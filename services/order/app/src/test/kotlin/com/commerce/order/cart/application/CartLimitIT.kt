@@ -8,6 +8,7 @@ import com.commerce.order.cart.application.dto.RemoveCartItemCommand
 import com.commerce.order.cart.application.exception.CartLimitExceededException
 import com.commerce.order.cart.domain.CartLimits
 import com.commerce.order.cart.domain.CartUnavailableReason
+import com.commerce.order.ordering.application.dto.OrderQuery
 import com.commerce.order.ordering.application.dto.PlaceOrderCommand
 import com.commerce.order.product.application.dto.ChangeProductCommand
 import com.commerce.order.product.application.dto.ChangeSkuCommand
@@ -194,7 +195,7 @@ class CartLimitIT : OrderIntegrationTest() {
     }
 
     @Test
-    fun `주문 생성은 잠근 줄 전체를 다시 검사해 한도를 넘은 장바구니를 SKU 잠금 전에 거절한다`() {
+    fun `주문 생성은 잠근 줄 가운데 고른 줄을 다시 검사해 한도를 넘으면 SKU 잠금 전에 거절한다`() {
         val skuIds = manySkus(CartLimits.MAX_LINES + 1, stock = 10)
         skuIds.forEach { skuId ->
             orderDatabase
@@ -203,9 +204,25 @@ class CartLimitIT : OrderIntegrationTest() {
                 .update()
         }
 
-        shouldThrow<CartLimitExceededException> { placeOrderService(PlaceOrderCommand(userId = 1)) }
+        shouldThrow<CartLimitExceededException> { placeWholeCart(1) }
 
         skuIds.forEach { skuId -> skuStock(skuId) shouldBe 10 }
         orderDatabase.sql("SELECT COUNT(*) FROM orders").query(Int::class.java).single() shouldBe 0
+    }
+
+    @Test
+    fun `장바구니 전체가 한도를 넘어도 고른 줄이 한도 안이면 주문하고 나머지는 장바구니에 남는다`() {
+        val skuIds = manySkus(CartLimits.MAX_LINES + 1, stock = 10)
+        skuIds.forEach { skuId ->
+            orderDatabase
+                .sql("INSERT INTO cart_items (user_id, sku_id, quantity) VALUES (1, ?, 1)")
+                .param(skuId)
+                .update()
+        }
+
+        val orderId = placeOrderService(PlaceOrderCommand(userId = 1, skuIds = skuIds.take(2).toSet()))
+
+        getOrderService(OrderQuery(orderId = orderId)).items.map { item -> item.skuId } shouldBe skuIds.take(2)
+        cart().size shouldBe CartLimits.MAX_LINES + 1
     }
 }
