@@ -7,10 +7,10 @@ import com.commerce.coupon.firstcome.presentation.scheduler.FirstComeScheduler
 import com.commerce.coupon.usage.presentation.api.UsageController
 import com.commerce.coupon.usage.presentation.consumer.UsageCommandListener
 import com.commerce.coupon.usage.presentation.scheduler.UsageScheduler
-import com.commerce.system.support.backgroundTypes
-import com.commerce.system.support.causes
-import com.commerce.system.support.controllerTypes
-import com.commerce.system.support.runDefinitionsOnly
+import com.commerce.support.backgroundTypes
+import com.commerce.support.causes
+import com.commerce.support.controllerTypes
+import com.commerce.support.runDefinitionsOnly
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainAll

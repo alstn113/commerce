@@ -1,14 +1,15 @@
 package com.commerce.coupon.usage.presentation
 
+import com.commerce.coupon.CouponIntegrationTest
 import com.commerce.coupon.usage.domain.CommandSequence
-import com.commerce.system.support.AbstractIntegrationTest
-import com.commerce.system.support.Env
-import com.commerce.system.support.MessageSignature
-import com.commerce.system.support.TestClock
-import com.commerce.system.support.TopicReader
+import com.commerce.support.Containers
+import com.commerce.support.Contracts
+import com.commerce.support.InternalService
+import com.commerce.support.KafkaSupport
+import com.commerce.support.MessageSignature
+import com.commerce.support.TestClock
 import io.kotest.matchers.shouldBe
 import org.apache.kafka.clients.admin.AdminClient
-import org.apache.kafka.clients.producer.ProducerRecord
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
@@ -19,7 +20,7 @@ import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicLong
 
-class UsageCommandListenerIT : AbstractIntegrationTest() {
+class UsageCommandListenerIT : CouponIntegrationTest() {
     private val objectMapper = jacksonObjectMapper()
 
     private data class Reserved(val userCouponId: Long, val usageId: String)
@@ -28,7 +29,7 @@ class UsageCommandListenerIT : AbstractIntegrationTest() {
     fun `CONFIRM 명령을 소비하면 쿠폰을 사용 확정하고 DONE 결과를 발행한다`() {
         val orderId = nextOrderId()
         val reserved = reserve(orderId)
-        TopicReader(RESULTS_TOPIC).use { results ->
+        topicReader(RESULTS_TOPIC).use { results ->
             send(orderId, commandOf("CONFIRM", orderId, reserved))
 
             val published = results.valuesOf(orderId.toString(), count = 1)
@@ -44,7 +45,7 @@ class UsageCommandListenerIT : AbstractIntegrationTest() {
     fun `RELEASE 명령을 소비하면 예약을 풀고 DONE 결과를 발행한다`() {
         val orderId = nextOrderId()
         val reserved = reserve(orderId)
-        TopicReader(RESULTS_TOPIC).use { results ->
+        topicReader(RESULTS_TOPIC).use { results ->
             send(orderId, commandOf("RELEASE", orderId, reserved))
 
             val published = results.valuesOf(orderId.toString(), count = 1)
@@ -61,7 +62,7 @@ class UsageCommandListenerIT : AbstractIntegrationTest() {
         val orderId = nextOrderId()
         val reserved = reserve(orderId)
         val command = commandOf("CONFIRM", orderId, reserved)
-        TopicReader(RESULTS_TOPIC).use { results ->
+        topicReader(RESULTS_TOPIC).use { results ->
             send(orderId, command)
             results.valuesOf(orderId.toString(), count = 1)
             val updatedAt = usageUpdatedAt(reserved.usageId)
@@ -83,7 +84,7 @@ class UsageCommandListenerIT : AbstractIntegrationTest() {
         val orderId = nextOrderId()
         val reserved = reserve(orderId)
         val restore = commandOf("RESTORE", orderId, reserved)
-        TopicReader(RESULTS_TOPIC).use { results ->
+        topicReader(RESULTS_TOPIC).use { results ->
             send(orderId, restore)
             val early = results.valuesOf(orderId.toString(), count = 1)
 
@@ -113,7 +114,7 @@ class UsageCommandListenerIT : AbstractIntegrationTest() {
     fun `같은 순번에 다른 본문이 오면 IDEMPOTENCY_MISMATCH를 발행하고 상태를 바꾸지 않는다`() {
         val orderId = nextOrderId()
         val reserved = reserve(orderId)
-        TopicReader(RESULTS_TOPIC).use { results ->
+        topicReader(RESULTS_TOPIC).use { results ->
             send(orderId, commandOf("CONFIRM", orderId, reserved))
             results.valuesOf(orderId.toString(), count = 1)
 
@@ -132,7 +133,7 @@ class UsageCommandListenerIT : AbstractIntegrationTest() {
     fun `예약과 다른 금액의 CONFIRM은 AMOUNT_MISMATCH를 발행하고 쿠폰을 쓰지 않는다`() {
         val orderId = nextOrderId()
         val reserved = reserve(orderId)
-        TopicReader(RESULTS_TOPIC).use { results ->
+        topicReader(RESULTS_TOPIC).use { results ->
             send(orderId, confirmOf(orderId, reserved, discountAmount = 2999))
 
             val published = results.valuesOf(orderId.toString(), count = 1)
@@ -148,7 +149,7 @@ class UsageCommandListenerIT : AbstractIntegrationTest() {
     fun `판매자 책임 취소가 쿠폰 만료 뒤면 보상 쿠폰을 발급하고 COMPENSATED 결과에 쿠폰 id와 만료를 싣는다`() {
         val orderId = nextOrderId()
         val reserved = reserve(orderId)
-        TopicReader(RESULTS_TOPIC).use { results ->
+        topicReader(RESULTS_TOPIC).use { results ->
             send(orderId, commandOf("CONFIRM", orderId, reserved))
             results.valuesOf(orderId.toString(), count = 1)
 
@@ -169,8 +170,8 @@ class UsageCommandListenerIT : AbstractIntegrationTest() {
     fun `읽을 수 없는 명령은 재시도 없이 DLT로 가고 결과와 상태 변경이 없으며 뒤의 명령은 처리한다`(body: String) {
         val orderId = nextOrderId()
         val reserved = reserve(orderId)
-        TopicReader(DEAD_LETTER_TOPIC).use { deadLetters ->
-            TopicReader(RESULTS_TOPIC).use { results ->
+        topicReader(DEAD_LETTER_TOPIC).use { deadLetters ->
+            topicReader(RESULTS_TOPIC).use { results ->
                 send(orderId, body)
 
                 deadLetters.valuesOf(orderId.toString(), count = 1) shouldBe listOf(body)
@@ -224,7 +225,7 @@ class UsageCommandListenerIT : AbstractIntegrationTest() {
     fun `결과 메시지는 토픽과 키와 본문에 대한 서명 헤더를 싣는다`() {
         val orderId = nextOrderId()
         val reserved = reserve(orderId)
-        TopicReader(RESULTS_TOPIC).use { results ->
+        topicReader(RESULTS_TOPIC).use { results ->
             send(orderId, commandOf("CONFIRM", orderId, reserved))
 
             val record = results.recordsOf(orderId.toString(), count = 1).single()
@@ -232,7 +233,7 @@ class UsageCommandListenerIT : AbstractIntegrationTest() {
             val signature = checkNotNull(record.headers().lastHeader(MessageSignature.HEADER)).value()
             String(signature, Charsets.UTF_8) shouldBe
                 MessageSignature.of(
-                    secret = Env.internalServiceToken,
+                    secret = InternalService.TOKEN,
                     topic = RESULTS_TOPIC,
                     key = record.key(),
                     value = record.value(),
@@ -244,15 +245,15 @@ class UsageCommandListenerIT : AbstractIntegrationTest() {
     fun `쿠폰 DB가 잠깐 안 되면 결과 없이 재시도하고 복구되면 처리해 발행한다`() {
         val orderId = nextOrderId()
         val reserved = reserve(orderId)
-        TopicReader(RESULTS_TOPIC).use { results ->
-            TopicReader(DEAD_LETTER_TOPIC).use { deadLetters ->
-                Env.couponDatabase.sql("RENAME TABLE coupon_usages TO coupon_usages_down").update()
+        topicReader(RESULTS_TOPIC).use { results ->
+            topicReader(DEAD_LETTER_TOPIC).use { deadLetters ->
+                couponDatabase.sql("RENAME TABLE coupon_usages TO coupon_usages_down").update()
                 try {
                     send(orderId, commandOf("CONFIRM", orderId, reserved))
 
                     results.valuesWithin(orderId.toString(), Duration.ofSeconds(3)) shouldBe emptyList()
                 } finally {
-                    Env.couponDatabase.sql("RENAME TABLE coupon_usages_down TO coupon_usages").update()
+                    couponDatabase.sql("RENAME TABLE coupon_usages_down TO coupon_usages").update()
                 }
 
                 val published = results.valuesOf(orderId.toString(), count = 1)
@@ -267,7 +268,7 @@ class UsageCommandListenerIT : AbstractIntegrationTest() {
 
     @Test
     fun `쿠폰은 명령 토픽과 결과 토픽과 명령 DLT를 파티션 3개로 선언한다`() {
-        AdminClient.create(mapOf<String, Any>("bootstrap.servers" to Env.kafka.bootstrapServers)).use { admin ->
+        AdminClient.create(mapOf<String, Any>("bootstrap.servers" to Containers.kafka.bootstrapServers)).use { admin ->
             val partitionCounts =
                 admin
                     .describeTopics(listOf(COMMANDS_TOPIC, RESULTS_TOPIC, DEAD_LETTER_TOPIC))
@@ -296,14 +297,11 @@ class UsageCommandListenerIT : AbstractIntegrationTest() {
     }
 
     private fun send(orderId: Long, body: String, signature: String? = signatureOf(orderId, body)) {
-        val record = ProducerRecord(COMMANDS_TOPIC, orderId.toString(), body)
-        if (signature != null) {
-            record.headers().add(MessageSignature.HEADER, signature.toByteArray(Charsets.UTF_8))
-        }
-        rawProducer().use { producer -> producer.send(record).get() }
+        val headers = if (signature == null) emptyMap() else mapOf(MessageSignature.HEADER to signature)
+        KafkaSupport.send(topic = COMMANDS_TOPIC, key = orderId.toString(), value = body, headers = headers)
     }
 
-    private fun signatureOf(orderId: Long, body: String, secret: String = Env.internalServiceToken): String {
+    private fun signatureOf(orderId: Long, body: String, secret: String = InternalService.TOKEN): String {
         return MessageSignature.of(secret = secret, topic = COMMANDS_TOPIC, key = orderId.toString(), value = body)
     }
 
@@ -313,8 +311,8 @@ class UsageCommandListenerIT : AbstractIntegrationTest() {
         body: String,
         signature: String?,
     ) {
-        TopicReader(DEAD_LETTER_TOPIC).use { deadLetters ->
-            TopicReader(RESULTS_TOPIC).use { results ->
+        topicReader(DEAD_LETTER_TOPIC).use { deadLetters ->
+            topicReader(RESULTS_TOPIC).use { results ->
                 send(orderId, body, signature)
 
                 deadLetters.valuesOf(orderId.toString(), count = 1) shouldBe listOf(body)
@@ -352,14 +350,14 @@ class UsageCommandListenerIT : AbstractIntegrationTest() {
     }
 
     private fun fixtureOf(path: String, orderId: Long, reserved: Reserved): String {
-        return checkNotNull(javaClass.getResource("/contracts/$path.json"))
-            .readText()
+        return Contracts
+            .fixture("$path.json")
             .replace("\"orderId\":$FIXTURE_ORDER_ID", "\"orderId\":$orderId")
             .replace(FIXTURE_USAGE_ID, reserved.usageId)
     }
 
     private fun usageUpdatedAt(usageId: String): Instant {
-        return Env.couponDatabase
+        return couponDatabase
             .sql("SELECT updated_at FROM coupon_usages WHERE usage_id = ?")
             .param(usageId)
             .query { resultSet, _ -> resultSet.getTimestamp(1).toInstant() }
@@ -367,7 +365,7 @@ class UsageCommandListenerIT : AbstractIntegrationTest() {
     }
 
     private fun commandLogCount(usageId: String, sequence: Int): Int {
-        return Env.couponDatabase
+        return couponDatabase
             .sql("SELECT COUNT(*) FROM coupon_usage_commands WHERE usage_id = ? AND sequence = ?")
             .params(usageId, sequence)
             .query(Int::class.java)
@@ -375,7 +373,7 @@ class UsageCommandListenerIT : AbstractIntegrationTest() {
     }
 
     private fun compensationCouponId(usageId: String): Long {
-        return Env.couponDatabase
+        return couponDatabase
             .sql("SELECT id FROM user_coupons WHERE source_usage_id = ?")
             .param(usageId)
             .query(Long::class.java)

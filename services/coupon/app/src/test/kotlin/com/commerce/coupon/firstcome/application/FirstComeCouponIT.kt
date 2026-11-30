@@ -1,20 +1,22 @@
 package com.commerce.coupon.firstcome.application
 
+import com.commerce.coupon.CouponIntegrationTest
 import com.commerce.coupon.firstcome.application.dto.FirstComeResult
 import com.commerce.coupon.firstcome.domain.FirstComeEntryStatus
-import com.commerce.system.support.AbstractIntegrationTest
-import com.commerce.system.support.Env
-import com.commerce.system.support.Http
-import com.commerce.system.support.HttpResult
-import com.commerce.system.support.TestClock
-import com.commerce.system.support.valkeyCli
+import com.commerce.support.Containers
+import com.commerce.support.Http
+import com.commerce.support.HttpResult
+import com.commerce.support.TestClock
+import com.commerce.support.concurrently
+import com.commerce.support.eventually
+import com.commerce.support.valkeyCli
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import java.sql.Timestamp
 import java.time.Duration
 
-class FirstComeCouponIT : AbstractIntegrationTest() {
+class FirstComeCouponIT : CouponIntegrationTest() {
     private fun apiAs(userId: Long): Http {
         return couponApi.asUser(userId)
     }
@@ -28,7 +30,7 @@ class FirstComeCouponIT : AbstractIntegrationTest() {
     }
 
     private fun issuedCount(templateId: Long): Int {
-        return Env.couponDatabase
+        return couponDatabase
             .sql("SELECT COUNT(*) FROM user_coupons WHERE template_id = ?")
             .param(templateId)
             .query(Int::class.java)
@@ -36,7 +38,7 @@ class FirstComeCouponIT : AbstractIntegrationTest() {
     }
 
     private fun statsCount(templateId: Long): Int {
-        return Env.couponDatabase
+        return couponDatabase
             .sql("SELECT issue_count FROM coupon_template_stats WHERE template_id = ?")
             .param(templateId)
             .query(Int::class.java)
@@ -44,7 +46,7 @@ class FirstComeCouponIT : AbstractIntegrationTest() {
     }
 
     private fun republishFirstComeService(): RepublishFirstComeService {
-        return Env.couponApp.getBean(RepublishFirstComeService::class.java)
+        return applicationContext.getBean(RepublishFirstComeService::class.java)
     }
 
     private fun recover(templateId: Long) {
@@ -56,7 +58,7 @@ class FirstComeCouponIT : AbstractIntegrationTest() {
     }
 
     private fun redisCli(vararg arguments: String) {
-        Env.redis.valkeyCli(*arguments)
+        Containers.valkey.valkeyCli(*arguments)
     }
 
     @Test
@@ -122,7 +124,7 @@ class FirstComeCouponIT : AbstractIntegrationTest() {
     fun `접수됐는데 큐에 못 들어간 응모는 재발행 배치가 DB 접수 기록에서 다시 보내 발급한다`() {
         val templateId = template(maxIssue = 5, firstCome = true)
         val acceptedAt = Timestamp.from(TestClock.instant().minusSeconds(120))
-        Env.couponDatabase
+        couponDatabase
             .sql(
                 """
                 INSERT INTO first_come_entries(template_id, user_id, status, accepted_at, next_attempt_at)
@@ -149,7 +151,7 @@ class FirstComeCouponIT : AbstractIntegrationTest() {
 
     @Test
     fun `한 번 발급된 결과는 늦게 온 중복 처리가 거절로 덮지 않는다`() {
-        val firstComeEntryRepository = Env.couponApp.getBean(FirstComeEntryRepository::class.java)
+        val firstComeEntryRepository = applicationContext.getBean(FirstComeEntryRepository::class.java)
         val now = TestClock.instant()
         firstComeEntryRepository.decide(
             templateId = 1,
@@ -172,7 +174,7 @@ class FirstComeCouponIT : AbstractIntegrationTest() {
     @Test
     fun `남의 명의로는 응모할 수 없다(토큰이 없으면 본문에 사용자를 넣어도 401)`() {
         val templateId = template(maxIssue = 5, firstCome = true)
-        val anonymous = Http { Env.couponUrl }.withHeader("X-User-Id", "1")
+        val anonymous = Http { couponUrl }.withHeader("X-User-Id", "1")
         val response = anonymous.post("/api/v1/coupon-templates/$templateId/entries", mapOf("userId" to 1))
         response.status shouldBe 401
         response.map["code"] shouldBe "UNAUTHORIZED"
@@ -219,7 +221,7 @@ class FirstComeCouponIT : AbstractIntegrationTest() {
         enter(templateId, 1).status shouldBe 202
 
         fun expireTimeOf(key: String): Long {
-            return Env.redis
+            return Containers.valkey
                 .valkeyCli("PEXPIRETIME", key)
                 .trim()
                 .toLong()

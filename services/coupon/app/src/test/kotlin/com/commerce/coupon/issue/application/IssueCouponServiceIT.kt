@@ -1,7 +1,10 @@
 package com.commerce.coupon.issue.application
 
-import com.commerce.system.support.AbstractIntegrationTest
-import com.commerce.system.support.Env
+import com.commerce.coupon.CouponIntegrationTest
+import com.commerce.support.Containers
+import com.commerce.support.concurrently
+import com.commerce.support.consistently
+import com.commerce.support.eventually
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
@@ -11,7 +14,7 @@ import java.sql.DriverManager
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 
-class IssueCouponServiceIT : AbstractIntegrationTest() {
+class IssueCouponServiceIT : CouponIntegrationTest() {
     private fun lockStatsRow(connection: Connection, templateId: Long) {
         connection.autoCommit = false
         connection
@@ -21,7 +24,11 @@ class IssueCouponServiceIT : AbstractIntegrationTest() {
     }
 
     private fun openCouponDbConnection(): Connection {
-        return DriverManager.getConnection(Env.url("coupon_db"), "root", "root")
+        return DriverManager.getConnection(
+            Containers.mysql.jdbcUrl,
+            Containers.mysql.username,
+            Containers.mysql.password,
+        )
     }
 
     @Test
@@ -37,7 +44,7 @@ class IssueCouponServiceIT : AbstractIntegrationTest() {
                 }
             }
         codes shouldContainExactlyInAnyOrder listOf("OK") + List(9) { "SOLD_OUT" }
-        Env.couponDatabase.sql("SELECT COUNT(*) FROM user_coupons").query(Int::class.java).single() shouldBe 1
+        couponDatabase.sql("SELECT COUNT(*) FROM user_coupons").query(Int::class.java).single() shouldBe 1
     }
 
     @Test

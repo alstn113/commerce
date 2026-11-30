@@ -17,6 +17,14 @@ class Http(
         .build()
     private val objectMapper = jacksonObjectMapper()
 
+    fun asUser(userId: Long): Http {
+        return withToken(TestJwt.token(userId))
+    }
+
+    fun asAdmin(): Http {
+        return withToken(TestJwt.admin())
+    }
+
     fun withToken(accessToken: String): Http {
         return Http(
             accessToken = accessToken,

@@ -22,15 +22,20 @@ object KafkaSupport {
         }
     }
 
-    fun send(topic: String, key: String, value: String) {
+    fun send(
+        topic: String,
+        key: String,
+        value: String,
+        headers: Map<String, String> = emptyMap(),
+    ) {
         val config = mapOf(
             "bootstrap.servers" to Containers.kafka.bootstrapServers,
             "key.serializer" to StringSerializer::class.java,
             "value.serializer" to StringSerializer::class.java,
         )
-        KafkaProducer<String, String>(config).use { producer ->
-            producer.send(ProducerRecord(topic, key, value)).get()
-        }
+        val record = ProducerRecord(topic, key, value)
+        headers.forEach { (name, headerValue) -> record.headers().add(name, headerValue.toByteArray(Charsets.UTF_8)) }
+        KafkaProducer<String, String>(config).use { producer -> producer.send(record).get() }
     }
 
     fun consumerLag(groupId: String, topic: String): Long {

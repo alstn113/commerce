@@ -15,6 +15,8 @@ object Images {
 
     val kafka = imageOf("KAFKA_IMAGE")
 
+    val valkey = imageOf("VALKEY_IMAGE")
+
     private fun imageOf(key: String): String {
         return checkNotNull(properties.getProperty(key)) { "tests/images.properties에 $key 가 없습니다" }
     }

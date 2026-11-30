@@ -37,12 +37,11 @@ class AccessTokenClaimsApiTest : AbstractApiTest() {
     private fun protectedEndpoints(): Map<String, Pair<Http, String>> {
         return mapOf(
             "order" to (orderApi to "/api/v1/cart"),
-            "coupon" to (couponApi to "/api/v1/users/me/coupons"),
         )
     }
 
     @Test
-    fun `주문·쿠폰 서비스 모두 만료·sub 없음·음수·문자·0인 sub·exp 없음·다른 발급자 토큰을 401로 거절한다`() {
+    fun `주문 서비스는 만료·sub 없음·음수·문자·0인 sub·exp 없음·다른 발급자 토큰을 401로 거절한다`() {
         val rejected = mapOf(
             "만료" to claims(
                 issuedAt = Instant.now().minus(Duration.ofHours(1)),
@@ -69,7 +68,7 @@ class AccessTokenClaimsApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `같은 방식으로 만든 올바른 토큰은 주문·쿠폰 서비스가 모두 받는다`() {
+    fun `같은 방식으로 만든 올바른 토큰은 주문 서비스가 받는다`() {
         protectedEndpoints().forEach { (service, endpoint) ->
             val (http, path) = endpoint
             withClue(service) {

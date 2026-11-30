@@ -1,12 +1,13 @@
 package com.commerce.coupon.firstcome.application
 
+import com.commerce.coupon.CouponIntegrationTest
 import com.commerce.coupon.config.FixedWindowLimiter
-import com.commerce.system.support.AbstractIntegrationTest
-import com.commerce.system.support.Env
-import com.commerce.system.support.Http
-import com.commerce.system.support.HttpResult
-import com.commerce.system.support.TestClock
-import com.commerce.system.support.valkeyCli
+import com.commerce.support.Containers
+import com.commerce.support.Http
+import com.commerce.support.HttpResult
+import com.commerce.support.TestClock
+import com.commerce.support.eventually
+import com.commerce.support.valkeyCli
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import java.time.Duration
@@ -15,7 +16,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
-class WaitingRoomIT : AbstractIntegrationTest() {
+class WaitingRoomIT : CouponIntegrationTest() {
     private fun apiAs(userId: Long): Http {
         return couponApi.asUser(userId)
     }
@@ -33,7 +34,7 @@ class WaitingRoomIT : AbstractIntegrationTest() {
     }
 
     private fun admit(): Int {
-        return Env.couponApp.getBean(AdmitWaitingRoomService::class.java).invoke()
+        return applicationContext.getBean(AdmitWaitingRoomService::class.java).invoke()
     }
 
     private fun passAdmitLockOfThisSecond(templateId: Long) {
@@ -41,11 +42,11 @@ class WaitingRoomIT : AbstractIntegrationTest() {
     }
 
     private fun redisCli(vararg arguments: String): String {
-        return Env.redis.valkeyCli(*arguments)
+        return Containers.valkey.valkeyCli(*arguments)
     }
 
     private fun recoverTwice() {
-        val republishFirstComeService = Env.couponApp.getBean(RepublishFirstComeService::class.java)
+        val republishFirstComeService = applicationContext.getBean(RepublishFirstComeService::class.java)
         republishFirstComeService()
         TestClock.advance(Duration.ofSeconds(31))
         republishFirstComeService()

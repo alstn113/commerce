@@ -1,12 +1,12 @@
 package com.commerce.coupon.presentation
 
+import com.commerce.coupon.CouponIntegrationTest
 import com.commerce.coupon.config.InternalServiceAuthorizationManager.Companion.INTERNAL_SERVICE_TOKEN_HEADER
-import com.commerce.system.support.AbstractApiTest
-import com.commerce.system.support.Env
+import com.commerce.support.InternalService
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 
-class CouponControllerApiTest : AbstractApiTest() {
+class CouponControllerApiTest : CouponIntegrationTest() {
     @Test
     fun `토큰 없이 내 쿠폰을 보거나 발급받으면 401과 UNAUTHORIZED를 준다`() {
         val templateId = template()
@@ -72,7 +72,7 @@ class CouponControllerApiTest : AbstractApiTest() {
         missing.status shouldBe 401
         missing.map["code"] shouldBe "UNAUTHORIZED"
         couponApi.withHeader(INTERNAL_SERVICE_TOKEN_HEADER, "wrong-token").get(path).status shouldBe 401
-        val passed = couponApi.withHeader(INTERNAL_SERVICE_TOKEN_HEADER, Env.internalServiceToken).get(path)
+        val passed = couponApi.withHeader(INTERNAL_SERVICE_TOKEN_HEADER, InternalService.TOKEN).get(path)
         passed.status shouldBe 404
         passed.map["code"] shouldBe "USAGE_NOT_FOUND"
     }

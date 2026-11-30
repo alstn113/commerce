@@ -1,19 +1,19 @@
 package com.commerce.coupon.firstcome.application
 
+import com.commerce.coupon.CouponIntegrationTest
 import com.commerce.coupon.common.application.TemplateRepository
 import com.commerce.coupon.common.application.dto.FirstComeEvent
-import com.commerce.system.support.AbstractIntegrationTest
-import com.commerce.system.support.Env
-import com.commerce.system.support.TestClock
+import com.commerce.support.Containers
+import com.commerce.support.TestClock
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import java.time.Duration
 import java.time.Instant
 
-class FirstComeEventEndIT : AbstractIntegrationTest() {
+class FirstComeEventEndIT : CouponIntegrationTest() {
     private fun openEvents(now: Instant): List<FirstComeEvent> {
-        return Env.couponApp.getBean(TemplateRepository::class.java).openFirstComeEvents(now)
+        return applicationContext.getBean(TemplateRepository::class.java).openFirstComeEvents(now)
     }
 
     @Test

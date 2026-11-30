@@ -1,30 +1,43 @@
 package com.commerce.coupon.firstcome.infra
 
 import com.commerce.coupon.firstcome.infra.metrics.BacklogAgeMeterBinder
-import com.commerce.system.support.AbstractIntegrationTest
-import com.commerce.system.support.Env
-import com.commerce.system.support.FlakyDataSource
-import com.commerce.system.support.LogCapture
-import com.commerce.system.support.TestClock
+import com.commerce.support.Containers
+import com.commerce.support.DataCleaner
+import com.commerce.support.FlakyDataSource
+import com.commerce.support.LogCapture
+import com.commerce.support.TestClock
+import com.commerce.support.eventually
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
+import org.flywaydb.core.Flyway
+import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.jdbc.datasource.DriverManagerDataSource
 import java.time.Duration
 import java.time.LocalDateTime
 import java.time.ZoneOffset
 import kotlin.concurrent.thread
 
-class BacklogAgeMeterBinderIT : AbstractIntegrationTest() {
+class BacklogAgeMeterBinderIT {
+    private lateinit var couponDatabase: JdbcClient
     private lateinit var flakyDataSource: FlakyDataSource
     private lateinit var binder: BacklogAgeMeterBinder
     private lateinit var registry: SimpleMeterRegistry
 
     @BeforeEach
     fun bind() {
-        flakyDataSource = FlakyDataSource(DriverManagerDataSource(Env.url("coupon_db"), "root", "root"))
+        val dataSource = DriverManagerDataSource(
+            Containers.mysql.jdbcUrl,
+            Containers.mysql.username,
+            Containers.mysql.password,
+        )
+        couponDatabase = JdbcClient.create(dataSource)
+        DataCleaner.clean(couponDatabase)
+        TestClock.reset()
+        flakyDataSource = FlakyDataSource(dataSource)
         binder = BacklogAgeMeterBinder(flakyDataSource, TestClock)
         registry = SimpleMeterRegistry()
         binder.bindTo(registry)
@@ -152,7 +165,7 @@ class BacklogAgeMeterBinderIT : AbstractIntegrationTest() {
     }
 
     private fun insertEntry(userId: Long, status: String, acceptedAt: LocalDateTime?) {
-        Env.couponDatabase
+        couponDatabase
             .sql(
                 """
                 INSERT INTO first_come_entries (template_id, user_id, status, accepted_at)
@@ -162,5 +175,18 @@ class BacklogAgeMeterBinderIT : AbstractIntegrationTest() {
             .param("status", status)
             .param("acceptedAt", acceptedAt)
             .update()
+    }
+
+    companion object {
+        @JvmStatic
+        @BeforeAll
+        fun migrate() {
+            Flyway
+                .configure()
+                .dataSource(Containers.mysql.jdbcUrl, Containers.mysql.username, Containers.mysql.password)
+                .locations("classpath:db/coupon")
+                .load()
+                .migrate()
+        }
     }
 }
