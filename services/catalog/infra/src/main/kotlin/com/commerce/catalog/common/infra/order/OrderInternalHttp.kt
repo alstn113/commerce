@@ -1,11 +1,12 @@
 package com.commerce.catalog.common.infra.order
 
-import org.springframework.http.client.SimpleClientHttpRequestFactory
+import org.springframework.http.client.JdkClientHttpRequestFactory
 import org.springframework.web.client.ResourceAccessException
 import org.springframework.web.client.RestClient
 import org.springframework.web.client.RestClientException
 import org.springframework.web.util.UriBuilder
 import java.net.URI
+import java.net.http.HttpClient
 import java.time.Duration
 
 class OrderInternalHttp(
@@ -20,10 +21,13 @@ class OrderInternalHttp(
         .baseUrl(baseUrl)
         .defaultHeader(INTERNAL_SERVICE_TOKEN_HEADER, serviceToken)
         .requestFactory(
-            SimpleClientHttpRequestFactory().apply {
-                setConnectTimeout(connectTimeout)
-                setReadTimeout(readTimeout)
-            },
+            JdkClientHttpRequestFactory(
+                HttpClient
+                    .newBuilder()
+                    .version(HttpClient.Version.HTTP_1_1)
+                    .connectTimeout(connectTimeout)
+                    .build(),
+            ).apply { setReadTimeout(readTimeout) },
         ).build()
 
     fun <T : Any> get(type: Class<T>, uri: (UriBuilder) -> URI): T {

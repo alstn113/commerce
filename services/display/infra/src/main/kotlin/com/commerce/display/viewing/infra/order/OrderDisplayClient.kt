@@ -2,12 +2,14 @@ package com.commerce.display.viewing.infra.order
 
 import com.commerce.display.viewing.infra.order.config.OrderDisplayProperties
 import com.commerce.display.viewing.infra.order.dto.OrderDisplayProductsResponse
-import org.springframework.http.client.SimpleClientHttpRequestFactory
+import org.springframework.http.client.JdkClientHttpRequestFactory
 import org.springframework.stereotype.Component
 import org.springframework.web.client.ResourceAccessException
 import org.springframework.web.client.RestClient
 import org.springframework.web.client.RestClientException
 import java.net.SocketTimeoutException
+import java.net.http.HttpClient
+import java.net.http.HttpTimeoutException
 
 @Component
 class OrderDisplayClient(orderDisplayProperties: OrderDisplayProperties) {
@@ -16,10 +18,13 @@ class OrderDisplayClient(orderDisplayProperties: OrderDisplayProperties) {
         .baseUrl(orderDisplayProperties.baseUrl)
         .defaultHeader(INTERNAL_SERVICE_TOKEN_HEADER, orderDisplayProperties.serviceToken)
         .requestFactory(
-            SimpleClientHttpRequestFactory().apply {
-                setConnectTimeout(orderDisplayProperties.connectTimeout)
-                setReadTimeout(orderDisplayProperties.readTimeout)
-            },
+            JdkClientHttpRequestFactory(
+                HttpClient
+                    .newBuilder()
+                    .version(HttpClient.Version.HTTP_1_1)
+                    .connectTimeout(orderDisplayProperties.connectTimeout)
+                    .build(),
+            ).apply { setReadTimeout(orderDisplayProperties.readTimeout) },
         ).build()
 
     fun getProducts(productIds: List<Long>): OrderDisplayProductsResponse {
@@ -64,7 +69,7 @@ class OrderDisplayClient(orderDisplayProperties: OrderDisplayProperties) {
     }
 
     private fun kindOf(exception: ResourceAccessException): OrderLookupKind {
-        return if (exception.cause is SocketTimeoutException) {
+        return if (exception.cause is SocketTimeoutException || exception.cause is HttpTimeoutException) {
             OrderLookupKind.TIMEOUT
         } else {
             OrderLookupKind.ERROR

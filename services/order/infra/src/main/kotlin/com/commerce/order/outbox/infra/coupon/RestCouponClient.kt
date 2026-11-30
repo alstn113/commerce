@@ -3,10 +3,11 @@ package com.commerce.order.outbox.infra.coupon
 import com.commerce.order.outbox.infra.coupon.dto.CouponUsageResponse
 import org.slf4j.LoggerFactory
 import org.springframework.http.ResponseEntity
-import org.springframework.http.client.SimpleClientHttpRequestFactory
+import org.springframework.http.client.JdkClientHttpRequestFactory
 import org.springframework.web.client.ResourceAccessException
 import org.springframework.web.client.RestClient
 import org.springframework.web.client.RestClientException
+import java.net.http.HttpClient
 import java.time.Duration
 
 class RestCouponClient(baseUrl: String, internalServiceToken: String) : CouponClient {
@@ -16,10 +17,13 @@ class RestCouponClient(baseUrl: String, internalServiceToken: String) : CouponCl
         .baseUrl(baseUrl)
         .defaultHeader(INTERNAL_SERVICE_TOKEN_HEADER, internalServiceToken)
         .requestFactory(
-            SimpleClientHttpRequestFactory().apply {
-                setConnectTimeout(CONNECT_TIMEOUT)
-                setReadTimeout(READ_TIMEOUT)
-            },
+            JdkClientHttpRequestFactory(
+                HttpClient
+                    .newBuilder()
+                    .version(HttpClient.Version.HTTP_1_1)
+                    .connectTimeout(CONNECT_TIMEOUT)
+                    .build(),
+            ).apply { setReadTimeout(READ_TIMEOUT) },
         ).build()
 
     override fun post(path: String, body: Any): ResponseEntity<CouponUsageResponse> {
