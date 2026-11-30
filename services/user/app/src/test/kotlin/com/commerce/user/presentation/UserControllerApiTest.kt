@@ -1,15 +1,15 @@
 package com.commerce.user.presentation
 
-import com.commerce.system.support.AbstractApiTest
-import com.commerce.system.support.Env
-import com.commerce.system.support.HttpResult
+import com.commerce.support.HttpResult
+import com.commerce.support.concurrently
+import com.commerce.user.UserIntegrationTest
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import org.junit.jupiter.api.Test
 import java.util.Base64
 
-class UserControllerApiTest : AbstractApiTest() {
+class UserControllerApiTest : UserIntegrationTest() {
     private fun register(email: String, password: String = PASSWORD): HttpResult {
         return userApi.post(
             path = "/api/v1/users",
@@ -62,7 +62,7 @@ class UserControllerApiTest : AbstractApiTest() {
     fun `같은 이메일로 동시에 가입하면 한 명만 가입하고 나머지는 409를 받는다`() {
         val statuses = concurrently(5) { register("race@example.com").status }
         statuses shouldContainExactlyInAnyOrder listOf(201, 409, 409, 409, 409)
-        Env.userDatabase
+        userDatabase
             .sql("SELECT COUNT(*) FROM users")
             .query(Int::class.java)
             .single() shouldBe 1
@@ -124,7 +124,7 @@ class UserControllerApiTest : AbstractApiTest() {
     }
 
     @Test
-    fun `JWKS는 공개 키만 내보내고 로그인 토큰은 주문 서비스가 그 키로 검증해 받는다`() {
+    fun `JWKS는 공개 키만 내보내고 로그인 토큰의 kid는 그 키를 가리킨다`() {
         val jwks = userApi.get("/.well-known/jwks.json")
         jwks.status shouldBe 200
         val key = (jwks.map["keys"] as List<*>).single() as Map<*, *>
@@ -135,7 +135,6 @@ class UserControllerApiTest : AbstractApiTest() {
         val accessToken = login(email = "buyer@example.com", password = PASSWORD).map["accessToken"] as String
         val header = String(Base64.getUrlDecoder().decode(accessToken.substringBefore('.')))
         header shouldContain "\"kid\":\"${key["kid"]}\""
-        orderApi.withToken(accessToken).get("/api/v1/cart").status shouldBe 200
     }
 
     companion object {

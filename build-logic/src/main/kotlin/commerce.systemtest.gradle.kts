@@ -18,6 +18,7 @@ dependencies {
         testImplementation(project("${service.path}:infra"))
         testImplementation(project("${service.path}:app"))
     }
+    testImplementation(project(":tests:support"))
     testImplementation(catalog.library("spring-boot-starter-test"))
     testImplementation(catalog.library("spring-boot-starter-webmvc"))
     testImplementation(catalog.library("spring-boot-starter-jdbc"))

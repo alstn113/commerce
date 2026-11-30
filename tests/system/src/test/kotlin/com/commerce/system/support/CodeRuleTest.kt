@@ -110,9 +110,11 @@ class CodeRuleTest :
                 violations.shouldBeEmpty()
             }
 
-            it("main 코드에 runCatching·타입 없는 맵·영속성 컨텍스트 플래그를 쓰지 않는다") {
+            it("main 코드에 runCatching·타입 없는 맵·영속성 컨텍스트 플래그를 쓰지 않는다(tests/support는 시험 코드)") {
                 val violations = sourceFiles
-                    .filter { sourceFile -> sourceFile.path.contains("/src/main/") }
+                    .filter { sourceFile ->
+                        sourceFile.path.contains("/src/main/") && !sourceFile.path.startsWith("tests/support/")
+                    }
                     .flatMap { sourceFile ->
                         sourceFile.lines
                             .withIndex()
