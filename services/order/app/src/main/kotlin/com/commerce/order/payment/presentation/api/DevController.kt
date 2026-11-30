@@ -3,11 +3,15 @@ package com.commerce.order.payment.presentation.api
 import com.commerce.order.config.ApiOnly
 import com.commerce.order.payment.infra.tosspayments.FakeTossPayments
 import com.commerce.order.payment.presentation.api.dto.DevAuthenticateRequest
+import com.commerce.order.payment.presentation.api.dto.DevCanceledAmountResponse
 import com.commerce.order.payment.presentation.api.dto.DevConsistencyResponse
+import com.commerce.order.payment.presentation.api.dto.DevFaultRequest
 import com.commerce.order.payment.presentation.api.dto.DevPaymentKeyResponse
+import com.commerce.order.payment.presentation.api.dto.DevPendingFaultsResponse
 import org.springframework.context.annotation.Profile
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestParam
@@ -24,6 +28,21 @@ class DevController(private val fakeTossPayments: FakeTossPayments, private val 
             amount = request.amount,
         )
         return DevPaymentKeyResponse(paymentKey)
+    }
+
+    @PostMapping("/dev/toss/faults")
+    fun injectFault(@RequestBody request: DevFaultRequest): DevPendingFaultsResponse {
+        return DevPendingFaultsResponse(fakeTossPayments.injectDevFault(request.fault))
+    }
+
+    @GetMapping("/dev/toss/faults")
+    fun pendingFaults(): DevPendingFaultsResponse {
+        return DevPendingFaultsResponse(fakeTossPayments.pendingDevFaults())
+    }
+
+    @GetMapping("/dev/toss/payments/{orderId}")
+    fun payment(@PathVariable orderId: String): DevCanceledAmountResponse {
+        return DevCanceledAmountResponse(fakeTossPayments.canceledAmount(orderId))
     }
 
     @GetMapping("/dev/consistency")

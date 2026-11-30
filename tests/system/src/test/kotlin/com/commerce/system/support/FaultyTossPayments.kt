@@ -36,10 +36,6 @@ class FaultyTossPayments(clock: Clock) : FakeTossPayments(clock) {
         return faults.size
     }
 
-    fun canceledAmount(orderId: String): Long {
-        return paymentsByOrderId[orderId]?.canceled ?: 0
-    }
-
     fun reset() {
         clear()
         faults.clear()

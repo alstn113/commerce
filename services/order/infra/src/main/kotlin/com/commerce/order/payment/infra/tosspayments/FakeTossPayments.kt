@@ -10,6 +10,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -39,7 +40,14 @@ open class FakeTossPayments(private val clock: Clock, private val latency: Durat
     private val recordedTransactions = CopyOnWriteArrayList<TransactionResponse>()
     protected val paymentsByOrderId = ConcurrentHashMap<String, Payment>()
     private val firstResponses = ConcurrentHashMap<String, Result<PaymentLookupResponse>>()
+    private val devFaults = ConcurrentLinkedQueue<DevFault>()
     val confirmCalls = AtomicInteger()
+
+    // 왜: 다른 프로세스(e2e)가 /dev로 승인 실패를 미리 걸어 두는 통로라서 시험 안에서 쓰는 FaultyTossPayments와 따로 둠
+    enum class DevFault {
+        DECLINE,
+        TIMEOUT_AFTER_APPROVE,
+    }
 
     fun authenticate(orderId: String, amount: Long): String {
         val paymentKey = "tpk_" + UUID.randomUUID().toString().replace("-", "")
@@ -87,13 +95,44 @@ open class FakeTossPayments(private val clock: Clock, private val latency: Durat
         amount: Long,
         responseKey: String,
     ): PaymentLookupResponse {
-        return remember(responseKey) {
-            approve(
-                paymentKey = paymentKey,
-                orderId = orderId,
-                amount = amount,
-            )
+        when (devFaults.poll()) {
+            DevFault.DECLINE -> return remember(responseKey) {
+                paymentsByOrderId[orderId]?.status = ABORTED
+                throw TossPaymentsApiException(403, "REJECT_CARD_PAYMENT")
+            }
+
+            DevFault.TIMEOUT_AFTER_APPROVE -> {
+                remember(responseKey) {
+                    approve(
+                        paymentKey = paymentKey,
+                        orderId = orderId,
+                        amount = amount,
+                    )
+                }
+                throw PgTimeoutException()
+            }
+
+            null -> return remember(responseKey) {
+                approve(
+                    paymentKey = paymentKey,
+                    orderId = orderId,
+                    amount = amount,
+                )
+            }
         }
+    }
+
+    fun injectDevFault(fault: String): Int {
+        devFaults.add(DevFault.valueOf(fault))
+        return devFaults.size
+    }
+
+    fun pendingDevFaults(): Int {
+        return devFaults.size
+    }
+
+    fun canceledAmount(orderId: String): Long {
+        return paymentsByOrderId[orderId]?.canceled ?: 0
     }
 
     protected fun approve(paymentKey: String, orderId: String, amount: Long): PaymentLookupResponse {
@@ -193,6 +232,7 @@ open class FakeTossPayments(private val clock: Clock, private val latency: Durat
         paymentsByOrderId.clear()
         firstResponses.clear()
         recordedTransactions.clear()
+        devFaults.clear()
         confirmCalls.set(0)
     }
 
