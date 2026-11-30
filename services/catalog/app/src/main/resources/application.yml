@@ -78,8 +78,6 @@ catalog:
     snapshot-interval: 5s
     soft-ttl: 10s
     hard-ttl: 60s
-    refresh-lock-ttl: 15s
-    refresh-attempt-gap: 1s
     rebuild-interval: 1h
     rebuild-check-interval: 30s
     rebuild-lease: 30m

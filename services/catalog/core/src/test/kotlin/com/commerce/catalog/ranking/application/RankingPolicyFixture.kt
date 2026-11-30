@@ -12,8 +12,6 @@ object RankingPolicyFixture {
             snapshotSize = snapshotSize,
             softTtl = Duration.ofSeconds(10),
             hardTtl = Duration.ofSeconds(60),
-            refreshLockTtl = Duration.ofSeconds(15),
-            refreshAttemptGap = Duration.ofSeconds(1),
             rebuildInterval = Duration.ofHours(1),
             rebuildLease = Duration.ofMinutes(30),
             rebuildPageOrders = 2_000,

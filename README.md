@@ -21,7 +21,7 @@
 - 상품 검색: 상품 원본과 쓰기는 order에 있고 catalog는 읽기만 합니다. 상품 변경이 `product-events`로 나가면 catalog가 nori 형태소 분석을 쓰는 OpenSearch 인덱스(`products-v<N>` + 별칭, 외부 버전)에 색인하고, 검색 응답은 order에서 가격·판매 상태를 다시 확인해 만듭니다(확인할 수 없으면 `verified=false`). OpenSearch 장애 때만 order 내부 검색으로 DB 폴백합니다. 전체 재색인은 소비를 멈추고 새 인덱스를 채운 뒤 별칭을 한 번에 바꿉니다.
 - 구매 단위(SKU): 장바구니·주문·재고·가격은 `skuId` 기준이고 상품은 이름·옵션 축 이름·판매 상태·대표가(판매중 SKU 최저가)만 가집니다. 상품 상태는 `skus.product_status`에 같은 트랜잭션으로 복제해 주문이 SKU 행 하나로 판매 가능 여부와 재고를 판정하고, SKU 행은 모든 경로가 PK 오름차순으로만 잠급니다(관리자만 상품 행을 맨 앞에 잡음). 장바구니는 줄 50·줄당 100·전체 300개로 제한하고 사용자별 `carts` 행 잠금 아래에서 검사합니다. 설계와 근거는 [잠금 순서](.claude/rules/architecture.md#도메인-이벤트와-잠금-순서)입니다.
 - 인기 순위: `order-events`의 결제·취소를 랭킹 전용 Redis의 1시간 버킷 24개에 Lua로 멱등 집계해 5초마다 TOP 스냅샷을 만들고(주기 재구축은 order의 판매 집계 내부 API) `GET /api/v1/catalog/popular`가 읽습니다.
-- 핫 키: 인기 스냅샷은 읽기가 한 키에 몰립니다. 논리 만료(10초) 뒤 갱신은 한 번만 하고(단일 비행 + 분산 락), 요청은 기다리지 않고 낡은 값을 받으며, 로컬 캐시 2초, 만든 지 60초가 지나면 503입니다. 지터만 넣으면 키 하나가 만료될 때 요청 수만큼 갱신한다는 것을 `PopularSnapshotHotKeyIT`가 보입니다.
+- 핫 키: 인기 스냅샷은 읽기가 한 키에 몰립니다. 갱신은 worker의 5초 스케줄러만 하고 요청은 갱신하지 않아, 논리 만료(10초) 뒤에는 낡은 값을 받고(로컬 캐시 2초) 만든 지 60초가 지나면 503입니다. 낡은 스냅샷에 요청 200개가 몰려도 order 호출이 0번임을 `PopularSnapshotHotKeyIT`가 보입니다.
 - 모니터링: 서비스 여섯 개가 Prometheus 지표를 관리 포트로 내고 SLO 6개·알림 4개·Grafana 대시보드 2장이 `infra/monitoring/`에 있습니다. [모니터링 안내](infra/monitoring/README.md)
 
 목적은 "흐름에서 무엇이 실패하고 어떻게 맞추나"를 코드와 테스트로 보는 것입니다. 설계 이유는 `.claude/rules/`, 측정 결과는 `tests/load/README.md`에 있습니다.
@@ -165,7 +165,7 @@ java -jar gateway-service.jar   # 업스트림은 spring.cloud.discovery.client.
 | `services/catalog/core/.../search/application/SearchProductsService.kt` | 색인 후보 → order 재확인(`verified`) → 응답, 가용성 오류에서만 DB 폴백, DB 커서는 검색이 안 될 때만 수락 |
 | `services/catalog/core/.../indexing/application/IndexProductEventsService.kt`, `ReindexProductsHandler.kt` | 사건 색인(상품별 최신 버전만)과 전체 재색인(소비 정지 → 새 인덱스 → 별칭 교체) |
 | `services/catalog/core/.../ranking/application/ApplyOrderEventService.kt`, `services/catalog/infra/src/main/resources/lua/catalog/ranking/apply.lua` | 결제·취소 사건을 시간 버킷에 멱등 반영(Lua) |
-| `services/catalog/core/.../ranking/application/PopularSnapshotRefreshHandler.kt`, `GetPopularProductsService.kt` | 인기 스냅샷의 논리 만료·단일 비행·서빙 상한 |
+| `services/catalog/core/.../ranking/application/RefreshPopularSnapshotService.kt`, `GetPopularProductsService.kt` | 인기 스냅샷의 스케줄러 전용 갱신(락 없음, 더 새 스냅샷만 남김)·논리 만료·서빙 상한 |
 | `services/catalog/core/.../ranking/application/RebuildRankingService.kt` | order 판매 집계로 새 세대를 채우고 한 번에 교체하는 재구축 |
 | `services/display/core/.../exhibition/application/ReplaceExhibitionService.kt`, `PublishExhibitionService.kt`, `WithdrawExhibitionService.kt` | 지면 행 조건부 UPDATE로 직렬화되는 편집 쓰기 계약(expectedVersion, 노출 축소 때 `min_serve_version` 올림, 트랜잭션 밖 공개 검사) |
 | `services/display/core/.../viewing/application/GetExhibitionService.kt`, `AssembleExhibitionHandler.kt`, `AssemblyLaneHandler.kt` | 머리 판정(fail-closed)·카드 제공 기한·floor, 인스턴스당 전용 스레드 하나의 단일 비행 조립과 실패 쉼 |

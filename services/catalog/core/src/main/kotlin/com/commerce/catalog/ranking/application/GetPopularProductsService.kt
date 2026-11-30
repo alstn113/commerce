@@ -10,16 +10,12 @@ import java.time.Duration
 @Service
 class GetPopularProductsService(
     private val popularSnapshotReader: PopularSnapshotReader,
-    private val popularSnapshotRefreshHandler: PopularSnapshotRefreshHandler,
     private val rankingPolicy: RankingPolicy,
     private val clock: Clock,
 ) {
     operator fun invoke(query: PopularProductsQuery): PopularProductsResult {
         val now = clock.instant()
         val snapshot = popularSnapshotReader.current()
-        if (snapshot == null || !snapshot.isFreshAt(now)) {
-            popularSnapshotRefreshHandler.requestRefresh()
-        }
         if (snapshot == null || !snapshot.isServableAt(now, rankingPolicy.hardTtl)) {
             throw PopularUnavailableException()
         }
