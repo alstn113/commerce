@@ -13,6 +13,7 @@ class IndexingConfig {
             scanPageSize = indexingProperties.scanPageSize,
             retainedOldIndexes = indexingProperties.retainedOldIndexes,
             staleBuildingAfter = indexingProperties.staleBuildingAfter,
+            reindexTargetPropagation = indexingProperties.reindexTargetCacheTtl.multipliedBy(2),
         )
     }
 }

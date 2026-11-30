@@ -69,7 +69,7 @@ Kafka 전달 순서에 의존하지 않습니다. 수신 쪽에서 멱등 처리
 
 - OpenSearch 장애(타임아웃·오류·서킷 `opensearch-search`·별칭 없음) 때만 order 내부 검색으로 DB 폴백하고 `source=DATABASE`를 표시합니다. 폴백도 불가하면 503입니다(`SearchApiIT`). 폴백 응답의 DB 커서는 서명하지 않으므로, DB 커서가 오면 검색을 한 번 시도해 정상이면 400 `INVALID_CURSOR`로 거절하고(클라이언트는 첫 페이지부터 다시), 검색 커서는 검색이 안 되면 거절합니다.
 - order 재확인이 불가하면 색인 후보를 `verified=false`로 돌려주고, 되면 DB의 가격·상태가 정답이라 판매 중이 아니거나 가격 범위 밖인 후보를 뺍니다. order·OpenSearch 호출은 종류마다 타임아웃·동시 실행 상한·서킷(값은 catalog의 `application.yml`)을 두고 넘으면 보내지 않습니다.
-- 전체 재색인(worker 한 대)은 소비 정지가 60초 안에 끝나지 않으면 시작하지 않고, 새 인덱스를 DB 스캔으로 채워 건수를 대조한 뒤 별칭을 한 요청으로 바꿉니다. 거절 항목이 있거나 스캔이 실패하면 새 인덱스를 지우고 옛 인덱스를 유지합니다. 별칭이 없으면(첫 배포) 사건 소비는 재시도로 기다리고 worker가 부트스트랩 재색인을 합니다(`ReindexProductsServiceIT`, `BootstrapReindexIT`).
+- 전체 재색인(부트스트랩 포함)은 worker 전체에서 ShedLock(`catalog-job:reindex`, 랭킹 Redis) 임대로 한 번에 하나만 돕니다. 새 인덱스는 만들 때 별칭 `products-reindex-target`을 갖고, 모든 worker의 색인 소비자가 이 별칭이 있으면(1초 캐시, `reindex-target-cache-ttl`) 같은 문서를 같은 `version`으로 새 인덱스에도 씁니다(`require_alias`, 별칭이 없어졌으면 404 무시). 재색인은 캐시 TTL의 2배를 기다린 뒤 DB를 스캔하고(그 사이 소비자가 못 본 쓰기는 모두 스캔 전에 커밋됨) 새 인덱스 문서 수가 스캔한 수 이상인지 대조한 뒤 별칭을 한 요청으로 바꾸며 같은 요청에서 `products-reindex-target`을 뗍니다. 소비는 멈추지 않습니다([ADR 0010](../../docs/adr/0010-reindex-with-multiple-workers.md)). 거절 항목이 있거나 스캔이 실패하면 새 인덱스를 지우고 옛 인덱스를 유지합니다. 별칭이 없으면(첫 배포) 사건 소비는 재시도로 기다리고 worker가 같은 임대로 부트스트랩 재색인을 합니다(`ReindexClusterIT`, `ReindexProductsServiceIT`, `BootstrapReindexIT`).
 - 인기 스냅샷은 worker의 5초 스케줄러만 만들고 요청은 갱신하지 않습니다. worker가 여럿이어도 ShedLock(랭킹 Redis) 임대(`snapshot-lock-min` 4초)로 주기당 한 곳만 집계하고, 임대가 겹쳐도 저장은 더 새 스냅샷만 남깁니다. 논리 만료(10초) 뒤에는 낡은 값을 주고, 만든 지 60초(`hardTtl`)가 지났거나 없으면 DB로 대신 읽지 않고 503이며, worker가 멈추면 `ranking-fresh` SLO가 알립니다. Redis가 끊기면 마지막 정상 값을 `hardTtl`까지 로컬에서 줍니다(`PopularSnapshotHotKeyIT`, `PopularSnapshotRedisOutageIT`, 임대는 `RankingSchedulerIT`).
 - 랭킹 Redis가 클러스터·센티넬 접속이거나 `noeviction`이 아니면 기동을 거절합니다(`RankingRedisGuardStartupTest`). 쿠폰 Redis와 인스턴스를 나누는 것은 앱이 검사하지 않고 배포 설정이 지킵니다. 메모리가 차 쓰기가 OOM으로 실패하면 `ALERT` 로그를 남기고 소비를 멈춥니다.
 
@@ -77,7 +77,7 @@ Kafka 전달 순서에 의존하지 않습니다. 수신 쪽에서 멱등 처리
 
 - 재구축은 DB를 읽는 시점에 걸친 사건을 중복하거나 빠뜨릴 수 있어 다음 재구축에서 수렴합니다. 유실이 한 상품에 몰리면 오차 상한이 없고 주기 대사 없이 재구축이 유일한 보정입니다.
 - 배포 순서: 품목·`paidAt`을 싣는 order를 먼저, 랭킹은 재구축이 끝난 뒤 공개합니다. 메시지에 서명이 없어 위조 사건은 브로커 인가가 막습니다([ADR 0008](../../docs/adr/0008-broker-auth-instead-of-message-signing.md)).
-- 재색인 중에는 색인이 늦어지고(검색은 옛 별칭으로 정상) 오프셋 재생이 없습니다. 기존 상품은 첫 배포 뒤 부트스트랩 재색인이 필요하고, 별칭이 있는데 어긋난 인덱스는 자동 대사하지 않습니다(주기 재색인은 `catalog.indexing.scheduled-reindex-enabled`).
+- 재색인 중에는 색인 쓰기가 두 배가 되고(검색은 옛 별칭으로 정상) 오프셋 재생이 없습니다. 기존 상품은 첫 배포 뒤 부트스트랩 재색인이 필요하고, 별칭이 있는데 어긋난 인덱스는 자동 대사하지 않습니다(주기 재색인은 `catalog.indexing.scheduled-reindex-enabled`이고 기본은 꺼짐입니다. worker마다 타이머가 있어 임대는 겹침만 막고 주기당 한 번을 보장하지 않으므로 켜려면 한 worker 설정에서만 켭니다. 재색인이 `stale-building-after`(1시간)를 넘기면 임대와 만드는 중 인덱스가 같이 낡은 것으로 풀립니다).
 - 검색 가격 범위·정렬은 대표가(판매중 SKU 최저가, 품절 SKU 포함) 기준이라 색인 반영 전에는 지연이 있고, 「15,000원 이하」에 1만 원 SKU가 품절인 상품이 걸릴 수 있습니다. 구매 가능은 order가 읽을 때 계산하는 판매중 SKU 재고 합(`stock`)이며 catalog는 SKU 목록을 읽지 않습니다.
 - DLT 원문 재투입은 원인 해소 뒤 원 토픽·키·본문 그대로 하고, 상품 내용 정정은 order에서 상위 `version`으로 발행합니다. 빈 DB로 ID와 `version`을 다시 시작하는 환경은 이전 Kafka 레코드와 OpenSearch 색인도 비웁니다.
 - 재확인이 불가하면 색인 값 그대로(`verified=false`)라 가격순이 어긋날 수 있고, 이미 예약된 주문의 승인 시점 판매 상태는 다시 확인하지 않습니다.

@@ -78,7 +78,7 @@ ECS on Fargate를 고른 이유와 EKS 등과의 비교는 [ADR 0006](../adr/000
 |---|---|---|---|---|
 | order | 결제·주문·상품 API, 내부 읽기 API | [릴레이](README.md#2-용어--이-문서들에-자주-나오는-말) 3종, [대사](README.md#2-용어--이-문서들에-자주-나오는-말)·만료·보류 취소·사건 정리, 쿠폰 결과 소비자 | api 2 / worker 1 | 릴레이는 [임대](README.md#2-용어--이-문서들에-자주-나오는-말)로 나누고 대사류는 ShedLock으로 한 대만 일해서 worker를 늘려도 일이 늘지 않음 |
 | coupon | 발급·reserve·응모 API | 명령 소비자, 선착순 소비자, 입장 배치, 재발행 배치 | api 2 / worker 1 | worker를 여러 대 두면 입장 배치가 겹치는지는 확인 안 함 |
-| catalog | 검색·인기 API | 색인·랭킹 소비자, 재색인·재구축·스냅샷 갱신 | api 2 / worker 1 | 재색인은 worker 한 대 전제. 스냅샷 갱신은 ShedLock(랭킹 Redis) 임대로 worker가 몇 대여도 주기당 한 곳만 집계하고 api는 갱신하지 않아 모든 worker가 멈추면 낡은 값을 최대 60초 준 뒤 503 |
+| catalog | 검색·인기 API | 색인·랭킹 소비자, 재색인·재구축·스냅샷 갱신 | api 2 / worker 1 | 재색인은 ShedLock 임대로 한 번에 하나([ADR 0010](../adr/0010-reindex-with-multiple-workers.md)). 스냅샷 갱신은 ShedLock(랭킹 Redis) 임대로 worker가 몇 대여도 주기당 한 곳만 집계하고 api는 갱신하지 않아 모든 worker가 멈추면 낡은 값을 최대 60초 준 뒤 503 |
 | notification | 나누지 않음, 2 | 같은 태스크에 소비자·발송 배치 | 2 | 임대로 나눠 발송 |
 | display | 나누지 않음 | – | 상시 2, 롤링 때 추가 태스크 없이, 오토스케일 상한 2 | order의 display 몫이 2칸이라 3대 이상이면 503 `PRODUCT_READ_BUSY`([전시 읽기 장애 대응](../../.claude/rules/architecture-messaging.md#전시-읽기의-장애-대응)) |
 | user·gateway | 나누지 않음 | – | 각 2(AZ마다 1) | user는 모든 서비스의 [JWKS](README.md#2-용어--이-문서들에-자주-나오는-말) 원천 |

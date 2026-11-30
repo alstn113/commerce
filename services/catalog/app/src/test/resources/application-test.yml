@@ -11,6 +11,7 @@ catalog:
     bulk-retry-max-backoff: 50ms
   indexing:
     scan-page-size: 100
+    reindex-target-cache-ttl: 100ms
 resilience4j:
   circuitbreaker:
     instances:

@@ -7,57 +7,42 @@ import com.commerce.catalog.indexing.domain.ProductIndexOutcome
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import java.time.Clock
-import java.util.concurrent.atomic.AtomicBoolean
 
 @Component
 class ReindexProductsHandler(
     private val productIndex: ProductIndex,
     private val productScanner: ProductScanner,
-    private val productEventConsumerControl: ProductEventConsumerControl,
     private val indexingPolicy: IndexingPolicy,
     private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
-    private val running = AtomicBoolean(false)
 
     fun reindex(): ReindexProductsResult {
-        if (!running.compareAndSet(false, true)) {
-            throw ReindexAlreadyRunningException("a reindex is already running in this process")
-        }
-        try {
-            return rebuild()
-        } finally {
-            running.set(false)
-        }
-    }
-
-    private fun rebuild(): ReindexProductsResult {
         rejectWhileAnotherIsBuilding()
         var builtIndexName: String? = null
         try {
-            productEventConsumerControl.pause()
             val indexName = productIndex.createBuildingIndex()
             builtIndexName = indexName
+            awaitConsumersMirroring()
             val loaded = loadAll(indexName)
             productIndex.refresh(indexName)
-            val expected = (loaded.indexed + loaded.stale).toLong()
+            val scanned = (loaded.indexed + loaded.stale).toLong()
             val actual = productIndex.documentCount(indexName)
-            if (actual != expected) {
-                throw ReindexFailedException("new index $indexName holds $actual documents, expected $expected")
+            // 왜: 스캔 중 온 사건이 스캔에 없던 상품을 새 인덱스에 더 넣을 수 있어 같아야 하는 값이 아니라 하한이다
+            if (actual < scanned) {
+                throw ReindexFailedException("new index $indexName holds $actual documents, expected at least $scanned")
             }
             val previousIndexName = productIndex.swapLiveIndex(indexName)
             deleteOutdatedIndexes()
-            log.info("reindexed {} products into {} (previous {})", expected, indexName, previousIndexName)
+            log.info("reindexed {} products into {} (previous {})", scanned, indexName, previousIndexName)
             return ReindexProductsResult(
                 indexName = indexName,
-                scanned = expected.toInt(),
+                scanned = scanned.toInt(),
                 previousIndexName = previousIndexName,
             )
         } catch (exception: RuntimeException) {
             builtIndexName?.let { indexName -> discardUnlessLive(indexName) }
             throw exception
-        } finally {
-            productEventConsumerControl.resume()
         }
     }
 
@@ -72,6 +57,16 @@ class ReindexProductsHandler(
         }
         if (fresh.isNotEmpty()) {
             throw ReindexAlreadyRunningException("index ${fresh.first().name} is still building")
+        }
+    }
+
+    // 왜: 모든 worker의 소비자가 새 인덱스를 보기 전에 스캔하면 그 사이 옛 인덱스에만 쓴 사건이 새 인덱스에서 빠진다
+    private fun awaitConsumersMirroring() {
+        try {
+            Thread.sleep(indexingPolicy.reindexTargetPropagation.toMillis())
+        } catch (exception: InterruptedException) {
+            Thread.currentThread().interrupt()
+            throw ReindexFailedException("interrupted while the consumers learned about the new index", exception)
         }
     }
 

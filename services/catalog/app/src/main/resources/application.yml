@@ -61,8 +61,8 @@ catalog:
     auto-startup: true
     scan-page-size: 1000
     retained-old-indexes: 1
-    stale-building-after: 1h
-    consumer-stop-timeout: 60s
+    stale-building-after: 1h   # 만드는 중 인덱스를 낡은 것으로 지우는 시간이자 전체 재색인 ShedLock(catalog-job:reindex)의 lockAtMostFor
+    reindex-target-cache-ttl: 1s   # worker마다 재색인 중인 새 인덱스(별칭 products-reindex-target)를 이 주기로 확인해 같이 쓴다. 재색인은 이 값의 2배를 기다린 뒤 스캔한다
     bootstrap-reindex: true
     scheduled-reindex-enabled: false
     scheduled-reindex-interval: 24h

@@ -59,6 +59,8 @@ class OrderStub : AutoCloseable {
 
     @Volatile var scanGate: CountDownLatch? = null
 
+    @Volatile var scanGateFromRequest: Int = 1
+
     @Volatile var scanReached: CountDownLatch = CountDownLatch(1)
 
     @Volatile var salesStatus: Int = STATUS_OK
@@ -88,6 +90,7 @@ class OrderStub : AutoCloseable {
         scanFailsFromPage = Int.MAX_VALUE
         scanGate?.countDown()
         scanGate = null
+        scanGateFromRequest = 1
         scanReached = CountDownLatch(1)
         salesStatus = STATUS_OK
         onSalesRequest = {}
@@ -132,8 +135,10 @@ class OrderStub : AutoCloseable {
         val afterId = query["afterId"]?.toLong() ?: 0
         val size = query["size"]?.toInt() ?: DEFAULT_SCAN_SIZE
         scanRequests += afterId
-        scanReached.countDown()
-        scanGate?.await(SCAN_GATE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        if (scanRequests.size >= scanGateFromRequest) {
+            scanReached.countDown()
+            scanGate?.await(SCAN_GATE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        }
         if (scanStatus != STATUS_OK || scanRequests.size >= scanFailsFromPage) {
             server.send(exchange, STATUS_BROKEN, """{"code":"BROKEN"}""")
             return

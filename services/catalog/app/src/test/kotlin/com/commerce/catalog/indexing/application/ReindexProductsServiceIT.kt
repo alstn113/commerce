@@ -86,7 +86,7 @@ class ReindexProductsServiceIT : CatalogIntegrationTest() {
     }
 
     @Test
-    fun `스캔이 중간에 실패하면 새 인덱스를 지우고 옛 인덱스를 유지하며 소비를 재개한다`() {
+    fun `스캔이 중간에 실패하면 새 인덱스를 지우고 옛 인덱스를 유지하며 소비는 그대로다`() {
         indexProducts(ProductEvents.record(productId = GHOST_PRODUCT_ID, version = 9))
         stubProducts(count = 250)
         orderStub.scanFailsFromPage = 2
@@ -102,7 +102,7 @@ class ReindexProductsServiceIT : CatalogIntegrationTest() {
     }
 
     @Test
-    fun `재색인 중에는 소비가 멈추고 같은 순간 하나만 돌며 끝나면 정지 중 온 사건까지 이어서 반영한다`() {
+    fun `재색인 중에도 소비는 멈추지 않고 같은 순간 하나만 돌며 스캔 중 온 사건은 새 인덱스에도 같은 버전으로 들어간다`() {
         stubProducts(count = 250)
         orderStub.scanGate = CountDownLatch(1)
         val executor = Executors.newSingleThreadExecutor()
@@ -110,20 +110,21 @@ class ReindexProductsServiceIT : CatalogIntegrationTest() {
         orderStub.scanReached.await(30, TimeUnit.SECONDS) shouldBe true
 
         indexerContainers().shouldNotBeEmpty()
-        indexerContainers().none { container -> container.isRunning } shouldBe true
+        indexerContainers().all { container -> container.isRunning } shouldBe true
         shouldThrow<ReindexAlreadyRunningException> { reindexProductsService() }
         productIndex.buildingIndexes().size shouldBe 1
         ProductEvents.sendEvent(productId = 5, version = 4, price = 55_555)
+        eventually { versionOf(5, "products-v2") shouldBe 4 }
+        versionOf(5, "products-v1") shouldBe 4
         orderStub.scanGate!!.countDown()
 
         running.get(60, TimeUnit.SECONDS) shouldBe "products-v2"
         executor.shutdown()
         indexerContainers().all { container -> container.isRunning } shouldBe true
-        eventually {
-            refreshProducts()
-            versionOf(5) shouldBe 4
-        }
         productIndex.liveIndexName() shouldBe "products-v2"
+        versionOf(5) shouldBe 4
+        openSearchClient.indices().existsAlias { request -> request.name("products-reindex-target") }.value() shouldBe
+            false
     }
 
     @Test
@@ -216,10 +217,10 @@ class ReindexProductsServiceIT : CatalogIntegrationTest() {
         return openSearchClient.exists { request -> request.index(alias).id(productId.toString()) }.value()
     }
 
-    private fun versionOf(productId: Long): Long {
-        return openSearchClient
-            .get({ request -> request.index("products").id(productId.toString()) }, JsonData::class.java)
-            .version()!!
+    private fun versionOf(productId: Long, index: String = "products"): Long {
+        val response = openSearchClient
+            .get({ request -> request.index(index).id(productId.toString()) }, JsonData::class.java)
+        return if (response.found()) checkNotNull(response.version()) else 0
     }
 
     companion object {

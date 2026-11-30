@@ -18,7 +18,7 @@
 ```
 
 - 쿠폰 `reserve`는 동기 HTTP입니다. `confirm`·`release`·`restore`는 outbox 릴레이가 Kafka 명령(`coupon-usage-commands`)으로 보내고 쿠폰이 결과 사건(`coupon-usage-results`)으로 답합니다. 결과가 없으면 같은 명령을 재발행합니다. 확정 전 `restore`는 `RETRY` 결과로 미룹니다. 주문 사건도 Kafka로 보냅니다. [전송 계약](.claude/rules/architecture-messaging.md#현재-전송-계약)
-- 상품 검색: 상품 원본과 쓰기는 order에 있고 catalog는 읽기만 합니다. 상품 변경이 `product-events`로 나가면 catalog가 nori 형태소 분석을 쓰는 OpenSearch 인덱스(`products-v<N>` + 별칭, 외부 버전)에 색인하고, 검색 응답은 order에서 가격·판매 상태를 다시 확인해 만듭니다(확인할 수 없으면 `verified=false`). OpenSearch 장애 때만 order 내부 검색으로 DB 폴백합니다. 전체 재색인은 소비를 멈추고 새 인덱스를 채운 뒤 별칭을 한 번에 바꿉니다.
+- 상품 검색: 상품 원본과 쓰기는 order에 있고 catalog는 읽기만 합니다. 상품 변경이 `product-events`로 나가면 catalog가 nori 형태소 분석을 쓰는 OpenSearch 인덱스(`products-v<N>` + 별칭, 외부 버전)에 색인하고, 검색 응답은 order에서 가격·판매 상태를 다시 확인해 만듭니다(확인할 수 없으면 `verified=false`). OpenSearch 장애 때만 order 내부 검색으로 DB 폴백합니다. 전체 재색인은 worker 중 하나만(ShedLock) 새 인덱스를 채우고 그동안 모든 worker가 받은 변경을 새 인덱스에도 같이 쓴 뒤 별칭을 한 번에 바꿉니다.
 - 구매 단위(SKU): 장바구니·주문·재고·가격은 `skuId` 기준이고 상품은 이름·옵션 축 이름·판매 상태·대표가(판매중 SKU 최저가)만 가집니다. 상품 상태는 `skus.product_status`에 같은 트랜잭션으로 복제해 주문이 SKU 행 하나로 판매 가능 여부와 재고를 판정하고, SKU 행은 모든 경로가 PK 오름차순으로만 잠급니다(관리자만 상품 행을 맨 앞에 잡음). 장바구니는 줄 50·줄당 100·전체 300개로 제한하고 사용자별 `carts` 행 잠금 아래에서 검사합니다. 설계와 근거는 [잠금 순서](.claude/rules/architecture.md#도메인-이벤트와-잠금-순서)입니다.
 - 인기 순위: `order-events`의 결제·취소를 랭킹 전용 Redis의 1시간 버킷 24개에 Lua로 멱등 집계해 5초마다 TOP 스냅샷을 만들고(주기 재구축은 order의 판매 집계 내부 API) `GET /api/v1/catalog/popular`가 읽습니다.
 - 핫 키: 인기 스냅샷은 읽기가 한 키에 몰립니다. 갱신은 worker의 5초 스케줄러만 하고 요청은 갱신하지 않아, 논리 만료(10초) 뒤에는 낡은 값을 받고(로컬 캐시 2초) 만든 지 60초가 지나면 503입니다. 낡은 스냅샷에 요청 200개가 몰려도 order 호출이 0번임을 `PopularSnapshotHotKeyIT`가 보입니다.
@@ -130,7 +130,7 @@ java -jar catalog-service.jar --spring.profiles.active=worker --server.port=8092
 java -jar gateway-service.jar   # 업스트림은 gateway.upstream.<서비스>(환경변수 GATEWAY_UPSTREAM_<서비스>), 서비스마다 주소 하나
 ```
 
-`local`이 아닌 프로필의 DB 계정은 기본 설정에 없으니 `SPRING_DATASOURCE_USERNAME`·`SPRING_DATASOURCE_PASSWORD`로 줍니다(`local` 프로필은 `<서비스>_DB_USERNAME`·`<서비스>_DB_PASSWORD`, 기본 `root`). 같은 호스트에서 api와 worker를 함께 띄우면 포트가 겹치므로 worker에 `--server.port`를 따로 줍니다. gateway의 업스트림 주소와 order의 `commerce.coupon-base-url`은 api 인스턴스만 가리키고, 인스턴스가 여럿이면 앞단(로드밸런서·Service Connect)이 나눕니다. 외부에는 gateway(8000)만 열고 서비스 포트는 사설 네트워크에 둡니다. 재색인은 worker 한 대 전제이고 별칭이 없으면(첫 배포) worker가 기동 뒤 한 번 만듭니다.
+`local`이 아닌 프로필의 DB 계정은 기본 설정에 없으니 `SPRING_DATASOURCE_USERNAME`·`SPRING_DATASOURCE_PASSWORD`로 줍니다(`local` 프로필은 `<서비스>_DB_USERNAME`·`<서비스>_DB_PASSWORD`, 기본 `root`). 같은 호스트에서 api와 worker를 함께 띄우면 포트가 겹치므로 worker에 `--server.port`를 따로 줍니다. gateway의 업스트림 주소와 order의 `commerce.coupon-base-url`은 api 인스턴스만 가리키고, 인스턴스가 여럿이면 앞단(로드밸런서·Service Connect)이 나눕니다. 외부에는 gateway(8000)만 열고 서비스 포트는 사설 네트워크에 둡니다. 재색인은 ShedLock 임대로 worker 중 하나만 돌고(worker는 몇 대여도 됨) 별칭이 없으면(첫 배포) worker가 기동 뒤 한 번 만듭니다.
 
 - 빌드 설정은 `build-logic/`의 convention plugin(`commerce.kotlin`·`core`·`infra`·`app`·`jpa`·`gateway`·`systemtest`)에 있고, 각 모듈 `build.gradle.kts`가 자기 종류와 쓰는 라이브러리를 직접 적습니다. 의존성 좌표는 `gradle/libs.versions.toml`에 있습니다([빌드 구성](.claude/rules/architecture-build.md#빌드-구성-convention-plugin)).
 - core에는 Spring context·tx와 SLF4J가 있습니다. 모듈과 계층 경계는 [아키텍처 규칙](.claude/rules/architecture.md#서비스와-모듈)을 따릅니다.
@@ -139,7 +139,7 @@ java -jar gateway-service.jar   # 업스트림은 gateway.upstream.<서비스>(�
 ## 설계 기록
 
 - [트래픽 가정](docs/traffic-assumptions.md): 공개 사례 범위로 둔 단계별 가정과, 노트북에서 잰 측정 상한
-- [ADR(결정 기록)](docs/adr/): 릴레이 병목, 결제 결과 불명, 선착순 쿠폰 유실, 핫 키 스탬피드, 집기 쿼리, AWS 배치, 버저닝. 각각 배경 → 선택지 → 고른 이유 → 검증 → 한계
+- [ADR(결정 기록)](docs/adr/): 릴레이 병목, 결제 결과 불명, 선착순 쿠폰 유실, 핫 키 스탬피드, 집기 쿼리, AWS 배치, 버저닝, 메시지 서명 대신 브로커 인가, Service Connect, worker 여럿의 전체 재색인. 각각 배경 → 선택지 → 고른 이유 → 검증 → 한계
 
 ## 어디를 보면 되나
 
@@ -163,7 +163,7 @@ java -jar gateway-service.jar   # 업스트림은 gateway.upstream.<서비스>(�
 | `services/notification/core/.../application/ReceiveOrderEventService.kt`, `DispatchNotificationsService.kt` | inbox 중복 제거와 임대 기반 발송·재시도 |
 | `services/notification/app/.../config/KafkaConsumerConfig.kt` | Kafka 오류 처리기·DLT |
 | `services/catalog/core/.../search/application/SearchProductsService.kt` | 색인 후보 → order 재확인(`verified`) → 응답, 가용성 오류에서만 DB 폴백, DB 커서는 검색이 안 될 때만 수락 |
-| `services/catalog/core/.../indexing/application/IndexProductEventsService.kt`, `ReindexProductsHandler.kt` | 사건 색인(상품별 최신 버전만)과 전체 재색인(소비 정지 → 새 인덱스 → 별칭 교체) |
+| `services/catalog/core/.../indexing/application/IndexProductEventsService.kt`, `ReindexProductsHandler.kt` | 사건 색인(상품별 최신 버전만)과 전체 재색인(새 인덱스 + 이중 쓰기 → 별칭 교체) |
 | `services/catalog/core/.../ranking/application/ApplyOrderEventService.kt`, `services/catalog/infra/src/main/resources/lua/catalog/ranking/apply.lua` | 결제·취소 사건을 시간 버킷에 멱등 반영(Lua) |
 | `services/catalog/core/.../ranking/application/RefreshPopularSnapshotService.kt`, `GetPopularProductsService.kt` | 인기 스냅샷의 스케줄러 전용 갱신(ShedLock 임대로 주기당 한 worker, 더 새 스냅샷만 남김)·논리 만료·서빙 상한 |
 | `services/catalog/core/.../ranking/application/RebuildRankingService.kt` | order 판매 집계로 새 세대를 채우고 한 번에 교체하는 재구축 |

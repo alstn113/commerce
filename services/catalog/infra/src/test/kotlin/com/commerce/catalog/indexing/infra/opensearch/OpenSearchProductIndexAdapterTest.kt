@@ -5,6 +5,7 @@ import com.commerce.catalog.common.infra.opensearch.config.openSearchObjectMappe
 import com.commerce.catalog.indexing.application.exception.IndexOverloadedException
 import com.commerce.catalog.indexing.application.exception.IndexUnavailableException
 import com.commerce.catalog.indexing.domain.ProductDocument
+import com.commerce.catalog.indexing.infra.kafka.config.IndexingProperties
 import com.sun.net.httpserver.HttpServer
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
@@ -54,6 +55,7 @@ class OpenSearchProductIndexAdapterTest :
                     bulkRetryInitialBackoff = Duration.ofMillis(1),
                     bulkRetryMaxBackoff = Duration.ofMillis(2),
                 ),
+                indexingProperties = IndexingProperties(),
                 clock = Clock.systemUTC(),
             )
         }

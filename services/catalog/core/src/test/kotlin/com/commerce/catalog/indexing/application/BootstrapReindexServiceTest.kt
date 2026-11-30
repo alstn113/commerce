@@ -26,11 +26,11 @@ class BootstrapReindexServiceTest :
                 reindexProductsHandler = ReindexProductsHandler(
                     productIndex = productIndex,
                     productScanner = productScanner,
-                    productEventConsumerControl = mockk<ProductEventConsumerControl>(relaxed = true),
                     indexingPolicy = IndexingPolicy(
                         scanPageSize = 2,
                         retainedOldIndexes = 1,
                         staleBuildingAfter = Duration.ofHours(1),
+                        reindexTargetPropagation = Duration.ZERO,
                     ),
                     clock = Clock.fixed(now, ZoneOffset.UTC),
                 ),

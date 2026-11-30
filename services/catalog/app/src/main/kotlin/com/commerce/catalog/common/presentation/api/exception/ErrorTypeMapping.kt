@@ -2,7 +2,6 @@ package com.commerce.catalog.common.presentation.api.exception
 
 import com.commerce.catalog.common.application.exception.BaseException
 import com.commerce.catalog.common.application.exception.ProductSourceUnavailableException
-import com.commerce.catalog.indexing.application.exception.ConsumerStopTimeoutException
 import com.commerce.catalog.indexing.application.exception.IndexOverloadedException
 import com.commerce.catalog.indexing.application.exception.IndexUnavailableException
 import com.commerce.catalog.indexing.application.exception.InvalidProductEventException
@@ -33,7 +32,6 @@ fun errorTypeOf(exception: BaseException): ErrorType {
         is IndexOverloadedException -> ErrorType.INTERNAL_SERVER_ERROR
         is ReindexAlreadyRunningException -> ErrorType.INTERNAL_SERVER_ERROR
         is ReindexFailedException -> ErrorType.INTERNAL_SERVER_ERROR
-        is ConsumerStopTimeoutException -> ErrorType.INTERNAL_SERVER_ERROR
         else -> ErrorType.INTERNAL_SERVER_ERROR
     }
 }

@@ -4,6 +4,7 @@ import com.commerce.catalog.common.application.exception.BaseException
 import com.commerce.catalog.config.WorkerOnly
 import com.commerce.catalog.indexing.application.BootstrapReindexService
 import com.commerce.catalog.indexing.application.exception.ReindexAlreadyRunningException
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock
 import org.slf4j.LoggerFactory
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.scheduling.annotation.Scheduled
@@ -22,6 +23,10 @@ class BootstrapReindexScheduler(private val bootstrapReindexService: BootstrapRe
     @Scheduled(
         fixedDelayString = "\${catalog.indexing.bootstrap-reindex-interval:30s}",
         initialDelayString = "\${catalog.indexing.bootstrap-reindex-initial-delay:5s}",
+    )
+    @SchedulerLock(
+        name = ReindexProductsScheduler.REINDEX_LOCK_NAME,
+        lockAtMostFor = "\${catalog.indexing.stale-building-after:1h}",
     )
     fun run() {
         try {

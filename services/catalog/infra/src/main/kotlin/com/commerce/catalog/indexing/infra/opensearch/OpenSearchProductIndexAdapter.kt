@@ -10,7 +10,9 @@ import com.commerce.catalog.indexing.application.exception.ReindexFailedExceptio
 import com.commerce.catalog.indexing.domain.BuildingIndex
 import com.commerce.catalog.indexing.domain.ProductDocument
 import com.commerce.catalog.indexing.domain.ProductIndexOutcome
+import com.commerce.catalog.indexing.infra.kafka.config.IndexingProperties
 import com.commerce.catalog.indexing.infra.opensearch.dto.ProductIndexDocument
+import com.github.benmanes.caffeine.cache.Caffeine
 import jakarta.json.stream.JsonParser
 import org.opensearch.client.json.JsonData
 import org.opensearch.client.json.JsonpMapper
@@ -33,15 +35,25 @@ import java.util.concurrent.ThreadLocalRandom
 class OpenSearchProductIndexAdapter(
     private val openSearchClient: OpenSearchClient,
     private val openSearchProperties: OpenSearchProperties,
+    indexingProperties: IndexingProperties,
     private val clock: Clock,
 ) : ProductIndex {
     private val log = LoggerFactory.getLogger(javaClass)
+    private val reindexTargetExists = Caffeine
+        .newBuilder()
+        .expireAfterWrite(indexingProperties.reindexTargetCacheTtl)
+        .build<String, Boolean>()
     private val creationLock = Any()
     private val settingsJson = ClassPathResource(SETTINGS_RESOURCE).getContentAsString(Charsets.UTF_8)
     private val mappingsJson = ClassPathResource(MAPPINGS_RESOURCE).getContentAsString(Charsets.UTF_8)
 
+    // 왜: 재색인 중에는 어느 worker가 받은 사건이든 새 인덱스에도 같은 버전으로 써야 별칭 교체 뒤에 빠지지 않는다
     override fun index(documents: List<ProductDocument>): ProductIndexOutcome {
-        return bulk(ProductIndexNames.WRITE_ALIAS, documents)
+        val outcome = bulk(ProductIndexNames.WRITE_ALIAS, documents)
+        if (reindexTargetExists.get(ProductIndexNames.REINDEX_TARGET_ALIAS) { alias -> aliasExists(alias) }) {
+            bulk(ProductIndexNames.REINDEX_TARGET_ALIAS, documents, requireAlias = true)
+        }
+        return outcome
     }
 
     override fun indexInto(indexName: String, documents: List<ProductDocument>): ProductIndexOutcome {
@@ -120,6 +132,10 @@ class OpenSearchProductIndexAdapter(
                 }
                 request
                     .actions { action ->
+                        action.remove { remove ->
+                            remove.index(indexName).alias(ProductIndexNames.REINDEX_TARGET_ALIAS).mustExist(false)
+                        }
+                    }.actions { action ->
                         action.add { add -> add.index(indexName).alias(ProductIndexNames.WRITE_ALIAS) }
                     }.actions { action ->
                         action.add { add ->
@@ -184,7 +200,11 @@ class OpenSearchProductIndexAdapter(
             .build()
         try {
             openSearchClient.indices().create { request ->
-                request.index(name).settings(settings).mappings(mappings)
+                request
+                    .index(name)
+                    .settings(settings)
+                    .mappings(mappings)
+                    .aliases(ProductIndexNames.REINDEX_TARGET_ALIAS) { alias -> alias }
             }
             return true
         } catch (exception: OpenSearchException) {
@@ -198,17 +218,22 @@ class OpenSearchProductIndexAdapter(
     }
 
     private fun rejectIndexesNamedLikeAliases() {
+        val aliasNames = listOf(
+            ProductIndexNames.WRITE_ALIAS,
+            ProductIndexNames.VISIBLE_ALIAS,
+            ProductIndexNames.REINDEX_TARGET_ALIAS,
+        )
         val taken = call {
             openSearchClient
                 .indices()
                 .get { request ->
                     request
-                        .index(listOf(ProductIndexNames.WRITE_ALIAS, ProductIndexNames.VISIBLE_ALIAS))
+                        .index(aliasNames)
                         .ignoreUnavailable(true)
                         .allowNoIndices(true)
                 }.result()
                 .keys
-                .filter { name -> name == ProductIndexNames.WRITE_ALIAS || name == ProductIndexNames.VISIBLE_ALIAS }
+                .filter { name -> name in aliasNames }
         }
         if (taken.isNotEmpty()) {
             throw ReindexFailedException("indexes named $taken exist where the aliases must be")
@@ -240,12 +265,16 @@ class OpenSearchProductIndexAdapter(
         return checkNotNull(ProductIndexNames.generationOf(indexName))
     }
 
-    private fun bulk(target: String, documents: List<ProductDocument>): ProductIndexOutcome {
+    private fun bulk(
+        target: String,
+        documents: List<ProductDocument>,
+        requireAlias: Boolean = false,
+    ): ProductIndexOutcome {
         var pending = documents
         var outcome = ProductIndexOutcome.EMPTY
         var attempt = 0
         while (pending.isNotEmpty()) {
-            val statuses = send(target, pending)
+            val statuses = send(target, pending, requireAlias)
             val retry = mutableListOf<ProductDocument>()
             var indexed = 0
             var stale = 0
@@ -259,8 +288,12 @@ class OpenSearchProductIndexAdapter(
                     STATUS_TOO_MANY_REQUESTS -> retry += document
 
                     in CLIENT_ERROR_STATUSES -> {
-                        log.error("ALERT index rejected product {} with status {}", document.productId, status)
-                        rejected += document.productId
+                        if (requireAlias && status == STATUS_NOT_FOUND) {
+                            stale += 1
+                        } else {
+                            log.error("ALERT index rejected product {} with status {}", document.productId, status)
+                            rejected += document.productId
+                        }
                     }
 
                     else -> throw IndexUnavailableException("bulk item for ${document.productId} failed with $status")
@@ -283,10 +316,13 @@ class OpenSearchProductIndexAdapter(
         return outcome
     }
 
-    private fun send(target: String, documents: List<ProductDocument>): Map<Long, Int> {
+    private fun send(target: String, documents: List<ProductDocument>, requireAlias: Boolean): Map<Long, Int> {
         val indexedAt = clock.instant()
         try {
             val response = openSearchClient.bulk { request ->
+                if (requireAlias) {
+                    request.requireAlias(true)
+                }
                 documents.forEach { document ->
                     request.operations { operation ->
                         operation.index<ProductIndexDocument> { index ->
@@ -357,6 +393,7 @@ class OpenSearchProductIndexAdapter(
         private const val STARTED_AT_KEY = "startedAt"
         private const val READY_STATE = "READY"
         private const val BUILDING_STATE = "BUILDING"
+        private const val STATUS_NOT_FOUND = 404
         private const val STATUS_VERSION_CONFLICT = 409
         private const val STATUS_TOO_MANY_REQUESTS = 429
         private const val MAX_SHIFT = 20
