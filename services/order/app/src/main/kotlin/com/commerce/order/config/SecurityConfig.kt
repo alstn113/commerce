@@ -54,7 +54,6 @@ class SecurityConfig {
                 authorize(HttpMethod.POST, "/api/v1/products/*/skus", hasRole(ADMIN_ROLE))
                 authorize(HttpMethod.PATCH, "/api/v1/products/*/skus/*", hasRole(ADMIN_ROLE))
                 authorize(HttpMethod.DELETE, "/api/v1/products/*/skus/*", hasRole(ADMIN_ROLE))
-                authorize("/dev/**", permitAll)
                 authorize("/actuator/health/**", permitAll)
                 authorize("/error", permitAll)
                 authorize(EndpointRequest.to("prometheus"), permitAll)
