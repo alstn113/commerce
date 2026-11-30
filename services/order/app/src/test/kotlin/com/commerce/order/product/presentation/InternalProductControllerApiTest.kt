@@ -93,7 +93,7 @@ class InternalProductControllerApiTest : OrderIntegrationTest() {
     }
 
     @Test
-    fun `DB 검색은 판매중이고 재고가 있는 상품만 두 방식 모두 최신순으로 준다`() {
+    fun `DB 검색은 판매중이고 재고가 있는 상품만 최신순으로 준다`() {
         val oldest = product(10_000, name = "애플워치 SE")
         product(10_000, name = "애플워치 품절", stock = 0)
         val suspended = product(10_000, name = "애플워치 중지")
@@ -103,12 +103,10 @@ class InternalProductControllerApiTest : OrderIntegrationTest() {
         orderApi.asAdmin().patch("/api/v1/products/$suspended", mapOf("status" to "SUSPENDED"))
         orderApi.asAdmin().delete("/api/v1/products/$deleted")
 
-        listOf("LIKE", "FULLTEXT").forEach { strategy ->
-            val response = internalApi.get("/internal/v1/products/search?q=워치&strategy=$strategy")
+        val response = internalApi.get("/internal/v1/products/search?q=워치")
 
-            response.status shouldBe 200
-            items(response).map { item -> item["productId"] } shouldBe listOf(newest, oldest).map { id -> id.toInt() }
-        }
+        response.status shouldBe 200
+        items(response).map { item -> item["productId"] } shouldBe listOf(newest, oldest).map { id -> id.toInt() }
     }
 
     @Test
@@ -136,7 +134,6 @@ class InternalProductControllerApiTest : OrderIntegrationTest() {
         internalApi.get("/internal/v1/products/search").status shouldBe 400
         internalApi.get("/internal/v1/products/search?q=${"가".repeat(101)}").status shouldBe 400
         internalApi.get("/internal/v1/products/search?q=워치&size=51").status shouldBe 400
-        internalApi.get("/internal/v1/products/search?q=워치&strategy=REGEX").status shouldBe 400
         internalApi.get("/internal/v1/products/search?q=${"가".repeat(100)}").status shouldBe 200
     }
 
@@ -145,10 +142,10 @@ class InternalProductControllerApiTest : OrderIntegrationTest() {
         product(10_000, name = "100% 면 티셔츠")
         product(10_000, name = "100년 면 티셔츠")
 
-        val percent = internalApi.get("/internal/v1/products/search?q=0%&strategy=LIKE")
-        val operators = internalApi.get("/internal/v1/products/search?q=\"+-<>()~*@&strategy=FULLTEXT")
+        val percent = internalApi.get("/internal/v1/products/search?q=0%")
+        val operators = internalApi.get("/internal/v1/products/search?q=\"+-<>()~*@")
 
-        items(percent).size shouldBe 1
+        percent.status shouldBe 200
         operators.status shouldBe 200
         items(operators).size shouldBe 0
     }
@@ -198,16 +195,16 @@ class InternalProductControllerApiTest : OrderIntegrationTest() {
         deleteSkuService(DeleteSkuCommand(productId = created.productId, skuId = yellow))
 
         val lookup = items(internalApi.get("/internal/v1/products?ids=${created.productId}")).single()
-        val searched = internalApi.get("/internal/v1/products/search?q=키보드&strategy=LIKE")
+        val searched = internalApi.get("/internal/v1/products/search?q=키보드")
 
         lookup["stock"] shouldBe 4
         lookup["price"] shouldBe 10_000
         lookup["version"] shouldBe 3
         items(searched).map { item -> item["productId"] } shouldBe listOf(created.productId.toInt())
-        items(internalApi.get("/internal/v1/products/search?q=키보드&strategy=LIKE&maxPrice=10000")).size shouldBe 1
-        items(internalApi.get("/internal/v1/products/search?q=키보드&strategy=LIKE&minPrice=10001")).size shouldBe 0
+        items(internalApi.get("/internal/v1/products/search?q=키보드&maxPrice=10000")).size shouldBe 1
+        items(internalApi.get("/internal/v1/products/search?q=키보드&minPrice=10001")).size shouldBe 0
         orderDatabase.sql("UPDATE skus SET stock = 0 WHERE id = ?").param(red).update()
-        items(internalApi.get("/internal/v1/products/search?q=키보드&strategy=LIKE")).size shouldBe 0
+        items(internalApi.get("/internal/v1/products/search?q=키보드")).size shouldBe 0
         items(internalApi.get("/internal/v1/products?ids=${created.productId}")).single()["stock"] shouldBe 0
     }
 

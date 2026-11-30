@@ -1955,14 +1955,6 @@
             "minimum": 1,
             "type": "integer"
           }
-        }, {
-          "in": "query",
-          "name": "strategy",
-          "required": false,
-          "schema": {
-            "enum": [ "LIKE", "FULLTEXT" ],
-            "type": "string"
-          }
         } ],
         "responses": {
           "200": {

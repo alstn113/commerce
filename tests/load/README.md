@@ -37,7 +37,7 @@
 | 파일 | 무엇을 재나 | 실행 예 | 결과를 쓰는 곳 |
 |---|---|---|---|
 | `seed-products.sql` | (준비물) 상품 50만 건과 SKU 시드. 건수는 `@seed_rows`로 줄입니다 | `docker exec -i commerce-k6-mysql mysql -uroot -proot order_db < tests/load/search/seed-products.sql` | – |
-| `search.js` | catalog 검색과 DB 기준선(LIKE·FULLTEXT)을 같은 낱말·도착률로 잽니다 | `k6 run -e TARGET=catalog -e CLASS=common -e RATE=100 tests/load/search/search.js` | 아직 없음(이 README에 검색 결과 절이 없음) |
+| `search.js` | catalog 검색과 DB 폴백(FULLTEXT)을 같은 낱말·도착률로 잽니다. LIKE와의 비교는 order 내부 API에서 뺐고 `db-baseline.sql`·`db-parallel.sh`가 같은 질의를 DB에서 직접 잽니다 | `k6 run -e TARGET=catalog -e CLASS=common -e RATE=100 tests/load/search/search.js` | 아직 없음(이 README에 검색 결과 절이 없음) |
 | `opensearch-direct.js` | catalog와 같은 질의를 OpenSearch에 직접 보내 서버 `took`과 왕복 시간을 잽니다 | `k6 run -e OPENSEARCH=http://localhost:9210 -e CLASS=common tests/load/search/opensearch-direct.js` | 아직 없음 |
 | `db-baseline.sql` | 검색 쿼리를 MySQL 안에서 반복 실행한 시간(네트워크·앱 제외) | `docker exec -i commerce-k6-mysql mysql -uroot -proot --default-character-set=utf8mb4 order_db < tests/load/search/db-baseline.sql` | 아직 없음 |
 | `db-parallel.sh` | 같은 DB 질의를 여러 세션에서 동시에 돌려 병렬로 늘어나는지(서로 기다리는지) 봅니다 | `tests/load/search/db-parallel.sh commerce-k6-mysql fulltext 4` | 아직 없음 |

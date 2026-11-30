@@ -18,7 +18,6 @@ class SearchProductsByDatabaseService(
                 products = productRepository.searchOnSale(
                     ProductSearchCondition(
                         keyword = query.keyword,
-                        strategy = query.strategy,
                         category = query.category,
                         minPrice = query.minPrice,
                         maxPrice = query.maxPrice,

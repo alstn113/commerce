@@ -7,7 +7,6 @@ import com.commerce.order.product.application.dto.LookupProductsQuery
 import com.commerce.order.product.application.dto.NewSku
 import com.commerce.order.product.application.dto.ProductQuery
 import com.commerce.order.product.application.dto.SearchProductsQuery
-import com.commerce.order.product.domain.ProductSearchStrategy
 import com.commerce.order.product.domain.SkuStatus
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
@@ -117,7 +116,6 @@ class ProductReadSnapshotIT : OrderIntegrationTest() {
         val page = searchProductsByDatabaseService(
             SearchProductsQuery(
                 keyword = "스냅샷",
-                strategy = ProductSearchStrategy.LIKE,
                 category = null,
                 minPrice = null,
                 maxPrice = null,

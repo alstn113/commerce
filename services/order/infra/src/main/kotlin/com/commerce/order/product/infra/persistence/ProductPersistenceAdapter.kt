@@ -3,7 +3,6 @@ package com.commerce.order.product.infra.persistence
 import com.commerce.order.product.application.ProductRepository
 import com.commerce.order.product.domain.Product
 import com.commerce.order.product.domain.ProductSearchCondition
-import com.commerce.order.product.domain.ProductSearchStrategy
 import com.commerce.order.product.domain.ProductStatus
 import com.commerce.order.product.infra.persistence.entity.ProductEntity
 import com.commerce.order.product.infra.persistence.repository.ProductJpaRepository
@@ -87,10 +86,7 @@ class ProductPersistenceAdapter(
 
     @Transactional(readOnly = true)
     override fun searchOnSale(condition: ProductSearchCondition): List<Product> {
-        return when (condition.strategy) {
-            ProductSearchStrategy.LIKE -> productQueryRepository.searchByLike(condition)
-            ProductSearchStrategy.FULLTEXT -> productQueryRepository.searchByFulltext(condition)
-        }
+        return productQueryRepository.searchByFulltext(condition)
     }
 
     companion object {

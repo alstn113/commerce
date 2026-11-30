@@ -6,7 +6,6 @@ import com.commerce.order.product.application.dto.LookupProductsQuery
 import com.commerce.order.product.application.dto.ScanProductsQuery
 import com.commerce.order.product.application.dto.SearchProductsQuery
 import com.commerce.order.product.domain.Product
-import com.commerce.order.product.domain.ProductSearchStrategy
 import com.commerce.order.product.domain.ProductStatus
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
@@ -98,7 +97,6 @@ class ProductStockQueryTimeoutTest :
                 )(
                     SearchProductsQuery(
                         keyword = "상품",
-                        strategy = ProductSearchStrategy.LIKE,
                         category = null,
                         minPrice = null,
                         maxPrice = null,

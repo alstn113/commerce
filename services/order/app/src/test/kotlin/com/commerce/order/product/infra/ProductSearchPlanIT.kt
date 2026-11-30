@@ -4,7 +4,6 @@ import com.commerce.order.OrderIntegrationTest
 import com.commerce.order.SqlInterceptor
 import com.commerce.order.product.application.SearchProductsByDatabaseService
 import com.commerce.order.product.application.dto.SearchProductsQuery
-import com.commerce.order.product.domain.ProductSearchStrategy
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -44,8 +43,7 @@ class ProductSearchPlanIT : OrderIntegrationTest() {
         val (_, captured) = SqlInterceptor.recordingFirst(Regex("max\\(", RegexOption.IGNORE_CASE)) {
             searchProductsByDatabaseService(
                 SearchProductsQuery(
-                    keyword = "검색 상품 1",
-                    strategy = ProductSearchStrategy.LIKE,
+                    keyword = "검색 상품",
                     category = null,
                     minPrice = null,
                     maxPrice = null,
@@ -73,7 +71,7 @@ class ProductSearchPlanIT : OrderIntegrationTest() {
     }
 
     private fun literals(sql: String): String {
-        val values = listOf("'ON_SALE'", "'ON_SALE'", "0", "'%검색 상품 1%'", "$PAGE_SIZE")
+        val values = listOf("'\"검색 상품\"'", "$PAGE_SIZE")
         var rest = sql
         values.forEach { value -> rest = rest.replaceFirst("?", value) }
         return rest

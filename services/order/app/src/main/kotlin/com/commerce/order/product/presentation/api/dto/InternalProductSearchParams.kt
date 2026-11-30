@@ -2,7 +2,6 @@ package com.commerce.order.product.presentation.api.dto
 
 import com.commerce.order.product.application.dto.SearchProductsQuery
 import com.commerce.order.product.domain.Product
-import com.commerce.order.product.domain.ProductSearchStrategy
 import jakarta.validation.constraints.Max
 import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.Positive
@@ -25,12 +24,10 @@ data class InternalProductSearchParams(
     @field:Min(1)
     @field:Max(MAX_SIZE)
     val size: Int?,
-    val strategy: ProductSearchStrategy?,
 ) {
     fun toQuery(): SearchProductsQuery {
         return SearchProductsQuery(
             keyword = keyword,
-            strategy = strategy ?: ProductSearchStrategy.FULLTEXT,
             category = category,
             minPrice = minPrice,
             maxPrice = maxPrice,
