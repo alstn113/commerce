@@ -1,7 +1,5 @@
 package com.commerce.display.exhibition.presentation.api
 
-import com.commerce.display.config.OpenApiConfig
-import com.commerce.display.config.SecurityConfig
 import com.commerce.display.exhibition.application.CreateExhibitionService
 import com.commerce.display.exhibition.application.GetAdminExhibitionService
 import com.commerce.display.exhibition.application.ListExhibitionsService
@@ -11,9 +9,6 @@ import com.commerce.display.exhibition.presentation.api.dto.CreateExhibitionRequ
 import com.commerce.display.exhibition.presentation.api.dto.CreatedExhibitionResponse
 import com.commerce.display.exhibition.presentation.api.dto.ExhibitionListResponse
 import com.commerce.display.exhibition.presentation.api.dto.ListExhibitionsParams
-import io.swagger.v3.oas.annotations.Operation
-import io.swagger.v3.oas.annotations.responses.ApiResponse
-import io.swagger.v3.oas.annotations.security.SecurityRequirement
 import jakarta.validation.Valid
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
@@ -24,14 +19,11 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RestController
 
 @RestController
-@SecurityRequirement(name = OpenApiConfig.USER_JWT, scopes = [SecurityConfig.ADMIN_ROLE])
 class AdminExhibitionController(
     private val createExhibitionService: CreateExhibitionService,
     private val getAdminExhibitionService: GetAdminExhibitionService,
     private val listExhibitionsService: ListExhibitionsService,
 ) {
-    @Operation(summary = "기획전 만들기")
-    @ApiResponse(responseCode = "201", description = "Created")
     @PostMapping("/api/v1/display/admin/exhibitions")
     fun create(@RequestBody @Valid request: CreateExhibitionRequest): ResponseEntity<CreatedExhibitionResponse> {
         val command = request.toCommand()
@@ -42,7 +34,6 @@ class AdminExhibitionController(
             .body(response)
     }
 
-    @Operation(summary = "기획전 목록")
     @GetMapping("/api/v1/display/admin/exhibitions")
     fun list(@Valid params: ListExhibitionsParams): ResponseEntity<ExhibitionListResponse> {
         val query = params.toQuery()
@@ -53,7 +44,6 @@ class AdminExhibitionController(
             .body(response)
     }
 
-    @Operation(summary = "기획전 조회(편집용)")
     @GetMapping("/api/v1/display/admin/exhibitions/{exhibitionId}")
     fun get(@PathVariable exhibitionId: Long): ResponseEntity<AdminExhibitionResponse> {
         val query = GetAdminExhibitionQuery(exhibitionId)

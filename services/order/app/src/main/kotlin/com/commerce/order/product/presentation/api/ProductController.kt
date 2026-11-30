@@ -1,8 +1,6 @@
 package com.commerce.order.product.presentation.api
 
 import com.commerce.order.config.ApiOnly
-import com.commerce.order.config.OpenApiConfig
-import com.commerce.order.config.SecurityConfig
 import com.commerce.order.product.application.ChangeProductService
 import com.commerce.order.product.application.CreateProductService
 import com.commerce.order.product.application.DeleteProductService
@@ -17,9 +15,6 @@ import com.commerce.order.product.presentation.api.dto.ListProductsParams
 import com.commerce.order.product.presentation.api.dto.ProductAdminResponse
 import com.commerce.order.product.presentation.api.dto.ProductDetailResponse
 import com.commerce.order.product.presentation.api.dto.ProductListResponse
-import io.swagger.v3.oas.annotations.Operation
-import io.swagger.v3.oas.annotations.responses.ApiResponse
-import io.swagger.v3.oas.annotations.security.SecurityRequirement
 import jakarta.validation.Valid
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.DeleteMapping
@@ -40,8 +35,6 @@ class ProductController(
     private val getProductService: GetProductService,
     private val listProductsService: ListProductsService,
 ) {
-    @Operation(summary = "상품 등록")
-    @SecurityRequirement(name = OpenApiConfig.USER_JWT, scopes = [SecurityConfig.ADMIN_ROLE])
     @PostMapping("/api/v1/products")
     fun createProduct(@RequestBody @Valid request: CreateProductRequest): ResponseEntity<CreatedProductResponse> {
         val command = request.toCommand()
@@ -52,8 +45,6 @@ class ProductController(
             .body(response)
     }
 
-    @Operation(summary = "상품 수정")
-    @SecurityRequirement(name = OpenApiConfig.USER_JWT, scopes = [SecurityConfig.ADMIN_ROLE])
     @PatchMapping("/api/v1/products/{productId}")
     fun changeProduct(
         @PathVariable productId: Long,
@@ -67,9 +58,6 @@ class ProductController(
             .body(response)
     }
 
-    @Operation(summary = "상품 삭제")
-    @SecurityRequirement(name = OpenApiConfig.USER_JWT, scopes = [SecurityConfig.ADMIN_ROLE])
-    @ApiResponse(responseCode = "204", description = "No Content")
     @DeleteMapping("/api/v1/products/{productId}")
     fun deleteProduct(
         @PathVariable productId: Long,
@@ -85,7 +73,6 @@ class ProductController(
             .build()
     }
 
-    @Operation(summary = "상품 상세 조회")
     @GetMapping("/api/v1/products/{productId}")
     fun getProduct(@PathVariable productId: Long): ResponseEntity<ProductDetailResponse> {
         val query = ProductQuery(productId)
@@ -96,7 +83,6 @@ class ProductController(
             .body(response)
     }
 
-    @Operation(summary = "상품 목록")
     @GetMapping("/api/v1/products")
     fun listProducts(@Valid params: ListProductsParams): ResponseEntity<ProductListResponse> {
         val query = params.toQuery()

@@ -4,7 +4,6 @@ import com.commerce.catalog.config.ApiOnly
 import com.commerce.catalog.ranking.application.GetPopularProductsService
 import com.commerce.catalog.ranking.presentation.api.dto.PopularParams
 import com.commerce.catalog.ranking.presentation.api.dto.PopularProductsResponse
-import io.swagger.v3.oas.annotations.Operation
 import jakarta.validation.Valid
 import org.springframework.http.CacheControl
 import org.springframework.http.ResponseEntity
@@ -15,7 +14,6 @@ import java.time.Duration
 @RestController
 @ApiOnly
 class PopularProductsController(private val getPopularProductsService: GetPopularProductsService) {
-    @Operation(summary = "인기 상품 목록")
     @GetMapping("/api/v1/catalog/popular")
     fun popular(@Valid params: PopularParams): ResponseEntity<PopularProductsResponse> {
         val query = params.toQuery()

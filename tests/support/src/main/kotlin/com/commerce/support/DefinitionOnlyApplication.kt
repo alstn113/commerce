@@ -18,11 +18,7 @@ fun runDefinitionsOnly(application: Class<*>, vararg arguments: String): Configu
 }
 
 fun ConfigurableApplicationContext.controllerTypes(): List<Class<*>> {
-    // 왜: springdoc의 문서 컨트롤러는 문서를 켠 프로필(local·시험)에서 역할과 상관없이 뜨고 우리 컨트롤러가 아님
-    return beanTypes().filter { type ->
-        AnnotatedElementUtils.hasAnnotation(type, RestController::class.java) &&
-            !type.name.startsWith(SPRINGDOC_PACKAGE)
-    }
+    return beanTypes().filter { type -> AnnotatedElementUtils.hasAnnotation(type, RestController::class.java) }
 }
 
 fun ConfigurableApplicationContext.backgroundTypes(): List<Class<*>> {
@@ -44,5 +40,3 @@ private fun ConfigurableApplicationContext.beanTypes(): List<Class<*>> {
         beanFactory.getType(beanName, false)?.let { type -> ClassUtils.getUserClass(type) }
     }
 }
-
-private const val SPRINGDOC_PACKAGE = "org.springdoc."

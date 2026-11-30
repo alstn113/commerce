@@ -1,9 +1,6 @@
 # 시험 프로필 값. tests/system의 e2e/user-test.yml과 같다(그쪽은 e2e가 user jar를 띄울 때 spring.config.additional-location으로 줌)
 user:
   generate-signing-key: true
-springdoc:
-  api-docs:
-    enabled: true
 spring:
   datasource:
     username: root

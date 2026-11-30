@@ -1,8 +1,5 @@
 commerce:
   internal-service-token: local-internal-service-token
-springdoc:
-  api-docs:
-    enabled: true
 spring:
   datasource:
     username: ${ORDER_DB_USERNAME:root}

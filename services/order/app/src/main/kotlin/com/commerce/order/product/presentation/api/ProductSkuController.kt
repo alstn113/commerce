@@ -1,8 +1,6 @@
 package com.commerce.order.product.presentation.api
 
 import com.commerce.order.config.ApiOnly
-import com.commerce.order.config.OpenApiConfig
-import com.commerce.order.config.SecurityConfig
 import com.commerce.order.product.application.AddSkuService
 import com.commerce.order.product.application.ChangeSkuService
 import com.commerce.order.product.application.DeleteSkuService
@@ -11,9 +9,6 @@ import com.commerce.order.product.presentation.api.dto.AddSkuRequest
 import com.commerce.order.product.presentation.api.dto.AddedSkuResponse
 import com.commerce.order.product.presentation.api.dto.ChangeSkuRequest
 import com.commerce.order.product.presentation.api.dto.ProductAdminResponse
-import io.swagger.v3.oas.annotations.Operation
-import io.swagger.v3.oas.annotations.responses.ApiResponse
-import io.swagger.v3.oas.annotations.security.SecurityRequirement
 import jakarta.validation.Valid
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.DeleteMapping
@@ -25,14 +20,12 @@ import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
 @RestController
-@SecurityRequirement(name = OpenApiConfig.USER_JWT, scopes = [SecurityConfig.ADMIN_ROLE])
 @ApiOnly
 class ProductSkuController(
     private val addSkuService: AddSkuService,
     private val changeSkuService: ChangeSkuService,
     private val deleteSkuService: DeleteSkuService,
 ) {
-    @Operation(summary = "SKU 등록")
     @PostMapping("/api/v1/products/{productId}/skus")
     fun addSku(
         @PathVariable productId: Long,
@@ -46,7 +39,6 @@ class ProductSkuController(
             .body(response)
     }
 
-    @Operation(summary = "SKU 수정")
     @PatchMapping("/api/v1/products/{productId}/skus/{skuId}")
     fun changeSku(
         @PathVariable productId: Long,
@@ -64,8 +56,6 @@ class ProductSkuController(
             .body(response)
     }
 
-    @Operation(summary = "SKU 삭제")
-    @ApiResponse(responseCode = "204", description = "No Content")
     @DeleteMapping("/api/v1/products/{productId}/skus/{skuId}")
     fun deleteSku(
         @PathVariable productId: Long,

@@ -5,7 +5,6 @@ plugins {
 
 dependencies {
     implementation(libs.shedlock.spring)
-    implementation(libs.springdoc.openapi.starter.webmvc.api)
     implementation(libs.spring.boot.starter.kafka)
     implementation(libs.spring.boot.starter.security.oauth2.resource.server)
     implementation(libs.spring.boot.starter.validation)

@@ -1,8 +1,5 @@
 commerce:
   internal-service-token: test-internal-service-token
-springdoc:
-  api-docs:
-    enabled: true
 spring:
   datasource:
     username: root

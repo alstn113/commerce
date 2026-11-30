@@ -3,6 +3,3 @@ commerce:
     query-timeout: 2s
   product-read:
     query-timeout: 2s
-springdoc:
-  api-docs:
-    enabled: true

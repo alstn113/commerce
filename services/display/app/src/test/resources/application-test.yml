@@ -10,9 +10,6 @@ display:
     expire-after: 250ms
   cache:
     assembly-deadline: 5s
-springdoc:
-  api-docs:
-    enabled: true
 spring:
   datasource:
     username: root

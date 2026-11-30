@@ -1,8 +1,5 @@
 user:
   generate-signing-key: true
-springdoc:
-  api-docs:
-    enabled: true
 spring:
   datasource:
     username: root

@@ -11,9 +11,6 @@ import com.commerce.order.cart.presentation.api.dto.CartLineResponse
 import com.commerce.order.cart.presentation.api.dto.ChangeCartItemQuantityRequest
 import com.commerce.order.common.presentation.api.CurrentUserId
 import com.commerce.order.config.ApiOnly
-import com.commerce.order.config.OpenApiConfig
-import io.swagger.v3.oas.annotations.Operation
-import io.swagger.v3.oas.annotations.security.SecurityRequirement
 import jakarta.validation.Valid
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.DeleteMapping
@@ -25,7 +22,6 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RestController
 
 @RestController
-@SecurityRequirement(name = OpenApiConfig.USER_JWT)
 @ApiOnly
 class CartController(
     private val getCartService: GetCartService,
@@ -33,7 +29,6 @@ class CartController(
     private val changeCartItemQuantityService: ChangeCartItemQuantityService,
     private val removeCartItemService: RemoveCartItemService,
 ) {
-    @Operation(summary = "장바구니 조회")
     @GetMapping("/api/v1/cart")
     fun cart(@CurrentUserId userId: Long): ResponseEntity<List<CartLineResponse>> {
         val query = CartQuery(userId)
@@ -44,7 +39,6 @@ class CartController(
             .body(response)
     }
 
-    @Operation(summary = "장바구니에 SKU 담기")
     @PostMapping("/api/v1/cart/items/{skuId}")
     fun add(
         @CurrentUserId userId: Long,
@@ -61,7 +55,6 @@ class CartController(
             .build()
     }
 
-    @Operation(summary = "장바구니 SKU 수량 바꾸기")
     @PutMapping("/api/v1/cart/items/{skuId}")
     fun set(
         @CurrentUserId userId: Long,
@@ -78,7 +71,6 @@ class CartController(
             .build()
     }
 
-    @Operation(summary = "장바구니에서 SKU 빼기")
     @DeleteMapping("/api/v1/cart/items/{skuId}")
     fun remove(@CurrentUserId userId: Long, @PathVariable skuId: Long): ResponseEntity<Void> {
         val command = RemoveCartItemCommand(

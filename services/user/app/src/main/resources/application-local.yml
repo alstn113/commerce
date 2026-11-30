@@ -4,9 +4,6 @@ user:
     email: admin@commerce.local
     name: 로컬 관리자
     password: ${USER_LOCAL_ADMIN_PASSWORD:local-admin-1234}
-springdoc:
-  api-docs:
-    enabled: true
 spring:
   datasource:
     username: ${USER_DB_USERNAME:root}
