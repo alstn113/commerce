@@ -64,7 +64,7 @@
 | `ProductChangeHandler`(관리자 변경) | 상품 행 `FOR UPDATE` → 그 상품의 SKU id 목록(잠금 없는 읽기) → 모든 SKU 행(삭제 포함) `id IN (…) ORDER BY id FOR UPDATE` → SKU·상품 UPDATE(상품 상태는 모든 SKU 행의 `product_status`에 복제, 대표가 재계산, 실변경이면 `version` + 1) → 상품 사건 기록. 상품 행은 관리자 경로만 잡고 항상 SKU보다 먼저입니다. `WHERE product_id = ? FOR UPDATE`는 UK(옵션 값) 순서로 잠그므로 쓰지 않습니다. | `ManageSkuIT`, `SkuAdminRaceIT`(판매 중지 대 마지막 재고 주문 양방향·PK 순과 옵션 순이 반대인 데이터), `SkuLockPlanIT` |
 | 장바구니 쓰기(`AddCartItemService`·`ChangeCartItemQuantityService`) | SKU 존재·판매 상태 확인(잠금 없는 읽기, 404 `SKU_NOT_FOUND` → 409 `SKU_UNAVAILABLE`) → 줄당 수량 100 상한(`carts` 잠금 앞, 409 `CART_LIMIT_EXCEEDED`) → 사용자 `carts` 행 → 변경 뒤 줄 목록으로 줄 50·전체 300 검사 → 줄 갱신. `PUT` 0 이하와 `DELETE`는 판매 상태를 보지 않고 그 줄 행만 잡습니다. | `CartLimitIT`(두 요청의 51줄·301개 경합 포함) |
 
-잠금·이벤트 경계를 바꾸면 같은 행을 만지는 두 흐름을 함께 실행해 결과와 롤백을 확인합니다. 주문 서비스의 대사·만료·보류 취소·사건 정리 배치는 ShedLock(JDBC `shedlock` 테이블, 배치마다 `@SchedulerLock`의 `lockAtMostFor`는 그 배치의 최대 실행 시간보다 훨씬 길게)을 쓰고, 릴레이는 여러 인스턴스가 임대로 작업을 나눕니다.
+잠금·이벤트 경계를 바꾸면 같은 행을 만지는 두 흐름을 함께 실행해 결과와 롤백을 확인합니다. 주문 서비스의 대사·만료·보류 취소·사건 정리 배치는 ShedLock(JDBC `shedlock` 테이블을 `KeepAliveLockProvider`로 감싸 실행 중에는 `lockAtMostFor`의 절반마다 잠금을 연장하므로 배치가 `lockAtMostFor`보다 오래 돌아도 다른 인스턴스가 시작하지 못하고, `@SchedulerLock`의 `lockAtMostFor`는 노드가 죽었을 때 잠금이 풀리는 시간이라 30초 이상 — `SchedulerLockIT`)을 쓰고, 릴레이는 여러 인스턴스가 임대로 작업을 나눕니다.
 
 ## 외부 호출 장애 처리
 
