@@ -28,8 +28,9 @@ data class DiscountPolicy(
     }
 
     companion object {
-        private const val FIXED = "FIXED"
-        private const val RATE = "RATE"
-        private const val MAX_RATE_PERCENT = 100
+        const val FIXED = "FIXED"
+        const val RATE = "RATE"
+        const val TYPE_PATTERN = "$FIXED|$RATE"
+        const val MAX_RATE_PERCENT = 100
     }
 }

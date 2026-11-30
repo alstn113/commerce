@@ -21,9 +21,11 @@
       "CreateTemplateRequest": {
         "properties": {
           "discountType": {
+            "pattern": "FIXED|RATE",
             "type": "string"
           },
           "discountValue": {
+            "exclusiveMinimum": 0,
             "format": "int64",
             "type": "integer"
           },
@@ -31,21 +33,27 @@
             "type": "boolean"
           },
           "maxDiscount": {
+            "exclusiveMinimum": 0,
             "format": "int64",
             "type": [ "integer", "null" ]
           },
           "maxIssueCount": {
+            "exclusiveMinimum": 0,
             "format": "int32",
             "type": "integer"
           },
           "minOrderAmount": {
             "format": "int64",
+            "minimum": 0,
             "type": "integer"
           },
           "name": {
+            "maxLength": 100,
+            "minLength": 0,
             "type": "string"
           },
           "validDays": {
+            "exclusiveMinimum": 0,
             "format": "int32",
             "type": "integer"
           },

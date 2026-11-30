@@ -3,6 +3,12 @@ package com.commerce.order.common.presentation.api.exception
 import org.springframework.http.HttpStatus
 
 enum class ErrorType(val status: HttpStatus, val code: String) {
+    BAD_REQUEST(HttpStatus.BAD_REQUEST, "BAD_REQUEST"),
+    NOT_FOUND(HttpStatus.NOT_FOUND, "NOT_FOUND"),
+    METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "METHOD_NOT_ALLOWED"),
+    NOT_ACCEPTABLE(HttpStatus.NOT_ACCEPTABLE, "NOT_ACCEPTABLE"),
+    UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "UNSUPPORTED_MEDIA_TYPE"),
+    SERVICE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "SERVICE_UNAVAILABLE"),
     CART_EMPTY(HttpStatus.BAD_REQUEST, "CART_EMPTY"),
     SELECTED_ITEM_NOT_IN_CART(HttpStatus.BAD_REQUEST, "SELECTED_ITEM_NOT_IN_CART"),
     OUT_OF_STOCK(HttpStatus.CONFLICT, "OUT_OF_STOCK"),

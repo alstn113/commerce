@@ -1,3 +1,6 @@
 package com.commerce.order.common.presentation.api.dto
 
-data class ErrorResponse(val code: String)
+import com.fasterxml.jackson.annotation.JsonInclude
+
+@JsonInclude(JsonInclude.Include.NON_NULL)
+data class ErrorResponse(val code: String, val field: String? = null)
