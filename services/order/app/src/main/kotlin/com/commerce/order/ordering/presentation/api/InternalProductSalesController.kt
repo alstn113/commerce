@@ -10,6 +10,7 @@ import com.commerce.order.ordering.presentation.api.dto.TopProductSalesParams
 import com.commerce.order.ordering.presentation.api.dto.TopProductSalesResponse
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.security.SecurityRequirement
+import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.RestController
 
@@ -22,17 +23,23 @@ class InternalProductSalesController(
 ) {
     @Operation(summary = "상품별 판매 집계(catalog 랭킹 재구축)")
     @GetMapping("/internal/v1/product-sales")
-    fun list(params: ProductSalesParams): ProductSalesResponse {
+    fun list(params: ProductSalesParams): ResponseEntity<ProductSalesResponse> {
         val query = params.toQuery()
         val result = listProductSalesService(query)
-        return ProductSalesResponse.from(result)
+        val response = ProductSalesResponse.from(result)
+        return ResponseEntity
+            .ok()
+            .body(response)
     }
 
     @Operation(summary = "판매 상위 상품(측정용)")
     @GetMapping("/internal/v1/product-sales/top")
-    fun top(params: TopProductSalesParams): TopProductSalesResponse {
+    fun top(params: TopProductSalesParams): ResponseEntity<TopProductSalesResponse> {
         val query = params.toQuery()
         val result = listTopProductSalesService(query)
-        return TopProductSalesResponse.from(result)
+        val response = TopProductSalesResponse.from(result)
+        return ResponseEntity
+            .ok()
+            .body(response)
     }
 }

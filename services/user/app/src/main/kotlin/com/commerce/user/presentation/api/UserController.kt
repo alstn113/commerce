@@ -38,9 +38,12 @@ class UserController(
     @Operation(summary = "내 정보 조회")
     @SecurityRequirement(name = OpenApiConfig.USER_JWT)
     @GetMapping("/api/v1/users/me")
-    fun me(@CurrentUserId userId: Long): UserResponse {
+    fun me(@CurrentUserId userId: Long): ResponseEntity<UserResponse> {
         val query = UserQuery(userId)
         val result = getUserService(query)
-        return UserResponse.from(result)
+        val response = UserResponse.from(result)
+        return ResponseEntity
+            .ok()
+            .body(response)
     }
 }

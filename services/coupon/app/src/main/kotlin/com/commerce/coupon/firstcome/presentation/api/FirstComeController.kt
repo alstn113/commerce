@@ -55,25 +55,38 @@ class FirstComeController(
         description = "응모하지 않았으면 NONE, 접수만 됐으면 PENDING, 발급됐으면 ISSUED, 발급하지 못했으면 REJECTED입니다.",
     )
     @GetMapping("/api/v1/coupon-templates/{templateId}/entries/me")
-    fun entry(@CurrentUserId userId: Long, @PathVariable templateId: Long): Any {
+    fun entry(@CurrentUserId userId: Long, @PathVariable templateId: Long): ResponseEntity<Any> {
         val query = FirstComeEntryQuery(templateId = templateId, userId = userId)
-        val entry = getFirstComeEntryService(query) ?: return StatusResponse("NONE")
-        return FirstComeEntryResponse.from(entry)
+        val entry = getFirstComeEntryService(query)
+        val response = if (entry == null) {
+            StatusResponse("NONE")
+        } else {
+            FirstComeEntryResponse.from(entry)
+        }
+        return ResponseEntity
+            .ok()
+            .body(response)
     }
 
     @Operation(summary = "대기열 입장")
     @PostMapping("/api/v1/coupon-templates/{templateId}/queue")
-    fun join(@CurrentUserId userId: Long, @PathVariable templateId: Long): WaitingRoomResponse {
+    fun join(@CurrentUserId userId: Long, @PathVariable templateId: Long): ResponseEntity<WaitingRoomResponse> {
         val command = JoinWaitingRoomCommand(templateId = templateId, userId = userId)
         val result = joinWaitingRoomService(command)
-        return WaitingRoomResponse.from(result)
+        val response = WaitingRoomResponse.from(result)
+        return ResponseEntity
+            .ok()
+            .body(response)
     }
 
     @Operation(summary = "대기열 순번 조회")
     @GetMapping("/api/v1/coupon-templates/{templateId}/queue/me")
-    fun position(@CurrentUserId userId: Long, @PathVariable templateId: Long): WaitingRoomResponse {
+    fun position(@CurrentUserId userId: Long, @PathVariable templateId: Long): ResponseEntity<WaitingRoomResponse> {
         val query = WaitingRoomPositionQuery(templateId = templateId, userId = userId)
         val result = getWaitingRoomPositionService(query)
-        return WaitingRoomResponse.from(result)
+        val response = WaitingRoomResponse.from(result)
+        return ResponseEntity
+            .ok()
+            .body(response)
     }
 }

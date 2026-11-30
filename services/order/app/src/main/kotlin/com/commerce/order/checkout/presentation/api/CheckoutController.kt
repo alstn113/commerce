@@ -77,13 +77,16 @@ class CheckoutController(
         @CurrentUserId userId: Long,
         @PathVariable checkoutId: Long,
         @RequestBody @Valid request: SelectCheckoutCouponRequest,
-    ): CheckoutResponse {
+    ): ResponseEntity<CheckoutResponse> {
         val command = request.toCommand(
             userId = userId,
             checkoutId = checkoutId,
         )
         val result = selectCheckoutCouponService(command)
-        return CheckoutResponse.from(result)
+        val response = CheckoutResponse.from(result)
+        return ResponseEntity
+            .ok()
+            .body(response)
     }
 
     @Operation(
@@ -94,13 +97,16 @@ class CheckoutController(
     @ApiResponse(responseCode = "200", description = "주문서입니다.")
     @ApiResponse(responseCode = "404", description = "내 주문서가 아닙니다(CHECKOUT_NOT_FOUND).")
     @GetMapping("/api/v1/checkouts/{checkoutId}")
-    fun checkout(@CurrentUserId userId: Long, @PathVariable checkoutId: Long): CheckoutResponse {
+    fun checkout(@CurrentUserId userId: Long, @PathVariable checkoutId: Long): ResponseEntity<CheckoutResponse> {
         val query = CheckoutQuery(
             userId = userId,
             checkoutId = checkoutId,
         )
         val result = getCheckoutService(query)
-        return CheckoutResponse.from(result)
+        val response = CheckoutResponse.from(result)
+        return ResponseEntity
+            .ok()
+            .body(response)
     }
 
     @Operation(

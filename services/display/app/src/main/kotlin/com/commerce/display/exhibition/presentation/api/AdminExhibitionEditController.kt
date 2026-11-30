@@ -12,16 +12,16 @@ import com.commerce.display.exhibition.presentation.api.dto.ExhibitionVersionRes
 import com.commerce.display.exhibition.presentation.api.dto.PublishExhibitionRequest
 import com.commerce.display.exhibition.presentation.api.dto.ReplaceExhibitionRequest
 import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.responses.ApiResponse
 import io.swagger.v3.oas.annotations.security.SecurityRequirement
 import jakarta.validation.Valid
-import org.springframework.http.HttpStatus
+import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestParam
-import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 
 @RestController
@@ -37,10 +37,13 @@ class AdminExhibitionEditController(
     fun replace(
         @PathVariable exhibitionId: Long,
         @RequestBody @Valid request: ReplaceExhibitionRequest,
-    ): ExhibitionVersionResponse {
+    ): ResponseEntity<ExhibitionVersionResponse> {
         val command = request.toCommand(exhibitionId)
         val result = replaceExhibitionService(command)
-        return ExhibitionVersionResponse.from(result)
+        val response = ExhibitionVersionResponse.from(result)
+        return ResponseEntity
+            .ok()
+            .body(response)
     }
 
     @Operation(summary = "기획전 공개")
@@ -48,25 +51,34 @@ class AdminExhibitionEditController(
     fun publish(
         @PathVariable exhibitionId: Long,
         @RequestBody @Valid request: PublishExhibitionRequest,
-    ): ExhibitionVersionResponse {
+    ): ResponseEntity<ExhibitionVersionResponse> {
         val command = request.toCommand(exhibitionId)
         val result = publishExhibitionService(command)
-        return ExhibitionVersionResponse.from(result)
+        val response = ExhibitionVersionResponse.from(result)
+        return ResponseEntity
+            .ok()
+            .body(response)
     }
 
     @Operation(summary = "기획전 철회")
     @PostMapping("/api/v1/display/admin/exhibitions/{exhibitionId}/withdraw")
-    fun withdraw(@PathVariable exhibitionId: Long): ExhibitionVersionResponse {
+    fun withdraw(@PathVariable exhibitionId: Long): ResponseEntity<ExhibitionVersionResponse> {
         val command = WithdrawExhibitionCommand(exhibitionId)
         val result = withdrawExhibitionService(command)
-        return ExhibitionVersionResponse.from(result)
+        val response = ExhibitionVersionResponse.from(result)
+        return ResponseEntity
+            .ok()
+            .body(response)
     }
 
     @Operation(summary = "기획전 삭제")
+    @ApiResponse(responseCode = "204", description = "No Content")
     @DeleteMapping("/api/v1/display/admin/exhibitions/{exhibitionId}")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    fun delete(@PathVariable exhibitionId: Long, @RequestParam expectedVersion: Long) {
+    fun delete(@PathVariable exhibitionId: Long, @RequestParam expectedVersion: Long): ResponseEntity<Void> {
         val command = DeleteExhibitionCommand(exhibitionId, expectedVersion)
         deleteExhibitionService(command)
+        return ResponseEntity
+            .noContent()
+            .build()
     }
 }

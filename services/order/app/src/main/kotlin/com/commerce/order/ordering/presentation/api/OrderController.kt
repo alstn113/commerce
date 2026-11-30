@@ -14,6 +14,7 @@ import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.security.SecurityRequirement
 import jakarta.validation.Valid
 import org.slf4j.LoggerFactory
+import org.springframework.http.ResponseEntity
 import org.springframework.validation.BindingResult
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -31,7 +32,7 @@ class OrderController(private val getOrderService: GetOrderService, private val 
         @CurrentUserId userId: Long,
         @Valid params: ListOrdersParams,
         bindingResult: BindingResult,
-    ): OrderListResponse {
+    ): ResponseEntity<OrderListResponse> {
         if (bindingResult.hasErrors()) {
             log.info(
                 "list-orders rejected: userId={} invalidFields={}",
@@ -43,17 +44,23 @@ class OrderController(private val getOrderService: GetOrderService, private val 
         }
         val query = params.toQuery(userId)
         val result = listOrdersService(query)
-        return OrderListResponse.from(result)
+        val response = OrderListResponse.from(result)
+        return ResponseEntity
+            .ok()
+            .body(response)
     }
 
     @Operation(summary = "주문 상세 조회")
     @GetMapping("/api/v1/orders/{orderId}")
-    fun order(@CurrentUserId userId: Long, @PathVariable orderId: Long): OrderResponse {
+    fun order(@CurrentUserId userId: Long, @PathVariable orderId: Long): ResponseEntity<OrderResponse> {
         val query = OrderQuery(
             orderId = orderId,
             userId = userId,
         )
         val result = getOrderService(query)
-        return OrderResponse.from(result)
+        val response = OrderResponse.from(result)
+        return ResponseEntity
+            .ok()
+            .body(response)
     }
 }

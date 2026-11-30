@@ -12,16 +12,16 @@ import com.commerce.order.product.presentation.api.dto.AddedSkuResponse
 import com.commerce.order.product.presentation.api.dto.ChangeSkuRequest
 import com.commerce.order.product.presentation.api.dto.ProductAdminResponse
 import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.responses.ApiResponse
 import io.swagger.v3.oas.annotations.security.SecurityRequirement
 import jakarta.validation.Valid
-import org.springframework.http.HttpStatus
+import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestParam
-import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 
 @RestController
@@ -34,10 +34,16 @@ class ProductSkuController(
 ) {
     @Operation(summary = "SKU 등록")
     @PostMapping("/api/v1/products/{productId}/skus")
-    fun addSku(@PathVariable productId: Long, @RequestBody @Valid request: AddSkuRequest): AddedSkuResponse {
+    fun addSku(
+        @PathVariable productId: Long,
+        @RequestBody @Valid request: AddSkuRequest,
+    ): ResponseEntity<AddedSkuResponse> {
         val command = request.toCommand(productId)
         val result = addSkuService(command)
-        return AddedSkuResponse.from(result)
+        val response = AddedSkuResponse.from(result)
+        return ResponseEntity
+            .ok()
+            .body(response)
     }
 
     @Operation(summary = "SKU 수정")
@@ -46,28 +52,34 @@ class ProductSkuController(
         @PathVariable productId: Long,
         @PathVariable skuId: Long,
         @RequestBody @Valid request: ChangeSkuRequest,
-    ): ProductAdminResponse {
+    ): ResponseEntity<ProductAdminResponse> {
         val command = request.toCommand(
             productId = productId,
             skuId = skuId,
         )
         val result = changeSkuService(command)
-        return ProductAdminResponse.from(result)
+        val response = ProductAdminResponse.from(result)
+        return ResponseEntity
+            .ok()
+            .body(response)
     }
 
     @Operation(summary = "SKU 삭제")
+    @ApiResponse(responseCode = "204", description = "No Content")
     @DeleteMapping("/api/v1/products/{productId}/skus/{skuId}")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
     fun deleteSku(
         @PathVariable productId: Long,
         @PathVariable skuId: Long,
         @RequestParam(required = false) expectedVersion: Long?,
-    ) {
+    ): ResponseEntity<Void> {
         val command = DeleteSkuCommand(
             productId = productId,
             skuId = skuId,
             expectedVersion = expectedVersion,
         )
         deleteSkuService(command)
+        return ResponseEntity
+            .noContent()
+            .build()
     }
 }

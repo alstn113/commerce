@@ -8,6 +8,7 @@ import com.commerce.order.config.ApiOnly
 import com.commerce.order.config.OpenApiConfig
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.security.SecurityRequirement
+import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
@@ -23,12 +24,15 @@ class CancelController(private val cancelOrderService: CancelOrderService) {
         @CurrentUserId userId: Long,
         @PathVariable orderId: Long,
         @RequestBody request: CancelOrderRequest,
-    ): RefundResponse {
+    ): ResponseEntity<RefundResponse> {
         val command = request.toCommand(
             orderId = orderId,
             userId = userId,
         )
         val result = cancelOrderService(command)
-        return RefundResponse(result)
+        val response = RefundResponse(result)
+        return ResponseEntity
+            .ok()
+            .body(response)
     }
 }

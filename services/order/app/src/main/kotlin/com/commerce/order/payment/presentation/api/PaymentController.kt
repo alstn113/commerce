@@ -78,13 +78,20 @@ class PaymentController(
 
     @Operation(summary = "결제 시도 포기")
     @PostMapping("/api/v1/orders/{orderId}/payments/{attemptId}/abandon")
-    fun abandon(@CurrentUserId userId: Long, @PathVariable orderId: Long, @PathVariable attemptId: String) {
+    fun abandon(
+        @CurrentUserId userId: Long,
+        @PathVariable orderId: Long,
+        @PathVariable attemptId: String,
+    ): ResponseEntity<Void> {
         val command = AbandonPaymentCommand(
             orderId = orderId,
             userId = userId,
             attemptId = attemptId,
         )
         abandonPaymentService(command)
+        return ResponseEntity
+            .ok()
+            .build()
     }
 
     private fun respond(result: PayResult): ResponseEntity<PaymentResponse> {

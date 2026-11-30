@@ -48,18 +48,24 @@ class UsageController(
             "할인액이 큰 쿠폰부터 돌려줍니다.",
     )
     @GetMapping("/internal/v1/coupons/discounts")
-    fun calculateDiscounts(@Valid params: CalculateDiscountsParams): CalculatedDiscountsResponse {
+    fun calculateDiscounts(@Valid params: CalculateDiscountsParams): ResponseEntity<CalculatedDiscountsResponse> {
         val query = params.toQuery()
         val results = calculateDiscountsService(query)
-        return CalculatedDiscountsResponse.from(results)
+        val response = CalculatedDiscountsResponse.from(results)
+        return ResponseEntity
+            .ok()
+            .body(response)
     }
 
     @Operation(summary = "쿠폰 사용 건 조회")
     @GetMapping("/internal/v1/usages")
-    fun find(params: UsageSearchParams): UsagesResponse {
+    fun find(params: UsageSearchParams): ResponseEntity<UsagesResponse> {
         val query = params.toQuery()
         val results = findUsagesService(query)
-        return UsagesResponse.from(results)
+        val response = UsagesResponse.from(results)
+        return ResponseEntity
+            .ok()
+            .body(response)
     }
 
     private fun respond(result: UsageCommandResult): ResponseEntity<UsageReply> {

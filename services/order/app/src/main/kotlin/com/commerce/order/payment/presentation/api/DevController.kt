@@ -8,6 +8,7 @@ import com.commerce.order.payment.presentation.api.dto.DevFaultRequest
 import com.commerce.order.payment.presentation.api.dto.DevPaymentKeyResponse
 import com.commerce.order.payment.presentation.api.dto.DevPendingFaultsResponse
 import org.springframework.context.annotation.Profile
+import org.springframework.http.ResponseEntity
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -24,32 +25,44 @@ class DevController(
     private val jdbcClient: JdbcClient,
 ) {
     @PostMapping("/dev/toss/authenticate")
-    fun authenticate(@RequestBody request: DevAuthenticateRequest): DevPaymentKeyResponse {
+    fun authenticate(@RequestBody request: DevAuthenticateRequest): ResponseEntity<DevPaymentKeyResponse> {
         val paymentKey = devPaymentGatewayControl.authenticate(
             orderId = request.orderId,
             amount = request.amount,
         )
-        return DevPaymentKeyResponse(paymentKey)
+        val response = DevPaymentKeyResponse(paymentKey)
+        return ResponseEntity
+            .ok()
+            .body(response)
     }
 
     @PostMapping("/dev/toss/faults")
-    fun injectFault(@RequestBody request: DevFaultRequest): DevPendingFaultsResponse {
-        return DevPendingFaultsResponse(devPaymentGatewayControl.injectDevFault(request.fault))
+    fun injectFault(@RequestBody request: DevFaultRequest): ResponseEntity<DevPendingFaultsResponse> {
+        val response = DevPendingFaultsResponse(devPaymentGatewayControl.injectDevFault(request.fault))
+        return ResponseEntity
+            .ok()
+            .body(response)
     }
 
     @GetMapping("/dev/toss/faults")
-    fun pendingFaults(): DevPendingFaultsResponse {
-        return DevPendingFaultsResponse(devPaymentGatewayControl.pendingDevFaults())
+    fun pendingFaults(): ResponseEntity<DevPendingFaultsResponse> {
+        val response = DevPendingFaultsResponse(devPaymentGatewayControl.pendingDevFaults())
+        return ResponseEntity
+            .ok()
+            .body(response)
     }
 
     @GetMapping("/dev/toss/payments/{orderId}")
-    fun payment(@PathVariable orderId: String): DevCanceledAmountResponse {
-        return DevCanceledAmountResponse(devPaymentGatewayControl.canceledAmount(orderId))
+    fun payment(@PathVariable orderId: String): ResponseEntity<DevCanceledAmountResponse> {
+        val response = DevCanceledAmountResponse(devPaymentGatewayControl.canceledAmount(orderId))
+        return ResponseEntity
+            .ok()
+            .body(response)
     }
 
     @GetMapping("/dev/consistency")
-    fun consistency(@RequestParam(required = false) initialStock: Long?): DevConsistencyResponse {
-        return DevConsistencyResponse(
+    fun consistency(@RequestParam(required = false) initialStock: Long?): ResponseEntity<DevConsistencyResponse> {
+        val response = DevConsistencyResponse(
             orders = countByStatus("SELECT status, COUNT(*) FROM orders GROUP BY status"),
             attempts = countByStatus("SELECT status, COUNT(*) FROM payment_attempts GROUP BY status"),
             outboxPending = count("SELECT COUNT(*) FROM coupon_commands WHERE status = 'PENDING'"),
@@ -63,6 +76,9 @@ class DevController(
             paidWithoutApproval = count(PAID_WITHOUT_APPROVAL_SQL),
             fakePgConfirmCalls = devPaymentGatewayControl.confirmCallCount(),
         )
+        return ResponseEntity
+            .ok()
+            .body(response)
     }
 
     private fun count(sql: String): Long {
