@@ -67,7 +67,7 @@ flowchart LR
 
 실행 단위 10개는 나누지 않는 4개(gateway·user·notification·display)와 나누는 3개(order·coupon·catalog)의 `api`·`worker` 6개를 더한 것입니다. 역할 프로필을 안 주면(기본) 한 프로세스가 둘을 겸해서 로컬에서는 7개로 뜨고, `api` 프로필이면 HTTP만, `worker` 프로필이면 스케줄러·Kafka 소비자만 뜹니다([서버 분리](../../.claude/rules/architecture-edge.md#서버-분리와-내부-호출)).
 
-각 서비스는 `core`(domain·application), `infra`, `app`(presentation·조립) 세 모듈이고 gateway만 `app`뿐입니다. 서비스끼리 모듈을 공유하지 않습니다([아키텍처 규칙](../../.claude/rules/architecture.md#서비스와-모듈)).
+각 서비스는 `core`(domain·application), `infra`, `app`(presentation·조립) 세 모듈이고 gateway만 `app`뿐입니다. 서비스끼리 모듈을 공유하지 않습니다([아키텍처 규칙](../../.claude/rules/architecture.md#서비스와-모듈)). `app`을 진입점과 presentation으로 더 나누지 않은 이유는 [ADR 0011](../adr/0011-keep-core-infra-app-with-archunit.md)입니다.
 
 ## 3. 통신 — 누가 누구를 동기로 부르나
 

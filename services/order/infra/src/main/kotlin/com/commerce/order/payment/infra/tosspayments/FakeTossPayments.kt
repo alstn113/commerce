@@ -1,5 +1,6 @@
 package com.commerce.order.payment.infra.tosspayments
 
+import com.commerce.order.payment.application.DevPaymentGatewayControl
 import com.commerce.order.payment.infra.tosspayments.dto.PaymentLookupResponse
 import com.commerce.order.payment.infra.tosspayments.dto.SettlementResponse
 import com.commerce.order.payment.infra.tosspayments.dto.TransactionResponse
@@ -15,7 +16,8 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 
 open class FakeTossPayments(private val clock: Clock, private val latency: Duration = Duration.ZERO) :
-    TossPaymentsClient {
+    TossPaymentsClient,
+    DevPaymentGatewayControl {
     protected class Payment(
         val paymentKey: String,
         val orderId: String,
@@ -49,7 +51,7 @@ open class FakeTossPayments(private val clock: Clock, private val latency: Durat
         TIMEOUT_AFTER_APPROVE,
     }
 
-    fun authenticate(orderId: String, amount: Long): String {
+    override fun authenticate(orderId: String, amount: Long): String {
         val paymentKey = "tpk_" + UUID.randomUUID().toString().replace("-", "")
         paymentsByOrderId[orderId] = Payment(
             paymentKey = paymentKey,
@@ -122,17 +124,21 @@ open class FakeTossPayments(private val clock: Clock, private val latency: Durat
         }
     }
 
-    fun injectDevFault(fault: String): Int {
+    override fun injectDevFault(fault: String): Int {
         devFaults.add(DevFault.valueOf(fault))
         return devFaults.size
     }
 
-    fun pendingDevFaults(): Int {
+    override fun pendingDevFaults(): Int {
         return devFaults.size
     }
 
-    fun canceledAmount(orderId: String): Long {
+    override fun canceledAmount(orderId: String): Long {
         return paymentsByOrderId[orderId]?.canceled ?: 0
+    }
+
+    override fun confirmCallCount(): Int {
+        return confirmCalls.get()
     }
 
     protected fun approve(paymentKey: String, orderId: String, amount: Long): PaymentLookupResponse {

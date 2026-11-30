@@ -118,26 +118,24 @@ class ArchitectureTest :
         describe("계층") {
             it("domain·application·infra·presentation 의존 방향을 지킨다") {
                 checkRule(
-                    rule = FreezingArchRule.freeze(
-                        layeredArchitecture()
-                            .consideringOnlyDependenciesInLayers()
-                            .layer(DOMAIN_LAYER)
-                            .definedBy("com.commerce..domain..")
-                            .layer(APPLICATION_LAYER)
-                            .definedBy("com.commerce..application..")
-                            .layer(INFRA_LAYER)
-                            .definedBy("com.commerce..infra..")
-                            .layer(PRESENTATION_LAYER)
-                            .definedBy("com.commerce..presentation..")
-                            .whereLayer(DOMAIN_LAYER)
-                            .mayOnlyBeAccessedByLayers(APPLICATION_LAYER, INFRA_LAYER, PRESENTATION_LAYER)
-                            .whereLayer(APPLICATION_LAYER)
-                            .mayOnlyBeAccessedByLayers(INFRA_LAYER, PRESENTATION_LAYER)
-                            .whereLayer(INFRA_LAYER)
-                            .mayNotBeAccessedByAnyLayer()
-                            .whereLayer(PRESENTATION_LAYER)
-                            .mayNotBeAccessedByAnyLayer(),
-                    ),
+                    rule = layeredArchitecture()
+                        .consideringOnlyDependenciesInLayers()
+                        .layer(DOMAIN_LAYER)
+                        .definedBy("com.commerce..domain..")
+                        .layer(APPLICATION_LAYER)
+                        .definedBy("com.commerce..application..")
+                        .layer(INFRA_LAYER)
+                        .definedBy("com.commerce..infra..")
+                        .layer(PRESENTATION_LAYER)
+                        .definedBy("com.commerce..presentation..")
+                        .whereLayer(DOMAIN_LAYER)
+                        .mayOnlyBeAccessedByLayers(APPLICATION_LAYER, INFRA_LAYER, PRESENTATION_LAYER)
+                        .whereLayer(APPLICATION_LAYER)
+                        .mayOnlyBeAccessedByLayers(INFRA_LAYER, PRESENTATION_LAYER)
+                        .whereLayer(INFRA_LAYER)
+                        .mayNotBeAccessedByAnyLayer()
+                        .whereLayer(PRESENTATION_LAYER)
+                        .mayNotBeAccessedByAnyLayer(),
                     importedClasses = importedClasses,
                 )
             }

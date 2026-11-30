@@ -1,6 +1,6 @@
 package com.commerce.order.payment.presentation.api
 
-import com.commerce.order.payment.infra.tosspayments.FakeTossPayments
+import com.commerce.order.payment.application.DevPaymentGatewayControl
 import com.commerce.order.payment.presentation.api.dto.DevAuthenticateRequest
 import com.commerce.order.payment.presentation.api.dto.DevCanceledAmountResponse
 import com.commerce.order.payment.presentation.api.dto.DevConsistencyResponse
@@ -19,10 +19,13 @@ import org.springframework.web.bind.annotation.RestController
 // 왜: @Profile을 둘 이상 겹치면 하나만 맞아도 뜨므로 @ApiOnly와 나란히 쓰지 않고 한 식으로 적음
 @RestController
 @Profile("(local | test) & (api | !worker)")
-class DevController(private val fakeTossPayments: FakeTossPayments, private val jdbcClient: JdbcClient) {
+class DevController(
+    private val devPaymentGatewayControl: DevPaymentGatewayControl,
+    private val jdbcClient: JdbcClient,
+) {
     @PostMapping("/dev/toss/authenticate")
     fun authenticate(@RequestBody request: DevAuthenticateRequest): DevPaymentKeyResponse {
-        val paymentKey = fakeTossPayments.authenticate(
+        val paymentKey = devPaymentGatewayControl.authenticate(
             orderId = request.orderId,
             amount = request.amount,
         )
@@ -31,17 +34,17 @@ class DevController(private val fakeTossPayments: FakeTossPayments, private val 
 
     @PostMapping("/dev/toss/faults")
     fun injectFault(@RequestBody request: DevFaultRequest): DevPendingFaultsResponse {
-        return DevPendingFaultsResponse(fakeTossPayments.injectDevFault(request.fault))
+        return DevPendingFaultsResponse(devPaymentGatewayControl.injectDevFault(request.fault))
     }
 
     @GetMapping("/dev/toss/faults")
     fun pendingFaults(): DevPendingFaultsResponse {
-        return DevPendingFaultsResponse(fakeTossPayments.pendingDevFaults())
+        return DevPendingFaultsResponse(devPaymentGatewayControl.pendingDevFaults())
     }
 
     @GetMapping("/dev/toss/payments/{orderId}")
     fun payment(@PathVariable orderId: String): DevCanceledAmountResponse {
-        return DevCanceledAmountResponse(fakeTossPayments.canceledAmount(orderId))
+        return DevCanceledAmountResponse(devPaymentGatewayControl.canceledAmount(orderId))
     }
 
     @GetMapping("/dev/consistency")
@@ -58,7 +61,7 @@ class DevController(private val fakeTossPayments: FakeTossPayments, private val 
                 .single(),
             productStatusMismatch = count(PRODUCT_STATUS_MISMATCH_SQL),
             paidWithoutApproval = count(PAID_WITHOUT_APPROVAL_SQL),
-            fakePgConfirmCalls = fakeTossPayments.confirmCalls.get(),
+            fakePgConfirmCalls = devPaymentGatewayControl.confirmCallCount(),
         )
     }
 
