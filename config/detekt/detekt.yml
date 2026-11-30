@@ -6,6 +6,7 @@ processors:
   active: false
 
 # 켠 규칙만 적습니다(buildUponDefaultConfig=false). 기존 위반은 config/detekt/baseline/ 에 있습니다. baseline은 새 위반 ID만 막고 기존 항목의 악화는 막지 못합니다.
+# 줄 길이·줄바꿈 같은 서식은 ktlint(.editorconfig)가 맡으므로 MaxLineLength 같은 서식 규칙은 켜지 않습니다(같은 기준을 두 도구가 따로 검사하지 않게).
 complexity:
   active: true
   LongMethod:

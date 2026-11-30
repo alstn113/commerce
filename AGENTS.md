@@ -11,6 +11,7 @@
 - Controller는 `Request`·`Params`를 `Command`·`Query`로 만들어 Service에 넘깁니다([DTO·폴더 배치](.claude/rules/dto.md)).
 - 나가는 쪽 인터페이스는 `application/` 바로 아래에 두고, `port` 패키지와 `XxxPort` 이름은 쓰지 않습니다. 이름은 `PaymentGateway`·`MessageSender`·`EventPublisher`처럼 역할을 말하게 짓습니다([DTO·폴더 배치](.claude/rules/dto.md)).
 - Controller 본문은 `val command`(읽기는 `val query`), `val result = xxxService(command)`, `return XxxResponse.from(result)` 세 단계로 나눠 쓰고 한 식으로 뭉치지 않습니다. 요청 본문은 `@RequestBody @Valid` 순서입니다([코드 작성](.claude/rules/code-style.md)). 응답은 `val response`로 먼저 만들고 `ResponseEntity`는 호출마다 줄을 나눠 씁니다.
+- 줄을 나누는 기준은 [줄바꿈과 서식](.claude/rules/code-style.md#줄바꿈과-서식) 표가 정하고 ktlint(`.editorconfig`)가 `spotlessCheck`로 막습니다. 고칠 때는 `./gradlew spotlessApply`를 돌립니다.
 
 ## 작업별 규칙
 
@@ -22,7 +23,7 @@
 | [메시징·전송 계약](.claude/rules/architecture-messaging.md) | Kafka·outbox(서비스가 outbox에 기록하는 변경 포함)·릴레이·쿠폰 명령·메시지 계약, catalog의 색인·랭킹·검색 폴백을 바꿀 때 |
 | [빌드 구성](.claude/rules/architecture-build.md) | 새 모듈을 만들거나 `build-logic/`·모듈 `build.gradle.kts`·의존성 버전을 바꿀 때 |
 | [인증·gateway·서버 분리](.claude/rules/architecture-edge.md) | 인증·JWT·`@CurrentUserId`·보안 설정·gateway·`/internal`·catalog 공개 경로·api/worker 역할·서비스 설정 파일을 바꿀 때 |
-| [코드 작성](.claude/rules/code-style.md) | Kotlin 코드의 본문·파일·이름·주석을 다루거나 ID·상수를 만들 때 |
+| [코드 작성](.claude/rules/code-style.md) | Kotlin 코드의 본문·파일·이름·주석·줄바꿈을 다루거나 ID·상수를 만들 때 |
 | [DTO·폴더 배치](.claude/rules/dto.md) | 타입이나 패키지를 배치하거나 HTTP·메시지 계약을 바꿀 때 |
 | [예외와 오류 응답](.claude/rules/exception.md) | 입력 검증, 예외 번역, 오류 응답 또는 로그를 바꿀 때 |
 | [테스트](.claude/rules/testing.md) | 테스트·fixture를 작성하거나 시간·공유 상태를 다룰 때 |
