@@ -35,6 +35,10 @@ OpenAPI 스냅샷의 서비스 6개가 어떻게 열려 있는지입니다(gatew
 - `202`는 두 곳입니다. 선착순 응모(`POST /api/v1/coupon-templates/{templateId}/entries`)는 접수만 했다는 뜻이고 `GET …/entries/me`로, 결제 승인(`POST /api/v1/orders/{orderId}/payments/confirm`)은 PG 결과 불명이고 `GET /api/v1/orders/{orderId}`로 결과를 조회합니다. 설명은 각 연산의 응답에 있습니다.
 - 버전: 바깥 API는 `/api/v1/…`, 서비스 사이는 `/internal/v1/…`입니다. 표준 경로 `/.well-known/jwks.json`만 버전이 없습니다. [ADR 0007](../adr/0007-versioning.md)
 
+## 오류 응답
+
+서비스 6개가 같은 모양입니다. 본문은 `{"code": "…"}`이고 입력 검증 오류(400)에는 틀린 DTO 속성 이름 `field`가, 쿠폰 중복 발급(409)에는 `userCouponId`가 더해집니다. 메시지·스택·예외 이름은 싣지 않습니다. Spring MVC의 표준 오류도 같은 모양입니다: 없는 경로 404 `NOT_FOUND`, 405 `METHOD_NOT_ALLOWED`, 415 `UNSUPPORTED_MEDIA_TYPE`, 깨진 JSON·타입이 틀린 값 400 `BAD_REQUEST`(display는 `INVALID_EXHIBITION`), 예기치 않은 오류 500 `INTERNAL_SERVER_ERROR`, DB 일시 장애 503 `SERVICE_UNAVAILABLE`(order·coupon·user·notification). 업무 오류 코드는 서비스마다 `ErrorType`에 있고 OpenAPI 스냅샷에는 오류 응답이 없습니다. gateway가 직접 내는 오류(429·라우트 없음 404 등)는 이 모양이 아닙니다. 규칙은 [예외와 오류 응답](../../.claude/rules/exception.md)입니다.
+
 ## 바꿀 때 순서
 
 **동기 API**
