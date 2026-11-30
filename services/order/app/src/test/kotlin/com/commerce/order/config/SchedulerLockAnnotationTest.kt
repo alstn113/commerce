@@ -12,14 +12,14 @@ import java.time.Duration
 
 class SchedulerLockAnnotationTest {
     @Test
-    fun `릴레이가 아닌 모든 스케줄러는 SchedulerLock이 있고 이름이 겹치지 않으며 최대 보유가 최소 보유보다 길다`() {
+    fun `릴레이가 아닌 모든 스케줄러는 SchedulerLock이 있고 이름이 겹치지 않으며 최대 보유는 연장 최소 30초 이상이고 최소 보유보다 길다`() {
         runDefinitionsOnly(OrderApplication::class.java).use { context ->
-            val locks = context
+            val scheduled = context
                 .backgroundTypes()
                 .flatMap { type -> type.declaredMethods.toList() }
                 .filter { method -> method.isAnnotationPresent(Scheduled::class.java) }
                 .filterNot { method -> method.declaringClass.simpleName.startsWith("Relay") }
-                .map { method -> method.getAnnotation(SchedulerLock::class.java) }
+            val locks = scheduled.map { method -> method.getAnnotation(SchedulerLock::class.java) }
 
             locks.all { lock -> lock != null } shouldBe true
             locks.map { lock -> lock.name }.shouldContainExactlyInAnyOrder(
@@ -33,8 +33,23 @@ class SchedulerLockAnnotationTest {
                 "order-job:purge-product-events",
             )
             locks.forEach { lock ->
+                (Duration.parse(lock.lockAtMostFor) >= KEEP_ALIVE_MINIMUM) shouldBe true
                 (Duration.parse(lock.lockAtMostFor) > Duration.parse(lock.lockAtLeastFor)) shouldBe true
             }
+            scheduled
+                .filter { method ->
+                    method.getAnnotation(Scheduled::class.java).fixedDelay in 1L..SHORT_INTERVAL_MILLIS
+                }
+                .forEach { method ->
+                    val lock = method.getAnnotation(SchedulerLock::class.java)
+                    (Duration.parse(lock.lockAtMostFor) <= SHORT_INTERVAL_MAXIMUM) shouldBe true
+                }
         }
+    }
+
+    private companion object {
+        val KEEP_ALIVE_MINIMUM: Duration = Duration.ofSeconds(30)
+        const val SHORT_INTERVAL_MILLIS = 10_000L
+        val SHORT_INTERVAL_MAXIMUM: Duration = Duration.ofMinutes(1)
     }
 }

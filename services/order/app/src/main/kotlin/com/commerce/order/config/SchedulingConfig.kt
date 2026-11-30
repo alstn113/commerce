@@ -15,7 +15,7 @@ import javax.sql.DataSource
 @Configuration
 @WorkerOnly
 @EnableScheduling
-@EnableSchedulerLock(defaultLockAtMostFor = "PT10M")
+@EnableSchedulerLock(defaultLockAtMostFor = "PT1M")
 @ConditionalOnProperty("commerce.jobs-enabled", havingValue = "true")
 class SchedulingConfig {
     // 왜: 대사가 lockAtMostFor보다 길어져도 절반마다 잠금을 연장해 다른 인스턴스가 같은 구간을 다시 시작하지 못하게 함(노드가 죽으면 연장이 멈춰 lockAtMostFor 뒤 풀림)

@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component
 @ConditionalOnProperty("commerce.jobs-enabled", havingValue = "true")
 class CancelHeldOrdersScheduler(private val cancelHeldOrdersService: CancelHeldOrdersService) {
     @Scheduled(fixedDelay = 10_000)
-    @SchedulerLock(name = "order-job:hold", lockAtMostFor = "PT10M", lockAtLeastFor = "PT5S")
+    @SchedulerLock(name = "order-job:hold", lockAtMostFor = "PT1M", lockAtLeastFor = "PT5S")
     fun run() {
         cancelHeldOrdersService()
     }

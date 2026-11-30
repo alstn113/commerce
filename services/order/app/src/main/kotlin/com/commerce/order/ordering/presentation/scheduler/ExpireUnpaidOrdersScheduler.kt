@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component
 @ConditionalOnProperty("commerce.jobs-enabled", havingValue = "true")
 class ExpireUnpaidOrdersScheduler(private val expireUnpaidOrdersService: ExpireUnpaidOrdersService) {
     @Scheduled(fixedDelay = 10_000)
-    @SchedulerLock(name = "order-job:expire", lockAtMostFor = "PT10M", lockAtLeastFor = "PT5S")
+    @SchedulerLock(name = "order-job:expire", lockAtMostFor = "PT1M", lockAtLeastFor = "PT5S")
     fun run() {
         do {
             val expired = expireUnpaidOrdersService()

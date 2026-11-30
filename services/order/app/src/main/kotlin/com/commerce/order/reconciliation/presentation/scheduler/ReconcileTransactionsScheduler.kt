@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component
 @ConditionalOnProperty("commerce.jobs-enabled", havingValue = "true")
 class ReconcileTransactionsScheduler(private val reconcileTransactionsService: ReconcileTransactionsService) {
     @Scheduled(fixedDelay = 600_000)
-    @SchedulerLock(name = "order-job:reconcile-transactions", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
+    @SchedulerLock(name = "order-job:reconcile-transactions", lockAtMostFor = "PT10M", lockAtLeastFor = "PT1M")
     fun run() {
         reconcileTransactionsService()
     }
