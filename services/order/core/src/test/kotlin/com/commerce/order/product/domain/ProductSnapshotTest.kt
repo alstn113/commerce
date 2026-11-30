@@ -5,24 +5,6 @@ import io.kotest.matchers.shouldBe
 
 class ProductSnapshotTest :
     DescribeSpec({
-        fun sku(
-            id: Long,
-            price: Long,
-            stock: Int,
-            status: SkuStatus = SkuStatus.ON_SALE,
-        ): Sku {
-            return Sku(
-                id = id,
-                productId = 42,
-                firstOptionValue = "옵션$id",
-                secondOptionValue = "",
-                price = price,
-                stock = stock,
-                status = status,
-                productStatus = ProductStatus.ON_SALE,
-            )
-        }
-
         fun snapshot(): ProductSnapshot {
             return ProductSnapshot(
                 product = Product(

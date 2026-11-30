@@ -2,31 +2,13 @@ package com.commerce.order.ordering.domain.service
 
 import com.commerce.order.ordering.domain.service.StockAvailabilityPolicy.Availability
 import com.commerce.order.product.domain.ProductStatus
-import com.commerce.order.product.domain.Sku
 import com.commerce.order.product.domain.SkuStatus
+import com.commerce.order.product.domain.sku
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 
 class StockAvailabilityPolicyTest :
     DescribeSpec({
-        fun sku(
-            id: Long,
-            stock: Int,
-            status: SkuStatus = SkuStatus.ON_SALE,
-            productStatus: ProductStatus = ProductStatus.ON_SALE,
-        ): Sku {
-            return Sku(
-                id = id,
-                productId = 7,
-                firstOptionValue = "",
-                secondOptionValue = "",
-                price = 1_000,
-                stock = stock,
-                status = status,
-                productStatus = productStatus,
-            )
-        }
-
         describe("주문 전 재고 거르기") {
             it("재고가 요청 수량과 같으면 주문할 수 있다") {
                 StockAvailabilityPolicy.check(
