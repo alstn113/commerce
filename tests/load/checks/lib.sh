@@ -2,7 +2,7 @@
 # checks/ 전체 공용(옛 E1~E6, 가벼운 확인). 새 MySQL·Kafka·Redis 컨테이너와 앱 네 개를 띄우고 내립니다.
 # 고정 포트의 Docker 컨테이너를 쓰므로 한 번에 하나씩 실행합니다(다른 시험과 동시에 돌리지 않음).
 # 앱 jar는 main 작업 트리와 떼어 둔 worktree(SRC)에서 빌드한 것을 씁니다(다른 세션의 수정과 섞이지 않게).
-# 준비: git worktree add --detach $SRC <커밋> && (cd $SRC && JAVA_HOME=<JDK 25> ./gradlew bootJar)  (2026-11-28 측정은 abffc6e)
+# 준비: git worktree add --detach $SRC <커밋> && (cd $SRC && JAVA_HOME=<JDK 25> ./gradlew bootJar)  (2026-11-28 측정은 ae897d2)
 # 사용 예(판마다 새 인프라): ./flow-rounds.sh rate200 200 0 / ./hot-product-lock.sh / ./first-come-coupon.sh / ./old-claim-query.sh / ./reconcile-unknown.sh
 SRC=${SRC:-${TMPDIR:-/tmp}/commerce-load-checks-src}
 APPS=$SRC; [ -d "$SRC/services" ] && APPS=$SRC/services # 옛 커밋은 루트, 새 구조는 services/ 아래
