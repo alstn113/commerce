@@ -1,10 +1,9 @@
 package com.commerce.e2e
 
-import com.commerce.system.support.pollAssertion
-import java.time.Duration
+import com.commerce.support.eventually
 
 private const val POLL_INTERVAL_MILLIS = 200L
 
 fun eventually(timeoutMs: Long = 30_000, check: () -> Unit) {
-    pollAssertion(Duration.ofMillis(timeoutMs), Duration.ofMillis(POLL_INTERVAL_MILLIS), check)
+    eventually(timeoutMillis = timeoutMs, pollIntervalMillis = POLL_INTERVAL_MILLIS, block = check)
 }

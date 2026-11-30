@@ -1,8 +1,7 @@
 package com.commerce.e2e
 
-import com.commerce.system.support.FaultyTossPayments.Fault
-import com.commerce.system.support.Http
-import com.commerce.system.support.HttpResult
+import com.commerce.support.Http
+import com.commerce.support.HttpResult
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import java.sql.DriverManager
@@ -14,7 +13,6 @@ import java.util.concurrent.atomic.AtomicLong
 class CommerceEndToEndTest {
     private val environment = E2eEnv
     private val gateway = Http { environment.gatewayUrl }
-    private val devClient = Http { environment.orderUrls[1] }
     private val accessTokens = ConcurrentHashMap<Long, String>()
     private val skuIds = ConcurrentHashMap<Long, Long>()
     private val operatorId by lazy { newAdmin() }
@@ -61,13 +59,22 @@ class CommerceEndToEndTest {
         return coupons.single { coupon -> (coupon["userCouponId"] as Number).toLong() == userCouponId }["status"]
     }
 
-    private fun placeOrder(userId: Long, productId: Long, quantity: Int): HttpResult {
-        val cartResponse = clientOf(userId).post(
+    private fun placeOrder(
+        userId: Long,
+        productId: Long,
+        quantity: Int,
+        server: Http = clientOf(userId),
+    ): HttpResult {
+        val cartResponse = server.post(
             path = "/api/v1/cart/items/${skuIds.getValue(productId)}",
             body = mapOf("quantity" to quantity),
         )
         cartResponse.status shouldBe 200
-        return clientOf(userId).post("/api/v1/orders")
+        return server.post("/api/v1/orders")
+    }
+
+    private fun directTo(serverIndex: Int, userId: Long): Http {
+        return Http { environment.orderUrls[serverIndex] }.withToken(accessTokens.getValue(userId))
     }
 
     private fun prepare(userId: Long, orderId: Long, userCouponId: Long? = null): ReadyPayment {
@@ -83,11 +90,7 @@ class CommerceEndToEndTest {
     }
 
     private fun confirm(userId: Long, orderId: Long, ready: ReadyPayment): HttpResult {
-        val paymentKey = devClient
-            .post(
-                path = "/dev/toss/authenticate",
-                body = mapOf("orderId" to ready.attemptId, "amount" to ready.amount),
-            ).map["paymentKey"]
+        val paymentKey = environment.fakePg.authenticate(attemptId = ready.attemptId, amount = ready.amount)
         return clientOf(userId).post(
             path = "/api/v1/orders/$orderId/payments/confirm",
             body = mapOf(
@@ -110,7 +113,7 @@ class CommerceEndToEndTest {
     }
 
     private fun stock(productId: Long): Int {
-        return DriverManager.getConnection(environment.mysql.jdbcUrl, "root", "root").use { connection ->
+        return DriverManager.getConnection(environment.url("order_db"), "root", "root").use { connection ->
             connection.prepareStatement(
                 "SELECT COALESCE(SUM(stock), 0) FROM skus WHERE product_id = ?",
             ).use { statement ->
@@ -125,7 +128,7 @@ class CommerceEndToEndTest {
 
     private fun consistent() {
         eventually {
-            val consistency = devClient.get("/dev/consistency").map
+            val consistency = Http { environment.orderUrls.first() }.get("/dev/consistency").map
             consistency["stockMismatch"] shouldBe 0
             consistency["paidWithoutApproval"] shouldBe 0
             consistency["outboxFailed"] shouldBe 0
@@ -277,7 +280,7 @@ class CommerceEndToEndTest {
         )
         cancelResponse.map["refund"] shouldBe 17_000
         val activeAttemptId = orderView(userId = userId, orderId = orderId)["activeAttemptId"] as String
-        environment.fakeTossPayments.canceledAmount(activeAttemptId) shouldBe 17_000L
+        environment.fakePg.canceledAmount(activeAttemptId) shouldBe 17_000L
 
         eventually {
             orderView(userId = userId, orderId = orderId)["status"] shouldBe "CANCELED"
@@ -296,10 +299,11 @@ class CommerceEndToEndTest {
         val buyers = (1..20).map { newUser() }
         val start = CountDownLatch(1)
         val pool = Executors.newFixedThreadPool(buyers.size)
-        val futures = buyers.map { userId ->
+        val futures = buyers.mapIndexed { index, userId ->
             pool.submit<Pair<Long, HttpResult>> {
                 start.await()
-                userId to placeOrder(userId = userId, productId = productId, quantity = 1)
+                val server = directTo(serverIndex = index % environment.orderUrls.size, userId = userId)
+                userId to placeOrder(userId = userId, productId = productId, quantity = 1, server = server)
             }
         }
         start.countDown()
@@ -335,9 +339,9 @@ class CommerceEndToEndTest {
         val orderId = orderIdOf(placeOrder(userId = userId, productId = productId, quantity = 1))
         val ready = prepare(userId = userId, orderId = orderId, userCouponId = userCouponId)
 
-        environment.fakeTossPayments.inject(Fault.TIMEOUT_AFTER_APPROVE)
+        environment.fakePg.inject("TIMEOUT_AFTER_APPROVE")
         confirm(userId = userId, orderId = orderId, ready = ready).status shouldBe 202
-        environment.fakeTossPayments.pendingFaults() shouldBe 0
+        environment.fakePg.pendingFaults() shouldBe 0
         couponStatus(userId = userId, userCouponId = userCouponId) shouldBe "RESERVED"
 
         eventually {
@@ -424,7 +428,7 @@ class CommerceEndToEndTest {
     }
 
     private fun skuStock(skuId: Long): Int {
-        return DriverManager.getConnection(environment.mysql.jdbcUrl, "root", "root").use { connection ->
+        return DriverManager.getConnection(environment.url("order_db"), "root", "root").use { connection ->
             connection.prepareStatement("SELECT stock FROM skus WHERE id = ?").use { statement ->
                 statement.setLong(1, skuId)
                 statement.executeQuery().use { resultSet ->

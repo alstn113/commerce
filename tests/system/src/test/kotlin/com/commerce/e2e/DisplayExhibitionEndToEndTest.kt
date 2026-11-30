@@ -1,6 +1,6 @@
 package com.commerce.e2e
 
-import com.commerce.system.support.Http
+import com.commerce.support.Http
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test

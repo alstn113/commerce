@@ -1,9 +1,6 @@
 package com.commerce.e2e
 
-import com.commerce.catalog.ranking.application.RebuildRankingService
-import com.commerce.catalog.ranking.application.dto.RebuildRankingCommand
-import com.commerce.catalog.ranking.application.dto.RebuildRankingResult
-import com.commerce.system.support.Http
+import com.commerce.support.Http
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.ints.shouldBeLessThan
@@ -16,16 +13,12 @@ import java.util.concurrent.ConcurrentHashMap
 class CatalogRankingEndToEndTest {
     private val environment = E2eEnv
     private val gateway = Http { environment.gatewayUrl }
-    private val orderClient = Http { environment.orderUrls[1] }
+    private val orderClient = Http { environment.orderUrls.first() }
     private val skuIds = ConcurrentHashMap<Long, Long>()
 
     @Test
     fun `결제한 상품이 인기 목록 위에 오르고 부분 취소로 내려가며 전체 취소로 사라진다`() {
-        check(environment.catalogUrl.isNotBlank())
-        eventually(timeoutMs = RANKING_TIMEOUT_MILLIS) {
-            rankingConsumerAssignedPartitions() shouldBe ORDER_EVENT_PARTITIONS
-            gateway.get("/api/v1/catalog/popular?limit=$LIMIT").status shouldBe 200
-        }
+        awaitRankingReady()
         val operator = signedUp(admin = true)
         val buyer = signedUp(admin = false)
         val leaderName = "${LEADER_STOCK}ranked-leader${System.nanoTime()}"
@@ -51,11 +44,9 @@ class CatalogRankingEndToEndTest {
             item["price"] shouldBe LEADER_PRICE
         }
 
-        cancel(buyer = buyer, orderId = leaderOrder, quantities = mapOf(leader to LEADER_SOLD - LEADER_REMAINING))
+        val leaderItem = itemIdsOf(buyer, leaderOrder).single()
+        cancel(buyer = buyer, orderId = leaderOrder, quantities = mapOf(leaderItem to LEADER_SOLD - LEADER_REMAINING))
 
-        eventually(timeoutMs = RANKING_TIMEOUT_MILLIS) { rankedAhead(first = follower, second = leader) }
-
-        rebuildRanking() shouldBe RebuildRankingResult.REBUILT
         eventually(timeoutMs = RANKING_TIMEOUT_MILLIS) { rankedAhead(first = follower, second = leader) }
 
         cancel(buyer = buyer, orderId = leaderOrder, quantities = null)
@@ -69,6 +60,18 @@ class CatalogRankingEndToEndTest {
             consistency["stockMismatch"] shouldBe 0
             consistency["outboxFailed"] shouldBe 0
         }
+    }
+
+    private fun awaitRankingReady() {
+        eventually(timeoutMs = RANKING_TIMEOUT_MILLIS) {
+            rankingConsumerAssignedPartitions() shouldBe ORDER_EVENT_PARTITIONS
+            gateway.get("/api/v1/catalog/popular?limit=$LIMIT").status shouldBe 200
+        }
+    }
+
+    private fun itemIdsOf(buyer: Http, orderId: Long): List<Long> {
+        val items = buyer.get("/api/v1/orders/$orderId").map["items"] as List<*>
+        return items.map { item -> ((item as Map<*, *>)["itemId"] as Number).toLong() }
     }
 
     private fun rankedAhead(first: Long, second: Long) {
@@ -99,11 +102,6 @@ class CatalogRankingEndToEndTest {
         }
     }
 
-    private fun rebuildRanking(): RebuildRankingResult {
-        val rebuildRankingService = environment.catalogContext.getBean(RebuildRankingService::class.java)
-        return rebuildRankingService(RebuildRankingCommand())
-    }
-
     private fun createProduct(
         operator: Http,
         name: String,
@@ -121,9 +119,15 @@ class CatalogRankingEndToEndTest {
     }
 
     private fun payOrder(buyer: Http, productId: Long, quantity: Int): Long {
-        buyer
-            .post(path = "/api/v1/cart/items/${skuIds.getValue(productId)}", body = mapOf("quantity" to quantity))
-            .status shouldBe 200
+        return payOrder(buyer, productId to quantity)
+    }
+
+    private fun payOrder(buyer: Http, vararg lines: Pair<Long, Int>): Long {
+        lines.forEach { (productId, quantity) ->
+            buyer
+                .post(path = "/api/v1/cart/items/${skuIds.getValue(productId)}", body = mapOf("quantity" to quantity))
+                .status shouldBe 200
+        }
         val orderId = (buyer.post("/api/v1/orders").map["orderId"] as Number).toLong()
         val prepared = buyer.post(
             path = "/api/v1/orders/$orderId/payments/prepare",
@@ -132,9 +136,7 @@ class CatalogRankingEndToEndTest {
         prepared.status shouldBe 200
         val attemptId = prepared.map["attemptId"] as String
         val amount = (prepared.map["amount"] as Number).toLong()
-        val paymentKey = orderClient
-            .post(path = "/dev/toss/authenticate", body = mapOf("orderId" to attemptId, "amount" to amount))
-            .map["paymentKey"]
+        val paymentKey = environment.fakePg.authenticate(attemptId = attemptId, amount = amount)
         val confirmed = buyer.post(
             path = "/api/v1/orders/$orderId/payments/confirm",
             body = mapOf("paymentKey" to paymentKey, "paymentAttemptId" to attemptId, "amount" to amount),

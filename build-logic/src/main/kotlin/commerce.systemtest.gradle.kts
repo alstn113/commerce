@@ -5,12 +5,12 @@ plugins {
 }
 
 val gatewayPath = ":services:gateway:app"
-val serviceApps = rootProject.subprojects
+val allApps = rootProject.subprojects
     .filter { subproject -> subproject.name == "app" && subproject.parent?.parent?.path == ":services" }
-    .filterNot { subproject -> subproject.path == gatewayPath }
+val serviceApps = allApps.filterNot { subproject -> subproject.path == gatewayPath }
 val services = serviceApps.map { app -> checkNotNull(app.parent) }
 
-evaluationDependsOn(gatewayPath)
+allApps.forEach { app -> evaluationDependsOn(app.path) }
 
 dependencies {
     services.forEach { service ->
@@ -37,7 +37,6 @@ dependencies {
 }
 
 val testSourceSet = sourceSets["test"]
-val gatewayJar = project(gatewayPath).tasks.named<BootJar>("bootJar")
 val serviceProjectPaths = rootProject.subprojects
     .map { subproject -> subproject.path }
     .filter { path -> path.startsWith(":services:") && !path.startsWith(":services:gateway") }
@@ -71,15 +70,18 @@ tasks.named<Test>("test") {
 }
 
 val e2e = tasks.register<Test>("e2eTest") {
-    description = "gateway와 주문 2대·쿠폰·알림·사용자 서비스를 띄워 gateway 앞문으로만 흐름을 확인"
+    description = "서비스 bootJar를 각각 별도 프로세스로 띄워 gateway 앞문으로 흐름을 확인"
     group = "verification"
     testClassesDirs = testSourceSet.output.classesDirs
     classpath = testSourceSet.runtimeClasspath
     include("com/commerce/e2e/**")
     maxHeapSize = "1g"
-    dependsOn(gatewayJar)
-    inputs.file(gatewayJar.flatMap { jar -> jar.archiveFile })
-    systemProperty("gateway.jar", gatewayJar.get().archiveFile.get().asFile.path)
+    allApps.forEach { app ->
+        val bootJar = app.tasks.named<BootJar>("bootJar")
+        dependsOn(bootJar)
+        inputs.file(bootJar.flatMap { jar -> jar.archiveFile })
+        systemProperty("e2e.jar.${checkNotNull(app.parent).name}", bootJar.get().archiveFile.get().asFile.path)
+    }
     shouldRunAfter("test")
 }
 

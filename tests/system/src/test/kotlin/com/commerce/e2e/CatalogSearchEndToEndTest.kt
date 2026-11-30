@@ -1,6 +1,6 @@
 package com.commerce.e2e
 
-import com.commerce.system.support.Http
+import com.commerce.support.Http
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import java.net.URLEncoder
@@ -12,7 +12,6 @@ class CatalogSearchEndToEndTest {
 
     @Test
     fun `관리자가 만든 상품이 gateway를 통해 검색되고 가격 변경과 삭제가 반영된다`() {
-        check(environment.catalogUrl.isNotBlank())
         val operator = gateway.withToken(tokenOf(admin = true))
         val keyword = "3searchable${System.nanoTime()}"
         val created = operator.post(
@@ -39,7 +38,6 @@ class CatalogSearchEndToEndTest {
 
     @Test
     fun `옵션 상품은 대표가로 검색되고 SKU 하나가 품절돼도 보이다가 모든 SKU가 품절되면 검색에서 빠진다`() {
-        check(environment.catalogUrl.isNotBlank())
         val operator = gateway.withToken(tokenOf(admin = true))
         val keyword = "1optioned${System.nanoTime()}"
         val created = operator.post(
