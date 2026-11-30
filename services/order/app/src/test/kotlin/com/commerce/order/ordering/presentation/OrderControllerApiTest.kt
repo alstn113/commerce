@@ -1,9 +1,9 @@
 package com.commerce.order.ordering.presentation
 
+import com.commerce.order.OrderIntegrationTest
 import com.commerce.order.ordering.application.dto.OrderQuery
-import com.commerce.system.support.AbstractApiTest
-import com.commerce.system.support.TestClock
-import com.commerce.system.support.TestTokens
+import com.commerce.support.TestClock
+import com.commerce.support.TestJwt
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import org.junit.jupiter.api.Test
@@ -11,7 +11,7 @@ import java.time.Clock
 import java.time.Duration
 import java.util.Base64
 
-class OrderControllerApiTest : AbstractApiTest() {
+class OrderControllerApiTest : OrderIntegrationTest() {
     private fun withSubject(accessToken: String, subject: String): String {
         val (header, payload, signature) = accessToken.split('.')
         val claims = String(Base64.getUrlDecoder().decode(payload))
@@ -66,7 +66,7 @@ class OrderControllerApiTest : AbstractApiTest() {
     @Test
     fun `토큰의 사용자 ID를 바꾸면 서명이 맞지 않아 401을 준다`() {
         val orderId = orderOf(2, product(10_000) to 1)
-        val forged = withSubject(accessToken = TestTokens.issue(1), subject = "2")
+        val forged = withSubject(accessToken = TestJwt.token(1), subject = "2")
         val response = orderApi.withToken(forged).get("/api/v1/orders/$orderId")
         response.status shouldBe 401
         response.map["code"] shouldBe "UNAUTHORIZED"
@@ -75,7 +75,7 @@ class OrderControllerApiTest : AbstractApiTest() {
     @Test
     fun `만료된 토큰은 401을 준다`() {
         val issuedAt = Clock.systemUTC().instant().minus(Duration.ofHours(1))
-        val expired = TestTokens.issue(userId = 1, issuedAt = issuedAt)
+        val expired = TestJwt.signed(TestJwt.claims(subject = "1", issuedAt = issuedAt))
         orderApi.withToken(expired).get("/api/v1/cart").status shouldBe 401
     }
 

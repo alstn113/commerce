@@ -1,5 +1,8 @@
 package com.commerce.order.cancel.application
 
+import com.commerce.order.CouponSimulator
+import com.commerce.order.OrderIntegrationTest
+import com.commerce.order.SqlInterceptor
 import com.commerce.order.cancel.application.dto.CancelOrderCommand
 import com.commerce.order.cancel.application.exception.CancelNeedsReviewException
 import com.commerce.order.cancel.application.exception.OrderNotCancelableException
@@ -8,11 +11,9 @@ import com.commerce.order.common.domain.CancelFault
 import com.commerce.order.ordering.application.dto.OrderQuery
 import com.commerce.order.ordering.application.dto.PlaceOrderCommand
 import com.commerce.order.product.application.dto.NewSku
-import com.commerce.system.support.AbstractIntegrationTest
-import com.commerce.system.support.Env
-import com.commerce.system.support.SqlInterceptor
-import com.commerce.system.support.TestClock
-import com.commerce.system.support.toTimestamp
+import com.commerce.order.toTimestamp
+import com.commerce.support.TestClock
+import com.commerce.support.concurrently
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
@@ -24,7 +25,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-class CancelOrderServiceIT : AbstractIntegrationTest() {
+class CancelOrderServiceIT : OrderIntegrationTest() {
     @Autowired lateinit var pgCancelHandler: PgCancelHandler
 
     @Test
@@ -75,27 +76,13 @@ class CancelOrderServiceIT : AbstractIntegrationTest() {
             templateId = template(validDays = 1),
             userId = 1,
         )
-        val (orderId, usageId) = paidOrder(userCouponId, product(20_000) to 1)
+        val (orderId, _) = paidOrder(userCouponId, product(20_000) to 1)
         TestClock.advance(Duration.ofDays(2))
         cancelAll(orderId = orderId, fault = CancelFault.SELLER)
         relayAll()
         getOrderService(OrderQuery(orderId = orderId)).couponResult shouldBe "COMPENSATED"
-
-        val payload = orderDatabase
-            .sql("SELECT payload FROM coupon_commands WHERE command = 'restore'")
-            .query(String::class.java)
-            .single()
-
-        @Suppress("UNCHECKED_CAST")
-        val body = jacksonObjectMapper().readValue(payload, Map::class.java) as Map<String, Any?>
-        val again = coupon.post("/internal/v1/usages/$usageId/restore", body)
-        again.map["replayed"] shouldBe true
-        val compensations = Env.couponDatabase
-            .sql("SELECT id FROM user_coupons WHERE source = 'COMPENSATION'")
-            .query(Long::class.java)
-            .list()
-        compensations.size shouldBe 1
-        (again.map["compensationCouponId"] as Number).toLong() shouldBe compensations.single()
+        outboxRows().count { row -> row.first == "restore" } shouldBe 1
+        CouponSimulator.compensationCouponIds().size shouldBe 1
     }
 
     @Test

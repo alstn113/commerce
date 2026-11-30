@@ -80,7 +80,6 @@ import java.util.concurrent.atomic.AtomicLong
     properties = [
         "spring.config.name=order",
         "commerce.jobs-enabled=false",
-        "${SqlInterceptor.PROPERTY}=com.commerce.system.support.SqlInterceptor",
     ],
 )
 @Import(TestBeans::class)
@@ -90,21 +89,7 @@ abstract class AbstractIntegrationTest {
 
     @Autowired lateinit var createProductService: CreateProductService
 
-    @Autowired lateinit var changeProductService: ChangeProductService
-
-    @Autowired lateinit var deleteProductService: DeleteProductService
-
-    @Autowired lateinit var addSkuService: AddSkuService
-
-    @Autowired lateinit var changeSkuService: ChangeSkuService
-
-    @Autowired lateinit var deleteSkuService: DeleteSkuService
-
     @Autowired lateinit var addCartItemService: AddCartItemService
-
-    @Autowired lateinit var changeCartItemQuantityService: ChangeCartItemQuantityService
-
-    @Autowired lateinit var removeCartItemService: RemoveCartItemService
 
     @Autowired lateinit var getCartService: GetCartService
 
@@ -112,25 +97,17 @@ abstract class AbstractIntegrationTest {
 
     @Autowired lateinit var getOrderService: GetOrderService
 
-    @Autowired lateinit var listOrdersService: ListOrdersService
-
     @Autowired lateinit var expireUnpaidOrdersService: ExpireUnpaidOrdersService
 
     @Autowired lateinit var preparePaymentService: PreparePaymentService
 
     @Autowired lateinit var confirmPaymentService: ConfirmPaymentService
 
-    @Autowired lateinit var reconcilePaymentsService: ReconcilePaymentsService
-
-    @Autowired lateinit var cancelHeldOrdersService: CancelHeldOrdersService
-
     @Autowired lateinit var cancelOrderService: CancelOrderService
 
     @Autowired lateinit var relayCouponCommandsService: RelayCouponCommandsService
 
     @Autowired lateinit var relayOrderEventsService: RelayOrderEventsService
-
-    @Autowired lateinit var relayProductEventsService: RelayProductEventsService
 
     @Autowired lateinit var faultyCouponClient: FaultyCouponClient
 
@@ -139,10 +116,6 @@ abstract class AbstractIntegrationTest {
     @Autowired lateinit var kafkaListenerEndpointRegistry: KafkaListenerEndpointRegistry
 
     @Autowired lateinit var fakeTossPayments: FaultyTossPayments
-
-    @Autowired lateinit var faultyEventPublisher: FaultyEventPublisher
-
-    @Autowired lateinit var faultyProductEventPublisher: FaultyProductEventPublisher
 
     @Autowired lateinit var circuitBreakerRegistry: CircuitBreakerRegistry
 
@@ -213,13 +186,10 @@ abstract class AbstractIntegrationTest {
         DataCleaner.clean(Env.userDatabase)
         Env.redis.valkeyCli("FLUSHALL")
         TestClock.reset()
-        SqlInterceptor.clear()
         faultyCouponClient.reset()
         faultyCouponCommandPublisher.reset()
         faultyUsageResultPublisher.reset()
         fakeTossPayments.reset()
-        faultyEventPublisher.reset()
-        faultyProductEventPublisher.reset()
         fakeMessageVendorClient.reset()
         circuitBreakerRegistry.allCircuitBreakers.forEach { circuitBreaker -> circuitBreaker.reset() }
         notificationCircuitBreakerRegistry.allCircuitBreakers.forEach { circuitBreaker -> circuitBreaker.reset() }
@@ -238,31 +208,6 @@ abstract class AbstractIntegrationTest {
                 skus = listOf(NewSku(price = price, stock = stock)),
             ),
         ).productId
-    }
-
-    fun productWithSkus(
-        skus: List<NewSku>,
-        optionNames: List<String> = listOf("색상", "사이즈"),
-        name: String = "옵션 상품",
-    ): CreatedProductResult {
-        return createProductService(
-            CreateProductCommand(
-                name = name,
-                skus = skus,
-                optionNames = optionNames,
-            ),
-        )
-    }
-
-    fun changePrice(productId: Long, price: Long, expectedVersion: Long? = null): ProductAdminResult {
-        return changeSkuService(
-            ChangeSkuCommand(
-                productId = productId,
-                skuId = skuOf(productId),
-                expectedVersion = expectedVersion,
-                price = price,
-            ),
-        )
     }
 
     fun skuOf(productId: Long): Long {
@@ -284,29 +229,6 @@ abstract class AbstractIntegrationTest {
             )
         }
         return placeOrderService(PlaceOrderCommand(userId = userId))
-    }
-
-    fun orderPage(
-        userId: Long,
-        before: Long? = null,
-        size: Int = 20,
-        status: OrderStatus? = null,
-    ): OrderPageResult {
-        return listOrdersService(
-            ListOrdersQuery(
-                userId = userId,
-                before = before,
-                size = size,
-                status = status,
-            ),
-        )
-    }
-
-    fun listedOrder(orderId: Long, userId: Long = 1): OrderListItemResult {
-        return orderPage(
-            userId = userId,
-            size = ListOrdersQuery.MAX_SIZE,
-        ).items.single { item -> item.orderId == orderId }
     }
 
     fun template(
@@ -363,10 +285,6 @@ abstract class AbstractIntegrationTest {
             .query(String::class.java)
             .optional()
             .orElse(null)
-    }
-
-    fun orderStatus(orderId: Long): String {
-        return getOrderService(OrderQuery(orderId = orderId)).status
     }
 
     fun attempts(orderId: Long): List<PaymentAttemptResult> {
@@ -581,28 +499,6 @@ abstract class AbstractIntegrationTest {
         }
     }
 
-    fun consumerLag(): Long {
-        return AdminClient.create(mapOf<String, Any>("bootstrap.servers" to Env.kafka.bootstrapServers)).use { admin ->
-            val committed = admin
-                .listConsumerGroupOffsets("notification")
-                .partitionsToOffsetAndMetadata()
-                .get()
-            val partitions = admin
-                .describeTopics(listOf("order-events"))
-                .allTopicNames()
-                .get()["order-events"]!!
-                .partitions()
-                .map { partitionInfo -> TopicPartition("order-events", partitionInfo.partition()) }
-            val endOffsets = admin
-                .listOffsets(partitions.associateWith { OffsetSpec.latest() })
-                .all()
-                .get()
-            partitions.sumOf { partition ->
-                endOffsets[partition]!!.offset() - (committed[partition]?.offset() ?: 0)
-            }
-        }
-    }
-
     fun eventually(timeoutMs: Long = 15_000, block: () -> Unit) {
         pollAssertion(Duration.ofMillis(timeoutMs), Duration.ofMillis(POLL_INTERVAL_MILLIS), block)
     }
@@ -620,14 +516,6 @@ abstract class AbstractIntegrationTest {
             .sql("SELECT type FROM inbox WHERE order_id = ? ORDER BY received_at, occurred_at")
             .param(orderId)
             .query(String::class.java)
-            .list()
-    }
-
-    fun notificationStatus(orderId: Long): List<Pair<String, String>> {
-        return Env.notificationDatabase
-            .sql("SELECT type, status FROM notifications WHERE order_id = ? ORDER BY id")
-            .param(orderId)
-            .query { resultSet, _ -> resultSet.getString(1) to resultSet.getString(2) }
             .list()
     }
 
@@ -686,23 +574,6 @@ abstract class AbstractIntegrationTest {
             .single()
     }
 
-    fun productVersion(productId: Long): Long {
-        return orderDatabase
-            .sql("SELECT version FROM products WHERE id = ?")
-            .param(productId)
-            .query(Long::class.java)
-            .single()
-    }
-
-    fun productEvents(productId: Long): List<JsonNode> {
-        return orderDatabase
-            .sql("SELECT payload FROM product_events WHERE product_id = ? ORDER BY id")
-            .param(productId)
-            .query(String::class.java)
-            .list()
-            .map { payload -> jacksonObjectMapper().readTree(payload) }
-    }
-
     fun units(orderId: Long): List<OrderUnitResult> {
         return getOrderService(OrderQuery(orderId = orderId)).units
     }
@@ -717,27 +588,6 @@ abstract class AbstractIntegrationTest {
         check(payResult.code == "PAID") { payResult }
         relayAll()
         return orderId to "${payResult.attemptId}_$userCouponId"
-    }
-
-    fun approvedAt(orderId: Long): Instant {
-        return orderDatabase
-            .sql("SELECT approved_at FROM payment_attempts WHERE order_id = ? AND approved_at IS NOT NULL")
-            .param(orderId)
-            .query { resultSet, _ -> resultSet.getTimestamp(1).toInstant() }
-            .single()
-    }
-
-    fun orderEventData(orderId: Long, type: String): List<JsonNode> {
-        return orderDatabase
-            .sql("SELECT payload FROM order_events WHERE order_id = ? AND type = ? ORDER BY id")
-            .params(orderId, type)
-            .query(String::class.java)
-            .list()
-            .map { payload -> jacksonObjectMapper().readTree(payload).get("data") }
-    }
-
-    fun eventItems(data: JsonNode): List<Pair<Long, Int>> {
-        return data.get("items").values().map { item -> item.get("productId").asLong() to item.get("quantity").asInt() }
     }
 
     fun outboxRows(): List<Triple<String, String, Int>> {

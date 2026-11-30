@@ -1,5 +1,6 @@
 package com.commerce.order.cancel.application
 
+import com.commerce.order.OrderIntegrationTest
 import com.commerce.order.cancel.application.dto.CancelOrderCommand
 import com.commerce.order.cart.application.dto.AddCartItemCommand
 import com.commerce.order.common.domain.CancelFault
@@ -7,13 +8,12 @@ import com.commerce.order.ordering.application.dto.OrderQuery
 import com.commerce.order.ordering.application.dto.PlaceOrderCommand
 import com.commerce.order.outbox.domain.CouponCommandType
 import com.commerce.order.product.application.dto.NewSku
-import com.commerce.system.support.AbstractIntegrationTest
-import com.commerce.system.support.TestClock
+import com.commerce.support.TestClock
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import java.time.Duration
 
-class CancelHeldOrdersServiceIT : AbstractIntegrationTest() {
+class CancelHeldOrdersServiceIT : OrderIntegrationTest() {
     @Test
     fun `쿠폰 확정이 거절된 주문은 승인을 취소하고 쿠폰을 푼다`() {
         val productId = product(20_000, stock = 5)

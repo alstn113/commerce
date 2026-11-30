@@ -54,7 +54,7 @@ date: 2026-11-26
 
 - 모든 실행에서 정합성 위반 0 (재고 불일치 0, `PAID`인데 승인 아님 0, 실패 outbox 0).
 - 같은 코드끼리도 주문 p99가 2.6~6.9배 흔들린 측정이 있어(같은 파일 「전환 전·뒤 번갈아 비교」), 이 표에서 말하는 것은 20~48배 차이(16 → 320ms, 4.94s → 102ms)뿐입니다.
-- 임대 동작 시험(`tests/system/src/test/kotlin/com/commerce/order/payment/application/RelayCouponCommandsServiceIT.kt`): `보내다 죽은 작업자의 행은 임대 기한이 지나면 다시 보낸다`, `임대를 빼앗긴 늦은 작업자의 기록은 버려 닫힌 행을 다시 열지 않는다`.
+- 임대 동작 시험(`services/order/app/src/test/kotlin/com/commerce/order/payment/application/RelayCouponCommandsServiceIT.kt`): `보내다 죽은 작업자의 행은 임대 기한이 지나면 다시 보낸다`, `임대를 빼앗긴 늦은 작업자의 기록은 버려 닫힌 행을 다시 열지 않는다`.
 
 ## 선택지별 장단점 (Pros and Cons of the Options)
 

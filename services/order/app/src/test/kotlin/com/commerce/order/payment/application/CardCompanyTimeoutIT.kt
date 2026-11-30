@@ -1,11 +1,11 @@
 package com.commerce.order.payment.application
 
+import com.commerce.order.FaultyTossPayments.Fault
+import com.commerce.order.OrderIntegrationTest
 import com.commerce.order.reconciliation.application.ReconcileTransactionsService
 import com.commerce.order.reconciliation.application.dto.ReconcileTransactionsCommand
 import com.commerce.order.reconciliation.domain.ReconciliationIssue
-import com.commerce.system.support.AbstractIntegrationTest
-import com.commerce.system.support.FaultyTossPayments.Fault
-import com.commerce.system.support.TestClock
+import com.commerce.support.TestClock
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -13,7 +13,7 @@ import java.time.Duration
 import java.time.LocalDate
 import java.time.ZoneId
 
-class CardCompanyTimeoutIT : AbstractIntegrationTest() {
+class CardCompanyTimeoutIT : OrderIntegrationTest() {
     @Autowired lateinit var reconcileTransactionsService: ReconcileTransactionsService
 
     @Test

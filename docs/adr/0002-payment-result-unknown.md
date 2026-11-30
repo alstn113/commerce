@@ -38,7 +38,7 @@ date: 2026-11-26
 
 ### 확인 방법 (Confirmation)
 
-- 원천: 아래 표의 시험들: `tests/system/src/test/kotlin/com/commerce/order/payment/application/CardCompanyTimeoutIT.kt`, `tests/system/src/test/kotlin/com/commerce/order/payment/application/ConfirmPaymentServiceIT.kt`, `tests/system/src/test/kotlin/com/commerce/order/reconciliation/application/ReconcilePaymentsServiceIT.kt`, `tests/system/src/test/kotlin/com/commerce/order/acceptance/PaymentUnknownAcceptanceTest.kt`
+- 원천: 아래 표의 시험들: `services/order/app/src/test/kotlin/com/commerce/order/payment/application/CardCompanyTimeoutIT.kt`, `services/order/app/src/test/kotlin/com/commerce/order/payment/application/ConfirmPaymentServiceIT.kt`, `services/order/app/src/test/kotlin/com/commerce/order/reconciliation/application/ReconcilePaymentsServiceIT.kt`, `tests/system/src/test/kotlin/com/commerce/order/acceptance/PaymentUnknownAcceptanceTest.kt`
 
 가짜 PG에 장애를 끼워 넣는 통합 시험입니다.
 

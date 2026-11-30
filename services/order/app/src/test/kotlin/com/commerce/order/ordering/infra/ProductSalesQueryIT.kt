@@ -1,19 +1,19 @@
 package com.commerce.order.ordering.infra
 
+import com.commerce.order.OrderIntegrationTest
 import com.commerce.order.cancel.application.dto.CancelOrderCommand
 import com.commerce.order.common.domain.CancelFault
 import com.commerce.order.ordering.application.ProductSalesRepository
 import com.commerce.order.ordering.application.dto.ProductSaleResult
 import com.commerce.order.ordering.domain.ProductSalesCursor
-import com.commerce.system.support.AbstractIntegrationTest
-import com.commerce.system.support.TestClock
+import com.commerce.support.TestClock
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import java.time.Duration
 import java.time.Instant
 
-class ProductSalesQueryIT : AbstractIntegrationTest() {
+class ProductSalesQueryIT : OrderIntegrationTest() {
     @Autowired lateinit var productSalesRepository: ProductSalesRepository
 
     @Test

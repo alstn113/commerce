@@ -1,11 +1,11 @@
 package com.commerce.order.payment.presentation
 
-import com.commerce.system.support.AbstractApiTest
-import com.commerce.system.support.FaultyTossPayments.Fault
+import com.commerce.order.FaultyTossPayments.Fault
+import com.commerce.order.OrderIntegrationTest
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 
-class TossPaymentsWebhookControllerApiTest : AbstractApiTest() {
+class TossPaymentsWebhookControllerApiTest : OrderIntegrationTest() {
     @Test
     fun `웹훅 본문의 상태는 믿지 않고 조회로 확인하며 일곱 번 와도 한 번만 반영한다`() {
         val userCouponId = issued(

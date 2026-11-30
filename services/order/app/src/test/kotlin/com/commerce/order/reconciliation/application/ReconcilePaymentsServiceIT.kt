@@ -1,8 +1,8 @@
 package com.commerce.order.reconciliation.application
 
-import com.commerce.system.support.AbstractIntegrationTest
-import com.commerce.system.support.FaultyTossPayments.Fault
-import com.commerce.system.support.TestClock
+import com.commerce.order.FaultyTossPayments.Fault
+import com.commerce.order.OrderIntegrationTest
+import com.commerce.support.TestClock
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
@@ -23,7 +23,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-class ReconcilePaymentsServiceIT : AbstractIntegrationTest() {
+class ReconcilePaymentsServiceIT : OrderIntegrationTest() {
     @Test
     fun `승인 응답을 잃으면 예약을 유지하고 대조로 결제 완료를 확인한다`() {
         val productId = product(20_000)

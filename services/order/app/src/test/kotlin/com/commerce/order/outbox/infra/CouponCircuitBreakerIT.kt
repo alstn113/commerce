@@ -1,17 +1,17 @@
 package com.commerce.order.outbox.infra
 
+import com.commerce.order.FaultyCouponClient.Mode
+import com.commerce.order.OrderIntegrationTest
 import com.commerce.order.payment.application.dto.PayResult
 import com.commerce.order.payment.application.dto.PreparePaymentCommand
-import com.commerce.system.support.AbstractIntegrationTest
-import com.commerce.system.support.FaultyCouponClient.Mode
-import com.commerce.system.support.TestClock
+import com.commerce.support.TestClock
 import io.github.resilience4j.circuitbreaker.CircuitBreaker
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import java.time.Duration
 
-class CouponCircuitBreakerIT : AbstractIntegrationTest() {
+class CouponCircuitBreakerIT : OrderIntegrationTest() {
     private val couponCircuitBreaker: CircuitBreaker
         get() {
             return circuitBreakerRegistry.circuitBreaker("coupon")

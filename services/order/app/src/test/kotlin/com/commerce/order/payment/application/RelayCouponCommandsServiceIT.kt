@@ -1,13 +1,13 @@
 package com.commerce.order.payment.application
 
+import com.commerce.order.OrderIntegrationTest
 import com.commerce.order.cancel.application.dto.CancelOrderCommand
 import com.commerce.order.common.domain.CancelFault
 import com.commerce.order.ordering.application.dto.OrderQuery
 import com.commerce.order.outbox.domain.CouponCommandType
 import com.commerce.order.payment.application.dto.PreparePaymentCommand
-import com.commerce.system.support.AbstractIntegrationTest
-import com.commerce.system.support.TestClock
-import com.commerce.system.support.toTimestamp
+import com.commerce.order.toTimestamp
+import com.commerce.support.TestClock
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import org.junit.jupiter.api.Test
@@ -17,7 +17,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension
 import java.time.Duration
 import java.time.Instant
 
-class RelayCouponCommandsServiceIT : AbstractIntegrationTest() {
+class RelayCouponCommandsServiceIT : OrderIntegrationTest() {
     private data class OutboxState(
         val status: String,
         val attempts: Int,

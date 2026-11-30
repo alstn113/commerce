@@ -1,11 +1,11 @@
 package com.commerce.order.payment.application
 
+import com.commerce.order.FaultyTossPayments.Fault
+import com.commerce.order.OrderIntegrationTest
 import com.commerce.order.payment.application.dto.ConfirmPaymentCommand
 import com.commerce.order.payment.application.dto.PreparePaymentCommand
 import com.commerce.order.payment.application.exception.AttemptInProgressException
-import com.commerce.system.support.AbstractIntegrationTest
-import com.commerce.system.support.FaultyTossPayments.Fault
-import com.commerce.system.support.TestClock
+import com.commerce.support.TestClock
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
@@ -26,7 +26,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-class ConfirmPaymentServiceIT : AbstractIntegrationTest() {
+class ConfirmPaymentServiceIT : OrderIntegrationTest() {
     @Test
     fun `결제 완료 사건에는 승인 시각과 주문한 상품별 수량이 실린다`() {
         val cheapProductId = product(1_000)

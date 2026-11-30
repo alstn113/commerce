@@ -1,20 +1,22 @@
 package com.commerce.order.ordering.application
 
+import com.commerce.order.OrderIntegrationTest
 import com.commerce.order.payment.application.AttemptReleaseHandler
 import com.commerce.order.payment.application.dto.ConfirmPaymentCommand
 import com.commerce.order.payment.application.dto.PreparePaymentCommand
-import com.commerce.system.support.AbstractIntegrationTest
-import com.commerce.system.support.TestClock
+import com.commerce.support.Containers
+import com.commerce.support.TestClock
+import com.commerce.support.TopicReader
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
-import io.kotest.matchers.string.shouldContain
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.transaction.support.TransactionTemplate
+import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.time.Duration
 
-class ExpireUnpaidOrdersServiceIT : AbstractIntegrationTest() {
+class ExpireUnpaidOrdersServiceIT : OrderIntegrationTest() {
     @Autowired lateinit var orderRepository: OrderRepository
 
     @Autowired lateinit var attemptReleaseHandler: AttemptReleaseHandler
@@ -139,11 +141,14 @@ class ExpireUnpaidOrdersServiceIT : AbstractIntegrationTest() {
         val orderId = orderOf(1, product(20_000) to 1)
         TestClock.advance(Duration.ofMinutes(16))
         expireUnpaidOrdersService()
-        relayOrderEventsService()
-        eventually {
-            inbox(orderId) shouldContainExactly listOf("ORDER_EXPIRED")
+
+        TopicReader(Containers.kafka.bootstrapServers, "order-events").use { events ->
+            relayOrderEventsService()
+
+            val published = events.valuesOf(orderId.toString(), count = 1)
+
+            published.map { event -> jacksonObjectMapper().readTree(event).get("type").asString() } shouldContainExactly
+                listOf("ORDER_EXPIRED")
         }
-        dispatchNotificationsService()
-        fakeMessageVendorClient.sent.single().message shouldContain "결제 기한"
     }
 }

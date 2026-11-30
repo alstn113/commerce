@@ -47,6 +47,7 @@ import com.commerce.support.Http
 import com.commerce.support.InternalService
 import com.commerce.support.JwksStub
 import com.commerce.support.KafkaSupport
+import com.commerce.support.MessageSignature
 import com.commerce.support.TestClock
 import com.commerce.support.eventually
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
@@ -65,6 +66,7 @@ import org.springframework.test.context.DynamicPropertySource
 import tools.jackson.databind.JsonNode
 import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.time.Instant
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
 
 @SpringBootTest(
@@ -151,6 +153,8 @@ abstract class OrderIntegrationTest {
             .sql("ALTER TABLE orders AUTO_INCREMENT = ${orderIdBase.addAndGet(ORDER_ID_RANGE)}")
             .update()
         orderDatabase.sql("ALTER TABLE skus AUTO_INCREMENT = $SKU_ID_BASE").update()
+        CouponSimulator.start()
+        CouponSimulator.reset()
         TestClock.reset()
         SqlInterceptor.clear()
         faultyCouponClient.reset()
@@ -159,6 +163,38 @@ abstract class OrderIntegrationTest {
         faultyEventPublisher.reset()
         faultyProductEventPublisher.reset()
         circuitBreakerRegistry.allCircuitBreakers.forEach { circuitBreaker -> circuitBreaker.reset() }
+    }
+
+    fun template(
+        type: String = "FIXED",
+        value: Long = 3_000,
+        min: Long = 10_000,
+        validDays: Int = 30,
+        maxDiscount: Long? = null,
+    ): Long {
+        return CouponSimulator.template(
+            type = type,
+            value = value,
+            minOrderAmount = min,
+            maxDiscount = maxDiscount,
+            validDays = validDays,
+        )
+    }
+
+    fun issued(templateId: Long, userId: Long): Long {
+        return CouponSimulator.issue(templateId = templateId, userId = userId)
+    }
+
+    fun couponStatus(userCouponId: Long): String {
+        return CouponSimulator.couponStatus(userCouponId)
+    }
+
+    fun usageStatus(usageId: String): String? {
+        return CouponSimulator.usageStatus(usageId)
+    }
+
+    fun <T> whileCouponStopped(block: () -> T): T {
+        return CouponSimulator.whileStopped(block)
     }
 
     fun product(
@@ -305,6 +341,107 @@ abstract class OrderIntegrationTest {
         error("쿠폰 명령 outbox를 ${RELAY_ROUNDS}바퀴 안에 비우지 못함")
     }
 
+    fun insertOutboxRow(
+        orderId: Long,
+        command: String,
+        usageId: String,
+        status: String,
+    ): Long {
+        val payload = when (command) {
+            "confirm" -> """{"discountAmount":1,"seq":2}"""
+            "release" -> """{"reason":"PAYMENT_FAILED","seq":3}"""
+            else -> """{"cancelCompletedAt":"2026-11-26T03:00:00Z","fault":"CUSTOMER","seq":3}"""
+        }
+        val now = TestClock.instant().plusSeconds(FAR_FUTURE_SECONDS)
+        orderDatabase
+            .sql(
+                """
+                INSERT INTO coupon_commands(order_id, command, usage_id, payload, status, next_attempt_at, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """.trimIndent(),
+            ).params(orderId, command, usageId, payload, status, now.toTimestamp(), now.toTimestamp())
+            .update()
+        return orderDatabase.sql("SELECT MAX(id) FROM coupon_commands").query(Long::class.java).single()
+    }
+
+    fun usageResult(
+        commandId: Long,
+        orderId: Long,
+        usageId: String,
+        type: String,
+        kind: String,
+        outcome: String,
+        extra: Map<String, Any?> = emptyMap(),
+    ): String {
+        return jacksonObjectMapper().writeValueAsString(
+            mapOf(
+                "schemaVersion" to 1,
+                "commandId" to commandId,
+                "orderId" to orderId,
+                "usageId" to usageId,
+                "type" to type,
+                "kind" to kind,
+                "outcome" to outcome,
+            ) + extra,
+        )
+    }
+
+    fun sendUsageResult(orderId: Long, body: String, signature: String? = usageResultSignature(orderId, body)) {
+        val headers = if (signature == null) emptyMap() else mapOf(MessageSignature.HEADER to signature)
+        KafkaSupport.send(
+            topic = UsageKafkaConfig.USAGE_RESULTS_TOPIC,
+            key = orderId.toString(),
+            value = body,
+            headers = headers,
+        )
+    }
+
+    fun usageResultSignature(orderId: Long, body: String, secret: String = InternalService.TOKEN): String {
+        return MessageSignature.of(
+            secret = secret,
+            topic = UsageKafkaConfig.USAGE_RESULTS_TOPIC,
+            key = orderId.toString(),
+            value = body,
+        )
+    }
+
+    fun awaitResultsProcessed(orderId: Long) {
+        val usageId = "sentinel_${UUID.randomUUID()}"
+        val id = insertOutboxRow(
+            orderId = orderId,
+            command = "confirm",
+            usageId = usageId,
+            status = "SENDING",
+        )
+        sendUsageResult(
+            orderId = orderId,
+            body = usageResult(
+                commandId = id,
+                orderId = orderId,
+                usageId = usageId,
+                type = "CONFIRM",
+                kind = "DONE",
+                outcome = "CONFIRMED",
+            ),
+        )
+        eventually(COUPON_RESULT_TIMEOUT_MILLIS) {
+            outboxStatus(id) shouldBe "DONE"
+        }
+    }
+
+    fun <T> whileResultsStopped(block: () -> T): T {
+        val containers = kafkaListenerEndpointRegistry
+            .listenerContainers
+            .filter { container -> container.groupId == UsageKafkaConfig.USAGE_RESULTS_GROUP }
+        containers.forEach { container -> container.stop() }
+        try {
+            return block()
+        } finally {
+            containers.forEach { container -> container.start() }
+            KafkaSupport.awaitAssignedPartitions(kafkaListenerEndpointRegistry, COUPON_RESULT_PARTITIONS)
+        }
+    }
+
     fun outboxStatus(id: Long): String {
         return orderDatabase
             .sql("SELECT status FROM coupon_commands WHERE id = ?")
@@ -416,6 +553,7 @@ abstract class OrderIntegrationTest {
         private const val ORDER_ID_RANGE = 1_000_000L
         private const val SKU_ID_BASE = 5_000_000L
         private const val RELAY_ROUNDS = 50
+        private const val FAR_FUTURE_SECONDS = 86_400L
         private const val ORDER_EVENTS_TOPIC = "order-events"
         private const val ORDER_EVENT_PARTITIONS = 3
         private const val COUPON_RESULT_PARTITIONS = 3
@@ -433,6 +571,7 @@ abstract class OrderIntegrationTest {
             registry.add("spring.datasource.url") { Containers.mysql.jdbcUrl }
             registry.add("spring.datasource.username") { Containers.mysql.username }
             registry.add("spring.datasource.password") { Containers.mysql.password }
+            registry.add("commerce.coupon-base-url") { CouponSimulator.url }
             registry.add("spring.kafka.bootstrap-servers") { Containers.kafka.bootstrapServers }
             registry.add("spring.security.oauth2.resourceserver.jwt.jwk-set-uri") { JwksStub.jwkSetUri }
             registry.add("commerce.internal-service-token") { InternalService.TOKEN }

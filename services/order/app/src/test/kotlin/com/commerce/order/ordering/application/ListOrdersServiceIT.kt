@@ -1,5 +1,8 @@
 package com.commerce.order.ordering.application
 
+import com.commerce.order.FaultyTossPayments.Fault
+import com.commerce.order.OrderIntegrationTest
+import com.commerce.order.SqlInterceptor
 import com.commerce.order.cancel.application.dto.CancelOrderCommand
 import com.commerce.order.common.domain.CancelFault
 import com.commerce.order.ordering.application.dto.OrderQuery
@@ -7,10 +10,7 @@ import com.commerce.order.ordering.domain.OrderStatus
 import com.commerce.order.payment.application.dto.ConfirmPaymentCommand
 import com.commerce.order.payment.application.dto.PreparePaymentCommand
 import com.commerce.order.product.application.dto.ChangeProductCommand
-import com.commerce.system.support.AbstractIntegrationTest
-import com.commerce.system.support.FaultyTossPayments.Fault
-import com.commerce.system.support.SqlInterceptor
-import com.commerce.system.support.TestClock
+import com.commerce.support.TestClock
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
@@ -18,7 +18,7 @@ import java.time.Duration
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-class ListOrdersServiceIT : AbstractIntegrationTest() {
+class ListOrdersServiceIT : OrderIntegrationTest() {
     private fun ordersOf(userId: Long, count: Int): List<Long> {
         val productId = product(1_000)
         return (1..count).map { orderOf(userId, productId to 1) }

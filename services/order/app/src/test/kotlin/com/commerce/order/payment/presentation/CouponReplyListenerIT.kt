@@ -1,10 +1,13 @@
 package com.commerce.order.payment.presentation
 
+import com.commerce.order.OrderIntegrationTest
 import com.commerce.order.cancel.application.dto.CancelOrderCommand
 import com.commerce.order.common.domain.CancelFault
 import com.commerce.order.ordering.application.dto.OrderQuery
-import com.commerce.system.support.AbstractIntegrationTest
-import com.commerce.system.support.TopicReader
+import com.commerce.support.Containers
+import com.commerce.support.Contracts
+import com.commerce.support.TopicReader
+import com.commerce.support.eventually
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
@@ -13,7 +16,7 @@ import tools.jackson.databind.node.ObjectNode
 import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.time.Duration
 
-class CouponReplyListenerIT : AbstractIntegrationTest() {
+class CouponReplyListenerIT : OrderIntegrationTest() {
     private val objectMapper = jacksonObjectMapper()
 
     private data class Row(
@@ -244,7 +247,7 @@ class CouponReplyListenerIT : AbstractIntegrationTest() {
         body: String,
         signature: String? = usageResultSignature(orderId, body),
     ) {
-        TopicReader(DEAD_LETTER_TOPIC).use { deadLetters ->
+        TopicReader(Containers.kafka.bootstrapServers, DEAD_LETTER_TOPIC).use { deadLetters ->
             sendUsageResult(
                 orderId = orderId,
                 body = body,
@@ -335,9 +338,7 @@ class CouponReplyListenerIT : AbstractIntegrationTest() {
     }
 
     private fun fixtureResult(fixture: String, target: Target): String {
-        val node = objectMapper.readTree(
-            checkNotNull(javaClass.getResource("/contracts/coupon-usage-results/v1/$fixture.json")).readText(),
-        ) as ObjectNode
+        val node = objectMapper.readTree(Contracts.fixture("coupon-usage-results/v1/$fixture.json")) as ObjectNode
         node.put("commandId", target.rowId)
         node.put("orderId", target.orderId)
         node.put("usageId", target.usageId)

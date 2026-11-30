@@ -2,6 +2,7 @@ package com.commerce.coupon.usage.presentation
 
 import com.commerce.coupon.CouponIntegrationTest
 import com.commerce.support.Containers
+import com.commerce.support.Contracts
 import com.commerce.support.HttpResult
 import com.commerce.support.TestClock
 import com.commerce.support.concurrently
@@ -10,6 +11,7 @@ import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
+import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.sql.DriverManager
 import java.time.Duration
 import java.time.Instant
@@ -253,5 +255,51 @@ class UsageControllerApiTest : CouponIntegrationTest() {
         response.map["result"] shouldBe "NOT_RESTORED"
         usageStatus(usageId) shouldBe "NOT_RESTORED"
         couponStatus(userCouponId) shouldBe "USED"
+    }
+
+    @Test
+    fun `예약 요청과 응답은 coupon-internal-usages v1 fixture와 같은 모양이다`() {
+        val objectMapper = jacksonObjectMapper()
+        val request = objectMapper.readValue(
+            Contracts.fixture("coupon-internal-usages/v1/reserve-request.json"),
+            Map::class.java,
+        )
+        val userCouponId = issued(template(), (request["userId"] as Number).toLong())
+
+        val reserved = coupon.post("/internal/v1/coupons/$userCouponId/reserve", request)
+
+        reserved.status shouldBe 200
+        reserved.body shouldBe
+            objectMapper.readValue(
+                Contracts.fixture("coupon-internal-usages/v1/reserve-response.json").replace("_9", "_$userCouponId"),
+                Map::class.java,
+            )
+        val refusedCouponId = issued(template(min = 50_000), (request["userId"] as Number).toLong())
+        val refused = coupon.post("/internal/v1/coupons/$refusedCouponId/reserve", request)
+        refused.status shouldBe 422
+        refused.body shouldBe
+            objectMapper.readValue(
+                Contracts.fixture("coupon-internal-usages/v1/reserve-response-min-order-amount-not-met.json"),
+                Map::class.java,
+            )
+    }
+
+    @Test
+    fun `같은 복원을 다시 받으면 보상 쿠폰을 새로 만들지 않고 같은 쿠폰으로 답한다`() {
+        val userCouponId = issued(template(validDays = 1), 1)
+        val usageId = reservedUsage(userCouponId)
+        confirm(usageId).status shouldBe 200
+        val cancelCompletedAt = TestClock.instant().plus(Duration.ofDays(2))
+
+        val first = restore(usageId = usageId, fault = "SELLER", cancelCompletedAt = cancelCompletedAt)
+        val again = restore(usageId = usageId, fault = "SELLER", cancelCompletedAt = cancelCompletedAt)
+
+        first.map["result"] shouldBe "COMPENSATED"
+        again.map["replayed"] shouldBe true
+        again.map["compensationCouponId"] shouldBe first.map["compensationCouponId"]
+        couponDatabase
+            .sql("SELECT COUNT(*) FROM user_coupons WHERE source = 'COMPENSATION'")
+            .query(Int::class.java)
+            .single() shouldBe 1
     }
 }
