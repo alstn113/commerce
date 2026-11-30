@@ -15,6 +15,7 @@ import com.commerce.coupon.issue.presentation.api.dto.TemplateResponse
 import com.commerce.coupon.issue.presentation.api.dto.UserCouponResponse
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.security.SecurityRequirement
+import jakarta.validation.Valid
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
@@ -31,7 +32,7 @@ class IssueController(
     @Operation(summary = "쿠폰 템플릿 만들기")
     @SecurityRequirement(name = OpenApiConfig.USER_JWT, scopes = [SecurityConfig.ADMIN_ROLE])
     @PostMapping("/api/v1/coupon-templates")
-    fun createTemplate(@RequestBody request: CreateTemplateRequest): TemplateResponse {
+    fun createTemplate(@RequestBody @Valid request: CreateTemplateRequest): TemplateResponse {
         val command = request.toCommand()
         val templateId = createTemplateService(command)
         return TemplateResponse(templateId)
