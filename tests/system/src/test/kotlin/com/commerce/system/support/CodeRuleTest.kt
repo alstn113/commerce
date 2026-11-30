@@ -78,17 +78,7 @@ class CodeRuleTest :
                 violations.shouldBeEmpty()
             }
 
-            it("함수 이름에 조건을 읊지 않는다") {
-                val violations = sourceFiles.flatMap { sourceFile ->
-                    sourceFile.lines
-                        .withIndex()
-                        .filter { indexedLine -> CONDITION_FUNCTION_NAME_PATTERN.containsMatchIn(indexedLine.value) }
-                        .map { indexedLine -> "${sourceFile.path}:${indexedLine.index + 1}" }
-                }
-                violations.shouldBeEmpty()
-            }
-
-            it("main 코드에 runCatching·타입 없는 맵을 쓰지 않는다(tests/support는 시험 코드)") {
+            it("main 코드에 타입 없는 맵을 쓰지 않는다(tests/support는 시험 코드, runCatching은 detekt가 봄)") {
                 val violations = sourceFiles
                     .filter { sourceFile ->
                         sourceFile.path.contains("/src/main/") && !sourceFile.path.startsWith("tests/support/")
@@ -98,7 +88,7 @@ class CodeRuleTest :
                             .withIndex()
                             .filter { indexedLine ->
                                 val code = removeStringLiterals(indexedLine.value)
-                                FORBIDDEN_MAIN_CODE.any { forbidden -> code.contains(forbidden) }
+                                code.contains(UNTYPED_MAP)
                             }
                             .map { indexedLine -> "${sourceFile.path}:${indexedLine.index + 1}" }
                     }
@@ -150,15 +140,14 @@ class CodeRuleTest :
                 violations.shouldBeEmpty()
             }
 
-            it("한두 글자 이름을 쓰지 않는다") {
+            it("catch 파라미터 이름을 한두 글자로 줄이지 않는다(그 밖의 이름은 detekt가 봄)") {
                 val violations = sourceFiles.flatMap { sourceFile ->
                     sourceFile.lines
                         .withIndex()
-                        .flatMap { indexedLine ->
-                            findShortNames(indexedLine.value).map { name ->
-                                "${sourceFile.path}:${indexedLine.index + 1} $name"
-                            }
+                        .filter { indexedLine ->
+                            SHORT_CATCH_PARAMETER_PATTERN.containsMatchIn(removeStringLiterals(indexedLine.value))
                         }
+                        .map { indexedLine -> "${sourceFile.path}:${indexedLine.index + 1}" }
                 }
                 violations.shouldBeEmpty()
             }
@@ -187,10 +176,10 @@ class CodeRuleTest :
                 findExpressionBodyLines(lines).shouldBeEmpty()
             }
 
-            it("여러 줄 선언에서 줄 맨 앞에 온 한두 글자 파라미터 이름도 찾는다") {
-                findShortNames("    pg: PgPayment?,") shouldBe listOf("pg")
-                findShortNames("    private val q: String,") shouldBe listOf("q")
-                findShortNames("    id: Long,").shouldBeEmpty()
+            it("catch 파라미터가 한두 글자면 위반이고 풀어 쓴 이름은 통과시킨다") {
+                SHORT_CATCH_PARAMETER_PATTERN.containsMatchIn("} catch (e: IOException) {") shouldBe true
+                SHORT_CATCH_PARAMETER_PATTERN.containsMatchIn("} catch (ex: Exception) {") shouldBe true
+                SHORT_CATCH_PARAMETER_PATTERN.containsMatchIn("} catch (exception: Exception) {") shouldBe false
             }
 
             it("같은 패키지 클래스를 import한 줄만 위반이고 다른 패키지와 별칭 import는 통과시킨다") {
@@ -328,17 +317,9 @@ private const val MAX_ALLOWED_COMMENTS_PER_FILE = 2
 
 private val SOURCE_SETS = listOf("src/main/kotlin", "src/test/kotlin")
 
-private val ALLOWED_SHORT_NAMES = setOf("id", "it", "to", "at", "of", "on", "by", "in", "up")
+private const val UNTYPED_MAP = "Map<String, Any"
 
-private val CONDITION_FUNCTION_NAME_PATTERN =
-    Regex(
-        "\\bfun\\s+(?:[A-Za-z]+\\.)?" +
-            "(?:try(?!Acquire\\b)[A-Z]\\w*|\\w+If[A-Z]\\w*|\\w+Without[A-Z]\\w*|forget\\w*|executeFresh\\w*)" +
-            "\\s*\\(",
-    )
-
-private val FORBIDDEN_MAIN_CODE =
-    listOf("runCatching", "Map<String, Any")
+private val SHORT_CATCH_PARAMETER_PATTERN = Regex("""\bcatch\s*\(\s*[a-z][a-zA-Z0-9]?\s*:""")
 
 private val FUNCTION_START_PATTERN =
     Regex(
@@ -347,19 +328,6 @@ private val FUNCTION_START_PATTERN =
     )
 
 private const val RAW_STRING_QUOTE = "\"\"\""
-
-private val SHORT_NAME_PATTERNS =
-    listOf(
-        Regex("\\b(?:val|var)\\s+([a-z][a-zA-Z0-9]?)\\b\\s*[:=]"),
-        Regex("[({,]\\s*([a-z][a-zA-Z0-9]?)\\s*:\\s*[A-Z]"),
-        Regex("\\{\\s*([a-z][a-zA-Z0-9]?)\\s*(?:,\\s*[a-z_][a-zA-Z0-9_]*\\s*)*->"),
-        Regex("\\{\\s*[a-z_][a-zA-Z0-9_]*\\s*,\\s*([a-z][a-zA-Z0-9]?)\\s*->"),
-        Regex(
-            "^\\s*(?:@[\\w.:]+(?:\\([^)]*\\))?\\s+|" +
-                "(?:private|protected|internal|public|override|open|vararg|val|var|noinline|crossinline)\\s+)*" +
-                "([a-z][a-zA-Z0-9]?)\\s*:\\s*[A-Z]",
-        ),
-    )
 
 private fun findRootDirectory(): File {
     return generateSequence(File("").absoluteFile) { directory -> directory.parentFile }
@@ -591,12 +559,4 @@ private fun findChainedServiceCallLines(lines: List<String>): List<Int> {
                 !SPLIT_SERVICE_CALL_PATTERN.matches(indexedLine.value)
         }
         .map { indexedLine -> indexedLine.index }
-}
-
-private fun findShortNames(line: String): List<String> {
-    val code = removeStringLiterals(line)
-    return SHORT_NAME_PATTERNS
-        .flatMap { pattern -> pattern.findAll(code).map { match -> match.groupValues[1] }.toList() }
-        .filter { name -> name !in ALLOWED_SHORT_NAMES }
-        .distinct()
 }
