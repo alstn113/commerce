@@ -8,6 +8,8 @@ import io.kotest.matchers.shouldBe
 import org.apache.kafka.clients.admin.AdminClient
 import org.junit.jupiter.api.Test
 import java.sql.DriverManager
+import java.time.Duration
+import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 
 class CatalogRankingEndToEndTest {
@@ -62,11 +64,53 @@ class CatalogRankingEndToEndTest {
         }
     }
 
+    @Test
+    fun `결제와 취소를 반영한 인기 순서는 order의 판매 집계로 구한 순서와 같다`() {
+        awaitRankingReady()
+        val operator = signedUp(admin = true)
+        val buyer = signedUp(admin = false)
+        val first = createProduct(operator, "${AGGREGATE_STOCK}agg-first${System.nanoTime()}", 10_000, AGGREGATE_STOCK)
+        val second =
+            createProduct(operator, "${AGGREGATE_STOCK}agg-second${System.nanoTime()}", 20_000, AGGREGATE_STOCK)
+        val third = createProduct(operator, "${AGGREGATE_STOCK}agg-third${System.nanoTime()}", 30_000, AGGREGATE_STOCK)
+
+        val firstOrder = payOrder(buyer, first to 3, second to 1)
+        val fullyCanceledOrder = payOrder(buyer, second to 2)
+        payOrder(buyer, first to 2)
+        payOrder(buyer, third to 4)
+        cancel(buyer = buyer, orderId = firstOrder, quantities = mapOf(itemIdsOf(buyer, firstOrder).first() to 1))
+        cancel(buyer = buyer, orderId = fullyCanceledOrder, quantities = null)
+
+        val products = listOf(first, second, third)
+        val sold = soldInOrder(products)
+        sold shouldBe mapOf(first to 4L, second to 1L, third to 4L)
+        val expected = products.sortedWith(
+            compareByDescending<Long> { productId ->
+                sold.getValue(productId)
+            }.thenBy { it },
+        )
+        eventually(timeoutMs = RANKING_TIMEOUT_MILLIS) {
+            popularIds().filter { productId -> productId in products } shouldBe expected
+        }
+    }
+
     private fun awaitRankingReady() {
         eventually(timeoutMs = RANKING_TIMEOUT_MILLIS) {
             rankingConsumerAssignedPartitions() shouldBe ORDER_EVENT_PARTITIONS
             gateway.get("/api/v1/catalog/popular?limit=$LIMIT").status shouldBe 200
         }
+    }
+
+    private fun soldInOrder(products: List<Long>): Map<Long, Long> {
+        val now = Instant.now()
+        val response = Http(headers = mapOf("X-Internal-Service-Token" to environment.internalServiceToken)) {
+            environment.orderUrls.first()
+        }.get("/internal/v1/product-sales/top?from=${now - SALES_WINDOW}&to=${now + SALES_WINDOW}&limit=$SALES_LIMIT")
+        response.status shouldBe 200
+        return (response.map["items"] as List<*>)
+            .map { item -> item as Map<*, *> }
+            .filter { item -> (item["productId"] as Number).toLong() in products }
+            .associate { item -> (item["productId"] as Number).toLong() to (item["quantity"] as Number).toLong() }
     }
 
     private fun itemIdsOf(buyer: Http, orderId: Long): List<Long> {
@@ -184,5 +228,8 @@ class CatalogRankingEndToEndTest {
         private const val FOLLOWER_STOCK = 8
         private const val FOLLOWER_SOLD = 7
         private const val FOLLOWER_PRICE = 10_000L
+        private const val AGGREGATE_STOCK = 10
+        private const val SALES_LIMIT = 500
+        private val SALES_WINDOW: Duration = Duration.ofHours(1)
     }
 }
