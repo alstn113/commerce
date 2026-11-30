@@ -43,7 +43,7 @@ val moduleClassDirectories = moduleProjects.flatMap { module ->
     }
 }
 val imagesFile = rootProject.layout.projectDirectory.file("tests/images.properties")
-val apiDocumentDirectory = rootProject.layout.projectDirectory.dir("docs/api")
+val contractsDirectory = rootProject.layout.projectDirectory.dir("docs/contracts")
 val moduleDirectories = rootProject.subprojects
     .filter { subproject -> subproject.childProjects.isEmpty() }
     .map { subproject -> subproject.projectDir.relativeTo(rootProject.projectDir).invariantSeparatorsPath }
@@ -69,8 +69,8 @@ tasks.named<Test>("test") {
         "architecture.moduleClassDirectories",
         moduleClassDirectories.joinToString(",") { directory -> directory.path },
     )
-    inputs.dir(apiDocumentDirectory)
-    systemProperty("api.documentDirectory", apiDocumentDirectory.asFile.path)
+    inputs.dir(contractsDirectory)
+    systemProperty("contracts.directory", contractsDirectory.asFile.path)
 }
 
 val e2e = tasks.register<Test>("e2eTest") {

@@ -21,7 +21,7 @@ class ApiDocsExposureTest {
     }
 
     private fun resourceDirectory(service: String): File {
-        val root = File(checkNotNull(System.getProperty("api.documentDirectory"))).parentFile.parentFile
+        val root = File(checkNotNull(System.getProperty("contracts.directory"))).parentFile.parentFile
         return File(root, "services/$service/app/src/main/resources")
     }
 

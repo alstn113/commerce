@@ -53,7 +53,7 @@ date: 2026-11-30
 | `coupon-issue-requests` | coupon | coupon · `coupon-issuer` |
 | `coupon-issue-requests.DLT` | coupon | 사람(운영 도구) |
 
-표는 [asyncapi.yaml](../api/asyncapi.yaml)의 발행·소비 선언과 같습니다. 서비스 역할은 위 열의 토픽 외에는 쓰지도 읽지도 못해야 합니다. 예를 들어 notification은 `product-events`를 읽을 수 없고, catalog는 `coupon-usage-commands`에 쓸 수 없습니다.
+표는 [asyncapi.yaml](../contracts/asyncapi.yaml)의 발행·소비 선언과 같습니다. 서비스 역할은 위 열의 토픽 외에는 쓰지도 읽지도 못해야 합니다. 예를 들어 notification은 `product-events`를 읽을 수 없고, catalog는 `coupon-usage-commands`에 쓸 수 없습니다.
 
 ### 결과 (Consequences)
 

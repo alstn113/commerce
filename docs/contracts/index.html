@@ -36,9 +36,9 @@
 <header>
   <h1>commerce API 계약</h1>
   <p class="guide">
-    동기 HTTP API(OpenAPI)와 Kafka 메시지(AsyncAPI) 계약을 보는 화면입니다. 원본은 <code>docs/api/</code>에 있습니다:
-    동기 API는 서비스 코드에서 뽑아 커밋한 <code>openapi/&lt;서비스&gt;.json</code>, 메시지는 손으로 쓴 <code>asyncapi.yaml</code>과 <code>schemas/</code>입니다.
-    바꾼 뒤 갱신하는 방법은 <code>docs/api/README.md</code>를 보세요.
+    동기 HTTP API(OpenAPI)와 Kafka 메시지(AsyncAPI) 계약을 보는 화면입니다. 계약이 원본이고 코드가 따릅니다. 원본은 <code>docs/contracts/</code>에 손으로 쓴 파일입니다:
+    동기 API는 <code>openapi/&lt;서비스&gt;.yaml</code>, 메시지는 <code>asyncapi.yaml</code>과 <code>schemas/</code>입니다.
+    바꾸는 순서는 <code>docs/contracts/README.md</code>를 보세요.
   </p>
   <nav aria-label="계약 종류">
     <a href="?view=openapi" id="tab-openapi">OpenAPI (동기 HTTP)</a>
@@ -57,7 +57,7 @@
   <section id="local-help" hidden>
     <p>이 화면은 <code>file://</code>로는 열리지 않습니다(브라우저가 다른 파일을 읽는 것을 막습니다). 저장소 루트에서 로컬 서버로 여세요:</p>
     <pre><code>python3 -m http.server 4001 -d docs</code></pre>
-    <p>그다음 <a href="http://localhost:4001/api/" id="local-link">http://localhost:4001/api/</a>를 엽니다.</p>
+    <p>그다음 <a href="http://localhost:4001/contracts/" id="local-link">http://localhost:4001/contracts/</a>를 엽니다.</p>
   </section>
   <div id="redoc" hidden></div>
   <p id="error" role="alert" hidden></p>
@@ -75,7 +75,7 @@
     // file://에서는 Redoc이 JSON·YAML을 못 읽으므로 뷰어를 띄우지 않고 안내만 보인다.
     if (location.protocol === "file:") {
       document.querySelector("nav").hidden = true;
-      document.getElementById("local-link").href = "http://localhost:4001/api/" + location.search;
+      document.getElementById("local-link").href = "http://localhost:4001/contracts/" + location.search;
       document.getElementById("local-help").hidden = false;
       return;
     }
@@ -111,7 +111,7 @@
         nav.appendChild(link);
       });
       nav.hidden = false;
-      return showRedoc("openapi/" + primary + ".json");
+      return showRedoc("openapi/" + primary + ".yaml");
     }
 
     document.getElementById("redoc").hidden = false;

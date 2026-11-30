@@ -152,7 +152,12 @@ class MessageSchemaContractTest {
             .filter { reference -> reference.startsWith("./schemas/") }
             .toSortedSet()
 
-        references.forEach { reference -> File(apiDirectory(), reference.removePrefix("./")).isFile shouldBe true }
+        references.forEach { reference ->
+            File(
+                contractsDirectory(),
+                reference.removePrefix("./"),
+            ).isFile shouldBe true
+        }
         val expected = schemaFiles().map { file -> "./schemas/${file.relativeTo(schemaDirectory()).path}" }
         references.toList() shouldBe expected.sorted()
     }
@@ -208,12 +213,12 @@ class MessageSchemaContractTest {
             return schema.validate(json).map { error -> "${error.instanceLocation} ${error.message}" }
         }
 
-        private fun apiDirectory(): File {
-            return File(checkNotNull(System.getProperty("api.documentDirectory")))
+        private fun contractsDirectory(): File {
+            return File(checkNotNull(System.getProperty("contracts.directory")))
         }
 
         private fun schemaDirectory(): File {
-            return File(apiDirectory(), "schemas")
+            return File(contractsDirectory(), "schemas")
         }
 
         private fun schemaFiles(): List<File> {
@@ -221,7 +226,7 @@ class MessageSchemaContractTest {
         }
 
         private fun asyncApi(): JsonNode {
-            return YAMLMapper().readTree(File(apiDirectory(), "asyncapi.yaml"))
+            return YAMLMapper().readTree(File(contractsDirectory(), "asyncapi.yaml"))
         }
     }
 }

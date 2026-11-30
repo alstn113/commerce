@@ -1,0 +1,1933 @@
+openapi: 3.1.0
+info:
+  title: order-service
+  version: 1.0.0
+paths:
+  /api/v1/cart:
+    get:
+      summary: 장바구니 조회
+      operationId: cart
+      tags:
+      - cart-controller
+      security:
+      - userJwt: []
+      responses:
+        '200':
+          content:
+            "*/*":
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CartLineResponse"
+          description: OK
+  /api/v1/cart/items/{skuId}:
+    delete:
+      summary: 장바구니에서 SKU 빼기
+      operationId: remove
+      tags:
+      - cart-controller
+      security:
+      - userJwt: []
+      parameters:
+      - in: path
+        name: skuId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+    post:
+      summary: 장바구니에 SKU 담기
+      operationId: add
+      tags:
+      - cart-controller
+      security:
+      - userJwt: []
+      parameters:
+      - in: path
+        name: skuId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddCartItemRequest"
+        required: true
+      responses:
+        '200':
+          description: OK
+    put:
+      summary: 장바구니 SKU 수량 바꾸기
+      operationId: set
+      tags:
+      - cart-controller
+      security:
+      - userJwt: []
+      parameters:
+      - in: path
+        name: skuId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangeCartItemQuantityRequest"
+        required: true
+      responses:
+        '200':
+          description: OK
+  /api/v1/checkouts:
+    post:
+      summary: 주문서 만들기
+      description: 장바구니에서 고른 SKU(skuIds의 중복은 하나로 셈)의 품목·단가·수량을 주문서에 얼려 둡니다. 재고와 쿠폰은 잡지 않고, 쓸 수 있는 쿠폰과 쿠폰별 할인 금액을 함께 돌려줍니다. 쿠폰 서비스를 쓸 수 없으면 couponsAvailable이 false이고 쿠폰 없이 금액을 냅니다.
+      operationId: create
+      tags:
+      - checkout-controller
+      security:
+      - userJwt: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCheckoutRequest"
+        required: true
+      responses:
+        '201':
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/CheckoutResponse"
+          description: 주문서를 만들었습니다. 본문의 checkoutId로 쿠폰을 고르고 결제하기를 합니다.
+        '400':
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/CheckoutResponse"
+          description: 고른 줄이 없거나(CART_EMPTY) 장바구니에 없는 SKU가 섞였습니다(SELECTED_ITEM_NOT_IN_CART).
+        '409':
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/CheckoutResponse"
+          description: 판매 중이 아닌 줄이 있거나(SKU_UNAVAILABLE) 줄·수량 한도를 넘습니다(CART_LIMIT_EXCEEDED).
+  /api/v1/checkouts/{checkoutId}:
+    get:
+      summary: 주문서 조회
+      description: 얼려 둔 값과 지금의 가격·판매 상태를 비교해 priceChanged·purchasable로 알려 줍니다. status는 OPEN·ORDERED·EXPIRED이고 ORDERED면 orderId가 있습니다.
+      operationId: checkout
+      tags:
+      - checkout-controller
+      security:
+      - userJwt: []
+      parameters:
+      - in: path
+        name: checkoutId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/CheckoutResponse"
+          description: 주문서입니다.
+        '404':
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/CheckoutResponse"
+          description: 내 주문서가 아닙니다(CHECKOUT_NOT_FOUND).
+  /api/v1/checkouts/{checkoutId}/coupon:
+    put:
+      summary: 주문서의 쿠폰 고르기
+      description: userCouponId가 null이면 쿠폰을 뺍니다. 쿠폰을 잡지는 않고 할인 금액만 다시 계산해 주문서에 저장합니다.
+      operationId: selectCoupon
+      tags:
+      - checkout-controller
+      security:
+      - userJwt: []
+      parameters:
+      - in: path
+        name: checkoutId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SelectCheckoutCouponRequest"
+        required: true
+      responses:
+        '200':
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/CheckoutResponse"
+          description: 쿠폰과 결제 금액을 바꿨습니다.
+        '404':
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/CheckoutResponse"
+          description: 내 주문서가 아닙니다(CHECKOUT_NOT_FOUND).
+        '409':
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/CheckoutResponse"
+          description: 이미 주문했거나(CHECKOUT_ALREADY_ORDERED) 만료됐습니다(CHECKOUT_EXPIRED).
+        '422':
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/CheckoutResponse"
+          description: 이 주문서에 쓸 수 없는 쿠폰입니다(COUPON_NOT_APPLICABLE).
+        '503':
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/CheckoutResponse"
+          description: 쿠폰 서비스를 쓸 수 없습니다(COUPON_UNAVAILABLE).
+  /api/v1/checkouts/{checkoutId}/orders:
+    post:
+      summary: '결제하기: 주문서로 주문을 만들고 결제를 준비'
+      description: 얼려 둔 주문서의 품목으로 주문을 만들고(재고 차감, 결제 대기 중이던 이전 주문은 대체) 주문서에서 고른 쿠폰으로 결제를 준비합니다. 주문서 하나에 주문은 하나라서 같은 요청을 다시 보내면 새 주문 없이 같은 orderId와 (아직 쓸 수 있는) 같은 attemptId·amount를 돌려줍니다. 결제 준비가 실패해도(쿠폰 거절 등) 주문은 이미 만들어졌으므로 본문에 orderId가 있고 준비만 POST /api/v1/orders/{orderId}/payments/prepare로 다시 합니다.
+      operationId: placeOrder
+      tags:
+      - checkout-controller
+      security:
+      - userJwt: []
+      parameters:
+      - in: path
+        name: checkoutId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlaceCheckoutOrderRequest"
+        required: true
+      responses:
+        '200':
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/PlaceCheckoutOrderResponse"
+          description: 주문을 만들었고 결제를 준비했습니다. 본문의 attemptId와 amount로 PG 결제를 진행한 뒤 승인(confirm)을 요청합니다.
+        '409':
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/PlaceCheckoutOrderResponse"
+          description: expectedAmount가 주문서의 결제 금액과 다르거나(CHECKOUT_AMOUNT_MISMATCH) 얼린 가격과 지금 가격이 다르거나(CHECKOUT_PRICE_CHANGED) 주문서가 만료됐습니다(CHECKOUT_EXPIRED). 주문서를 다시 만들어 보여 줍니다. 재고 부족(OUT_OF_STOCK)·판매 중지(SKU_UNAVAILABLE)도 409입니다.
+        '422':
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/PlaceCheckoutOrderResponse"
+          description: 쿠폰 할인 뒤 결제 금액이 0원 이하이거나 쿠폰을 거절했습니다(결제 준비와 같은 code).
+        '503':
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/PlaceCheckoutOrderResponse"
+          description: 쿠폰 서비스를 쓸 수 없습니다(COUPON_UNAVAILABLE). 주문은 만들어졌습니다.
+  /api/v1/orders:
+    get:
+      summary: 내 주문 목록
+      operationId: list_1
+      tags:
+      - order-controller
+      security:
+      - userJwt: []
+      parameters:
+      - in: query
+        name: before
+        required: false
+        schema:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          maximum: 50
+          minimum: 1
+      - in: query
+        name: status
+        required: false
+        schema:
+          type: string
+          enum:
+          - PENDING
+          - PAYING
+          - PAID
+          - HOLD
+          - CANCELED
+          - EXPIRED
+      responses:
+        '200':
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/OrderListResponse"
+          description: OK
+  /api/v1/orders/{orderId}:
+    get:
+      summary: 주문 상세 조회
+      operationId: order
+      tags:
+      - order-controller
+      security:
+      - userJwt: []
+      parameters:
+      - in: path
+        name: orderId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/OrderResponse"
+          description: OK
+  /api/v1/orders/{orderId}/cancel:
+    post:
+      summary: 주문 취소(전체·부분)
+      operationId: cancel
+      tags:
+      - cancel-controller
+      security:
+      - userJwt: []
+      parameters:
+      - in: path
+        name: orderId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CancelOrderRequest"
+        required: true
+      responses:
+        '200':
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/RefundResponse"
+          description: OK
+  /api/v1/orders/{orderId}/payments/confirm:
+    post:
+      summary: 결제 승인
+      operationId: confirm
+      tags:
+      - payment-controller
+      security:
+      - userJwt: []
+      parameters:
+      - in: path
+        name: orderId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConfirmPaymentRequest"
+        required: true
+      responses:
+        '200':
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/PaymentResponse"
+          description: 승인했습니다(code가 PAID).
+        '202':
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/PaymentResponse"
+          description: PG의 승인 결과를 모르는 상태입니다(code가 PAYMENT_UNKNOWN). 실패로 보지 않고 쿠폰 예약과 재고를 쥔 채 대사가 PG에 조회해 맞춥니다. 결과는 GET /api/v1/orders/{orderId}로 조회합니다. 승인이 확인되면 status가 PAID로 바뀌고 attempts의 해당 시도가 APPROVED가 됩니다.
+        '400':
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/PaymentResponse"
+          description: 요청한 amount가 준비한 시도의 금액과 다릅니다(AMOUNT_TAMPERED).
+        '402':
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/PaymentResponse"
+          description: 카드사가 거절했습니다(CARD_DECLINED).
+        '409':
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/PaymentResponse"
+          description: 시도가 승인할 수 있는 상태가 아니거나 주문이 만료됐습니다.
+        '503':
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/PaymentResponse"
+          description: PG를 쓸 수 없어 보내지 않았습니다(PG_UNAVAILABLE).
+  /api/v1/orders/{orderId}/payments/prepare:
+    post:
+      summary: 결제 준비
+      description: 쿠폰을 예약하고 결제 시도(attemptId)를 만듭니다. 쿠폰을 거절하면 coupon이 준 4xx 상태와 code를 그대로 돌려줍니다.
+      operationId: prepare
+      tags:
+      - payment-controller
+      security:
+      - userJwt: []
+      parameters:
+      - in: path
+        name: orderId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PreparePaymentRequest"
+        required: true
+      responses:
+        '200':
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/PaymentResponse"
+          description: 준비했습니다. 본문의 attemptId와 amount로 PG 결제를 진행한 뒤 승인(confirm)을 요청합니다.
+        '409':
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/PaymentResponse"
+          description: 주문이 이미 만료됐습니다(ORDER_EXPIRED).
+        '422':
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/PaymentResponse"
+          description: 쿠폰 할인 뒤 결제 금액이 0원 이하입니다(AMOUNT_TOO_SMALL).
+        '503':
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/PaymentResponse"
+          description: 쿠폰 서비스를 쓸 수 없습니다(COUPON_UNAVAILABLE).
+  /api/v1/orders/{orderId}/payments/{attemptId}/abandon:
+    post:
+      summary: 결제 시도 포기
+      operationId: abandon
+      tags:
+      - payment-controller
+      security:
+      - userJwt: []
+      parameters:
+      - in: path
+        name: orderId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: path
+        name: attemptId
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+  /api/v1/products:
+    get:
+      summary: 상품 목록
+      operationId: listProducts
+      tags:
+      - product-controller
+      parameters:
+      - in: query
+        name: category
+        required: false
+        schema:
+          type: string
+          maxLength: 40
+          minLength: 0
+      - in: query
+        name: before
+        required: false
+        schema:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          maximum: 50
+          minimum: 1
+      responses:
+        '200':
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/ProductListResponse"
+          description: OK
+    post:
+      summary: 상품 등록
+      operationId: createProduct
+      tags:
+      - product-controller
+      security:
+      - userJwt:
+        - ADMIN
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateProductRequest"
+        required: true
+      responses:
+        '200':
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/CreatedProductResponse"
+          description: OK
+  /api/v1/products/{productId}:
+    delete:
+      summary: 상품 삭제
+      operationId: deleteProduct
+      tags:
+      - product-controller
+      security:
+      - userJwt:
+        - ADMIN
+      parameters:
+      - in: path
+        name: productId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: query
+        name: expectedVersion
+        required: false
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '204':
+          description: No Content
+    get:
+      summary: 상품 상세 조회
+      operationId: getProduct
+      tags:
+      - product-controller
+      parameters:
+      - in: path
+        name: productId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/ProductDetailResponse"
+          description: OK
+    patch:
+      summary: 상품 수정
+      operationId: changeProduct
+      tags:
+      - product-controller
+      security:
+      - userJwt:
+        - ADMIN
+      parameters:
+      - in: path
+        name: productId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangeProductRequest"
+        required: true
+      responses:
+        '200':
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/ProductAdminResponse"
+          description: OK
+  /api/v1/products/{productId}/skus:
+    post:
+      summary: SKU 등록
+      operationId: addSku
+      tags:
+      - product-sku-controller
+      security:
+      - userJwt:
+        - ADMIN
+      parameters:
+      - in: path
+        name: productId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddSkuRequest"
+        required: true
+      responses:
+        '200':
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/AddedSkuResponse"
+          description: OK
+  /api/v1/products/{productId}/skus/{skuId}:
+    delete:
+      summary: SKU 삭제
+      operationId: deleteSku
+      tags:
+      - product-sku-controller
+      security:
+      - userJwt:
+        - ADMIN
+      parameters:
+      - in: path
+        name: productId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: path
+        name: skuId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: query
+        name: expectedVersion
+        required: false
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '204':
+          description: No Content
+    patch:
+      summary: SKU 수정
+      operationId: changeSku
+      tags:
+      - product-sku-controller
+      security:
+      - userJwt:
+        - ADMIN
+      parameters:
+      - in: path
+        name: productId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: path
+        name: skuId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangeSkuRequest"
+        required: true
+      responses:
+        '200':
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/ProductAdminResponse"
+          description: OK
+  /api/v1/webhooks/toss:
+    post:
+      summary: 토스페이먼츠 웹훅 수신
+      description: 서명이 없으므로 본문을 믿지 않고 PG에 다시 조회해 반영합니다. 토큰 없이 부를 수 있습니다.
+      operationId: tossWebhook
+      tags:
+      - toss-payments-webhook-controller
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TossPaymentsWebhookRequest"
+        required: true
+      responses:
+        '200':
+          content: {}
+          description: OK
+  /internal/v1/display/products:
+    get:
+      summary: 전시용 상품 조회(display가 부름)
+      operationId: lookup_1
+      tags:
+      - internal-display-product-controller
+      security:
+      - serviceToken: []
+      parameters:
+      - in: query
+        name: ids
+        required: true
+        schema:
+          type: array
+          items:
+            type: integer
+            format: int64
+          maxItems: 100
+          minItems: 1
+      responses:
+        '200':
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/InternalDisplayProductsResponse"
+          description: OK
+  /internal/v1/product-sales:
+    get:
+      summary: 상품별 판매 집계(catalog 랭킹 재구축)
+      operationId: list
+      tags:
+      - internal-product-sales-controller
+      security:
+      - serviceToken: []
+      parameters:
+      - in: query
+        name: from
+        required: true
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: to
+        required: true
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: cursor
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: pageOrders
+        required: false
+        schema:
+          type: integer
+          format: int32
+      responses:
+        '200':
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/ProductSalesResponse"
+          description: OK
+  /internal/v1/product-sales/top:
+    get:
+      summary: 판매 상위 상품(측정용)
+      operationId: top
+      tags:
+      - internal-product-sales-controller
+      security:
+      - serviceToken: []
+      parameters:
+      - in: query
+        name: from
+        required: true
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: to
+        required: true
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: limit
+        required: true
+        schema:
+          type: integer
+          format: int32
+      responses:
+        '200':
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/TopProductSalesResponse"
+          description: OK
+  /internal/v1/products:
+    get:
+      summary: 상품 id로 조회(catalog가 부름)
+      operationId: lookup
+      tags:
+      - internal-product-controller
+      security:
+      - serviceToken: []
+      parameters:
+      - in: query
+        name: ids
+        required: true
+        schema:
+          type: array
+          items:
+            type: integer
+            format: int64
+          maxItems: 100
+          minItems: 1
+      responses:
+        '200':
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/InternalProductsResponse"
+          description: OK
+  /internal/v1/products/scan:
+    get:
+      summary: 상품 전체 순회(catalog 재색인)
+      operationId: scan
+      tags:
+      - internal-product-controller
+      security:
+      - serviceToken: []
+      parameters:
+      - in: query
+        name: afterId
+        required: false
+        schema:
+          type: integer
+          format: int64
+          minimum: 0
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          maximum: 2000
+          minimum: 1
+      responses:
+        '200':
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/InternalProductScanResponse"
+          description: OK
+  /internal/v1/products/search:
+    get:
+      summary: 상품 검색(catalog의 DB 폴백)
+      operationId: search
+      tags:
+      - internal-product-controller
+      security:
+      - serviceToken: []
+      parameters:
+      - in: query
+        name: keyword
+        required: true
+        schema:
+          type: string
+          maxLength: 100
+          minLength: 2
+      - in: query
+        name: category
+        required: false
+        schema:
+          type: string
+          maxLength: 40
+          minLength: 0
+      - in: query
+        name: minPrice
+        required: false
+        schema:
+          type: integer
+          format: int64
+          minimum: 0
+      - in: query
+        name: maxPrice
+        required: false
+        schema:
+          type: integer
+          format: int64
+          minimum: 0
+      - in: query
+        name: before
+        required: false
+        schema:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          maximum: 50
+          minimum: 1
+      responses:
+        '200':
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/InternalProductSearchResponse"
+          description: OK
+components:
+  securitySchemes:
+    serviceToken:
+      description: 서비스끼리 /internal/** 경로를 부를 때 쓰는 공유 토큰입니다. gateway는 이 경로를 바깥에 열지 않습니다.
+      type: apiKey
+      in: header
+      name: X-Internal-Service-Token
+    userJwt:
+      description: user 서비스가 POST /api/v1/auth/tokens로 발급한 액세스 토큰(RS256)입니다. 관리자 경로는 roles에 ADMIN이 있어야 합니다.
+      type: http
+      bearerFormat: JWT
+      scheme: bearer
+  schemas:
+    AddCartItemRequest:
+      type: object
+      required:
+      - quantity
+      properties:
+        quantity:
+          type: integer
+          format: int32
+          exclusiveMinimum: 0
+    AddSkuRequest:
+      type: object
+      required:
+      - price
+      - stock
+      properties:
+        expectedVersion:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          exclusiveMinimum: 0
+        firstOptionValue:
+          type:
+          - string
+          - 'null'
+          maxLength: 40
+          minLength: 0
+        price:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
+          maximum: 100000000
+        secondOptionValue:
+          type:
+          - string
+          - 'null'
+          maxLength: 40
+          minLength: 0
+        stock:
+          type: integer
+          format: int32
+          maximum: 10000000
+          minimum: 0
+    AddedSkuResponse:
+      type: object
+      required:
+      - skuId
+      - version
+      properties:
+        skuId:
+          type: integer
+          format: int64
+        version:
+          type: integer
+          format: int64
+    ApplicableCouponResponse:
+      type: object
+      required:
+      - discountAmount
+      - discountType
+      - discountValue
+      - expiresAt
+      - minOrderAmount
+      - name
+      - payAmount
+      - userCouponId
+      properties:
+        discountAmount:
+          type: integer
+          format: int64
+        discountType:
+          type: string
+        discountValue:
+          type: integer
+          format: int64
+        expiresAt:
+          type: string
+          format: date-time
+        maxDiscount:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        minOrderAmount:
+          type: integer
+          format: int64
+        name:
+          type: string
+        payAmount:
+          type: integer
+          format: int64
+        userCouponId:
+          type: integer
+          format: int64
+    CancelOrderRequest:
+      type: object
+      properties:
+        quantities:
+          type:
+          - object
+          - 'null'
+          additionalProperties:
+            type: integer
+            format: int32
+    CartLineResponse:
+      type: object
+      required:
+      - name
+      - optionSummary
+      - price
+      - productId
+      - purchasable
+      - quantity
+      - skuId
+      properties:
+        name:
+          type: string
+        optionSummary:
+          type: string
+        price:
+          type: integer
+          format: int64
+        productId:
+          type: integer
+          format: int64
+        purchasable:
+          type: boolean
+        quantity:
+          type: integer
+          format: int32
+        skuId:
+          type: integer
+          format: int64
+        unavailableReason:
+          type:
+          - string
+          - 'null'
+          enum:
+          - PRODUCT_DELETED
+          - PRODUCT_SUSPENDED
+          - SKU_DELETED
+          - SKU_SUSPENDED
+          - OUT_OF_STOCK
+    ChangeCartItemQuantityRequest:
+      type: object
+      required:
+      - quantity
+      properties:
+        quantity:
+          type: integer
+          format: int32
+    ChangeProductRequest:
+      type: object
+      properties:
+        category:
+          type:
+          - string
+          - 'null'
+          maxLength: 40
+          minLength: 0
+          pattern: "(?s).*\\S.*"
+        expectedVersion:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          exclusiveMinimum: 0
+        name:
+          type:
+          - string
+          - 'null'
+          maxLength: 100
+          minLength: 0
+        optionNames:
+          type:
+          - array
+          - 'null'
+          items:
+            type: string
+          maxItems: 2
+          minItems: 0
+        price:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        status:
+          type:
+          - string
+          - 'null'
+          enum:
+          - ON_SALE
+          - SUSPENDED
+          - DELETED
+    ChangeSkuRequest:
+      type: object
+      properties:
+        expectedVersion:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          exclusiveMinimum: 0
+        price:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          exclusiveMinimum: 0
+          maximum: 100000000
+        status:
+          type:
+          - string
+          - 'null'
+          enum:
+          - ON_SALE
+          - SUSPENDED
+          - DELETED
+    CheckoutItemResponse:
+      type: object
+      required:
+      - lineAmount
+      - name
+      - optionSummary
+      - priceChanged
+      - purchasable
+      - quantity
+      - skuId
+      - unitPrice
+      properties:
+        currentUnitPrice:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        lineAmount:
+          type: integer
+          format: int64
+        name:
+          type: string
+        optionSummary:
+          type: string
+        priceChanged:
+          type: boolean
+        purchasable:
+          type: boolean
+        quantity:
+          type: integer
+          format: int32
+        skuId:
+          type: integer
+          format: int64
+        unitPrice:
+          type: integer
+          format: int64
+    CheckoutResponse:
+      type: object
+      required:
+      - checkoutId
+      - coupons
+      - couponsAvailable
+      - discountAmount
+      - expiresAt
+      - items
+      - payAmount
+      - priceChanged
+      - purchasable
+      - status
+      - totalAmount
+      properties:
+        checkoutId:
+          type: integer
+          format: int64
+        coupons:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApplicableCouponResponse"
+        couponsAvailable:
+          type: boolean
+        discountAmount:
+          type: integer
+          format: int64
+        expiresAt:
+          type: string
+          format: date-time
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CheckoutItemResponse"
+        orderId:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        payAmount:
+          type: integer
+          format: int64
+        priceChanged:
+          type: boolean
+        purchasable:
+          type: boolean
+        selectedUserCouponId:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        status:
+          type: string
+        totalAmount:
+          type: integer
+          format: int64
+    ConfirmPaymentRequest:
+      type: object
+      required:
+      - amount
+      - paymentAttemptId
+      - paymentKey
+      properties:
+        amount:
+          type: integer
+          format: int64
+        paymentAttemptId:
+          type: string
+        paymentKey:
+          type: string
+    CreateCheckoutRequest:
+      type: object
+      required:
+      - skuIds
+      properties:
+        skuIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+    CreateProductRequest:
+      type: object
+      required:
+      - category
+      - isOneSkuInputOnly
+      - name
+      properties:
+        category:
+          type: string
+          maxLength: 40
+          minLength: 0
+        isOneSkuInputOnly:
+          type: boolean
+        name:
+          type: string
+          maxLength: 100
+          minLength: 0
+          pattern: "\\P{Cc}*"
+        optionNames:
+          type:
+          - array
+          - 'null'
+          items:
+            type: string
+          maxItems: 2
+          minItems: 0
+        price:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          exclusiveMinimum: 0
+          maximum: 100000000
+        skus:
+          type:
+          - array
+          - 'null'
+          items:
+            $ref: "#/components/schemas/CreateSkuRequest"
+          maxItems: 100
+          minItems: 1
+        stock:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          maximum: 10000000
+          minimum: 0
+    CreateSkuRequest:
+      type: object
+      required:
+      - price
+      - stock
+      properties:
+        firstOptionValue:
+          type:
+          - string
+          - 'null'
+          maxLength: 40
+          minLength: 0
+        price:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
+          maximum: 100000000
+        secondOptionValue:
+          type:
+          - string
+          - 'null'
+          maxLength: 40
+          minLength: 0
+        stock:
+          type: integer
+          format: int32
+          maximum: 10000000
+          minimum: 0
+    CreatedProductResponse:
+      type: object
+      required:
+      - productId
+      - skuIds
+      properties:
+        productId:
+          type: integer
+          format: int64
+        skuIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+    InternalDisplayProductResponse:
+      type: object
+      required:
+      - name
+      - price
+      - productId
+      - purchasable
+      - status
+      - version
+      properties:
+        name:
+          type: string
+        price:
+          type: integer
+          format: int64
+        productId:
+          type: integer
+          format: int64
+        purchasable:
+          type: boolean
+        status:
+          type: string
+          enum:
+          - ON_SALE
+          - SUSPENDED
+          - DELETED
+        version:
+          type: integer
+          format: int64
+    InternalDisplayProductsResponse:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/InternalDisplayProductResponse"
+    InternalProductResponse:
+      type: object
+      required:
+      - category
+      - name
+      - price
+      - productId
+      - status
+      - stock
+      - version
+      properties:
+        category:
+          type: string
+        name:
+          type: string
+        price:
+          type: integer
+          format: int64
+        productId:
+          type: integer
+          format: int64
+        status:
+          type: string
+          enum:
+          - ON_SALE
+          - SUSPENDED
+          - DELETED
+        stock:
+          type: integer
+          format: int32
+        version:
+          type: integer
+          format: int64
+    InternalProductScanResponse:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/InternalProductResponse"
+        nextAfterId:
+          type:
+          - integer
+          - 'null'
+          format: int64
+    InternalProductSearchResponse:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/InternalProductResponse"
+        nextBefore:
+          type:
+          - integer
+          - 'null'
+          format: int64
+    InternalProductsResponse:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/InternalProductResponse"
+    OrderItemResponse:
+      type: object
+      required:
+      - itemId
+      - optionSummary
+      - productId
+      - productName
+      - quantity
+      - skuId
+      - unitPrice
+      properties:
+        itemId:
+          type: integer
+          format: int64
+        optionSummary:
+          type: string
+        productId:
+          type: integer
+          format: int64
+        productName:
+          type: string
+        quantity:
+          type: integer
+          format: int32
+        skuId:
+          type: integer
+          format: int64
+        unitPrice:
+          type: integer
+          format: int64
+    OrderListItemResponse:
+      type: object
+      required:
+      - canceledAmount
+      - canceledUnitCount
+      - createdAt
+      - discountAmount
+      - itemCount
+      - orderId
+      - paidAmount
+      - representativeName
+      - status
+      - totalAmount
+      properties:
+        canceledAmount:
+          type: integer
+          format: int64
+        canceledUnitCount:
+          type: integer
+          format: int32
+        createdAt:
+          type: string
+          format: date-time
+        discountAmount:
+          type: integer
+          format: int64
+        itemCount:
+          type: integer
+          format: int32
+        orderId:
+          type: integer
+          format: int64
+        paidAmount:
+          type: integer
+          format: int64
+        representativeName:
+          type: string
+        status:
+          type: string
+        totalAmount:
+          type: integer
+          format: int64
+    OrderListResponse:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderListItemResponse"
+        nextBefore:
+          type:
+          - integer
+          - 'null'
+          format: int64
+    OrderResponse:
+      type: object
+      required:
+      - attempts
+      - discountAmount
+      - items
+      - orderId
+      - paidAmount
+      - status
+      - totalAmount
+      - units
+      - userId
+      properties:
+        activeAttemptId:
+          type:
+          - string
+          - 'null'
+        attempts:
+          type: array
+          items:
+            $ref: "#/components/schemas/PaymentAttemptResponse"
+        couponResult:
+          type:
+          - string
+          - 'null'
+        discountAmount:
+          type: integer
+          format: int64
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderItemResponse"
+        orderId:
+          type: integer
+          format: int64
+        paidAmount:
+          type: integer
+          format: int64
+        status:
+          type: string
+        totalAmount:
+          type: integer
+          format: int64
+        units:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderUnitResponse"
+        userId:
+          type: integer
+          format: int64
+    OrderUnitResponse:
+      type: object
+      required:
+      - canceled
+      - discount
+      - itemId
+      - paid
+      - unitId
+      - unitPrice
+      properties:
+        canceled:
+          type: boolean
+        discount:
+          type: integer
+          format: int64
+        itemId:
+          type: integer
+          format: int64
+        paid:
+          type: integer
+          format: int64
+        unitId:
+          type: integer
+          format: int64
+        unitPrice:
+          type: integer
+          format: int64
+    PaymentAttemptResponse:
+      type: object
+      required:
+      - attemptId
+      - status
+      properties:
+        amount:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        attemptId:
+          type: string
+        status:
+          type: string
+        usageId:
+          type:
+          - string
+          - 'null'
+    PaymentResponse:
+      type: object
+      required:
+      - code
+      - status
+      properties:
+        amount:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        attemptId:
+          type:
+          - string
+          - 'null'
+        code:
+          type: string
+        status:
+          type: integer
+          format: int32
+    PlaceCheckoutOrderRequest:
+      type: object
+      required:
+      - expectedAmount
+      properties:
+        expectedAmount:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
+    PlaceCheckoutOrderResponse:
+      type: object
+      required:
+      - code
+      - orderId
+      - status
+      properties:
+        amount:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        attemptId:
+          type:
+          - string
+          - 'null'
+        code:
+          type: string
+        orderId:
+          type: integer
+          format: int64
+        status:
+          type: integer
+          format: int32
+    PreparePaymentRequest:
+      type: object
+      properties:
+        userCouponId:
+          type:
+          - integer
+          - 'null'
+          format: int64
+    ProductAdminResponse:
+      type: object
+      required:
+      - category
+      - name
+      - optionNames
+      - price
+      - productId
+      - skus
+      - status
+      - stock
+      - version
+      properties:
+        category:
+          type: string
+        name:
+          type: string
+        optionNames:
+          type: array
+          items:
+            type: string
+        price:
+          type: integer
+          format: int64
+        productId:
+          type: integer
+          format: int64
+        skus:
+          type: array
+          items:
+            $ref: "#/components/schemas/SkuResponse"
+        status:
+          type: string
+          enum:
+          - ON_SALE
+          - SUSPENDED
+          - DELETED
+        stock:
+          type: integer
+          format: int32
+        version:
+          type: integer
+          format: int64
+    ProductDetailResponse:
+      type: object
+      required:
+      - category
+      - name
+      - optionNames
+      - price
+      - productId
+      - skus
+      - soldOut
+      properties:
+        category:
+          type: string
+        name:
+          type: string
+        optionNames:
+          type: array
+          items:
+            type: string
+        price:
+          type: integer
+          format: int64
+        productId:
+          type: integer
+          format: int64
+        skus:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProductSkuResponse"
+        soldOut:
+          type: boolean
+    ProductListResponse:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProductResponse"
+        nextBefore:
+          type:
+          - integer
+          - 'null'
+          format: int64
+    ProductResponse:
+      type: object
+      required:
+      - category
+      - name
+      - price
+      - productId
+      - soldOut
+      properties:
+        category:
+          type: string
+        name:
+          type: string
+        price:
+          type: integer
+          format: int64
+        productId:
+          type: integer
+          format: int64
+        soldOut:
+          type: boolean
+    ProductSaleResponse:
+      type: object
+      required:
+      - productId
+      - quantity
+      properties:
+        productId:
+          type: integer
+          format: int64
+        quantity:
+          type: integer
+          format: int64
+    ProductSalesResponse:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProductSaleResponse"
+        nextCursor:
+          type:
+          - string
+          - 'null'
+    ProductSkuResponse:
+      type: object
+      required:
+      - firstOptionValue
+      - price
+      - secondOptionValue
+      - skuId
+      - soldOut
+      properties:
+        firstOptionValue:
+          type: string
+        price:
+          type: integer
+          format: int64
+        secondOptionValue:
+          type: string
+        skuId:
+          type: integer
+          format: int64
+        soldOut:
+          type: boolean
+    RefundResponse:
+      type: object
+      required:
+      - refund
+      properties:
+        refund:
+          type: integer
+          format: int64
+    SelectCheckoutCouponRequest:
+      type: object
+      properties:
+        userCouponId:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          exclusiveMinimum: 0
+    SkuResponse:
+      type: object
+      required:
+      - firstOptionValue
+      - price
+      - secondOptionValue
+      - skuId
+      - status
+      - stock
+      properties:
+        firstOptionValue:
+          type: string
+        price:
+          type: integer
+          format: int64
+        secondOptionValue:
+          type: string
+        skuId:
+          type: integer
+          format: int64
+        status:
+          type: string
+          enum:
+          - ON_SALE
+          - SUSPENDED
+          - DELETED
+        stock:
+          type: integer
+          format: int32
+    TopProductSalesResponse:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProductSaleResponse"
+    TossPaymentsWebhookRequest:
+      type: object
+      properties:
+        attemptId:
+          type:
+          - string
+          - 'null'
+        data: {}
+        eventType: {}

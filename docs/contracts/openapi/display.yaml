@@ -1,0 +1,559 @@
+openapi: 3.1.0
+info:
+  title: display-service
+  version: 1.0.0
+paths:
+  /api/v1/display/admin/exhibitions:
+    get:
+      summary: 기획전 목록
+      operationId: list
+      tags:
+      - admin-exhibition-controller
+      security:
+      - userJwt:
+        - ADMIN
+      parameters:
+      - in: query
+        name: before
+        required: false
+        schema:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          maximum: 50
+          minimum: 1
+      responses:
+        '200':
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/ExhibitionListResponse"
+          description: OK
+    post:
+      summary: 기획전 만들기
+      operationId: create
+      tags:
+      - admin-exhibition-controller
+      security:
+      - userJwt:
+        - ADMIN
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateExhibitionRequest"
+        required: true
+      responses:
+        '201':
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/CreatedExhibitionResponse"
+          description: Created
+  /api/v1/display/admin/exhibitions/{exhibitionId}:
+    delete:
+      summary: 기획전 삭제
+      operationId: delete
+      tags:
+      - admin-exhibition-edit-controller
+      security:
+      - userJwt:
+        - ADMIN
+      parameters:
+      - in: path
+        name: exhibitionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: query
+        name: expectedVersion
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '204':
+          description: No Content
+    get:
+      summary: 기획전 조회(편집용)
+      operationId: get
+      tags:
+      - admin-exhibition-controller
+      security:
+      - userJwt:
+        - ADMIN
+      parameters:
+      - in: path
+        name: exhibitionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/AdminExhibitionResponse"
+          description: OK
+    put:
+      summary: 기획전 편집
+      operationId: replace
+      tags:
+      - admin-exhibition-edit-controller
+      security:
+      - userJwt:
+        - ADMIN
+      parameters:
+      - in: path
+        name: exhibitionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReplaceExhibitionRequest"
+        required: true
+      responses:
+        '200':
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/ExhibitionVersionResponse"
+          description: OK
+  /api/v1/display/admin/exhibitions/{exhibitionId}/publish:
+    post:
+      summary: 기획전 공개
+      operationId: publish
+      tags:
+      - admin-exhibition-edit-controller
+      security:
+      - userJwt:
+        - ADMIN
+      parameters:
+      - in: path
+        name: exhibitionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PublishExhibitionRequest"
+        required: true
+      responses:
+        '200':
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/ExhibitionVersionResponse"
+          description: OK
+  /api/v1/display/admin/exhibitions/{exhibitionId}/withdraw:
+    post:
+      summary: 기획전 철회
+      operationId: withdraw
+      tags:
+      - admin-exhibition-edit-controller
+      security:
+      - userJwt:
+        - ADMIN
+      parameters:
+      - in: path
+        name: exhibitionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/ExhibitionVersionResponse"
+          description: OK
+  /api/v1/display/exhibitions/{exhibitionId}:
+    get:
+      summary: 전시 지면 조회
+      operationId: get_1
+      tags:
+      - exhibition-controller
+      parameters:
+      - in: path
+        name: exhibitionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/ExhibitionResponse"
+          description: OK
+components:
+  securitySchemes:
+    userJwt:
+      description: user 서비스가 POST /api/v1/auth/tokens로 발급한 액세스 토큰(RS256)입니다. 관리자 경로는 roles에 ADMIN이 있어야 합니다.
+      type: http
+      bearerFormat: JWT
+      scheme: bearer
+  schemas:
+    AdminExhibitionResponse:
+      type: object
+      required:
+      - endAt
+      - exhibitionId
+      - minServeVersion
+      - sections
+      - startAt
+      - status
+      - title
+      - version
+      properties:
+        endAt:
+          type: string
+          format: date-time
+        exhibitionId:
+          type: integer
+          format: int64
+        minServeVersion:
+          type: integer
+          format: int64
+        sections:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminSectionResponse"
+        startAt:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum:
+          - DRAFT
+          - PUBLISHED
+          - SUSPENDED
+        title:
+          type: string
+        version:
+          type: integer
+          format: int64
+    AdminSectionResponse:
+      type: object
+      required:
+      - endAt
+      - productIds
+      - selectionType
+      - sortOrder
+      - startAt
+      - status
+      - title
+      - type
+      properties:
+        title:
+          type: string
+        type:
+          type: string
+          enum:
+          - PRODUCT_LIST
+        endAt:
+          type: string
+          format: date-time
+        productIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+        selectionType:
+          type: string
+          enum:
+          - MANUAL
+        sortOrder:
+          type: integer
+          format: int32
+        startAt:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum:
+          - DRAFT
+          - PUBLISHED
+          - SUSPENDED
+    CreateExhibitionRequest:
+      type: object
+      required:
+      - endAt
+      - startAt
+      - title
+      properties:
+        endAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        startAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        title:
+          type: string
+          maxLength: 100
+          minLength: 0
+    CreatedExhibitionResponse:
+      type: object
+      required:
+      - exhibitionId
+      - version
+      properties:
+        exhibitionId:
+          type: integer
+          format: int64
+        version:
+          type: integer
+          format: int64
+    ExhibitionItemResponse:
+      type: object
+      required:
+      - name
+      - price
+      - productId
+      properties:
+        name:
+          type: string
+        price:
+          type: integer
+          format: int64
+        productId:
+          type: integer
+          format: int64
+        soldOut:
+          type:
+          - boolean
+          - 'null'
+    ExhibitionListResponse:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExhibitionOutlineResponse"
+        nextBefore:
+          type:
+          - integer
+          - 'null'
+          format: int64
+    ExhibitionOutlineResponse:
+      type: object
+      required:
+      - endAt
+      - exhibitionId
+      - minServeVersion
+      - startAt
+      - status
+      - title
+      - version
+      properties:
+        endAt:
+          type: string
+          format: date-time
+        exhibitionId:
+          type: integer
+          format: int64
+        minServeVersion:
+          type: integer
+          format: int64
+        startAt:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum:
+          - DRAFT
+          - PUBLISHED
+          - SUSPENDED
+        title:
+          type: string
+        version:
+          type: integer
+          format: int64
+    ExhibitionResponse:
+      type: object
+      required:
+      - asOf
+      - endAt
+      - exhibitionId
+      - sections
+      - stale
+      - startAt
+      - title
+      - version
+      properties:
+        asOf:
+          type: string
+          format: date-time
+        endAt:
+          type: string
+          format: date-time
+        exhibitionId:
+          type: integer
+          format: int64
+        sections:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExhibitionSectionResponse"
+        stale:
+          type: boolean
+        startAt:
+          type: string
+          format: date-time
+        title:
+          type: string
+        version:
+          type: integer
+          format: int64
+    ExhibitionSectionResponse:
+      type: object
+      required:
+      - endAt
+      - items
+      - startAt
+      - title
+      properties:
+        endAt:
+          type: string
+          format: date-time
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExhibitionItemResponse"
+        startAt:
+          type: string
+          format: date-time
+        title:
+          type: string
+    ExhibitionVersionResponse:
+      type: object
+      required:
+      - version
+      properties:
+        version:
+          type: integer
+          format: int64
+    PublishExhibitionRequest:
+      type: object
+      required:
+      - expectedVersion
+      properties:
+        expectedVersion:
+          type:
+          - integer
+          - 'null'
+          format: int64
+    ReplaceExhibitionRequest:
+      type: object
+      required:
+      - endAt
+      - expectedVersion
+      - sections
+      - startAt
+      - title
+      properties:
+        endAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        expectedVersion:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        sections:
+          type:
+          - array
+          - 'null'
+          items:
+            $ref: "#/components/schemas/SectionRequest"
+        startAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        title:
+          type: string
+          maxLength: 100
+          minLength: 0
+    SectionRequest:
+      type: object
+      required:
+      - endAt
+      - productIds
+      - selectionType
+      - sortOrder
+      - startAt
+      - status
+      - title
+      - type
+      properties:
+        title:
+          type: string
+          maxLength: 100
+          minLength: 0
+        type:
+          type:
+          - string
+          - 'null'
+          enum:
+          - PRODUCT_LIST
+        endAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        productIds:
+          type:
+          - array
+          - 'null'
+          items:
+            type: integer
+            format: int64
+        selectionType:
+          type:
+          - string
+          - 'null'
+          enum:
+          - MANUAL
+        sortOrder:
+          type:
+          - integer
+          - 'null'
+          format: int32
+        startAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        status:
+          type:
+          - string
+          - 'null'
+          enum:
+          - DRAFT
+          - PUBLISHED
+          - SUSPENDED

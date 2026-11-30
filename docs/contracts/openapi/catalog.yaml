@@ -1,0 +1,217 @@
+openapi: 3.1.0
+info:
+  title: catalog-service
+  version: 1.0.0
+paths:
+  /api/v1/catalog/popular:
+    get:
+      summary: 인기 상품 목록
+      operationId: popular
+      tags:
+      - popular-products-controller
+      parameters:
+      - in: query
+        name: limit
+        required: false
+        schema:
+          type: integer
+          format: int32
+          maximum: 50
+          minimum: 1
+      responses:
+        '200':
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/PopularProductsResponse"
+          description: OK
+  /api/v1/catalog/search:
+    get:
+      summary: 상품 검색
+      operationId: search
+      tags:
+      - search-controller
+      parameters:
+      - in: query
+        name: keyword
+        required: false
+        schema:
+          type: string
+          maxLength: 100
+          minLength: 0
+          pattern: "^[^\\p{Cntrl}]*$"
+      - in: query
+        name: category
+        required: false
+        schema:
+          type: string
+          pattern: "^[\\p{L}\\p{N}_-]{1,40}$"
+      - in: query
+        name: minPrice
+        required: false
+        schema:
+          type: integer
+          format: int64
+          maximum: 10000000000
+          minimum: 0
+      - in: query
+        name: maxPrice
+        required: false
+        schema:
+          type: integer
+          format: int64
+          maximum: 10000000000
+          minimum: 0
+      - in: query
+        name: sort
+        required: false
+        schema:
+          type: string
+          enum:
+          - RELEVANCE
+          - PRICE_ASC
+          - PRICE_DESC
+          - NEWEST
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          maximum: 50
+          minimum: 1
+      - in: query
+        name: cursor
+        required: false
+        schema:
+          type: string
+          maxLength: 300
+          minLength: 0
+      responses:
+        '200':
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/SearchResponse"
+          description: OK
+components:
+  schemas:
+    PopularProductResponse:
+      type: object
+      required:
+      - name
+      - price
+      - productId
+      - rank
+      properties:
+        name:
+          type: string
+        price:
+          type: integer
+          format: int64
+        productId:
+          type: integer
+          format: int64
+        rank:
+          type: integer
+          format: int32
+    PopularProductsResponse:
+      type: object
+      required:
+      - asOf
+      - items
+      - stale
+      - windowHours
+      properties:
+        asOf:
+          type: string
+          format: date-time
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PopularProductResponse"
+        stale:
+          type: boolean
+        windowHours:
+          type: integer
+          format: int64
+    SearchResponse:
+      type: object
+      required:
+      - appliedSort
+      - confirmation
+      - degraded
+      - items
+      - source
+      properties:
+        appliedSort:
+          type: string
+          enum:
+          - RELEVANCE
+          - PRICE_ASC
+          - PRICE_DESC
+          - NEWEST
+        confirmation:
+          type: string
+          enum:
+          - CONFIRMED
+          - UNAVAILABLE
+        degraded:
+          type: boolean
+        fallbackReason:
+          type:
+          - string
+          - 'null'
+          enum:
+          - TIMEOUT
+          - ERROR
+          - CIRCUIT_OPEN
+          - INDEX_MISSING
+          - CONTINUATION
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/SearchedProductResponse"
+        nextCursor:
+          type:
+          - string
+          - 'null'
+        notice:
+          type:
+          - string
+          - 'null'
+          enum:
+          - QUERY_TOO_SHORT_FOR_FALLBACK
+        source:
+          type: string
+          enum:
+          - SEARCH
+          - DATABASE
+    SearchedProductResponse:
+      type: object
+      required:
+      - category
+      - name
+      - price
+      - priceVerified
+      - productId
+      - verified
+      properties:
+        category:
+          type: string
+        name:
+          type: string
+        price:
+          type: integer
+          format: int64
+        priceVerified:
+          type: boolean
+        productId:
+          type: integer
+          format: int64
+        soldOut:
+          type:
+          - boolean
+          - 'null'
+        verified:
+          type: boolean

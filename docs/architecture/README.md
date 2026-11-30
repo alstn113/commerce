@@ -21,7 +21,7 @@
 | 모든 서비스에 공통인 규칙은 | [06-crosscutting](06-crosscutting.md) | 없음 |
 | 무엇을 얼마나 지키기로 했나, 오류 예산이 줄면 무엇을 멈추나 | [07-slo](07-slo.md), 실행과 화면은 [모니터링 안내](../../infra/monitoring/README.md) | 없음 |
 | 왜 그렇게 정했나 | [ADR 목록](../adr/) | – |
-| 엔드포인트·메시지 계약은 | [API 계약](../api/README.md) | Redoc(OpenAPI·AsyncAPI) |
+| 엔드포인트·메시지 계약은 | [API 계약](../contracts/README.md) | Redoc(OpenAPI·AsyncAPI) |
 
 육하원칙으로 찾을 때: 누가 = 01·02, 무엇 = 02·04, 어디 = 02(코드 위치)·05(배치), 언제 = 03, 왜 = [ADR](../adr/)·06, 어떻게 = 03·06·규칙 문서, 얼마나(운영 목표) = 07.
 
@@ -35,7 +35,7 @@
 | 임대(lease) | 행에 만료 시각(`lease_until`)을 적어 한 인스턴스만 잠시 집게 하는 표시. 만료되면 다른 인스턴스가 다시 집습니다 | [ADR 0005](../adr/0005-outbox-claim-query.md) |
 | 대사(reconciliation) | 우리 기록과 PG 기록을 맞춰 보고 어긋난 건을 바로잡는 일 | [03](03-runtime.md) 2절, [ADR 0002](../adr/0002-payment-result-unknown.md) |
 | inbox | 받은 사건의 ID를 기록해 같은 사건을 두 번 반영하지 않게 하는 표(notification) | [04](04-data.md) 4절 |
-| DLT | Dead Letter Topic. 처리할 수 없는 Kafka 메시지를 재시도 없이 옮겨 두는 `<토픽>.DLT` | [02](02-containers.md) 4절, [API 계약](../api/README.md) |
+| DLT | Dead Letter Topic. 처리할 수 없는 Kafka 메시지를 재시도 없이 옮겨 두는 `<토픽>.DLT` | [02](02-containers.md) 4절, [API 계약](../contracts/README.md) |
 | JWKS | user가 공개하는 JWT 검증용 공개 키 목록(`/.well-known/jwks.json`) | [06](06-crosscutting.md) 1.2, [인증](../../.claude/rules/architecture-edge.md#인증) |
 | 서킷 브레이커 | 외부 호출이 계속 실패하면 일정 시간 호출 자체를 막는 장치(Resilience4j) | [외부 호출 장애 처리](../../.claude/rules/architecture.md#외부-호출-장애-처리) |
 | 웹훅 | PG가 결제 결과를 우리 쪽 주소(`POST /api/v1/webhooks/toss`)로 직접 알리는 호출 | [01](01-context.md) 2절, [03](03-runtime.md) 2절 |
@@ -72,7 +72,7 @@ arc42 12개 절과의 대응: 소개·목표·위험은 루트 README, [트래�
 | 관점 | 안 만든 이유 |
 |---|---|
 | 전사 비즈니스 아키텍처(조직·역량 지도·가치 흐름) | 전사 EA용이고 1인 학습 저장소에는 과합니다. 사업 설명은 01의 한 단락으로 충분합니다 |
-| 통합(인터페이스 카탈로그) 별도 문서 | 서비스 7개의 호출·토픽이 02의 표 두 개로 다 보이고 계약은 규칙 문서와 [API 계약](../api/README.md)이 정본이라 중복입니다 |
+| 통합(인터페이스 카탈로그) 별도 문서 | 서비스 7개의 호출·토픽이 02의 표 두 개로 다 보이고 계약은 규칙 문서와 [API 계약](../contracts/README.md)이 정본이라 중복입니다 |
 | 보안(위협 모델·IAM 설계) 별도 문서 | 인증 규칙은 `architecture-edge.md`에 이미 있고, 06이 요약만 둡니다. 위협 모델은 실사용자가 없어 만들지 않았습니다 |
 | 기술 표준 카탈로그 | 버전의 정본이 `libs.versions.toml`이라 문서를 두면 어긋납니다 |
 | C4 Component·Code | 코드맵이 루트 README 「어디를 보면 되나」와 규칙 문서에 있습니다 |

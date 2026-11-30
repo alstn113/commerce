@@ -89,11 +89,11 @@ flowchart LR
 
 | 토픽 | 키 | 소유 → 소비(그룹) | 계약 fixture · 스키마 |
 |---|---|---|---|
-| `order-events` | `orderId` | order → notification(`notification`), catalog 랭킹(`catalog-ranking`) | [fixture](../../tests/support/src/main/resources/contracts/order-events/v1/) · [스키마](../api/schemas/order-events/v1/) |
-| `coupon-usage-commands` | `orderId` | order → coupon(`coupon-usage`) | [fixture](../../tests/support/src/main/resources/contracts/coupon-usage-commands/v1/) · [스키마](../api/schemas/coupon-usage-commands/v1/) |
-| `coupon-usage-results` | `orderId` | coupon → order(`order-coupon-results`) | [fixture](../../tests/support/src/main/resources/contracts/coupon-usage-results/v1/) · [스키마](../api/schemas/coupon-usage-results/v1/) |
-| `coupon-issue-requests` | `templateId` | coupon → coupon(`coupon-issuer`) | [fixture](../../tests/support/src/main/resources/contracts/coupon-issue-requests/v1/ISSUE_REQUEST.json) · [스키마](../api/schemas/coupon-issue-requests/v1/ISSUE_REQUEST.schema.json) |
-| `product-events` | `productId` | order → catalog 색인(`catalog-indexer`) | [fixture](../../tests/support/src/main/resources/contracts/product-events/v1/) · [스키마](../api/schemas/product-events/v1/) |
+| `order-events` | `orderId` | order → notification(`notification`), catalog 랭킹(`catalog-ranking`) | [fixture](../../tests/support/src/main/resources/contracts/order-events/v1/) · [스키마](../contracts/schemas/order-events/v1/) |
+| `coupon-usage-commands` | `orderId` | order → coupon(`coupon-usage`) | [fixture](../../tests/support/src/main/resources/contracts/coupon-usage-commands/v1/) · [스키마](../contracts/schemas/coupon-usage-commands/v1/) |
+| `coupon-usage-results` | `orderId` | coupon → order(`order-coupon-results`) | [fixture](../../tests/support/src/main/resources/contracts/coupon-usage-results/v1/) · [스키마](../contracts/schemas/coupon-usage-results/v1/) |
+| `coupon-issue-requests` | `templateId` | coupon → coupon(`coupon-issuer`) | [fixture](../../tests/support/src/main/resources/contracts/coupon-issue-requests/v1/ISSUE_REQUEST.json) · [스키마](../contracts/schemas/coupon-issue-requests/v1/ISSUE_REQUEST.schema.json) |
+| `product-events` | `productId` | order → catalog 색인(`catalog-indexer`) | [fixture](../../tests/support/src/main/resources/contracts/product-events/v1/) · [스키마](../contracts/schemas/product-events/v1/) |
 
 토픽마다 왜 있고 어떤 순서로 오가는지는 [03-runtime](03-runtime.md)의 흐름 4개와 5절 「한눈에」 표입니다. 전달·복구 규칙은 [전송 계약](../../.claude/rules/architecture-messaging.md#현재-전송-계약), 병목·유실 판단은 [ADR 0001](../adr/0001-outbox-relay-bottleneck.md)·[0003](../adr/0003-first-come-coupon-loss.md)입니다.
 

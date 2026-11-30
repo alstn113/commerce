@@ -16,7 +16,7 @@
 |---|---|---|---|---|
 | 멱등 | 받는 쪽이 중복·순서 뒤바뀜을 견딘다(키는 흐름마다 다름) | `빌드 실패` | order·coupon·notification·catalog | [전송 계약](../../.claude/rules/architecture-messaging.md#현재-전송-계약), [ADR 0002](../adr/0002-payment-result-unknown.md), [0003](../adr/0003-first-come-coupon-loss.md) |
 | outbox | 상태 변경과 사건을 한 트랜잭션에 쓰고, 확인된 것만 완료 | `빌드 실패` | order(3종), coupon(선착순 접수 재발행) | [전송 계약](../../.claude/rules/architecture-messaging.md#현재-전송-계약), [ADR 0001](../adr/0001-outbox-relay-bottleneck.md)·[0005](../adr/0005-outbox-claim-query.md) |
-| 메시지 계약 | 토픽마다 `v1/` fixture로 고정, 선택 필드 추가만 호환 | `빌드 실패` | 발행·소비하는 모든 서비스 | [메시지 계약](../../.claude/rules/dto.md#메시지-계약), [API 계약](../api/README.md) |
+| 메시지 계약 | 토픽마다 `v1/` fixture로 고정, 선택 필드 추가만 호환 | `빌드 실패` | 발행·소비하는 모든 서비스 | [메시지 계약](../../.claude/rules/dto.md#메시지-계약), [API 계약](../contracts/README.md) |
 
 ### 1.2 신뢰 — 누가 누구를 믿나
 
