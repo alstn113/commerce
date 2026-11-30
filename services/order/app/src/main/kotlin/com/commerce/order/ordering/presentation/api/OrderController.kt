@@ -7,11 +7,11 @@ import com.commerce.order.ordering.application.GetOrderService
 import com.commerce.order.ordering.application.ListOrdersService
 import com.commerce.order.ordering.application.PlaceOrderService
 import com.commerce.order.ordering.application.dto.OrderQuery
-import com.commerce.order.ordering.application.dto.PlaceOrderCommand
 import com.commerce.order.ordering.application.exception.InvalidOrderListQueryException
 import com.commerce.order.ordering.presentation.api.dto.ListOrdersParams
 import com.commerce.order.ordering.presentation.api.dto.OrderListResponse
 import com.commerce.order.ordering.presentation.api.dto.OrderResponse
+import com.commerce.order.ordering.presentation.api.dto.PlaceOrderRequest
 import com.commerce.order.ordering.presentation.api.dto.PlacedOrderResponse
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.security.SecurityRequirement
@@ -21,6 +21,7 @@ import org.springframework.validation.BindingResult
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RestController
 
 @RestController
@@ -33,10 +34,13 @@ class OrderController(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    @Operation(summary = "장바구니로 주문 만들기")
+    @Operation(
+        summary = "장바구니에서 고른 SKU로 주문 만들기",
+        description = "skuIds의 중복은 하나로 셉니다. 고르지 않은 줄은 장바구니에 그대로 남습니다.",
+    )
     @PostMapping("/api/v1/orders")
-    fun place(@CurrentUserId userId: Long): PlacedOrderResponse {
-        val command = PlaceOrderCommand(userId)
+    fun place(@CurrentUserId userId: Long, @RequestBody request: PlaceOrderRequest): PlacedOrderResponse {
+        val command = request.toCommand(userId)
         val orderId = placeOrderService(command)
         return PlacedOrderResponse(orderId)
     }

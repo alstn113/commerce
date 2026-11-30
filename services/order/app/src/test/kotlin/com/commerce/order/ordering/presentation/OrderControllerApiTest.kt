@@ -2,6 +2,7 @@ package com.commerce.order.ordering.presentation
 
 import com.commerce.order.OrderIntegrationTest
 import com.commerce.order.ordering.application.dto.OrderQuery
+import com.commerce.support.Http
 import com.commerce.support.TestClock
 import com.commerce.support.TestJwt
 import io.kotest.matchers.shouldBe
@@ -12,6 +13,12 @@ import java.time.Duration
 import java.util.Base64
 
 class OrderControllerApiTest : OrderIntegrationTest() {
+    private fun cartSkuQuantities(user: Http): Map<Long, Int> {
+        @Suppress("UNCHECKED_CAST")
+        val lines = user.get("/api/v1/cart").body as List<Map<String, Any?>>
+        return lines.associate { line -> (line["skuId"] as Number).toLong() to (line["quantity"] as Number).toInt() }
+    }
+
     private fun withSubject(accessToken: String, subject: String): String {
         val (header, payload, signature) = accessToken.split('.')
         val claims = String(Base64.getUrlDecoder().decode(payload))
@@ -22,10 +29,84 @@ class OrderControllerApiTest : OrderIntegrationTest() {
     }
 
     @Test
-    fun `빈 장바구니로 주문하면 400과 CART_EMPTY를 준다`() {
-        val response = orderApi.asUser(1).post("/api/v1/orders")
+    fun `고른 줄이 없으면 장바구니가 차 있어도 400과 CART_EMPTY를 준다`() {
+        val skuId = skuOf(product(10_000))
+        orderApi.asUser(1).post("/api/v1/cart/items/$skuId", mapOf("quantity" to 1)).status shouldBe 200
+
+        val response = orderApi.asUser(1).post("/api/v1/orders", mapOf("skuIds" to emptyList<Long>()))
+
         response.status shouldBe 400
         response.map["code"] shouldBe "CART_EMPTY"
+        skuStock(skuId) shouldBe 100
+    }
+
+    @Test
+    fun `skuIds가 없거나 null이거나 본문이 없으면 400이다`() {
+        val user = orderApi.asUser(1)
+        user.post("/api/v1/orders", mapOf<String, Any?>()).status shouldBe 400
+        user.post("/api/v1/orders", mapOf("skuIds" to null)).status shouldBe 400
+        user.post("/api/v1/orders").status shouldBe 400
+    }
+
+    @Test
+    fun `장바구니에 없는 SKU를 하나라도 고르면 400과 SELECTED_ITEM_NOT_IN_CART를 주고 아무것도 주문하지 않는다`() {
+        val inCart = skuOf(product(10_000))
+        val notInCart = skuOf(product(20_000))
+        val user = orderApi.asUser(1)
+        user.post("/api/v1/cart/items/$inCart", mapOf("quantity" to 1)).status shouldBe 200
+
+        val response = user.post("/api/v1/orders", mapOf("skuIds" to listOf(inCart, notInCart)))
+
+        response.status shouldBe 400
+        response.map["code"] shouldBe "SELECTED_ITEM_NOT_IN_CART"
+        skuStock(inCart) shouldBe 100
+        orderApi.asUser(1).get("/api/v1/orders").map["items"] shouldBe emptyList<Any>()
+    }
+
+    @Test
+    fun `남의 장바구니에 있는 SKU를 골라도 내 장바구니에 없으면 400 SELECTED_ITEM_NOT_IN_CART다`() {
+        val skuId = skuOf(product(10_000))
+        orderApi.asUser(2).post("/api/v1/cart/items/$skuId", mapOf("quantity" to 1)).status shouldBe 200
+
+        val response = orderApi.asUser(1).post("/api/v1/orders", mapOf("skuIds" to listOf(skuId)))
+
+        response.status shouldBe 400
+        response.map["code"] shouldBe "SELECTED_ITEM_NOT_IN_CART"
+        skuStock(skuId) shouldBe 100
+    }
+
+    @Test
+    fun `고른 줄만 주문하고 같은 SKU를 여러 번 적어도 한 줄로 센다`() {
+        val red = skuOf(product(10_000))
+        val blue = skuOf(product(20_000))
+        val user = orderApi.asUser(1)
+        user.post("/api/v1/cart/items/$red", mapOf("quantity" to 2)).status shouldBe 200
+        user.post("/api/v1/cart/items/$blue", mapOf("quantity" to 1)).status shouldBe 200
+
+        val placed = user.post("/api/v1/orders", mapOf("skuIds" to listOf(red, red)))
+
+        placed.status shouldBe 200
+        val orderId = (placed.map["orderId"] as Number).toLong()
+        val order = getOrderService(OrderQuery(orderId = orderId))
+        order.items.map { item -> item.skuId to item.quantity } shouldBe listOf(red to 2)
+        order.totalAmount shouldBe 20_000L
+        skuStock(red) shouldBe 98
+        skuStock(blue) shouldBe 100
+    }
+
+    @Test
+    fun `고른 줄만 결제로 장바구니에서 빠지고 고르지 않은 줄은 남는다`() {
+        val red = skuOf(product(10_000))
+        val blue = skuOf(product(20_000))
+        val user = orderApi.asUser(1)
+        user.post("/api/v1/cart/items/$red", mapOf("quantity" to 2)).status shouldBe 200
+        user.post("/api/v1/cart/items/$blue", mapOf("quantity" to 3)).status shouldBe 200
+
+        val orderId = (user.post("/api/v1/orders", mapOf("skuIds" to listOf(red))).map["orderId"] as Number).toLong()
+
+        cartSkuQuantities(user) shouldBe mapOf(red to 2, blue to 3)
+        pay(orderId = orderId, userId = 1).code shouldBe "PAID"
+        cartSkuQuantities(user) shouldBe mapOf(blue to 3)
     }
 
     @Test

@@ -2,7 +2,6 @@ package com.commerce.order.product.application
 
 import com.commerce.order.OrderIntegrationTest
 import com.commerce.order.cart.application.dto.AddCartItemCommand
-import com.commerce.order.ordering.application.dto.PlaceOrderCommand
 import com.commerce.order.product.application.dto.AddSkuCommand
 import com.commerce.order.product.application.dto.ChangeProductCommand
 import com.commerce.order.product.application.dto.ChangeSkuCommand
@@ -348,7 +347,7 @@ class ManageSkuIT : OrderIntegrationTest() {
         addCartItemService(
             AddCartItemCommand(userId = 1, skuId = redMedium, quantity = 2),
         )
-        placeOrderService(PlaceOrderCommand(userId = 1))
+        placeWholeCart(1)
 
         skuStock(redMedium) shouldBe 3
         productVersion(productId) shouldBe 1

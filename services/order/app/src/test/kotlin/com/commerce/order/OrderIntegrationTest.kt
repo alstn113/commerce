@@ -7,6 +7,7 @@ import com.commerce.order.cart.application.ChangeCartItemQuantityService
 import com.commerce.order.cart.application.GetCartService
 import com.commerce.order.cart.application.RemoveCartItemService
 import com.commerce.order.cart.application.dto.AddCartItemCommand
+import com.commerce.order.cart.application.dto.CartQuery
 import com.commerce.order.config.UsageKafkaConfig
 import com.commerce.order.ordering.application.ExpireUnpaidOrdersService
 import com.commerce.order.ordering.application.GetOrderService
@@ -255,7 +256,12 @@ abstract class OrderIntegrationTest {
                 ),
             )
         }
-        return placeOrderService(PlaceOrderCommand(userId = userId))
+        return placeWholeCart(userId)
+    }
+
+    fun placeWholeCart(userId: Long): Long {
+        val skuIds = getCartService(CartQuery(userId = userId)).map { line -> line.skuId }.toSet()
+        return placeOrderService(PlaceOrderCommand(userId = userId, skuIds = skuIds))
     }
 
     fun orderPage(

@@ -4,6 +4,7 @@ import org.springframework.http.HttpStatus
 
 enum class ErrorType(val status: HttpStatus, val code: String) {
     CART_EMPTY(HttpStatus.BAD_REQUEST, "CART_EMPTY"),
+    SELECTED_ITEM_NOT_IN_CART(HttpStatus.BAD_REQUEST, "SELECTED_ITEM_NOT_IN_CART"),
     OUT_OF_STOCK(HttpStatus.CONFLICT, "OUT_OF_STOCK"),
     ORDER_NOT_FOUND(HttpStatus.NOT_FOUND, "ORDER_NOT_FOUND"),
     ORDER_NOT_PAYABLE(HttpStatus.CONFLICT, "ORDER_NOT_PAYABLE"),

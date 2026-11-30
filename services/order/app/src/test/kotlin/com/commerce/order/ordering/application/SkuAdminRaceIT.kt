@@ -6,7 +6,6 @@ import com.commerce.order.cart.application.dto.AddCartItemCommand
 import com.commerce.order.common.application.exception.BaseException
 import com.commerce.order.common.domain.CancelFault
 import com.commerce.order.ordering.application.dto.OrderQuery
-import com.commerce.order.ordering.application.dto.PlaceOrderCommand
 import com.commerce.order.ordering.application.exception.OutOfStockException
 import com.commerce.order.product.application.dto.ChangeProductCommand
 import com.commerce.order.product.application.dto.ChangeSkuCommand
@@ -50,7 +49,7 @@ class SkuAdminRaceIT : OrderIntegrationTest() {
     }
 
     private fun place(userId: Long): Long {
-        return placeOrderService(PlaceOrderCommand(userId = userId))
+        return placeWholeCart(userId)
     }
 
     private fun mismatchedStatuses(): Int {

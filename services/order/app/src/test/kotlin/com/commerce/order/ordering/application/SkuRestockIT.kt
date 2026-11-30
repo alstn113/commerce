@@ -7,7 +7,6 @@ import com.commerce.order.cart.application.dto.CartQuery
 import com.commerce.order.cart.application.dto.ChangeCartItemQuantityCommand
 import com.commerce.order.common.domain.CancelFault
 import com.commerce.order.ordering.application.dto.OrderQuery
-import com.commerce.order.ordering.application.dto.PlaceOrderCommand
 import com.commerce.order.product.application.dto.NewSku
 import com.commerce.support.TestClock
 import com.commerce.support.concurrently
@@ -55,7 +54,7 @@ class SkuRestockIT : OrderIntegrationTest() {
         val (productId, redMedium, blueMedium) = redAndBlue()
         addToCart(userId = 1, skuId = blueMedium, quantity = 2)
 
-        val orderId = placeOrderService(PlaceOrderCommand(userId = 1))
+        val orderId = placeWholeCart(1)
 
         skuStock(redMedium) shouldBe 5
         skuStock(blueMedium) shouldBe 3
@@ -71,7 +70,7 @@ class SkuRestockIT : OrderIntegrationTest() {
         val (productId, redMedium, blueMedium) = redAndBlue()
         addToCart(userId = 1, skuId = redMedium, quantity = 1)
         addToCart(userId = 1, skuId = blueMedium, quantity = 1)
-        val orderId = placeOrderService(PlaceOrderCommand(userId = 1))
+        val orderId = placeWholeCart(1)
         pay(orderId = orderId, userId = 1).code shouldBe "PAID"
         skuStock(redMedium) shouldBe 4
         skuStock(blueMedium) shouldBe 4
@@ -99,7 +98,7 @@ class SkuRestockIT : OrderIntegrationTest() {
         val (productId, redMedium, blueMedium) = redAndBlue()
         addToCart(userId = 1, skuId = redMedium, quantity = 2)
         addToCart(userId = 1, skuId = blueMedium, quantity = 3)
-        val orderId = placeOrderService(PlaceOrderCommand(userId = 1))
+        val orderId = placeWholeCart(1)
         pay(orderId = orderId, userId = 1).code shouldBe "PAID"
 
         cancelOrderService(
@@ -121,7 +120,7 @@ class SkuRestockIT : OrderIntegrationTest() {
     fun `결제 기한이 지나 만료되면 주문한 SKU만 돌아온다`() {
         val (_, redMedium, blueMedium) = redAndBlue()
         addToCart(userId = 1, skuId = redMedium, quantity = 2)
-        val orderId = placeOrderService(PlaceOrderCommand(userId = 1))
+        val orderId = placeWholeCart(1)
         skuStock(redMedium) shouldBe 3
 
         TestClock.advance(Duration.ofMinutes(16))
@@ -136,7 +135,7 @@ class SkuRestockIT : OrderIntegrationTest() {
     fun `다른 SKU로 다시 주문하면 이전 주문의 SKU가 돌아오고 새 주문의 SKU만 줄어든다`() {
         val (_, redMedium, blueMedium) = redAndBlue()
         addToCart(userId = 1, skuId = redMedium, quantity = 2)
-        val firstOrderId = placeOrderService(PlaceOrderCommand(userId = 1))
+        val firstOrderId = placeWholeCart(1)
         changeCartItemQuantityService(
             ChangeCartItemQuantityCommand(
                 userId = 1,
@@ -146,7 +145,7 @@ class SkuRestockIT : OrderIntegrationTest() {
         )
         addToCart(userId = 1, skuId = blueMedium, quantity = 4)
 
-        val secondOrderId = placeOrderService(PlaceOrderCommand(userId = 1))
+        val secondOrderId = placeWholeCart(1)
 
         orderStatus(firstOrderId) shouldBe "EXPIRED"
         orderStatus(secondOrderId) shouldBe "PENDING"
@@ -159,7 +158,7 @@ class SkuRestockIT : OrderIntegrationTest() {
         val (_, redMedium, blueMedium) = redAndBlue()
         addToCart(userId = 1, skuId = redMedium, quantity = 2)
         addToCart(userId = 1, skuId = blueMedium, quantity = 3)
-        val orderId = placeOrderService(PlaceOrderCommand(userId = 1))
+        val orderId = placeWholeCart(1)
         addToCart(userId = 1, skuId = redMedium, quantity = 1)
         addToCart(userId = 1, skuId = blueMedium, quantity = 2)
 
@@ -174,7 +173,7 @@ class SkuRestockIT : OrderIntegrationTest() {
         val (_, redMedium, blueMedium) = redAndBlue()
         addToCart(userId = 1, skuId = redMedium, quantity = 3)
         addToCart(userId = 1, skuId = blueMedium, quantity = 1)
-        val orderId = placeOrderService(PlaceOrderCommand(userId = 1))
+        val orderId = placeWholeCart(1)
         changeCartItemQuantityService(
             ChangeCartItemQuantityCommand(
                 userId = 1,
@@ -194,7 +193,7 @@ class SkuRestockIT : OrderIntegrationTest() {
         (1L..20L).forEach { userId -> addToCart(userId = userId, skuId = redMedium, quantity = 1) }
 
         val results = concurrently(20) { index ->
-            runCatching { placeOrderService(PlaceOrderCommand(userId = index + 1L)) }
+            runCatching { placeWholeCart(index + 1L) }
         }
 
         results.count { result -> result.isSuccess } shouldBe 5

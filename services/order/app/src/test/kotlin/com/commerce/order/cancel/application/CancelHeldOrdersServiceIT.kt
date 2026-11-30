@@ -5,7 +5,6 @@ import com.commerce.order.cancel.application.dto.CancelOrderCommand
 import com.commerce.order.cart.application.dto.AddCartItemCommand
 import com.commerce.order.common.domain.CancelFault
 import com.commerce.order.ordering.application.dto.OrderQuery
-import com.commerce.order.ordering.application.dto.PlaceOrderCommand
 import com.commerce.order.outbox.domain.CouponCommandType
 import com.commerce.order.product.application.dto.NewSku
 import com.commerce.support.TestClock
@@ -188,7 +187,7 @@ class CancelHeldOrdersServiceIT : OrderIntegrationTest() {
         val (redMedium, blueMedium) = created.skuIds
         addCartItemService(AddCartItemCommand(userId = 1, skuId = redMedium, quantity = 1))
         addCartItemService(AddCartItemCommand(userId = 1, skuId = blueMedium, quantity = 2))
-        val orderId = placeOrderService(PlaceOrderCommand(userId = 1))
+        val orderId = placeWholeCart(1)
         val userCouponId = issued(
             templateId = template(value = 3_000),
             userId = 1,
