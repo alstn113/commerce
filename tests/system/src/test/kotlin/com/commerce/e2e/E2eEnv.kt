@@ -237,6 +237,8 @@ object E2eEnv {
                 "--commerce.rate-limit.catalog.burst-capacity=$burstCapacity",
                 "--commerce.rate-limit.display.replenish-rate=$replenishRate",
                 "--commerce.rate-limit.display.burst-capacity=$burstCapacity",
+                "--commerce.rate-limit.order-write.replenish-rate=$replenishRate",
+                "--commerce.rate-limit.order-write.burst-capacity=$burstCapacity",
                 "--gateway.upstream.user=$userUrl",
                 "--gateway.upstream.coupon=$couponUrl",
                 "--gateway.upstream.notification=$notificationUrl",

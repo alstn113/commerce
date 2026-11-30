@@ -1,6 +1,7 @@
 package com.commerce.gateway
 
 import io.kotest.core.spec.style.DescribeSpec
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
@@ -38,6 +39,7 @@ class GatewayRoutesTest :
                 routes.map { route -> route.id } shouldContainExactlyInAnyOrder listOf(
                     "user-account",
                     "user",
+                    "order-write",
                     "order",
                     "order-product-webhook",
                     "product-read",
@@ -58,6 +60,26 @@ class GatewayRoutesTest :
                 paths.none { path ->
                     path == "/**" || listOf("/internal", "/dev", "/actuator").any { prefix -> path.startsWith(prefix) }
                 } shouldBe true
+            }
+
+            it("주문·주문서·장바구니는 쓰기 메서드만 요청 제한을 거치고 읽기는 제한 없이 order 라우트로 간다") {
+                val writeRoute = routes.single { route -> route.id == "order-write" }
+                val readRoute = routes.single { route -> route.id == "order" }
+                val ids = routes.map { route -> route.id }
+
+                writeRoute.uri.toString() shouldBe upstream.getValue("order")
+                writeRoute.predicates.map { predicate -> predicate.name to predicate.args.values.toList() } shouldBe
+                    listOf(
+                        "Method" to listOf("POST", "PUT", "PATCH", "DELETE"),
+                        "Path" to listOf("/api/v1/orders/**", "/api/v1/checkouts/**", "/api/v1/cart/**"),
+                    )
+                writeRoute.filters.map { filter -> filter.name } shouldBe listOf("RequestRateLimiter")
+                writeRoute.filters
+                    .single()
+                    .args.values
+                    .toList() shouldBe listOf("5", "20")
+                readRoute.filters.shouldBeEmpty()
+                (ids.indexOf("order-write") < ids.indexOf("order")) shouldBe true
             }
 
             it("catalog 라우트는 공개 검색·인기 읽기 요청만 catalog 서비스로 보낸다") {
@@ -112,6 +134,7 @@ class GatewayRoutesTest :
                 routes.associate { route -> route.id to route.uri.toString() } shouldBe mapOf(
                     "user-account" to upstream.getValue("user"),
                     "user" to upstream.getValue("user"),
+                    "order-write" to upstream.getValue("order"),
                     "order" to upstream.getValue("order"),
                     "order-product-webhook" to upstream.getValue("order"),
                     "product-read" to upstream.getValue("order"),

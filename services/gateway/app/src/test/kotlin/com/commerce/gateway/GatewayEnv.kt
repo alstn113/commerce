@@ -86,7 +86,7 @@ object GatewayEnv {
         profile: String? = null,
     ): String {
         val port = freePort()
-        val rateLimits = listOf("account", "first-come", "catalog", "display").flatMap { name ->
+        val rateLimits = listOf("account", "first-come", "catalog", "display", "order-write").flatMap { name ->
             listOf(
                 "--commerce.rate-limit.$name.replenish-rate=$replenishRate",
                 "--commerce.rate-limit.$name.burst-capacity=$burstCapacity",

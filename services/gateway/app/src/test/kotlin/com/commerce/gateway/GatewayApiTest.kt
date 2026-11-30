@@ -47,6 +47,50 @@ class GatewayApiTest {
     }
 
     @Test
+    fun `주문서 만들기 호출이 한도를 넘으면 429이고 기다리면 다시 통과한다`() {
+        val results = statuses { createCheckout(strictGateway) }
+
+        results.first() shouldBe 401
+        results shouldContain 429
+        eventually { createCheckout(strictGateway).status shouldBe 401 }
+    }
+
+    @Test
+    fun `주문서·주문·장바구니의 쓰기는 경로와 메서드가 달라도 모두 한도가 걸려 넘으면 429이다`() {
+        val writes = mapOf<String, () -> HttpResult>(
+            "POST /api/v1/checkouts" to { createCheckout(strictGateway) },
+            "PUT /api/v1/checkouts/1/coupon" to {
+                strictGateway.put("/api/v1/checkouts/1/coupon", mapOf("userCouponId" to null))
+            },
+            "POST /api/v1/checkouts/1/orders" to {
+                strictGateway.post("/api/v1/checkouts/1/orders", mapOf("expectedAmount" to 1_000))
+            },
+            "POST /api/v1/orders/1/cancel" to { strictGateway.post("/api/v1/orders/1/cancel") },
+            "POST $ABANDON_PATH" to { strictGateway.post(ABANDON_PATH) },
+            "POST /api/v1/orders/1/payments/prepare" to { strictGateway.post("/api/v1/orders/1/payments/prepare") },
+            "POST /api/v1/cart/items/1" to {
+                strictGateway.post("/api/v1/cart/items/1", mapOf("quantity" to 1))
+            },
+            "PUT /api/v1/cart/items/1" to { strictGateway.put("/api/v1/cart/items/1", mapOf("quantity" to 2)) },
+            "DELETE /api/v1/cart/items/1" to { strictGateway.delete("/api/v1/cart/items/1") },
+        )
+
+        writes.forEach { (name, call) ->
+            Containers.valkey.valkeyCli("FLUSHALL")
+            withClue(name) { statuses(call) shouldContain 429 }
+        }
+    }
+
+    @Test
+    fun `주문서·주문·장바구니의 읽기는 쓰기 한도를 다 써도 429가 나오지 않는다`() {
+        statuses { createCheckout(strictGateway) } shouldContain 429
+
+        listOf("/api/v1/cart", "/api/v1/checkouts/1", "/api/v1/orders", "/api/v1/orders/1").forEach { path ->
+            withClue(path) { statuses { strictGateway.get(path) }.toSet() shouldBe setOf(401) }
+        }
+    }
+
+    @Test
     fun `한도가 없는 경로는 429가 나오지 않는다`() {
         statuses { strictGateway.get("/.well-known/jwks.json") }.toSet() shouldBe setOf(200)
     }
@@ -134,6 +178,10 @@ class GatewayApiTest {
                 "POST" to "/api/v1/checkouts/1/orders",
             )
         GatewayEnv.upstream.requests.all { request -> request.authorization == "Bearer not-a-jwt" } shouldBe true
+    }
+
+    private fun createCheckout(client: Http): HttpResult {
+        return client.post("/api/v1/checkouts", mapOf("skuIds" to listOf(1)))
     }
 
     private fun login(client: Http): HttpResult {

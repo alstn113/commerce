@@ -40,6 +40,16 @@ spring:
               predicates:
                 - Method=GET
                 - Path=/api/v1/users/me,/.well-known/jwks.json
+            - id: order-write   # 쓰기만 제한(읽기는 아래 order). 주소당 초당 5·버스트 20: 사람이 장바구니를 연타해도(사람의 지속 속도는 초당 1~2회) 지나가고 NAT 뒤 몇 명이 나눠 써도 걸리지 않으며, 주문서 만들기는 주소당 하루 약 43만 건 이하로 묶음
+              uri: ${gateway.upstream.order}
+              predicates:
+                - Method=POST,PUT,PATCH,DELETE
+                - Path=/api/v1/orders/**,/api/v1/checkouts/**,/api/v1/cart/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    redis-rate-limiter.replenishRate: ${commerce.rate-limit.order-write.replenish-rate:5}
+                    redis-rate-limiter.burstCapacity: ${commerce.rate-limit.order-write.burst-capacity:20}
             - id: order
               uri: ${gateway.upstream.order}
               predicates:
