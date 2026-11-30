@@ -47,8 +47,6 @@ class OrderStub : AutoCloseable {
     val rejectedTokens = server.rejectedTokens
     val url = server.url
 
-    @Volatile var lookupGate: CountDownLatch? = null
-
     @Volatile var lookupStatus: Int = STATUS_OK
 
     @Volatile var lookupDelayMillis: Long = 0
@@ -83,8 +81,6 @@ class OrderStub : AutoCloseable {
         scanRequests.clear()
         salesRequests.clear()
         rejectedTokens.set(0)
-        lookupGate?.countDown()
-        lookupGate = null
         lookupStatus = STATUS_OK
         lookupDelayMillis = 0
         searchStatus = STATUS_OK
@@ -113,7 +109,6 @@ class OrderStub : AutoCloseable {
         val query = server.queryOf(exchange)
         val ids = query["ids"].orEmpty().split(",").filter { text -> text.isNotBlank() }.map { it.toLong() }
         lookupRequests += ids
-        lookupGate?.await(LOOKUP_GATE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
         if (lookupDelayMillis > 0) {
             CountDownLatch(1).await(lookupDelayMillis, TimeUnit.MILLISECONDS)
         }
@@ -259,7 +254,6 @@ class OrderStub : AutoCloseable {
         const val STATUS_BROKEN = 500
         const val DEFAULT_PRICE = 10_000L
         const val DEFAULT_STOCK = 5
-        private const val LOOKUP_GATE_TIMEOUT_SECONDS = 30L
         private const val SCAN_GATE_TIMEOUT_SECONDS = 60L
         private const val DEFAULT_SCAN_SIZE = 1_000
         private const val DEFAULT_SEARCH_SIZE = 20

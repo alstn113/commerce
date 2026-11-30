@@ -6,5 +6,5 @@ import com.commerce.catalog.ranking.domain.SnapshotSaveOutcome
 interface PopularSnapshotRepository {
     fun find(): PopularSnapshot?
 
-    fun save(snapshot: PopularSnapshot, lockToken: String): SnapshotSaveOutcome
+    fun save(snapshot: PopularSnapshot): SnapshotSaveOutcome
 }

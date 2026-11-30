@@ -12,8 +12,6 @@ data class RankingProperties(
     val snapshotSize: Int = 100,
     val softTtl: Duration = Duration.ofSeconds(10),
     val hardTtl: Duration = Duration.ofSeconds(60),
-    val refreshLockTtl: Duration = Duration.ofSeconds(15),
-    val refreshAttemptGap: Duration = Duration.ofSeconds(1),
     val rebuildInterval: Duration = Duration.ofHours(1),
     val rebuildLease: Duration = Duration.ofMinutes(30),
     val rebuildPageOrders: Int = 2_000,
@@ -25,8 +23,6 @@ data class RankingProperties(
         require(!futureTolerance.isNegative) { "catalog.ranking.future-tolerance는 음수일 수 없습니다" }
         require(snapshotSize in 1..candidates) { "catalog.ranking.snapshot-size는 1 이상 candidates 이하여야 합니다" }
         require(softTtl.isPositive && softTtl < hardTtl) { "catalog.ranking.soft-ttl은 0보다 크고 hard-ttl보다 짧아야 합니다" }
-        require(refreshLockTtl.isPositive) { "catalog.ranking.refresh-lock-ttl은 0보다 커야 합니다" }
-        require(!refreshAttemptGap.isNegative) { "catalog.ranking.refresh-attempt-gap은 음수일 수 없습니다" }
         require(rebuildInterval.isPositive && rebuildLease.isPositive) {
             "catalog.ranking.rebuild-interval과 rebuild-lease는 0보다 커야 합니다"
         }

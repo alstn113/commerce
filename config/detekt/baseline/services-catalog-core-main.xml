@@ -2,7 +2,6 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>LongParameterList:PopularSnapshotRefreshHandler.kt:PopularSnapshotRefreshHandler</ID>
     <ID>LongParameterList:SearchProductsService.kt:SearchProductsService</ID>
   </CurrentIssues>
 </SmellBaseline>

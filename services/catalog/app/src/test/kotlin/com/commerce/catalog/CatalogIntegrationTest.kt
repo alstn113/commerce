@@ -10,7 +10,6 @@ import com.commerce.catalog.indexing.domain.ProductEventRecord
 import com.commerce.catalog.indexing.domain.ProductEventTopics
 import com.commerce.catalog.ranking.application.ApplyOrderEventService
 import com.commerce.catalog.ranking.application.GetPopularProductsService
-import com.commerce.catalog.ranking.application.PopularSnapshotRefreshHandler
 import com.commerce.catalog.ranking.application.RankingPolicy
 import com.commerce.catalog.ranking.application.RebuildRankingService
 import com.commerce.catalog.ranking.application.RefreshPopularSnapshotService
@@ -59,8 +58,6 @@ import com.commerce.support.eventually as pollUntil
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = [
         "commerce.jobs-enabled=false",
-        "catalog.ranking.refresh-lock-ttl=1s",
-        "catalog.ranking.refresh-attempt-gap=100ms",
         "catalog.ranking.popular.local-ttl=100ms",
     ],
 )
@@ -92,8 +89,6 @@ abstract class CatalogIntegrationTest {
     @Autowired lateinit var refreshPopularSnapshotService: RefreshPopularSnapshotService
 
     @Autowired lateinit var rebuildRankingService: RebuildRankingService
-
-    @Autowired lateinit var popularSnapshotRefreshHandler: PopularSnapshotRefreshHandler
 
     @Autowired lateinit var rankingPolicy: RankingPolicy
 

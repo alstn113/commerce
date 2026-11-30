@@ -10,8 +10,6 @@ data class RankingPolicy(
     val snapshotSize: Int,
     val softTtl: Duration,
     val hardTtl: Duration,
-    val refreshLockTtl: Duration,
-    val refreshAttemptGap: Duration,
     val rebuildInterval: Duration,
     val rebuildLease: Duration,
     val rebuildPageOrders: Int,

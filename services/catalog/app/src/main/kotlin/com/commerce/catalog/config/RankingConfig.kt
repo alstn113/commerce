@@ -19,8 +19,6 @@ class RankingConfig {
             snapshotSize = rankingProperties.snapshotSize,
             softTtl = rankingProperties.softTtl,
             hardTtl = rankingProperties.hardTtl,
-            refreshLockTtl = rankingProperties.refreshLockTtl,
-            refreshAttemptGap = rankingProperties.refreshAttemptGap,
             rebuildInterval = rankingProperties.rebuildInterval,
             rebuildLease = rankingProperties.rebuildLease,
             rebuildPageOrders = rankingProperties.rebuildPageOrders,

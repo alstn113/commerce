@@ -4,7 +4,6 @@ import com.commerce.catalog.ranking.application.PopularSnapshotRepository
 import com.commerce.catalog.ranking.application.RankingPolicy
 import com.commerce.catalog.ranking.domain.PopularProduct
 import com.commerce.catalog.ranking.domain.PopularSnapshot
-import com.commerce.catalog.ranking.domain.RankingLockName
 import com.commerce.catalog.ranking.domain.SnapshotSaveOutcome
 import com.commerce.catalog.ranking.infra.redis.dto.StoredPopularProduct
 import org.slf4j.LoggerFactory
@@ -43,7 +42,7 @@ class RedisPopularSnapshotRepository(
         }
     }
 
-    override fun save(snapshot: PopularSnapshot, lockToken: String): SnapshotSaveOutcome {
+    override fun save(snapshot: PopularSnapshot): SnapshotSaveOutcome {
         val body = objectMapper.writeValueAsString(
             snapshot.items.map { item ->
                 StoredPopularProduct(productId = item.productId, name = item.name, price = item.price)
@@ -51,8 +50,7 @@ class RedisPopularSnapshotRepository(
         )
         val reply = stringRedisTemplate.execute(
             LuaScripts.saveSnapshot,
-            listOf(RankingKeys.lock(RankingLockName.REFRESH), RankingKeys.SNAPSHOT),
-            lockToken,
+            listOf(RankingKeys.SNAPSHOT),
             snapshot.builtAt.toEpochMilli().toString(),
             snapshot.softUntil.toEpochMilli().toString(),
             body,
