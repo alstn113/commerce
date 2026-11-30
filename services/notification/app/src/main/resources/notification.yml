@@ -51,7 +51,7 @@ resilience4j:
       message-vendor:
         base-config: default
         record-exceptions:
-          - com.daon.commerce.notification.application.exception.MessageSendFailedException
+          - com.commerce.notification.application.exception.MessageSendFailedException
 management:
   server:
     port: -1   # 관리 포트를 켤 때는 실행 인수 --management.server.port=<서비스 포트 + 1000>. 루프백에만 바인딩

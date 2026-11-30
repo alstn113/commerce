@@ -83,7 +83,7 @@ infra/monitoring/   Prometheus 규칙(SLO·알림)·Grafana 대시보드·compos
 tests/load/    k6 결제 흐름 측정(run.sh)과 검색·인기 측정 스크립트(search.js·popular.js·opensearch-direct.js·index-lag.sh), 전시 측정(display.sh·display.js·display-lag.js), 결과는 tests/load/README.md
 ```
 
-루트 패키지는 `com.daon.commerce`이고 서비스 코드는 `com.daon.commerce.<서비스>.<도메인>.<계층>`(`domain`·`application`·`infra`·`presentation`)입니다.
+루트 패키지는 `com.commerce`이고 서비스 코드는 `com.commerce.<서비스>.<도메인>.<계층>`(`domain`·`application`·`infra`·`presentation`)입니다.
 
 order·coupon·catalog는 같은 jar를 역할별로 띄울 수 있습니다. 기본은 전부 켜짐(`all`)이고, `commerce.role`이 `api`면 HTTP만, `worker`면 스케줄러·Kafka 소비자만 뜹니다(catalog의 worker는 색인·랭킹 소비자와 재색인·재구축·스냅샷 갱신입니다).
 
@@ -104,8 +104,8 @@ java -jar gateway-service.jar   # 업스트림은 spring.cloud.discovery.client.
 
 ## 설계 기록
 
-- [트래픽 가정](docs/00-traffic-assumptions.md): 공개 사례 범위로 둔 단계별 가정과, 노트북에서 잰 측정 상한
-- [결정 기록](docs/decisions/): 릴레이 병목, 결제 결과 불명, 선착순 쿠폰 유실, 핫 키 스탬피드, 집기 쿼리. 각각 배경 → 선택지 → 고른 이유 → 검증 → 한계
+- [트래픽 가정](docs/traffic-assumptions.md): 공개 사례 범위로 둔 단계별 가정과, 노트북에서 잰 측정 상한
+- [ADR(결정 기록)](docs/adr/): 릴레이 병목, 결제 결과 불명, 선착순 쿠폰 유실, 핫 키 스탬피드, 집기 쿼리. 각각 배경 → 선택지 → 고른 이유 → 검증 → 한계
 
 ## 어디를 보면 되나
 

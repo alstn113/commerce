@@ -1,0 +1,27 @@
+package com.commerce.order.payment.application
+
+import com.commerce.order.payment.domain.PaymentOutcome
+import com.commerce.order.payment.domain.PgPayment
+import com.commerce.order.payment.domain.PgSettlement
+import com.commerce.order.payment.domain.PgTransaction
+import java.time.Instant
+import java.time.LocalDate
+
+interface PaymentGateway {
+    fun confirm(paymentKey: String, attemptId: String, amount: Long): PaymentOutcome
+
+    fun outcomeOf(attemptId: String): PaymentOutcome?
+
+    fun cancel(
+        paymentKey: String,
+        reason: String,
+        amount: Long,
+        idempotencyKey: String,
+    )
+
+    fun snapshot(attemptId: String): PgPayment?
+
+    fun transactions(from: Instant, to: Instant): List<PgTransaction>
+
+    fun settlements(soldDate: LocalDate): List<PgSettlement>
+}

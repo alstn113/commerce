@@ -1,0 +1,18 @@
+package com.commerce.display.exhibition.application
+
+import com.commerce.display.exhibition.application.dto.ExhibitionOutlineResult
+import com.commerce.display.exhibition.application.dto.ExhibitionPageResult
+import com.commerce.display.exhibition.application.dto.ListExhibitionsQuery
+import org.springframework.stereotype.Service
+
+@Service
+class ListExhibitionsService(private val exhibitionRepository: ExhibitionRepository) {
+    operator fun invoke(query: ListExhibitionsQuery): ExhibitionPageResult {
+        val outlines = exhibitionRepository.findOutlines(query.before, query.size)
+        val nextBefore = if (outlines.size == query.size) outlines.last().id else null
+        return ExhibitionPageResult(
+            items = outlines.map { outline -> ExhibitionOutlineResult.from(outline) },
+            nextBefore = nextBefore,
+        )
+    }
+}

@@ -113,23 +113,23 @@ resilience4j:
       order-ranking:
         base-config: default
         record-exceptions:
-          - com.daon.commerce.catalog.ranking.application.exception.OrderUnavailableException
+          - com.commerce.catalog.ranking.application.exception.OrderUnavailableException
       order-confirm:
         base-config: default
         record-exceptions:
-          - com.daon.commerce.catalog.common.application.exception.ProductSourceUnavailableException
+          - com.commerce.catalog.common.application.exception.ProductSourceUnavailableException
       order-fallback:
         base-config: default
         record-exceptions:
-          - com.daon.commerce.catalog.common.application.exception.ProductSourceUnavailableException
+          - com.commerce.catalog.common.application.exception.ProductSourceUnavailableException
       order-scan:
         base-config: default
         record-exceptions:
-          - com.daon.commerce.catalog.common.application.exception.ProductSourceUnavailableException
+          - com.commerce.catalog.common.application.exception.ProductSourceUnavailableException
       opensearch-search:
         base-config: default
         record-exceptions:
-          - com.daon.commerce.catalog.search.application.exception.ProductSearchUnavailableException
+          - com.commerce.catalog.search.application.exception.ProductSearchUnavailableException
 management:
   server:
     port: -1   # 관리 포트를 켤 때는 실행 인수 --management.server.port=<서비스 포트 + 1000>. 루프백에만 바인딩

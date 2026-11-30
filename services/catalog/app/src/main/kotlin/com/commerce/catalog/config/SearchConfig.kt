@@ -1,0 +1,20 @@
+package com.commerce.catalog.config
+
+import com.commerce.catalog.search.application.CursorSigner
+import com.commerce.catalog.search.application.SearchPolicy
+import com.commerce.catalog.search.infra.cursor.HmacCursorSigner
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Configuration
+
+@Configuration
+class SearchConfig {
+    @Bean
+    fun searchPolicy(searchProperties: SearchProperties): SearchPolicy {
+        return SearchPolicy(candidateMultiplier = searchProperties.candidateMultiplier)
+    }
+
+    @Bean
+    fun cursorSigner(internalServiceProperties: InternalServiceProperties): CursorSigner {
+        return HmacCursorSigner(internalServiceProperties.internalServiceToken)
+    }
+}

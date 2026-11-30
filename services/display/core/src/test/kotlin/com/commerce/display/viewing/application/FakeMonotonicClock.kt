@@ -1,0 +1,21 @@
+package com.commerce.display.viewing.application
+
+import com.commerce.display.common.application.MonotonicClock
+import java.time.Duration
+import java.util.concurrent.atomic.AtomicLong
+
+class FakeMonotonicClock : MonotonicClock {
+    private val nanos = AtomicLong(START_NANOS)
+
+    fun advance(duration: Duration) {
+        nanos.addAndGet(duration.toNanos())
+    }
+
+    override fun nanoTime(): Long {
+        return nanos.get()
+    }
+
+    companion object {
+        private const val START_NANOS = 1_000_000_000_000L
+    }
+}

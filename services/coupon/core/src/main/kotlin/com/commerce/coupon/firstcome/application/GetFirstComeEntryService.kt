@@ -1,0 +1,12 @@
+package com.commerce.coupon.firstcome.application
+
+import com.commerce.coupon.firstcome.application.dto.FirstComeEntryQuery
+import com.commerce.coupon.firstcome.application.dto.FirstComeResult
+import org.springframework.stereotype.Service
+
+@Service
+class GetFirstComeEntryService(private val firstComeEntryRepository: FirstComeEntryRepository) {
+    operator fun invoke(query: FirstComeEntryQuery): FirstComeResult? {
+        return firstComeEntryRepository.find(templateId = query.templateId, userId = query.userId)
+    }
+}

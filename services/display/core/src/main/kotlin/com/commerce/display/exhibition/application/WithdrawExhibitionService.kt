@@ -1,0 +1,18 @@
+package com.commerce.display.exhibition.application
+
+import com.commerce.display.exhibition.application.dto.ExhibitionVersionResult
+import com.commerce.display.exhibition.application.dto.WithdrawExhibitionCommand
+import com.commerce.display.exhibition.application.exception.ExhibitionNotFoundException
+import org.springframework.stereotype.Service
+
+@Service
+class WithdrawExhibitionService(
+    private val exhibitionRepository: ExhibitionRepository,
+    private val exhibitionWriteHandler: ExhibitionWriteHandler,
+) {
+    operator fun invoke(command: WithdrawExhibitionCommand): ExhibitionVersionResult {
+        val version = exhibitionWriteHandler.inTransactionOrNull { exhibitionRepository.suspend(command.exhibitionId) }
+            ?: throw ExhibitionNotFoundException(command.exhibitionId)
+        return ExhibitionVersionResult(version)
+    }
+}

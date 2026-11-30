@@ -28,7 +28,7 @@ val services = rootProject.subprojects
     .filterNot { service -> service == "gateway" }
 
 configureByTypePrefix("kotlin") {
-    group = if (parent == rootProject || parent!!.parent == rootProject) "com.daon.commerce" else "com.daon.commerce.${parent!!.name}"
+    group = if (parent == rootProject || parent!!.parent == rootProject) "com.commerce" else "com.commerce.${parent!!.name}"
 
     apply(plugin = "org.jetbrains.kotlin.jvm")
     apply(plugin = "org.jetbrains.kotlin.plugin.spring")
@@ -279,7 +279,7 @@ configureByTypeHaving("systemtest") {
         .joinToString(",")
 
     tasks.named<Test>("test") {
-        exclude("com/daon/commerce/e2e/**")
+        exclude("com/commerce/e2e/**")
         maxHeapSize = "1g"
         inputs.property("architecture.serviceProjectPaths", serviceProjectPaths)
         systemProperty("architecture.serviceProjectPaths", serviceProjectPaths)
@@ -293,7 +293,7 @@ configureByTypeHaving("systemtest") {
             group = "verification"
             testClassesDirs = testSourceSet.output.classesDirs
             classpath = testSourceSet.runtimeClasspath
-            include("com/daon/commerce/e2e/**")
+            include("com/commerce/e2e/**")
             maxHeapSize = "1g"
             dependsOn(gatewayJar)
             inputs.file(gatewayJar.flatMap { jar -> jar.archiveFile })

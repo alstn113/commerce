@@ -73,11 +73,11 @@ resilience4j:
       coupon:
         base-config: default
         record-exceptions:
-          - com.daon.commerce.order.outbox.infra.coupon.CouponUnavailableException
-        record-result-predicate: com.daon.commerce.order.outbox.infra.coupon.CouponFailurePredicate
+          - com.commerce.order.outbox.infra.coupon.CouponUnavailableException
+        record-result-predicate: com.commerce.order.outbox.infra.coupon.CouponFailurePredicate
       tosspayments:
         base-config: default
-        record-failure-predicate: com.daon.commerce.order.payment.infra.tosspayments.TossPaymentsFailurePredicate
+        record-failure-predicate: com.commerce.order.payment.infra.tosspayments.TossPaymentsFailurePredicate
 management:
   server:
     port: -1   # 관리 포트를 켤 때는 실행 인수 --management.server.port=<서비스 포트 + 1000>. 루프백에만 바인딩

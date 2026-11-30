@@ -1,0 +1,14 @@
+package com.commerce.order.cart.application
+
+import com.commerce.order.cart.application.dto.RemoveCartItemCommand
+import org.springframework.stereotype.Service
+
+@Service
+class RemoveCartItemService(private val cartRepository: CartRepository) {
+    operator fun invoke(command: RemoveCartItemCommand) {
+        cartRepository.remove(
+            userId = command.userId,
+            skuId = command.skuId,
+        )
+    }
+}
