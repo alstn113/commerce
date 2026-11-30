@@ -28,7 +28,7 @@ spring:
       timeout: 200ms
       connect-timeout: 200ms
 commerce:
-  # role: all(기본, 전부) | api(HTTP만) | worker(스케줄러·Kafka 소비자만). 예: --commerce.role=worker
+  # 역할은 프로필로 고름: 없으면 전부 | api(HTTP만) | worker(스케줄러·Kafka 소비자만). 예: --spring.profiles.active=worker
   jobs-enabled: true
   internal-service-token: ${INTERNAL_SERVICE_TOKEN:}
 catalog:

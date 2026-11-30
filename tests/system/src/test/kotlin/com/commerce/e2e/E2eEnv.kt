@@ -163,6 +163,7 @@ object E2eEnv {
         port: Int,
         vararg arguments: String,
         name: String = service,
+        profiles: String = "test",
     ): ServiceProcess {
         val config = File("src/test/resources/e2e/$service-test.yml").absolutePath
         return ServiceProcess(
@@ -171,7 +172,7 @@ object E2eEnv {
             port = port,
             managementPort = freePort(),
             arguments = listOf(
-                "--spring.profiles.active=test",
+                "--spring.profiles.active=$profiles",
                 "--spring.config.additional-location=optional:file:$config",
             ) + arguments,
         ).start()
@@ -182,7 +183,6 @@ object E2eEnv {
     }
 
     private fun orderServer(index: Int): ServiceProcess {
-        val role = if (index == 0) "all" else "api"
         return service(
             service = "order",
             port = orderPorts[index],
@@ -192,9 +192,9 @@ object E2eEnv {
             "--commerce.pay-limit=20s",
             "--commerce.reconcile-after=2s",
             "--commerce.relay-workers=2",
-            "--commerce.role=$role",
             "--spring.security.oauth2.resourceserver.jwt.jwk-set-uri=$jwkSetUri",
             name = "order-${index + 1}",
+            profiles = if (index == 0) "test" else "test,api",
         )
     }
 

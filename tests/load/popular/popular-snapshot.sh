@@ -2,7 +2,7 @@
 # 인기 조회 측정용 스냅샷을 랭킹 Redis에 직접 쓴다. DB의 판매 중 상품 앞쪽 100개를 담고 builtAt을 지금에서 AGE초 전으로 둔다.
 # 사용: tests/load/popular/popular-snapshot.sh REDIS_CONTAINER MYSQL_CONTAINER [AGE=0] [SOFT=600] [HARD_TTL=60]
 #   AGE: 만든 지 몇 초 된 스냅샷으로 둘지(hardTtl 넘김 시험은 45 같은 값)   SOFT: 신선하게 볼 초(softUntil = builtAt + SOFT)
-# catalog는 --commerce.role=api로 띄워 스케줄러가 이 키를 덮어쓰지 않게 합니다. 쓴 뒤 키 TTL은 hardTtl에서 AGE를 뺀 값입니다.
+# catalog는 --spring.profiles.active=local,api로 띄워 스케줄러가 이 키를 덮어쓰지 않게 합니다. 쓴 뒤 키 TTL은 hardTtl에서 AGE를 뺀 값입니다.
 set -euo pipefail
 REDIS=$1; MYSQL=$2; AGE=${3:-0}; SOFT=${4:-600}; HARD_TTL=${5:-60}
 KEY='catalog:ranking:{popular}:snapshot:v1'

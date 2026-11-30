@@ -42,4 +42,4 @@ date: 2026-11-30
 ## 한계와 더 볼 것 (More Information)
 
 - 비용은 요금표를 열지 않아 비교하지 않았고, 성능·크기도 측정하지 않았습니다.
-- 근거 문서: [컨테이너 서비스 선택](https://docs.aws.amazon.com/decision-guides/latest/containers-on-aws-how-to-choose/choosing-aws-container-service.html)(ECS·EKS·Fargate 비교와 한도). 코드 위치: 서비스 진입점 `services/*/app`, 역할 분리 `commerce.role`([서버 분리](../../.claude/rules/architecture-edge.md#서버-분리와-내부-호출)).
+- 근거 문서: [컨테이너 서비스 선택](https://docs.aws.amazon.com/decision-guides/latest/containers-on-aws-how-to-choose/choosing-aws-container-service.html)(ECS·EKS·Fargate 비교와 한도). 코드 위치: 서비스 진입점 `services/*/app`, 역할 분리 `api`·`worker` 프로필([서버 분리](../../.claude/rules/architecture-edge.md#서버-분리와-내부-호출)).

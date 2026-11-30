@@ -1,6 +1,5 @@
 package com.commerce.order.payment.presentation.api
 
-import com.commerce.order.config.ApiOnly
 import com.commerce.order.payment.infra.tosspayments.FakeTossPayments
 import com.commerce.order.payment.presentation.api.dto.DevAuthenticateRequest
 import com.commerce.order.payment.presentation.api.dto.DevCanceledAmountResponse
@@ -17,9 +16,9 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
+// 왜: @Profile을 둘 이상 겹치면 하나만 맞아도 뜨므로 @ApiOnly와 나란히 쓰지 않고 한 식으로 적음
 @RestController
-@ApiOnly
-@Profile("local", "test")
+@Profile("(local | test) & (api | !worker)")
 class DevController(private val fakeTossPayments: FakeTossPayments, private val jdbcClient: JdbcClient) {
     @PostMapping("/dev/toss/authenticate")
     fun authenticate(@RequestBody request: DevAuthenticateRequest): DevPaymentKeyResponse {

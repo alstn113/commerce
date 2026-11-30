@@ -45,7 +45,7 @@
 
 ### `popular/` 인기 상품 조회
 
-전제: catalog(8084, role `all` 또는 `api`+`worker`), 랭킹 전용 Redis(6380)·Kafka·order가 떠 있고 첫 재구축으로 스냅샷이 만들어져 있어야 합니다(`popular.js` 머리 주석).
+전제: catalog(8084, 프로필 없이 전부 또는 `api`+`worker` 프로필), 랭킹 전용 Redis(6380)·Kafka·order가 떠 있고 첫 재구축으로 스냅샷이 만들어져 있어야 합니다(`popular.js` 머리 주석).
 
 | 파일 | 무엇을 재나 | 실행 예 | 결과를 쓰는 곳 |
 |---|---|---|---|

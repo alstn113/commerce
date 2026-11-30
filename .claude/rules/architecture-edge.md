@@ -32,7 +32,7 @@ paths:
 | 결정 | 내용 |
 |---|---|
 | 배포 단위 | gateway, user, order, coupon, notification, catalog, display(role 분리 없음, 여러 대를 같은 jar로). order·coupon·catalog는 같은 jar를 api와 worker 두 벌로 띄웁니다. 결제·상품·장바구니·대사는 order에서 떼지 않습니다 |
-| api·worker | `commerce.role`이 `all`(기본)·`api`(컨트롤러만)·`worker`(스케줄러·Kafka 소비자만)를 고릅니다(예: `--commerce.role=worker`). `@ApiOnly`·`@WorkerOnly`가 `RoleCondition`을 걸고 값이 틀리면 기동에 실패합니다. `ArchitectureTest`가 `@RestController`의 `@ApiOnly`, `presentation/scheduler`·`consumer` 클래스의 `@WorkerOnly`를 확인하고, 역할 테스트(`OrderRoleTest`·`CouponRoleTest`·`CatalogRoleTest`)가 역할별 빈 정의를 확인합니다. `commerce.jobs-enabled`·`coupon.jobs-enabled`는 역할과 별개로 스케줄러만 끄는 테스트용 스위치입니다. notification은 나누지 않습니다 |
+| api·worker | 역할은 Spring 프로필로 고릅니다. 프로필을 안 주면 전부(로컬 기본), `api`는 컨트롤러만, `worker`는 스케줄러·Kafka 소비자만 뜹니다(예: `--spring.profiles.active=worker`, 로컬은 `local,worker`, ECS는 태스크 환경 변수 `SPRING_PROFILES_ACTIVE`). `@ApiOnly`는 `@Profile("api | !worker")`, `@WorkerOnly`는 `@Profile("worker | !api")`를 메타 애너테이션으로 달아서 둘을 함께 주면 둘 다 뜹니다. 프로필 이름은 오타가 나도 기동이 실패하지 않고 전부 뜹니다. `@Profile`이 겹치면 하나만 맞아도 뜨므로 `@ApiOnly`·`@WorkerOnly` 클래스에는 `@Profile`을 따로 달지 않고, local·test 전용인 `DevController`만 `@Profile("(local | test) & (api | !worker)")` 한 식을 씁니다. `ArchitectureTest`가 `@RestController`의 `@ApiOnly`(`DevController` 제외), `presentation/scheduler`·`consumer` 클래스의 `@WorkerOnly`, 그 클래스에 `@Profile`이 겹치지 않는지를 확인하고, 역할 테스트(`OrderRoleTest`·`CouponRoleTest`·`CatalogRoleTest`, `DevControllerProfileTest`)가 프로필별 빈 정의를 확인합니다. `commerce.jobs-enabled`·`coupon.jobs-enabled`는 역할과 별개로 스케줄러만 끄는 테스트용 스위치입니다. notification은 나누지 않습니다 |
 | 나누는 기준 | 트래픽 모양이 달라 따로 늘려야 할 때, 한쪽이 죽어도 다른 쪽이 살아야 할 때, 보안 경계가 다를 때. 같은 트랜잭션·잠금으로 묶인 것은 나누지 않습니다 |
 | 호출 방식 | 동기 내부 호출은 REST이고 쿠폰 `reserve` 하나입니다(동기 호출이 여러 갈래로 늘거나 내부 지연이 p99를 좌우하면 gRPC를 검토). 비동기는 Kafka이고 쿠폰 확정 계열은 Kafka 명령입니다 |
 | gateway | Spring Cloud Gateway Server WebFlux(포트 8000, 버전은 [빌드 구성](architecture-build.md#빌드-구성-convention-plugin)). Redis 요청 제한이 WebFlux에만 내장이라 골랐습니다. 라우트는 gateway의 `application.yml`에 있는 바깥 API뿐이고(catalog는 GET `/api/v1/catalog/search`·`/api/v1/catalog/popular`만) 경로 우회는 `PathGuardFilter`가 400으로 막습니다. 업스트림은 `lb://`로 가리키고 order는 라운드 로빈이며 `Retry` 필터는 두지 않습니다(결제 승인 POST). 외부에는 gateway만 열고 서비스 포트는 사설 네트워크에 둡니다 |
@@ -51,7 +51,8 @@ paths:
 | 서비스 포트가 바깥에 열리면 gateway의 요청 제한·경로 차단을 건너뜁니다 | 서비스의 JWT·관리자·내부 토큰 검사는 그대로입니다. 배포에서 gateway만 공개합니다 |
 | 공개 웹훅 `POST /api/v1/webhooks/toss`에는 요청 제한이 없고 시도마다 PG 조회가 일어납니다 | 서명이 없다는 기존 결정을 따릅니다. 필요하면 전용 제한을 둡니다 |
 | gateway에 요청 본문 상한·읽기 기한이 없습니다 | 외부 LB가 맡는다고 봅니다 |
-| 역할 테스트는 빈 정의만 만들고(`DefinitionOnlyContext`) E2E는 `all`로만 뜹니다 | worker 빈을 api 빈이 주입하는 오류와 api·worker를 따로 띄운 흐름은 자동 검증하지 않습니다 |
+| 역할 테스트는 빈 정의만 만들고(`DefinitionOnlyContext`) E2E는 전부 뜨는 서버와 `api` 프로필 서버(order 둘째)만 씁니다 | worker 빈을 api 빈이 주입하는 오류와 api·worker를 따로 띄운 흐름은 자동 검증하지 않습니다 |
+| 역할 프로필 이름은 검사하지 않습니다(`wroker` 같은 오타는 기동 실패가 아니라 전부 뜸) | 태스크 정의 리뷰로 `api`·`worker` 철자를 확인합니다. 값이 틀리면 api 태스크에 스케줄러가 뜰 수 있습니다 |
 | 서비스 토큰 하나를 서비스들이 공유합니다 | 토큰이 새면 `/internal/**`이 뚫리고 서비스별 구분·키 회전이 없습니다 |
 | 서비스 전용 설정 키가 `commerce.` 접두사를 공유하고 스케줄러 스위치 `jobs-enabled`는 `commerce.`·`coupon.`·`notification.`로 갈립니다 | 키가 yml·테스트·로드테스트 스크립트에 흩어져 있어 옮길 때는 `order.*`·`gateway.*`로 나누고 키마다 바인딩을 테스트로 확인합니다 |
 | 랭킹 Redis와 쿠폰 Redis가 같은 인스턴스인지는 앱이 검사하지 않습니다 | 용도별 인스턴스 분리와 `maxmemory-policy`는 배포 설정(ElastiCache 파라미터 그룹)과 메모리·퇴출 알림이 지킵니다 |

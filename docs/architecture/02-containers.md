@@ -59,13 +59,13 @@ flowchart LR
 |---|---|---|---|---|
 | gateway | 바깥 API 라우팅, Redis 요청 제한, `/internal` 미노출 | 없음. 요청 제한 카운터는 coupon의 Redis에 함께 씀(소유 아님) | 나누지 않음 | `services/gateway/app` |
 | user | 가입·로그인, JWT(RS256) 발급, 공개 키(JWKS) 제공 | MySQL `user_db` | 나누지 않음 | `services/user` |
-| order | 상품·[SKU](README.md#2-용어--이-문서들에-자주-나오는-말)(재고·가격 원본), 장바구니, 주문, 결제·취소·[대사](README.md#2-용어--이-문서들에-자주-나오는-말), 쿠폰 명령·주문 사건·상품 사건의 [outbox 릴레이](README.md#2-용어--이-문서들에-자주-나오는-말), 내부 읽기 API | MySQL `order_db` | `all`·`api`·`worker` | `services/order` |
-| coupon | 쿠폰 발급·사용(reserve는 HTTP, confirm·release·restore는 Kafka 명령), 선착순 응모·대기열 | MySQL `coupon_db`, Redis(선착순 판정). gateway의 요청 제한도 이 Redis를 씀 | `all`·`api`·`worker` | `services/coupon` |
+| order | 상품·[SKU](README.md#2-용어--이-문서들에-자주-나오는-말)(재고·가격 원본), 장바구니, 주문, 결제·취소·[대사](README.md#2-용어--이-문서들에-자주-나오는-말), 쿠폰 명령·주문 사건·상품 사건의 [outbox 릴레이](README.md#2-용어--이-문서들에-자주-나오는-말), 내부 읽기 API | MySQL `order_db` | 프로필 없음(전부)·`api`·`worker` | `services/order` |
+| coupon | 쿠폰 발급·사용(reserve는 HTTP, confirm·release·restore는 Kafka 명령), 선착순 응모·대기열 | MySQL `coupon_db`, Redis(선착순 판정). gateway의 요청 제한도 이 Redis를 씀 | 프로필 없음(전부)·`api`·`worker` | `services/coupon` |
 | notification | 주문 사건 수신([inbox](README.md#2-용어--이-문서들에-자주-나오는-말) 중복 제거), 알림 발송·재시도 | MySQL `notification_db` | 나누지 않음 | `services/notification` |
-| catalog | 상품 검색·인기 순위(읽기 전용, 결과는 후보·파생 데이터) | OpenSearch 색인, 랭킹 전용 Redis. DB 없음 | `all`·`api`·`worker` | `services/catalog` |
+| catalog | 상품 검색·인기 순위(읽기 전용, 결과는 후보·파생 데이터) | OpenSearch 색인, 랭킹 전용 Redis. DB 없음 | 프로필 없음(전부)·`api`·`worker` | `services/catalog` |
 | display | 전시 지면(기획전) 편집(ADMIN)과 고객 조회 | MySQL `display_db`, 전시 전용 Redis(카드 캐시) | 나누지 않음, 같은 jar를 여러 대 | `services/display` |
 
-실행 단위 10개는 나누지 않는 4개(gateway·user·notification·display)와 나누는 3개(order·coupon·catalog)의 `api`·`worker` 6개를 더한 것입니다. `commerce.role`이 기본값 `all`이면 한 프로세스가 둘을 겸해서 로컬에서는 7개로 뜨고, `api`면 HTTP만, `worker`면 스케줄러·Kafka 소비자만 뜹니다([서버 분리](../../.claude/rules/architecture-edge.md#서버-분리와-내부-호출)).
+실행 단위 10개는 나누지 않는 4개(gateway·user·notification·display)와 나누는 3개(order·coupon·catalog)의 `api`·`worker` 6개를 더한 것입니다. 역할 프로필을 안 주면(기본) 한 프로세스가 둘을 겸해서 로컬에서는 7개로 뜨고, `api` 프로필이면 HTTP만, `worker` 프로필이면 스케줄러·Kafka 소비자만 뜹니다([서버 분리](../../.claude/rules/architecture-edge.md#서버-분리와-내부-호출)).
 
 각 서비스는 `core`(domain·application), `infra`, `app`(presentation·조립) 세 모듈이고 gateway만 `app`뿐입니다. 서비스끼리 모듈을 공유하지 않습니다([아키텍처 규칙](../../.claude/rules/architecture.md#서비스와-모듈)).
 
