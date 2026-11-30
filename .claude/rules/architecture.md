@@ -21,15 +21,15 @@
 | 서비스는 각자의 DB를 소유하고 다른 서비스와는 HTTP·Kafka로 통신합니다. `tests/system`의 E2E는 모든 서비스의 bootJar를 별도 프로세스로 띄웁니다. | Gradle 모듈 설정 검토, 통합 테스트 |
 | gateway는 `app` 모듈 하나이고 core·infra·도메인이 없으며 서비스 모듈에 의존하지 않습니다. `LayerRuleTest`·`ArchitectureTest`는 서비스 모듈에만 걸려 gateway는 `CodeRuleTest`만 받습니다(새 서비스는 두 테스트의 서비스 목록에 넣어야 검사됨). WebFlux라 서비스의 webmvc와 클래스패스를 섞지 않습니다. | `CodeRuleTest`, E2E |
 | 설정 파일은 서비스마다 `services/<서비스>/app/src/main/resources/`의 표준 이름 `application.yml`·`application-<프로필>.yml`이고 Flyway 스크립트는 `<서비스>/infra/src/main/resources/db/migration/`에 둡니다(서비스마다 jar가 따로라 이름을 지정하지 않음, 서비스 시험은 자기 모듈 클래스패스만 읽음). DB 계정은 기본 설정에 두지 않고 환경변수(`SPRING_DATASOURCE_USERNAME`·`_PASSWORD`)로 받으며, `application-local.yml`만 `<서비스>_DB_USERNAME`·`<서비스>_DB_PASSWORD`(기본 `root`)를 둡니다. | 기동 실패, `OrderRoleTest`, `ApiDocsExposureTest`, E2E |
-| `core`는 domain·application을 담습니다. domain은 Kotlin·Java와 자기 서비스의 domain에만 의존합니다. application은 domain·application과 Spring의 stereotype·transaction·dao, SLF4J를 씁니다. | Gradle 컴파일, `LayerRuleTest` |
-| `infra`는 자기 서비스의 `core`에, `app`은 자기 서비스의 `core`·`infra`에 의존합니다. presentation과 infra는 서로 직접 참조하지 않습니다. | Gradle 컴파일, `LayerRuleTest` |
-| 모듈이 막는 것: `core`의 프레임워크 의존(JPA·Jackson·Kafka·Redis·웹), `app`의 영속성·Redis 라이브러리 의존, `infra`의 웹 의존(`order:infra`·`user:infra`는 MVC·서블릿만). 나머지는 `ArchitectureTest`·`LayerRuleTest`가 막습니다. | Gradle 컴파일, `ArchitectureTest`, `LayerRuleTest` |
+| `core`는 domain·application을 담습니다. domain은 Kotlin·Java와 자기 서비스의 domain에만 의존합니다. application은 domain·application과 Spring의 stereotype·transaction·dao, SLF4J를 씁니다. | Gradle 컴파일, `ArchitectureTest`(domain·application이 쓸 수 있는 패키지) |
+| `infra`는 자기 서비스의 `core`에, `app`은 자기 서비스의 `core`·`infra`에 의존합니다. presentation과 infra는 서로 직접 참조하지 않습니다. | Gradle 컴파일, `ArchitectureTest`(계층 방향) |
+| 모듈이 막는 것: `core`의 프레임워크 의존(JPA·Jackson·Kafka·Redis·웹), `app`의 영속성·Redis 라이브러리 의존, `infra`의 웹 의존(`order:infra`·`user:infra`는 MVC·서블릿만). 나머지는 `ArchitectureTest`가 막습니다. | Gradle 컴파일, `ArchitectureTest` |
 | 관측: 서비스 일곱 개가 Actuator·Prometheus로 지표를 냅니다. 관리 포트는 실행 인수 `--management.server.port`로만 켜고(기본 `-1`), 접근 기본값 `none`에 노출은 `prometheus` 하나입니다. 바인딩 주소는 `local` 프로필이 `127.0.0.1`로 좁히고, 운영은 관리 포트가 수집기의 보안 그룹에서만 닿게 막습니다(앱이 검사하지 않음). 사용자 정의 지표는 infra의 `MeterBinder`(type 조각 `metrics`)에 두고 application은 Micrometer를 쓰지 않습니다. 점검·SLO·알림은 [모니터링](../../infra/monitoring/README.md)입니다. | `ManagementConfigTest`, `ManagementPortEndToEndTest`, `GatewayManagementTest`, `MetricNamesIT`, `DisplayMetricNamesIT`, `BacklogAgeMeterBinderIT`, `promtool test rules` |
 | 폴더와 타입의 배치는 [DTO·폴더 배치표](dto.md)를 따릅니다. | `LayerRuleTest`, `ArchitectureTest`, 세부 배치는 리뷰 |
 | 들어오는 쪽 인터페이스를 두지 않습니다. HTTP·스케줄러·Kafka 진입점은 구체 Service를 호출합니다. application의 인터페이스는 저장소·PG·메시지 발행 등 나가는 경계에만 두고 `application/` 바로 아래에 둡니다(`port` 패키지와 `XxxPort` 이름은 쓰지 않음). 서비스 안 도메인 순환을 끊을 때만 아래 도메인의 `application/`에 인터페이스를 두고 위 도메인의 Handler가 구현합니다(예: `UnpaidAttemptReleaser`를 `AttemptReleaseHandler`가 구현). 도메인 방향은 reconciliation → cancel → payment → ordering → outbox이고 공유 타입은 common에 둡니다(common은 다른 도메인에 의존하지 않음). ordering infra의 `ProductSalesQueryRepository`가 payment 엔티티를 참조하는 것은 방향 밖이지만 검사가 못 봅니다(알려진 한계). | `ArchitectureTest`(도메인 방향, `port` 패키지·`Port` 접미어 금지, Service는 구체 클래스), 나머지는 리뷰 |
 | Service 하나는 유스케이스 하나이고 공개 진입점은 `operator fun invoke` 하나입니다. Service·Handler에 다른 Service를 주입하지 않고 공유 조율은 Handler에 둡니다. | `LayerRuleTest`가 정규식으로 Service 주입과 `invoke` 외의 진입점을 찾습니다. `operator` 여부, `override`·`internal` 진입점, 유스케이스 하나라는 범위는 리뷰 |
 
-`LayerRuleTest`는 읽은 계층이 비어 있거나 해소된 예외가 허용 목록에 남아 있으면 실패하므로 허용 목록은 줄여 갑니다. 컴파일된 클래스의 실제 타입 의존은 `ArchitectureTest`(ArchUnit)가 봅니다.
+계층 방향은 컴파일된 클래스의 실제 타입 의존을 `ArchitectureTest`(ArchUnit)가 봅니다. 알려진 위반은 동결 저장소(`archunit-store`)에 있고 고치면 저장소 줄도 지워야 통과하므로 줄여 갑니다.
 
 ## 트랜잭션과 영속성
 

@@ -170,7 +170,7 @@ java -jar gateway-service.jar   # 업스트림은 spring.cloud.discovery.client.
 | `services/display/core/.../exhibition/application/ReplaceExhibitionService.kt`, `PublishExhibitionService.kt`, `WithdrawExhibitionService.kt` | 지면 행 조건부 UPDATE로 직렬화되는 편집 쓰기 계약(expectedVersion, 노출 축소 때 `min_serve_version` 올림, 트랜잭션 밖 공개 검사) |
 | `services/display/core/.../viewing/application/GetExhibitionService.kt`, `AssembleExhibitionHandler.kt`, `AssemblyLaneHandler.kt` | 머리 판정(fail-closed)·카드 제공 기한·floor, 인스턴스당 전용 스레드 하나의 단일 비행 조립과 실패 쉼 |
 | `services/display/infra/.../viewing/infra/head/LocalCachedExhibitionHeadAdapter.kt`, `.../redis/RedisExhibitionSnapshotStore.kt`, `services/display/infra/src/main/resources/lua/display/save-exhibition.lua` | 지면 머리 로컬 캐시(1.5초 갱신·2.5초 만료), Redis 카드 값과 Lua 게시 |
-| `tests/system/...` | e2e(서비스 jar 프로세스), 경계 규칙(LayerRuleTest), 메시지·소스 계약 시험 |
+| `tests/system/...` | e2e(서비스 jar 프로세스), 경계 규칙(ArchitectureTest·LayerRuleTest·CodeRuleTest), 메시지·소스 계약 시험 |
 | `infra/monitoring/`, `tests/load/` | SLO·알림·대시보드, k6 측정과 결과 |
 
 주문 서비스의 대사·만료·보류 취소·사건 정리 배치는 MySQL `GET_LOCK`으로 한 인스턴스에서 실행합니다. 릴레이는 여러 인스턴스가 임대로 작업을 나눕니다.

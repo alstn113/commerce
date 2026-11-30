@@ -97,29 +97,33 @@ class ArchitectureTest :
                 )
             }
 
-            it("domain은 Spring·JPA·Jackson·Kafka·Redis를 모른다") {
+            it("domain은 Kotlin·Java 표준과 domain만 쓴다") {
                 checkRule(
-                    rule = noClasses()
+                    rule = classes()
                         .that()
                         .resideInAPackage("com.commerce..domain..")
                         .should()
-                        .dependOnClassesThat()
-                        .resideInAnyPackage(*FRAMEWORK_PACKAGES, "org.springframework.."),
+                        .onlyDependOnClassesThat()
+                        .resideInAnyPackage("com.commerce..domain..", *STANDARD_PACKAGES),
                     importedClasses = importedClasses,
                 )
             }
 
-            it("application은 JPA·웹·Jackson·Kafka·Redis를 모른다") {
+            it("application은 domain·application과 Spring stereotype·transaction·dao, SLF4J만 쓴다") {
                 checkRule(
-                    rule = noClasses()
+                    rule = classes()
                         .that()
                         .resideInAPackage("com.commerce..application..")
                         .should()
-                        .dependOnClassesThat()
+                        .onlyDependOnClassesThat()
                         .resideInAnyPackage(
-                            *FRAMEWORK_PACKAGES,
-                            "org.springframework.web..",
-                            "org.springframework.data..",
+                            "com.commerce..domain..",
+                            "com.commerce..application..",
+                            "org.springframework.stereotype..",
+                            "org.springframework.transaction..",
+                            "org.springframework.dao..",
+                            "org.slf4j..",
+                            *STANDARD_PACKAGES,
                         ),
                     importedClasses = importedClasses,
                 )
@@ -436,18 +440,8 @@ private const val APPLICATION_LAYER = "application"
 private const val INFRA_LAYER = "infra"
 private const val PRESENTATION_LAYER = "presentation"
 
-private val FRAMEWORK_PACKAGES =
-    arrayOf(
-        "jakarta.persistence..",
-        "org.hibernate..",
-        "com.querydsl..",
-        "tools.jackson..",
-        "com.fasterxml.jackson..",
-        "org.apache.kafka..",
-        "org.springframework.kafka..",
-        "org.springframework.data.redis..",
-        "io.lettuce..",
-    )
+// 왜: 컴파일러가 Kotlin 표준 라이브러리와 null 표기(org.jetbrains.annotations)를 바이트코드에 직접 남김
+private val STANDARD_PACKAGES = arrayOf("java..", "kotlin..", "org.jetbrains.annotations..")
 
 private fun importProductionClasses(): JavaClasses {
     return ClassFileImporter()
