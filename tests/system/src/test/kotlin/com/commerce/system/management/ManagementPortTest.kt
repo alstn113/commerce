@@ -5,7 +5,7 @@ import com.commerce.coupon.CouponApplication
 import com.commerce.display.DisplayApplication
 import com.commerce.notification.NotificationApplication
 import com.commerce.order.OrderApplication
-import com.commerce.system.support.CatalogContainers
+import com.commerce.support.Containers
 import com.commerce.system.support.CatalogEnv
 import com.commerce.system.support.DisplayContainers
 import com.commerce.system.support.DisplayEnv
@@ -91,7 +91,7 @@ class ManagementPortTest {
             "--catalog.indexing.bootstrap-reindex=false",
             "--catalog.ranking.consumer-group=catalog-ranking-management-${UUID.randomUUID()}",
             "--spring.data.redis.host=${CatalogEnv.rankingRedis.host}",
-            "--spring.data.redis.port=${CatalogEnv.rankingRedis.getMappedPort(CatalogContainers.RANKING_REDIS_PORT)}",
+            "--spring.data.redis.port=${CatalogEnv.rankingRedis.getMappedPort(Containers.VALKEY_PORT)}",
         ).use { context -> assertOnlyPrometheusIsOpen(context, accessToken = null) }
     }
 

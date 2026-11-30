@@ -1,11 +1,17 @@
 package com.commerce.support
 
 import org.testcontainers.containers.GenericContainer
+import org.testcontainers.containers.wait.strategy.Wait
+import org.testcontainers.images.builder.ImageFromDockerfile
 import org.testcontainers.kafka.KafkaContainer
 import org.testcontainers.mysql.MySQLContainer
+import java.time.Duration
 
 object Containers {
     const val VALKEY_PORT = 6379
+    const val OPENSEARCH_PORT = 9200
+    private const val OPENSEARCH_HEAP = "-Xms512m -Xmx512m"
+    private val openSearchStartupTimeout = Duration.ofMinutes(5)
 
     val mysql: MySQLContainer by lazy {
         MySQLContainer(Images.mysql)
@@ -25,5 +31,42 @@ object Containers {
         GenericContainer(Images.valkey)
             .withExposedPorts(VALKEY_PORT)
             .also { container -> container.start() }
+    }
+
+    // 왜: 한국어 형태소 분석(nori)이 필요한 시험이 많아 공식 이미지에 플러그인을 얹은 이미지를 한 번만 빌드해 씀
+    val openSearch: GenericContainer<*> by lazy {
+        val image = ImageFromDockerfile("commerce/opensearch-nori:${Images.versionOf(Images.openSearch)}", false)
+            .withDockerfileFromBuilder { builder ->
+                builder
+                    .from(Images.openSearch)
+                    .run("/usr/share/opensearch/bin/opensearch-plugin install --batch analysis-nori")
+                    .build()
+            }
+        GenericContainer(image)
+            .withEnv("discovery.type", "single-node")
+            .withEnv("DISABLE_SECURITY_PLUGIN", "true")
+            .withEnv("DISABLE_INSTALL_DEMO_CONFIG", "true")
+            .withEnv("OPENSEARCH_JAVA_OPTS", OPENSEARCH_HEAP)
+            .withEnv("cluster.routing.allocation.disk.threshold_enabled", "false")
+            .withExposedPorts(OPENSEARCH_PORT)
+            .waitingFor(
+                Wait
+                    .forHttp("/_cluster/health?wait_for_status=yellow&timeout=60s")
+                    .forPort(OPENSEARCH_PORT)
+                    .forStatusCode(200)
+                    .withStartupTimeout(openSearchStartupTimeout),
+            ).also { container -> container.start() }
+    }
+
+    val openSearchUrl: String
+        get() {
+            return "http://${openSearch.host}:${openSearch.getMappedPort(OPENSEARCH_PORT)}"
+        }
+
+    // 왜: 운영 Redis처럼 메모리 상한과 퇴출 정책을 건 Valkey가 필요한 모듈(랭킹·전시)이 쓰고, 시작은 부른 쪽이 함
+    fun valkeyWithMemoryLimit(maxMemory: String, evictionPolicy: String): GenericContainer<*> {
+        return GenericContainer(Images.valkey)
+            .withExposedPorts(VALKEY_PORT)
+            .withCommand("valkey-server", "--maxmemory", maxMemory, "--maxmemory-policy", evictionPolicy)
     }
 }

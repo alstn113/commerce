@@ -1,5 +1,6 @@
 package com.commerce.system.support
 
+import com.commerce.support.Containers
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 
@@ -20,7 +21,7 @@ class EngineVersionIT {
 
     @Test
     fun `OpenSearch는 images_properties에 고정한 버전으로 뜬다`() {
-        val response = Http { CatalogEnv.opensearchUrl }.get("/")
+        val response = Http { Containers.openSearchUrl }.get("/")
 
         response.status shouldBe 200
         (response.map["version"] as Map<*, *>)["number"] shouldBe Images.versionOf(Images.openSearch)

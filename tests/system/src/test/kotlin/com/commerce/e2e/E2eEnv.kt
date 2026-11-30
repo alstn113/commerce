@@ -5,7 +5,7 @@ import com.commerce.coupon.CouponApplication
 import com.commerce.display.DisplayApplication
 import com.commerce.notification.NotificationApplication
 import com.commerce.order.OrderApplication
-import com.commerce.system.support.CatalogContainers
+import com.commerce.support.Containers
 import com.commerce.system.support.DisplayContainers
 import com.commerce.system.support.FaultyTossPayments
 import com.commerce.system.support.Http
@@ -37,6 +37,7 @@ object E2eEnv {
     private const val STRICT_REPLENISH_RATE = 1
     private const val STRICT_BURST_CAPACITY = 2
     private const val MANAGEMENT_DISABLED = -1
+    private const val CATALOG_RANKING_REDIS_MAX_MEMORY = "256mb"
 
     val mysql: MySQLContainer<*> = MySQLContainer(Images.mysql)
         .withDatabaseName("order_db")
@@ -141,23 +142,20 @@ object E2eEnv {
 
     private val catalogPort: Int = ServerSocket(0).use { socket -> socket.localPort }
 
-    private val catalogOpenSearch: GenericContainer<*> by lazy {
-        CatalogContainers.openSearch().also { container -> container.start() }
-    }
-
     private val catalogRankingRedis: GenericContainer<*> by lazy {
-        CatalogContainers.rankingRedis().also { container -> container.start() }
+        Containers.valkeyWithMemoryLimit(CATALOG_RANKING_REDIS_MAX_MEMORY, "noeviction").also { container ->
+            container.start()
+        }
     }
 
     val catalogContext: ServletWebServerApplicationContext by lazy {
-        val openSearchUrl = CatalogContainers.urlOf(catalogOpenSearch)
-        val rankingRedisPort = catalogRankingRedis.getMappedPort(CatalogContainers.RANKING_REDIS_PORT)
+        val rankingRedisPort = catalogRankingRedis.getMappedPort(Containers.VALKEY_PORT)
         SpringApplicationBuilder(CatalogApplication::class.java)
             .properties("spring.config.name=catalog")
             .profiles(TEST_PROFILE)
             .run(
                 "--server.port=$catalogPort",
-                "--catalog.opensearch.uri=$openSearchUrl",
+                "--catalog.opensearch.uri=${Containers.openSearchUrl}",
                 "--spring.kafka.bootstrap-servers=${kafka.bootstrapServers}",
                 "--catalog.ranking.order.base-url=${orderUrls.first()}",
                 "--catalog.order.base-url=${orderUrls.first()}",

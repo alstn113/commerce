@@ -17,6 +17,12 @@ object Images {
 
     val valkey = imageOf("VALKEY_IMAGE")
 
+    val openSearch = imageOf("OPENSEARCH_IMAGE")
+
+    fun versionOf(image: String): String {
+        return image.substringAfterLast(':').substringBefore('-')
+    }
+
     private fun imageOf(key: String): String {
         return checkNotNull(properties.getProperty(key)) { "tests/images.properties에 $key 가 없습니다" }
     }

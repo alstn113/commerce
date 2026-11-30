@@ -1,6 +1,7 @@
 package com.commerce.system.support
 
 import com.commerce.catalog.CatalogApplication
+import com.commerce.support.Containers
 import org.springframework.boot.builder.SpringApplicationBuilder
 import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext
 import java.util.UUID
@@ -26,6 +27,6 @@ object CatalogApiEnv {
     val url: String by lazy { "http://localhost:${app.webServer!!.port}" }
 
     private fun redisPort(): Int {
-        return CatalogEnv.rankingRedis.getMappedPort(CatalogContainers.RANKING_REDIS_PORT)
+        return CatalogEnv.rankingRedis.getMappedPort(Containers.VALKEY_PORT)
     }
 }

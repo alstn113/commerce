@@ -34,7 +34,7 @@ date: 2026-11-28
 
 ### 확인 방법 (Confirmation)
 
-- 원천: `tests/system/src/test/kotlin/com/commerce/catalog/ranking/application/PopularSnapshotHotKeyIT.kt` (시험 7개)
+- 원천: `services/catalog/app/src/test/kotlin/com/commerce/catalog/ranking/application/PopularSnapshotHotKeyIT.kt` (시험 7개)
 
 order는 스텁이고 Redis는 컨테이너입니다. 시계는 시험용 시계를 앞으로 돌립니다.
 

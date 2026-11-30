@@ -1,5 +1,6 @@
 plugins {
     id("commerce.infra")
+    id("commerce.integrationtest")
 }
 
 dependencies {

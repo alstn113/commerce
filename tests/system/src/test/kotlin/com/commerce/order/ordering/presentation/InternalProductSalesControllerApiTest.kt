@@ -8,6 +8,7 @@ import com.commerce.system.support.HttpResult
 import com.commerce.system.support.TestClock
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
+import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.time.Duration
 import java.time.Instant
 
@@ -68,6 +69,21 @@ class InternalProductSalesControllerApiTest : AbstractApiTest() {
         quantities.sum() shouldBe 7
         second.status shouldBe 200
         second.map["nextCursor"] shouldBe null
+    }
+
+    @Test
+    fun `내부 응답은 계약 fixture와 같은 필드를 가진다`() {
+        val productId = product(1_000)
+        payOrder(1, productId to 1)
+        payOrder(2, productId to 2)
+        val from = TestClock.instant()
+        val to = from.plusSeconds(1)
+
+        val middlePage = internalApi.get(salesPath(from = from, to = to, extra = "&pageOrders=1"))
+        val lastPage = internalApi.get(salesPath(from = from, to = to, extra = "&pageOrders=3"))
+
+        shapeOf(middlePage.body) shouldBe shapeOf(fixture("sales-response"))
+        shapeOf(lastPage.body) shouldBe shapeOf(fixture("sales-last-response"))
     }
 
     @Test
@@ -134,6 +150,23 @@ class InternalProductSalesControllerApiTest : AbstractApiTest() {
             "/internal/v1/product-sales/top?from=2026-11-26T03:00:00Z&to=2026-11-26T04:00:00Z",
         ).status shouldBe
             400
+    }
+
+    private fun shapeOf(body: Any?): Map<String, Any> {
+        val response = body as Map<*, *>
+        val firstItem = (response["items"] as List<*>).first() as Map<*, *>
+        return mapOf(
+            "fields" to response.keys,
+            "itemFields" to firstItem.keys,
+            "hasNextCursor" to (response["nextCursor"] != null),
+        )
+    }
+
+    private fun fixture(name: String): Any? {
+        val text = checkNotNull(
+            javaClass.getResource("/contracts/order-internal-product-sales/v1/$name.json"),
+        ).readText()
+        return jacksonObjectMapper().readValue(text, Any::class.java)
     }
 
     private fun payOrder(userId: Long, vararg lines: Pair<Long, Int>) {

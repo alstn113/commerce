@@ -23,7 +23,6 @@ class ApplyOrderEventServiceIT : AbstractIntegrationTest() {
     @BeforeEach
     fun prepareRanking() {
         RankingEnv.app
-        RankingEnv.orderStub.reset()
         RankingEnv.flushRedis()
     }
 
