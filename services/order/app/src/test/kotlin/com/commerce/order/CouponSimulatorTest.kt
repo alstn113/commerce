@@ -10,6 +10,9 @@ import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.Arguments
+import org.junit.jupiter.params.provider.MethodSource
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.node.ObjectNode
 import tools.jackson.module.kotlin.jacksonObjectMapper
@@ -99,42 +102,19 @@ class CouponSimulatorTest {
         CouponSimulator.couponStatus(FIXTURE_USER_COUPON_ID) shouldBe "ISSUED"
     }
 
-    @Test
-    fun `확정 결과는 CONFIRM-CONFIRMED fixture와 같은 JSON이다`() {
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("sharedScenarios")
+    fun `실제 쿠폰 시험과 같은 시나리오 파일을 시뮬레이터도 같은 결과 fixture로 답한다`(name: String, steps: JsonNode) {
         reserveFixtureCoupon()
 
-        resultOf("CONFIRM.json") shouldBe fixture("coupon-usage-results/v1/CONFIRM-CONFIRMED.json")
-    }
+        steps.forEach { step ->
+            val command = commandFixture("${step["command"].asString()}.json")
+            step["discountAmount"]?.let { amount ->
+                (command.get("data") as ObjectNode).put("discountAmount", amount.asLong())
+            }
 
-    @Test
-    fun `예약과 다른 할인액의 확정 결과는 CONFIRM-AMOUNT_MISMATCH fixture와 같은 JSON이다`() {
-        reserveFixtureCoupon()
-        val command = commandFixture("CONFIRM.json")
-        (command.get("data") as ObjectNode).put("discountAmount", 2_999)
-
-        resultOf(command) shouldBe fixture("coupon-usage-results/v1/CONFIRM-AMOUNT_MISMATCH.json")
-    }
-
-    @Test
-    fun `해제 결과는 RELEASE-RELEASED fixture와 같은 JSON이다`() {
-        reserveFixtureCoupon()
-
-        resultOf("RELEASE.json") shouldBe fixture("coupon-usage-results/v1/RELEASE-RELEASED.json")
-    }
-
-    @Test
-    fun `확정된 사용 건의 복원 결과는 RESTORE-RESTORED fixture와 같은 JSON이다`() {
-        reserveFixtureCoupon()
-        resultOf("CONFIRM.json")
-
-        resultOf("RESTORE.json") shouldBe fixture("coupon-usage-results/v1/RESTORE-RESTORED.json")
-    }
-
-    @Test
-    fun `확정보다 먼저 온 복원 결과는 RESTORE-CONFIRM_PENDING fixture와 같은 JSON이다`() {
-        reserveFixtureCoupon()
-
-        resultOf("RESTORE.json") shouldBe fixture("coupon-usage-results/v1/RESTORE-CONFIRM_PENDING.json")
+            resultOf(command) shouldBe fixture("coupon-usage-results/v1/${step["result"].asString()}.json")
+        }
     }
 
     @Test
@@ -179,6 +159,14 @@ class CouponSimulatorTest {
     }
 
     companion object {
+        @JvmStatic
+        fun sharedScenarios(): List<Arguments> {
+            val scenarios = jacksonObjectMapper().readTree(
+                Contracts.fixture("coupon-usage-scenarios/v1/scenarios.json"),
+            )
+            return scenarios.values().map { scenario -> Arguments.of(scenario["name"].asString(), scenario["steps"]) }
+        }
+
         private const val REQUEST_FIXTURE = "coupon-internal-usages/v1/reserve-request.json"
         private const val RESPONSE_FIXTURE = "coupon-internal-usages/v1/reserve-response.json"
         private const val FIXTURE_USER_COUPON_ID = 9L

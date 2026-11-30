@@ -1,0 +1,28 @@
+[
+  {
+    "name": "확정",
+    "steps": [
+      {"command": "CONFIRM", "result": "CONFIRM-CONFIRMED"}
+    ]
+  },
+  {
+    "name": "해제",
+    "steps": [
+      {"command": "RELEASE", "result": "RELEASE-RELEASED"}
+    ]
+  },
+  {
+    "name": "예약과 다른 할인액의 확정은 거절",
+    "steps": [
+      {"command": "CONFIRM", "discountAmount": 2999, "result": "CONFIRM-AMOUNT_MISMATCH"}
+    ]
+  },
+  {
+    "name": "확정보다 먼저 온 복원은 다시 시도하라고 답하고 확정 뒤에는 복원",
+    "steps": [
+      {"command": "RESTORE", "result": "RESTORE-CONFIRM_PENDING"},
+      {"command": "CONFIRM", "result": "CONFIRM-CONFIRMED"},
+      {"command": "RESTORE", "result": "RESTORE-RESTORED"}
+    ]
+  }
+]

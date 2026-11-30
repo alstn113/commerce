@@ -297,6 +297,26 @@ class UsageCommandListenerIT : CouponIntegrationTest() {
         usageStatus(reserved.usageId) shouldBe "RESERVED"
     }
 
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("sharedScenarios")
+    fun `order 시험의 시뮬레이터가 쓰는 시나리오 파일을 실제 쿠폰도 같은 결과 fixture로 답한다`(name: String, steps: JsonNode) {
+        val orderId = nextOrderId()
+        val reserved = reserve(orderId)
+        topicReader(RESULTS_TOPIC).use { results ->
+            steps.forEachIndexed { index, step ->
+                val command = step["discountAmount"]
+                    ?.let { amount -> confirmOf(orderId, reserved, amount.asLong()) }
+                    ?: commandOf(step["command"].asString(), orderId, reserved)
+
+                send(orderId, command)
+                val published = results.valuesOf(orderId.toString(), count = index + 1)
+
+                objectMapper.readTree(published.last()) shouldBe
+                    expectedResult(step["result"].asString(), orderId, reserved)
+            }
+        }
+    }
+
     @Test
     fun `쿠폰 DB가 잠깐 안 되면 결과 없이 재시도하고 복구되면 처리해 발행한다`() {
         val orderId = nextOrderId()
@@ -449,6 +469,14 @@ class UsageCommandListenerIT : CouponIntegrationTest() {
 
         private fun nextOrderId(): Long {
             return orderIds.incrementAndGet()
+        }
+
+        @JvmStatic
+        fun sharedScenarios(): List<Arguments> {
+            val scenarios = jacksonObjectMapper().readTree(
+                Contracts.fixture("coupon-usage-scenarios/v1/scenarios.json"),
+            )
+            return scenarios.values().map { scenario -> Arguments.of(scenario["name"].asString(), scenario["steps"]) }
         }
 
         @JvmStatic
