@@ -5,7 +5,7 @@ date: 2026-11-28
 
 # 0004. 인기 순위 키 하나가 만료될 때 갱신이 한꺼번에 몰리지 않게 한다
 
-> **결론:** 갱신을 요청이 하지 않게 합니다. 스냅샷은 worker의 5초 스케줄러 한 곳만 만들고 api는 읽기만 하므로, 키가 낡은 순간 요청이 얼마나 몰려도 order 호출은 0번입니다(시험: 동시 200개). 낡은 값은 `hardTtl`(60초)까지 주고 그 뒤는 503입니다. 처음(2026-11-28)에는 요청이 갱신을 맡는 「논리 만료 + 단일 비행 + 분산 락」(선택지 C)으로 막았지만(같은 규모 동시 200개에서 갱신 1번), 5초 스케줄러가 같은 일을 이미 하고 있어 2026-11-30에 C를 걷고 D로 바꿨습니다.
+> **결론:** 갱신을 요청이 하지 않게 합니다. 스냅샷은 worker의 5초 스케줄러만 만들되(worker가 여럿이어도 짧은 임대로 주기당 한 곳) api는 읽기만 하므로, 키가 낡은 순간 요청이 얼마나 몰려도 order 호출은 0번입니다(시험: 동시 200개). 낡은 값은 `hardTtl`(60초)까지 주고 그 뒤는 503입니다. 처음(2026-11-28)에는 요청이 갱신을 맡는 「논리 만료 + 단일 비행 + 분산 락」(선택지 C)으로 막았지만(같은 규모 동시 200개에서 갱신 1번), 5초 스케줄러가 같은 일을 이미 하고 있어 2026-11-30에 C를 걷고 D로 바꿨습니다.
 
 ## 배경과 문제 (Context and Problem Statement)
 
@@ -29,7 +29,7 @@ date: 2026-11-28
 | 스케줄러 갱신 | worker의 `RefreshPopularSnapshotScheduler`만 스냅샷을 만들어 저장. 요청은 갱신을 부르지 않음 | 5초 |
 | 논리 만료 | `softTtl`이 지나면 「낡음」(`stale=true`)이지만 값은 계속 줌. `hardTtl`을 넘기거나 없으면 DB로 대신 읽지 않고 503 | soft 10초, hard 60초 |
 | 로컬 캐시 | 서버마다 스냅샷을 짧게 들고 있어 Redis 읽기를 줄임 | 2초 |
-| 겹침 허용(락 없음) | worker가 둘 이상 같은 시각에 돌아도 저장은 Lua 한 번에 키를 통째로 바꾸고 더 새 `builtAt`이 이미 있으면 거절(`NEWER_EXISTS`)해 결과가 같음. 낭비는 order 상품 조회가 worker 수만큼 더 나가는 것뿐 | |
+| 갱신 임대 | 스케줄러 갱신에만 ShedLock 임대(랭킹 Valkey, 키 `job-lock:catalog:catalog-job:popular-snapshot`)를 둬 worker가 몇 대여도 주기당 한 곳만 24개 버킷 `ZUNIONSTORE`와 order 상품 조회를 함. 요청 경로에는 락이 없음. 임대가 만료·유실돼 겹쳐도 저장은 Lua 한 번에 키를 통째로 바꾸고 더 새 `builtAt`이 이미 있으면 거절(`NEWER_EXISTS`)해 결과가 같음(마지막 방어선) | `snapshot-lock-min` 4초(주기보다 조금 짧게), `lockAtMostFor` 10초 |
 
 - **이유:** 핫 키가 만료될 때 몰리는 것은 「읽는 쪽이 갱신을 맡기 때문」이라, 갱신을 읽는 쪽에서 빼면 몇 번 일어날지를 따질 필요가 없어집니다. 실무에서도 인기 TOP N은 한 곳이 미리 계산해 두고 API는 읽기만 하는 모양이 일반적입니다 `[판단]`(링크 없음).
 - **C를 폐기한 이유:** 5초 스케줄러가 이미 `softTtl`(10초) 안에 스냅샷을 다시 쓰므로, 요청 시점 갱신이 더한 일은 「worker가 죽었을 때 api가 대신 살려 주는」 것뿐이었습니다. 그 대가가 핸들러 하나, 분산 락(갱신용), 시간 설정 둘(`refresh-lock-ttl`, `refresh-attempt-gap`), 시험 여러 개였습니다. worker가 멈추면 `ranking-fresh` SLO(스냅샷 나이 30초 이하인 분, `infra/monitoring/README.md`)와 `hardTtl` 503이 이미 신호를 줍니다.
@@ -38,7 +38,7 @@ date: 2026-11-28
 
 - 좋음: 읽기 경로에 order 호출·락·백그라운드 스레드가 없습니다. 갱신 코드는 스케줄러가 부르는 서비스 하나(`RefreshPopularSnapshotService`)입니다.
 - 나쁨: api가 worker를 대신하지 않습니다. worker 없이 api만 뜬 구성에서는 스냅샷이 만들어지지 않아 503이고, worker가 멈추면 마지막 스냅샷을 최대 `hardTtl`(60초)까지 낡은 채로 주다가 503이 됩니다. 이 구간은 `ranking-fresh`가 나쁜 분으로 셉니다.
-- 같은 갱신이 worker 둘에서 겹치면 order 조회가 한 번씩 더 나갑니다. 배포 기준 worker는 한 대입니다(`docs/architecture/05-deployment-aws.md`).
+- 갱신 임대 때문에 worker 수와 무관하게 갱신 비용(Valkey 합집합·order 조회)이 주기당 한 번입니다. 대가는 임대 키 하나와 임대를 쥔 worker가 죽으면 최대 `lockAtMostFor`(10초) 동안 갱신이 비는 것인데 `softTtl` 10초·`hardTtl` 60초 안입니다 `[계산]`. 랭킹 Valkey가 끊기면 임대를 못 얻어 갱신이 멈추지만 갱신도 같은 Valkey에 쓰므로 새 실패 모드는 아닙니다(스케줄러가 오류를 로그로 남김).
 
 ### 확인 방법 (Confirmation)
 
@@ -49,6 +49,7 @@ order는 스텁이고 Redis는 컨테이너입니다. 시계는 시험용 시계
 | 논리 만료 뒤 동시 요청 200개: 모두 낡은 값(`stale=true`)을 받고 order 호출 0번 | `PopularSnapshotHotKeyIT`: `스냅샷이 논리 만료된 뒤 동시 요청 200개가 몰려도 요청은 order를 부르지 않고 낡은 값을 받는다` |
 | 서빙 상한을 넘으면 동시 요청 200개 모두 거절되고 order 호출 0번, 정기 갱신(서비스 호출)이 되살림 | `PopularSnapshotHotKeyIT`: `서빙 상한을 넘으면 요청이 몰려도 …` |
 | worker 둘이 겹쳐 갱신해도 스냅샷이 온전하고, 옛 시각의 갱신이 더 새 스냅샷을 못 덮음(`NEWER_EXISTS`) | `PopularSnapshotHotKeyIT`: `worker가 겹쳐 갱신해도 …` |
+| worker 둘(앱 둘)이 정기 갱신을 동시에 돌려도 임대 시간 안에는 `ZUNIONSTORE`가 한 번 이하(임대를 0초로 바꾸면 이 시험이 실패함을 확인) | `RankingSchedulerIT`: `worker 둘이 정기 갱신을 동시에 돌려도 …` |
 | 로컬 캐시: Redis `HGETALL` 횟수 ≤ 경과 시간 ÷ 로컬 TTL + 2 (시험에서는 로컬 TTL 100ms) | `PopularSnapshotHotKeyIT`: `로컬 캐시는 요청이 몰려도 …` |
 | Redis가 끊겨도 서빙 상한까지 마지막 정상 값을 주고 그 뒤는 거절 | `PopularSnapshotRedisOutageIT` |
 | 낡음·서빙 상한·없음 판정(갱신 호출 없음), 갱신 결과 분기 | `GetPopularProductsServiceTest`, `RefreshPopularSnapshotServiceTest` |
@@ -83,16 +84,16 @@ order는 스텁이고 Redis는 컨테이너입니다. 시계는 시험용 시계
 
 - 갱신 대상이 order 스텁이라 실제 order와 네트워크 지연은 없습니다.
 - worker 시계가 서로 어긋나면 시계가 늦은 worker의 저장이 그 차이만큼 `NEWER_EXISTS`로 거절됩니다. 값은 온전하고 갱신 간격만 거칠어집니다 `[판단]`.
-- worker가 한 대뿐이라 그 한 대가 멈추면 갱신이 멈춥니다. 자동으로 대신 살려 주는 곳이 없고 `ranking-fresh`와 `hardTtl` 503이 알립니다. worker를 둘로 늘릴 때 겹침은 위 시험이 지킵니다.
+- 모든 worker가 멈추면 갱신이 멈춥니다. api가 대신 살려 주지 않고 `ranking-fresh`와 `hardTtl` 503이 알립니다. 임대를 쥔 worker 하나가 죽으면 다른 worker가 임대 만료(최대 10초) 뒤 이어받습니다.
 - 읽기 지연(p99)과 Redis 읽기 횟수의 k6 결과는 싣지 않았습니다. 재는 스크립트(`tests/load/popular/popular.js`, `tests/load/popular/popular-snapshot.sh`)만 저장소에 있고 결과 파일은 없습니다.
 - 키 하나를 읽는 Redis 자체의 처리 한계(`HGETALL` 한 번에 스냅샷 전체)는 시험하지 않았습니다.
-- 2026-11-30 변경: 요청 시점 갱신(C)과 갱신용 분산 락을 걷었습니다. 재구축용 락(`RedisRankingLock`, `REBUILD`)은 그대로입니다.
+- 2026-11-30 변경: 요청 시점 갱신(C)과 그 분산 락을 걷었습니다. 같은 날 worker를 상시 둘 이상 두는 배포를 전제로, 스케줄러 갱신에만 ShedLock 임대를 다시 두었습니다(요청 경로는 그대로 락 없음). 재구축용 락(`RedisRankingLock`, `REBUILD`)은 그대로입니다. 재구축 Lua(`begin`·`publish`)가 락 키의 토큰을 직접 검사하는 펜싱이라 토큰을 밖으로 내주지 않는 ShedLock으로 바꿀 수 없습니다.
 
 코드 위치:
 
 | 역할 | 위치 |
 |---|---|
 | 읽기와 낡음 판정 | `services/catalog/core/src/main/kotlin/com/commerce/catalog/ranking/application/GetPopularProductsService.kt` |
-| 스케줄러 갱신(락 없음) | `services/catalog/core/src/main/kotlin/com/commerce/catalog/ranking/application/RefreshPopularSnapshotService.kt`, `services/catalog/app/src/main/kotlin/com/commerce/catalog/ranking/presentation/scheduler/RefreshPopularSnapshotScheduler.kt` |
+| 스케줄러 갱신과 임대 | `services/catalog/core/src/main/kotlin/com/commerce/catalog/ranking/application/RefreshPopularSnapshotService.kt`, `services/catalog/app/src/main/kotlin/com/commerce/catalog/ranking/presentation/scheduler/RefreshPopularSnapshotScheduler.kt`(`@SchedulerLock`), `services/catalog/infra/src/main/kotlin/com/commerce/catalog/ranking/infra/redis/config/SnapshotLockConfig.kt`(Redis 공급자) |
 | 더 새 스냅샷만 남기는 저장 | `services/catalog/infra/src/main/kotlin/com/commerce/catalog/ranking/infra/redis/RedisPopularSnapshotRepository.kt`, `services/catalog/infra/src/main/resources/lua/catalog/ranking/save-snapshot.lua` |
 | 로컬 캐시 | `services/catalog/infra/src/main/kotlin/com/commerce/catalog/ranking/infra/cache/LocalCachedPopularSnapshotAdapter.kt` |

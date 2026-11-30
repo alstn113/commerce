@@ -4,8 +4,11 @@ import com.commerce.catalog.CatalogApplication
 import com.commerce.catalog.CatalogIntegrationTest
 import com.commerce.catalog.ranking.infra.redis.RankingKeys
 import com.commerce.support.Containers
+import com.commerce.support.consistently
+import com.commerce.support.valkeyCli
 import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.longs.shouldBeGreaterThan
+import io.kotest.matchers.longs.shouldBeLessThanOrEqual
 import org.junit.jupiter.api.Test
 import org.springframework.boot.builder.SpringApplicationBuilder
 import org.springframework.context.ConfigurableApplicationContext
@@ -40,12 +43,31 @@ class RankingSchedulerIT : CatalogIntegrationTest() {
         }
     }
 
+    @Test
+    fun `worker 둘이 정기 갱신을 동시에 돌려도 임대 시간 안에는 한 worker만 집계한다`() {
+        orderStub.product(101)
+        markReady()
+        val currentBucket = rankingPolicy.window.bucketOf(Instant.now())
+        stringRedisTemplate.opsForZSet().add(RankingKeys.bucket(currentBucket), RankingKeys.member(101), 5.0)
+
+        startScheduledCatalog(snapshotLockMin = LEASE).use {
+            startScheduledCatalog(snapshotLockMin = LEASE).use {
+                eventually { redisCommandCalls("zunionstore") shouldBeGreaterThan 0L }
+                rankingRedis.valkeyCli("CONFIG", "RESETSTAT")
+
+                consistently(durationMillis = OBSERVATION_MILLIS) {
+                    redisCommandCalls("zunionstore") shouldBeLessThanOrEqual 1L
+                }
+            }
+        }
+    }
+
     private fun builtAtMillis(): Long {
         val builtAt = stringRedisTemplate.opsForHash<String, String>().get(RankingKeys.SNAPSHOT, "builtAt")
         return builtAt?.toLong() ?: 0L
     }
 
-    private fun startScheduledCatalog(): ConfigurableApplicationContext {
+    private fun startScheduledCatalog(snapshotLockMin: String = "0s"): ConfigurableApplicationContext {
         val redisPort = rankingRedis.getMappedPort(Containers.VALKEY_PORT)
         return SpringApplicationBuilder(CatalogApplication::class.java)
             .profiles("test")
@@ -62,6 +84,7 @@ class RankingSchedulerIT : CatalogIntegrationTest() {
                 "--catalog.ranking.order.base-url=${orderStub.url}",
                 "--catalog.ranking.order.read-timeout=${GATE_TIMEOUT_SECONDS}s",
                 "--catalog.ranking.snapshot-interval=100ms",
+                "--catalog.ranking.snapshot-lock-min=$snapshotLockMin",
                 "--catalog.ranking.rebuild-check-interval=100ms",
                 "--catalog.ranking.rebuild-interval=1s",
             )
@@ -69,5 +92,7 @@ class RankingSchedulerIT : CatalogIntegrationTest() {
 
     companion object {
         private const val GATE_TIMEOUT_SECONDS = 30L
+        private const val LEASE = "8s"
+        private const val OBSERVATION_MILLIS = 3_000L
     }
 }

@@ -23,7 +23,7 @@ class RefreshPopularSnapshotService(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    // 왜: 락이 없다. worker가 겹쳐 돌아도 저장은 Lua 한 번에 통째로 바꾸고 더 새 스냅샷을 옛 것이 덮지 않아 결과가 같다
+    // 왜: 스케줄러의 임대(ShedLock)가 막지 못한 겹침(임대 만료·직접 호출)에도 저장은 Lua 한 번에 통째로 바뀌고 더 새 스냅샷을 옛 것이 덮지 않는다
     operator fun invoke(): RefreshPopularSnapshotResult {
         try {
             return build()

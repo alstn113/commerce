@@ -10,5 +10,6 @@ dependencies {
     implementation(libs.spring.boot.starter.restclient)
     implementation(libs.opensearch.java)
     implementation(libs.caffeine)
+    implementation(libs.shedlock.provider.redis.spring)
     implementation(libs.micrometer.core)
 }

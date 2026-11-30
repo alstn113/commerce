@@ -76,6 +76,7 @@ catalog:
     candidates: 200
     snapshot-size: 100
     snapshot-interval: 5s
+    snapshot-lock-min: 4s   # 스냅샷 갱신 임대: worker가 몇 대여도 이 시간 안에는 한 번만 집계(주기보다 조금 짧게)
     soft-ttl: 10s
     hard-ttl: 60s
     rebuild-interval: 1h

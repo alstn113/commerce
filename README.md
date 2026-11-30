@@ -165,7 +165,7 @@ java -jar gateway-service.jar   # 업스트림은 gateway.upstream.<서비스>(�
 | `services/catalog/core/.../search/application/SearchProductsService.kt` | 색인 후보 → order 재확인(`verified`) → 응답, 가용성 오류에서만 DB 폴백, DB 커서는 검색이 안 될 때만 수락 |
 | `services/catalog/core/.../indexing/application/IndexProductEventsService.kt`, `ReindexProductsHandler.kt` | 사건 색인(상품별 최신 버전만)과 전체 재색인(소비 정지 → 새 인덱스 → 별칭 교체) |
 | `services/catalog/core/.../ranking/application/ApplyOrderEventService.kt`, `services/catalog/infra/src/main/resources/lua/catalog/ranking/apply.lua` | 결제·취소 사건을 시간 버킷에 멱등 반영(Lua) |
-| `services/catalog/core/.../ranking/application/RefreshPopularSnapshotService.kt`, `GetPopularProductsService.kt` | 인기 스냅샷의 스케줄러 전용 갱신(락 없음, 더 새 스냅샷만 남김)·논리 만료·서빙 상한 |
+| `services/catalog/core/.../ranking/application/RefreshPopularSnapshotService.kt`, `GetPopularProductsService.kt` | 인기 스냅샷의 스케줄러 전용 갱신(ShedLock 임대로 주기당 한 worker, 더 새 스냅샷만 남김)·논리 만료·서빙 상한 |
 | `services/catalog/core/.../ranking/application/RebuildRankingService.kt` | order 판매 집계로 새 세대를 채우고 한 번에 교체하는 재구축 |
 | `services/display/core/.../exhibition/application/ReplaceExhibitionService.kt`, `PublishExhibitionService.kt`, `WithdrawExhibitionService.kt` | 지면 행 조건부 UPDATE로 직렬화되는 편집 쓰기 계약(expectedVersion, 노출 축소 때 `min_serve_version` 올림, 트랜잭션 밖 공개 검사) |
 | `services/display/core/.../viewing/application/GetExhibitionService.kt`, `AssembleExhibitionHandler.kt`, `AssemblyLaneHandler.kt` | 머리 판정(fail-closed)·카드 제공 기한·floor, 인스턴스당 전용 스레드 하나의 단일 비행 조립과 실패 쉼 |
