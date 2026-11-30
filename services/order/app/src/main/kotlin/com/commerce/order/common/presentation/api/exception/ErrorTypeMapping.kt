@@ -5,6 +5,11 @@ import com.commerce.order.cancel.application.exception.CancelNeedsReviewExceptio
 import com.commerce.order.cancel.application.exception.NothingToCancelException
 import com.commerce.order.cancel.application.exception.OrderNotCancelableException
 import com.commerce.order.cart.application.exception.CartLimitExceededException
+import com.commerce.order.checkout.application.exception.CheckoutAlreadyOrderedException
+import com.commerce.order.checkout.application.exception.CheckoutCouponUnavailableException
+import com.commerce.order.checkout.application.exception.CheckoutExpiredException
+import com.commerce.order.checkout.application.exception.CheckoutNotFoundException
+import com.commerce.order.checkout.application.exception.CouponNotApplicableException
 import com.commerce.order.common.application.exception.BaseException
 import com.commerce.order.ordering.application.exception.CartEmptyException
 import com.commerce.order.ordering.application.exception.InvalidOrderListQueryException
@@ -37,6 +42,11 @@ fun errorTypeOf(exception: BaseException): ErrorType {
         is CartEmptyException -> return ErrorType.CART_EMPTY
         is SelectedItemNotInCartException -> return ErrorType.SELECTED_ITEM_NOT_IN_CART
         is OutOfStockException -> return ErrorType.OUT_OF_STOCK
+        is CheckoutNotFoundException -> return ErrorType.CHECKOUT_NOT_FOUND
+        is CheckoutExpiredException -> return ErrorType.CHECKOUT_EXPIRED
+        is CheckoutAlreadyOrderedException -> return ErrorType.CHECKOUT_ALREADY_ORDERED
+        is CouponNotApplicableException -> return ErrorType.COUPON_NOT_APPLICABLE
+        is CheckoutCouponUnavailableException -> return ErrorType.COUPON_UNAVAILABLE
         is OrderNotFoundException -> return ErrorType.ORDER_NOT_FOUND
         is OrderNotPayableException -> return ErrorType.ORDER_NOT_PAYABLE
         is OrderExpiredException -> return ErrorType.ORDER_EXPIRED

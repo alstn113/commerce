@@ -30,6 +30,7 @@ class SchedulerLockAnnotationTest {
                 "order-job:reconcile-settlements",
                 "order-job:purge",
                 "order-job:purge-coupon-commands",
+                "order-job:purge-checkouts",
                 "order-job:purge-product-events",
             )
             locks.forEach { lock ->

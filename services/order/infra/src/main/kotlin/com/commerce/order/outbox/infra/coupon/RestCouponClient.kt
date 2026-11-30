@@ -1,5 +1,6 @@
 package com.commerce.order.outbox.infra.coupon
 
+import com.commerce.order.outbox.infra.coupon.dto.CouponDiscountsResponse
 import com.commerce.order.outbox.infra.coupon.dto.CouponUsageResponse
 import org.slf4j.LoggerFactory
 import org.springframework.http.ResponseEntity
@@ -12,19 +13,8 @@ import java.time.Duration
 
 class RestCouponClient(baseUrl: String, internalServiceToken: String) : CouponClient {
     private val log = LoggerFactory.getLogger(javaClass)
-    private val restClient = RestClient
-        .builder()
-        .baseUrl(baseUrl)
-        .defaultHeader(INTERNAL_SERVICE_TOKEN_HEADER, internalServiceToken)
-        .requestFactory(
-            JdkClientHttpRequestFactory(
-                HttpClient
-                    .newBuilder()
-                    .version(HttpClient.Version.HTTP_1_1)
-                    .connectTimeout(CONNECT_TIMEOUT)
-                    .build(),
-            ).apply { setReadTimeout(READ_TIMEOUT) },
-        ).build()
+    private val restClient = restClientOf(baseUrl, internalServiceToken, READ_TIMEOUT)
+    private val discountsRestClient = restClientOf(baseUrl, internalServiceToken, DISCOUNTS_READ_TIMEOUT)
 
     override fun post(path: String, body: Any): ResponseEntity<CouponUsageResponse> {
         try {
@@ -40,6 +30,39 @@ class RestCouponClient(baseUrl: String, internalServiceToken: String) : CouponCl
             return checkNotNull(response)
         } catch (exception: ResourceAccessException) {
             throw CouponUnavailableException(exception)
+        }
+    }
+
+    override fun getDiscounts(path: String): ResponseEntity<CouponDiscountsResponse> {
+        try {
+            val response = discountsRestClient
+                .get()
+                .uri(path)
+                .exchange { _, clientResponse ->
+                    ResponseEntity
+                        .status(clientResponse.statusCode)
+                        .body(readDiscounts(path, clientResponse))
+                }
+            return checkNotNull(response)
+        } catch (exception: ResourceAccessException) {
+            throw CouponUnavailableException(exception)
+        }
+    }
+
+    private fun readDiscounts(
+        path: String,
+        clientResponse: RestClient.RequestHeadersSpec.ConvertibleClientHttpResponse,
+    ): CouponDiscountsResponse {
+        try {
+            return clientResponse.bodyTo(CouponDiscountsResponse::class.java) ?: CouponDiscountsResponse()
+        } catch (exception: RestClientException) {
+            log.warn(
+                "coupon {} {} body unreadable: {}",
+                path,
+                clientResponse.statusCode,
+                exception.javaClass.simpleName,
+            )
+            return CouponDiscountsResponse()
         }
     }
 
@@ -64,5 +87,22 @@ class RestCouponClient(baseUrl: String, internalServiceToken: String) : CouponCl
         const val INTERNAL_SERVICE_TOKEN_HEADER = "X-Internal-Service-Token"
         val CONNECT_TIMEOUT: Duration = Duration.ofSeconds(1)
         val READ_TIMEOUT: Duration = Duration.ofSeconds(3)
+        val DISCOUNTS_READ_TIMEOUT: Duration = Duration.ofSeconds(1)
+
+        private fun restClientOf(baseUrl: String, internalServiceToken: String, readTimeout: Duration): RestClient {
+            return RestClient
+                .builder()
+                .baseUrl(baseUrl)
+                .defaultHeader(INTERNAL_SERVICE_TOKEN_HEADER, internalServiceToken)
+                .requestFactory(
+                    JdkClientHttpRequestFactory(
+                        HttpClient
+                            .newBuilder()
+                            .version(HttpClient.Version.HTTP_1_1)
+                            .connectTimeout(CONNECT_TIMEOUT)
+                            .build(),
+                    ).apply { setReadTimeout(readTimeout) },
+                ).build()
+        }
     }
 }

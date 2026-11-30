@@ -1,16 +1,21 @@
 package com.commerce.order.outbox.infra
 
+import com.commerce.order.outbox.domain.ApplicableCoupon
+import com.commerce.order.outbox.domain.DiscountCalculation
 import com.commerce.order.outbox.domain.ReserveResult
 import com.commerce.order.outbox.infra.coupon.CouponAdapter
 import com.commerce.order.outbox.infra.coupon.CouponClient
 import com.commerce.order.outbox.infra.coupon.CouponUnavailableException
+import com.commerce.order.outbox.infra.coupon.dto.CouponDiscountsResponse
 import com.commerce.order.outbox.infra.coupon.dto.CouponUsageResponse
+import io.github.resilience4j.circuitbreaker.CircuitBreaker
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
 import org.springframework.http.ResponseEntity
+import java.time.Instant
 
 class CouponAdapterTest :
     DescribeSpec({
@@ -44,6 +49,66 @@ class CouponAdapterTest :
                 reserve() shouldBe ReserveResult.Unknown
                 every { couponClient.post(any(), any()) } throws CouponUnavailableException()
                 reserve() shouldBe ReserveResult.Unknown
+            }
+        }
+
+        describe("calculate") {
+            val expiresAt = Instant.parse("2026-12-26T03:00:00Z")
+            val body = CouponDiscountsResponse(
+                coupons = listOf(
+                    CouponDiscountsResponse.Coupon(
+                        userCouponId = 9,
+                        name = "3천원 할인",
+                        discountType = "FIXED",
+                        discountValue = 3_000,
+                        minOrderAmount = 10_000,
+                        expiresAt = expiresAt,
+                        discountAmount = 3_000,
+                    ),
+                ),
+            )
+
+            it("200은 계산된 쿠폰 목록이고 사용자와 금액을 질의로 보낸다") {
+                every {
+                    couponClient.getDiscounts("/internal/v1/coupons/discounts?userId=7&orderAmount=20000")
+                } returns ResponseEntity.ok(body)
+
+                httpCouponAdapter.calculate(userId = 7, orderAmount = 20_000) shouldBe
+                    DiscountCalculation.Calculated(
+                        listOf(
+                            ApplicableCoupon(
+                                userCouponId = 9,
+                                name = "3천원 할인",
+                                discountType = "FIXED",
+                                discountValue = 3_000,
+                                maxDiscount = null,
+                                minOrderAmount = 10_000,
+                                expiresAt = expiresAt,
+                                discountAmount = 3_000,
+                            ),
+                        ),
+                    )
+            }
+
+            it("4xx·5xx·응답 없음은 모두 계산할 수 없음으로 본다") {
+                every { couponClient.getDiscounts(any()) } returns
+                    ResponseEntity.status(400).body(CouponDiscountsResponse())
+                httpCouponAdapter.calculate(userId = 7, orderAmount = 20_000) shouldBe DiscountCalculation.Unavailable
+                every { couponClient.getDiscounts(any()) } returns
+                    ResponseEntity.status(503).body(CouponDiscountsResponse())
+                httpCouponAdapter.calculate(userId = 7, orderAmount = 20_000) shouldBe DiscountCalculation.Unavailable
+                every { couponClient.getDiscounts(any()) } throws CouponUnavailableException()
+                httpCouponAdapter.calculate(userId = 7, orderAmount = 20_000) shouldBe DiscountCalculation.Unavailable
+            }
+
+            it("서킷이 열려 있으면 보내지 않고 계산할 수 없음으로 본다") {
+                val registry = CircuitBreakerRegistry.ofDefaults()
+                registry.circuitBreaker(CouponAdapter.CIRCUIT_BREAKER).transitionToOpenState()
+                val openAdapter = CouponAdapter(couponClient = couponClient, circuitBreakerRegistry = registry)
+                every { couponClient.getDiscounts(any()) } returns ResponseEntity.ok(body)
+
+                openAdapter.calculate(userId = 7, orderAmount = 20_000) shouldBe DiscountCalculation.Unavailable
+                registry.circuitBreaker(CouponAdapter.CIRCUIT_BREAKER).state shouldBe CircuitBreaker.State.OPEN
             }
         }
     })

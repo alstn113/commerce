@@ -524,7 +524,7 @@ private val SERVICES_WITH_COMMON = listOf("order", "coupon", "catalog", "display
 
 private val ROLE_SERVICES = listOf("order", "coupon", "catalog")
 
-private val ORDER_DOMAIN_DIRECTION = listOf("reconciliation", "cancel", "payment", "ordering", "outbox")
+private val ORDER_DOMAIN_DIRECTION = listOf("reconciliation", "cancel", "checkout", "payment", "ordering", "outbox")
 
 private val POLLING_HELPERS = emptyMap<String, Set<String>>()
 

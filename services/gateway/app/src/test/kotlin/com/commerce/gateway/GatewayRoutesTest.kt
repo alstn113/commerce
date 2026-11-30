@@ -54,6 +54,7 @@ class GatewayRoutesTest :
 
             it("내부·개발·운영 경로와 전체를 받는 경로는 라우팅하지 않는다") {
                 paths shouldContain "/api/v1/orders/**"
+                paths shouldContain "/api/v1/checkouts/**"
                 paths.none { path ->
                     path == "/**" || listOf("/internal", "/dev", "/actuator").any { prefix -> path.startsWith(prefix) }
                 } shouldBe true

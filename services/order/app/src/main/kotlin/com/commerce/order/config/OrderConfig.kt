@@ -1,5 +1,6 @@
 package com.commerce.order.config
 
+import com.commerce.order.checkout.application.CheckoutPolicy
 import com.commerce.order.common.application.PaymentPolicy
 import com.commerce.order.ordering.application.OrderListPolicy
 import com.commerce.order.ordering.application.ProductSalesPolicy
@@ -27,6 +28,11 @@ class OrderConfig {
     @ConditionalOnMissingBean
     fun clock(): Clock {
         return Clock.systemUTC()
+    }
+
+    @Bean
+    fun checkoutPolicy(commerceProperties: CommerceProperties): CheckoutPolicy {
+        return CheckoutPolicy(ttl = commerceProperties.checkoutTtl)
     }
 
     @Bean

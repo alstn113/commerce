@@ -1,5 +1,7 @@
 package com.commerce.order
 
+import com.commerce.order.outbox.domain.ApplicableCoupon
+import com.commerce.order.outbox.domain.DiscountCalculation
 import com.commerce.order.outbox.domain.ReserveResult
 import com.commerce.order.outbox.infra.coupon.CouponAdapter
 import com.commerce.order.outbox.infra.coupon.RestCouponClient
@@ -16,6 +18,7 @@ import org.junit.jupiter.params.provider.MethodSource
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.node.ObjectNode
 import tools.jackson.module.kotlin.jacksonObjectMapper
+import java.time.Instant
 
 class CouponSimulatorTest {
     private val objectMapper = jacksonObjectMapper()
@@ -94,6 +97,41 @@ class CouponSimulatorTest {
         )
 
         reserved shouldBe ReserveResult.Reserved(usageId = FIXTURE_USAGE_ID, discountAmount = 3_000)
+    }
+
+    @Test
+    fun `order의 쿠폰 어댑터는 시뮬레이터의 할인 계산 응답에서 fixture의 쿠폰과 할인액을 읽는다`() {
+        val request = fixture("coupon-internal-discounts/v1/calculate-request.json")
+        val userId = request["userId"].asLong()
+        CouponSimulator.issue(
+            templateId = CouponSimulator.template(name = "10% 할인", type = "RATE", value = 10, maxDiscount = 5_000),
+            userId = userId,
+        )
+        CouponSimulator.issue(templateId = CouponSimulator.template(name = "3천원 할인"), userId = userId)
+        val adapter = CouponAdapter(
+            couponClient = RestCouponClient(
+                baseUrl = CouponSimulator.url,
+                internalServiceToken = InternalService.TOKEN,
+            ),
+            circuitBreakerRegistry = CircuitBreakerRegistry.ofDefaults(),
+        )
+
+        val calculated = adapter.calculate(userId = userId, orderAmount = request["orderAmount"].asLong())
+
+        calculated shouldBe DiscountCalculation.Calculated(
+            fixture("coupon-internal-discounts/v1/calculate-response.json")["coupons"].values().map { coupon ->
+                ApplicableCoupon(
+                    userCouponId = coupon["userCouponId"].asLong(),
+                    name = coupon["name"].asString(),
+                    discountType = coupon["discountType"].asString(),
+                    discountValue = coupon["discountValue"].asLong(),
+                    maxDiscount = coupon["maxDiscount"].let { node -> if (node.isNull) null else node.asLong() },
+                    minOrderAmount = coupon["minOrderAmount"].asLong(),
+                    expiresAt = Instant.parse(coupon["expiresAt"].asString()),
+                    discountAmount = coupon["discountAmount"].asLong(),
+                )
+            },
+        )
     }
 
     @Test

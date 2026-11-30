@@ -1,0 +1,96 @@
+package com.commerce.order.checkout.presentation.api
+
+import com.commerce.order.checkout.application.CreateCheckoutService
+import com.commerce.order.checkout.application.GetCheckoutService
+import com.commerce.order.checkout.application.SelectCheckoutCouponService
+import com.commerce.order.checkout.application.dto.CheckoutQuery
+import com.commerce.order.checkout.presentation.api.dto.CheckoutResponse
+import com.commerce.order.checkout.presentation.api.dto.CreateCheckoutRequest
+import com.commerce.order.checkout.presentation.api.dto.SelectCheckoutCouponRequest
+import com.commerce.order.common.presentation.api.CurrentUserId
+import com.commerce.order.config.ApiOnly
+import com.commerce.order.config.OpenApiConfig
+import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.responses.ApiResponse
+import io.swagger.v3.oas.annotations.security.SecurityRequirement
+import jakarta.validation.Valid
+import org.springframework.http.HttpStatus
+import org.springframework.http.ResponseEntity
+import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.PutMapping
+import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RestController
+
+@RestController
+@SecurityRequirement(name = OpenApiConfig.USER_JWT)
+@ApiOnly
+class CheckoutController(
+    private val createCheckoutService: CreateCheckoutService,
+    private val selectCheckoutCouponService: SelectCheckoutCouponService,
+    private val getCheckoutService: GetCheckoutService,
+) {
+    @Operation(
+        summary = "주문서 만들기",
+        description = "장바구니에서 고른 SKU(skuIds의 중복은 하나로 셈)의 품목·단가·수량을 주문서에 얼려 둡니다. " +
+            "재고와 쿠폰은 잡지 않고, 쓸 수 있는 쿠폰과 쿠폰별 할인 금액을 함께 돌려줍니다. " +
+            "쿠폰 서비스를 쓸 수 없으면 couponsAvailable이 false이고 쿠폰 없이 금액을 냅니다.",
+    )
+    @ApiResponse(
+        responseCode = "400",
+        description = "고른 줄이 없거나(CART_EMPTY) 장바구니에 없는 SKU가 섞였습니다(SELECTED_ITEM_NOT_IN_CART).",
+    )
+    @ApiResponse(
+        responseCode = "409",
+        description = "판매 중이 아닌 줄이 있거나(SKU_UNAVAILABLE) 줄·수량 한도를 넘습니다(CART_LIMIT_EXCEEDED).",
+    )
+    @PostMapping("/api/v1/checkouts")
+    fun create(
+        @CurrentUserId userId: Long,
+        @RequestBody request: CreateCheckoutRequest,
+    ): ResponseEntity<CheckoutResponse> {
+        val command = request.toCommand(userId)
+        val result = createCheckoutService(command)
+        val response = CheckoutResponse.from(result)
+        return ResponseEntity
+            .status(HttpStatus.CREATED)
+            .body(response)
+    }
+
+    @Operation(
+        summary = "주문서의 쿠폰 고르기",
+        description = "userCouponId가 null이면 쿠폰을 뺍니다. 쿠폰을 잡지는 않고 할인 금액만 다시 계산해 주문서에 저장합니다.",
+    )
+    @ApiResponse(responseCode = "409", description = "이미 주문했거나(CHECKOUT_ALREADY_ORDERED) 만료됐습니다(CHECKOUT_EXPIRED).")
+    @ApiResponse(responseCode = "422", description = "이 주문서에 쓸 수 없는 쿠폰입니다(COUPON_NOT_APPLICABLE).")
+    @ApiResponse(responseCode = "503", description = "쿠폰 서비스를 쓸 수 없습니다(COUPON_UNAVAILABLE).")
+    @PutMapping("/api/v1/checkouts/{checkoutId}/coupon")
+    fun selectCoupon(
+        @CurrentUserId userId: Long,
+        @PathVariable checkoutId: Long,
+        @RequestBody @Valid request: SelectCheckoutCouponRequest,
+    ): CheckoutResponse {
+        val command = request.toCommand(
+            userId = userId,
+            checkoutId = checkoutId,
+        )
+        val result = selectCheckoutCouponService(command)
+        return CheckoutResponse.from(result)
+    }
+
+    @Operation(
+        summary = "주문서 조회",
+        description = "얼려 둔 값과 지금의 가격·판매 상태를 비교해 priceChanged·purchasable로 알려 줍니다. " +
+            "status는 OPEN·ORDERED·EXPIRED이고 ORDERED면 orderId가 있습니다.",
+    )
+    @GetMapping("/api/v1/checkouts/{checkoutId}")
+    fun checkout(@CurrentUserId userId: Long, @PathVariable checkoutId: Long): CheckoutResponse {
+        val query = CheckoutQuery(
+            userId = userId,
+            checkoutId = checkoutId,
+        )
+        val result = getCheckoutService(query)
+        return CheckoutResponse.from(result)
+    }
+}

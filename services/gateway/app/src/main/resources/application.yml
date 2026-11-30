@@ -43,7 +43,7 @@ spring:
             - id: order
               uri: ${gateway.upstream.order}
               predicates:
-                - Path=/api/v1/orders/**,/api/v1/cart/**
+                - Path=/api/v1/orders/**,/api/v1/checkouts/**,/api/v1/cart/**
             - id: order-product-webhook
               uri: ${gateway.upstream.order}
               predicates:

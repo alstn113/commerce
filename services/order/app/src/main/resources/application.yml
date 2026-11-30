@@ -53,6 +53,7 @@ spring:
 commerce:
   coupon-base-url: http://localhost:8081
   pay-limit: 15m          # 결제 제한 시간
+  checkout-ttl: 30m       # 주문서(checkout) 유효 시간
   reconcile-after: 1m     # PAYING/UNKNOWN 시도를 이만큼 지나면 PG에 대조
   manual-review-after: 30m
   # 역할은 프로필로 고름: 없으면 전부 | api(HTTP만) | worker(스케줄러·Kafka 소비자만). 예: --spring.profiles.active=worker

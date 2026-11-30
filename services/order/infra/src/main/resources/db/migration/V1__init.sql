@@ -46,6 +46,36 @@ CREATE TABLE cart_items (
     CONSTRAINT chk_cart_items_quantity CHECK (quantity >= 0)
 );
 
+CREATE TABLE checkouts (
+    id              BIGINT AUTO_INCREMENT PRIMARY KEY,
+    user_id         BIGINT      NOT NULL,
+    status          VARCHAR(10) NOT NULL,
+    total_amount    BIGINT      NOT NULL,
+    discount_amount BIGINT      NOT NULL DEFAULT 0,
+    user_coupon_id  BIGINT      NULL,
+    order_id        BIGINT      NULL,
+    expires_at      DATETIME(6) NOT NULL,
+    created_at      DATETIME(6) NOT NULL,
+    CONSTRAINT chk_checkouts_amounts CHECK (
+        total_amount > 0 AND discount_amount >= 0 AND discount_amount < total_amount
+    ),
+    CONSTRAINT chk_checkouts_coupon CHECK (user_coupon_id IS NOT NULL OR discount_amount = 0),
+    KEY idx_checkouts_expires_at (expires_at)
+);
+
+CREATE TABLE checkout_items (
+    id             BIGINT AUTO_INCREMENT PRIMARY KEY,
+    checkout_id    BIGINT       NOT NULL,
+    sku_id         BIGINT       NOT NULL,
+    product_name   VARCHAR(100) NOT NULL,
+    option_summary VARCHAR(128) NOT NULL DEFAULT '',
+    unit_price     BIGINT       NOT NULL,
+    quantity       INT          NOT NULL,
+    CONSTRAINT chk_checkout_items_quantity CHECK (quantity > 0),
+    CONSTRAINT chk_checkout_items_unit_price CHECK (unit_price > 0),
+    UNIQUE KEY uk_checkout_items_checkout_id_sku_id (checkout_id, sku_id)
+);
+
 CREATE TABLE orders (
     id                  BIGINT AUTO_INCREMENT PRIMARY KEY,
     user_id             BIGINT      NOT NULL,

@@ -15,4 +15,9 @@ data class CartLine(
         get() {
             return unavailableReason == null
         }
+
+    val onSale: Boolean
+        get() {
+            return unavailableReason == null || unavailableReason == CartUnavailableReason.OUT_OF_STOCK
+        }
 }
