@@ -43,7 +43,7 @@ object E2eEnv {
     init {
         startE2eContainers(displayRedis = displayRedis, rankingRedis = catalogRankingRedis)
         createDatabases()
-        createOrderEventsTopic()
+        createEventTopics()
     }
 
     private val orderPorts = List(ORDER_SERVER_COUNT) { freePort() }
@@ -255,11 +255,16 @@ object E2eEnv {
         }
     }
 
-    private fun createOrderEventsTopic() {
+    // 왜: 소비자가 먼저 뜨면 브로커가 파티션 1개로 자동 생성하고 소비자는 늘어난 파티션을 5분 뒤에야 알아, 운영처럼 토픽을 미리 만듦
+    private fun createEventTopics() {
         AdminClient.create(mapOf<String, Any>("bootstrap.servers" to kafka.bootstrapServers)).use { admin ->
             admin
-                .createTopics(listOf(NewTopic("order-events", ORDER_EVENT_PARTITIONS, 1)))
-                .all()
+                .createTopics(
+                    listOf(
+                        NewTopic("order-events", ORDER_EVENT_PARTITIONS, 1),
+                        NewTopic("product-events", ORDER_EVENT_PARTITIONS, 1),
+                    ),
+                ).all()
                 .get()
         }
     }
