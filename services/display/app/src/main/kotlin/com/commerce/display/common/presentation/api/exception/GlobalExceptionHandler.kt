@@ -24,7 +24,9 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
     fun handleBaseException(exception: BaseException): ResponseEntity<ErrorResponse> {
         val errorType = errorTypeOf(exception)
         val exceptionName = exception.javaClass.simpleName
-        if (errorType.status.is5xxServerError) {
+        if (errorType.status == HttpStatus.INTERNAL_SERVER_ERROR) {
+            log.error("{} -> {}", exceptionName, errorType.code, exception)
+        } else if (errorType.status.is5xxServerError) {
             log.warn("{} -> {}", exceptionName, errorType.code, exception)
         } else {
             log.info("{} -> {}", exceptionName, errorType.code)

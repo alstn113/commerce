@@ -6,6 +6,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import com.commerce.display.exhibition.presentation.api.dto.CreateExhibitionRequest
 import com.commerce.display.viewing.application.exception.ExhibitionUnavailableException
+import com.commerce.display.viewing.application.exception.SnapshotTooLargeException
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldHaveSize
@@ -78,7 +79,7 @@ class GlobalExceptionHandlerTest :
             return response.status to response.contentAsString
         }
 
-        fun errorEventsWhile(block: () -> Unit): List<ILoggingEvent> {
+        fun eventsWhile(level: Level, block: () -> Unit): List<ILoggingEvent> {
             val logger = LoggerFactory.getLogger(GlobalExceptionHandler::class.java) as Logger
             val appender = ListAppender<ILoggingEvent>().also { listAppender ->
                 listAppender.start()
@@ -86,7 +87,7 @@ class GlobalExceptionHandlerTest :
             }
             try {
                 block()
-                return appender.list.filter { event -> event.level == Level.ERROR }
+                return appender.list.filter { event -> event.level == level }
             } finally {
                 logger.detachAppender(appender)
             }
@@ -127,34 +128,33 @@ class GlobalExceptionHandlerTest :
             }
         }
 
-        describe("503 로그") {
-            it("작업명과 공개 오류 코드만 한 줄로 남기고 메시지는 싣지 않으며 스택은 함께 남긴다") {
-                val logger = LoggerFactory.getLogger(GlobalExceptionHandler::class.java) as Logger
-                val appender = ListAppender<ILoggingEvent>().also { listAppender ->
-                    listAppender.start()
-                    logger.addAppender(listAppender)
-                }
-                try {
-                    val response = GlobalExceptionHandler().handleBaseException(
+        describe("BaseException 로그") {
+            it("503으로 매핑한 업무 실패는 작업명과 공개 오류 코드만 한 줄로 WARN에 스택과 함께 남긴다") {
+                val events = eventsWhile(Level.WARN) {
+                    GlobalExceptionHandler().handleBaseException(
                         ExhibitionUnavailableException("db password is secret", IllegalStateException("jdbc detail")),
                     )
-
-                    response.statusCode.value() shouldBe 503
-                    val events = appender.list.filter { event -> event.level == Level.WARN }
-                    events shouldHaveSize 1
-                    val event = events.single()
-                    event.formattedMessage shouldBe "ExhibitionUnavailableException -> EXHIBITION_UNAVAILABLE"
-                    event.throwableProxy.className shouldBe ExhibitionUnavailableException::class.java.name
-                } finally {
-                    logger.detachAppender(appender)
                 }
+
+                events shouldHaveSize 1
+                events.single().formattedMessage shouldBe "ExhibitionUnavailableException -> EXHIBITION_UNAVAILABLE"
+                events.single().throwableProxy.className shouldBe ExhibitionUnavailableException::class.java.name
+            }
+            it("500으로 매핑한 업무 실패는 ERROR로 스택과 함께 한 번 남긴다") {
+                val events = eventsWhile(Level.ERROR) {
+                    GlobalExceptionHandler().handleBaseException(SnapshotTooLargeException(7L, 2_000_000))
+                }
+
+                events shouldHaveSize 1
+                events.single().formattedMessage shouldBe "SnapshotTooLargeException -> INTERNAL_SERVER_ERROR"
+                events.single().throwableProxy.className shouldBe SnapshotTooLargeException::class.java.name
             }
         }
 
         describe("예기치 않은 예외") {
             it("500과 INTERNAL_SERVER_ERROR만 주고 원문 메시지는 싣지 않으며 ERROR 로그를 스택과 함께 한 번 남긴다") {
                 var result: Pair<Int, String>? = null
-                val events = errorEventsWhile { result = responseOf(get("/probe/boom")) }
+                val events = eventsWhile(Level.ERROR) { result = responseOf(get("/probe/boom")) }
 
                 result shouldBe (500 to """{"code":"INTERNAL_SERVER_ERROR"}""")
                 events shouldHaveSize 1
@@ -162,7 +162,7 @@ class GlobalExceptionHandlerTest :
                 events.single().formattedMessage shouldNotContain "secret-host"
             }
             it("클라이언트가 연결을 끊은 오류는 ERROR로 남기지 않는다") {
-                errorEventsWhile { responseOf(get("/probe/disconnect")) }.shouldBeEmpty()
+                eventsWhile(Level.ERROR) { responseOf(get("/probe/disconnect")) }.shouldBeEmpty()
             }
         }
     })

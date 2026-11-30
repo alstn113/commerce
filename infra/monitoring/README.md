@@ -135,7 +135,7 @@ process_start_time_seconds
 
 - 요청형 SLO는 서비스가 처리한 지정 HTTP 요청만 셉니다. gateway가 만든 429·업스트림 오류, 보안 필터에서 끝나는 401(`uri=UNKNOWN`)은 들어가지 않습니다.
 - 갱신 쿼리가 업무 DB 풀을 같이 씁니다. 풀이 막히면 신선도형도 같이 나빠집니다.
-- `ErrorLogs`는 거칠어서 이름만으로 조치할 수 없습니다. 라이브러리 ERROR와 매핑 누락 500도 같이 세므로 서비스 로그의 ERROR 원문을 읽고 판단합니다. 한 주에 조치 없이 닫은 ticket이 3번 넘으면 알림을 빼고 패널로만 둡니다.
+- `ErrorLogs`는 거칠어서 이름만으로 조치할 수 없습니다. 라이브러리 ERROR와 500으로 매핑한 업무 실패(`BaseException`)도 같이 세므로 서비스 로그의 ERROR 원문을 읽고 판단합니다. 한 주에 조치 없이 닫은 ticket이 3번 넘으면 알림을 빼고 패널로만 둡니다.
 - 대사 불일치 로그에는 이제 불일치 종류와 시도 ID만 남깁니다. 다만 `reconciliation_items`의 스냅샷 열에는 PG 결제 객체 문자열이 그대로 저장돼 있어 결제 키를 DB 접근 권한으로만 보호합니다.
 - 관리 포트 환경변수: `MANAGEMENT_SERVER_PORT`가 있는 셸에서 gateway에 다른 양수 포트를 인수로 줬을 때 환경변수 포트가 열린 일이 있었지만, Boot의 일반 우선순위(실행 인수가 환경변수보다 위)와 달라 원인을 확정하지 못했습니다. e2e는 양수 관리 포트 시험에서만 이 변수를 지웁니다. 서비스를 띄우는 셸에서 변수를 지우는 것이 대처입니다.
 - 서비스 4개만 띄우는 부하 시험(`tests/load/checkout/run.sh up`)에서도 Prometheus는 여섯 대상을 긁으므로 catalog·gateway의 `TargetDown`(3분 뒤)과 catalog 미기동으로 나빠지는 `ranking-fresh`가 울립니다. 이 시험 중에는 두 알림을 소음으로 보거나, 띄운 네 대상만 넣은 `prometheus.yml`로 Prometheus를 따로 띄웁니다.

@@ -18,7 +18,7 @@
 
 | 규칙 | 검사 방법 |
 |---|---|
-| 작업명, 공개 오류 코드, 추적 가능한 ID를 남깁니다. 서비스 공통 형식은 `BaseException`이 `예외 이름 -> 공개 코드` 한 줄이고 4xx는 INFO, 500으로 매핑한 것을 포함한 5xx는 WARN(스택 포함)입니다. DB 일시 장애 503은 WARN(스택 없음), 예기치 않은 예외·Spring MVC의 5xx는 ERROR로 스택과 함께 한 번 남깁니다. | `GlobalExceptionHandlerTest`(500의 ERROR 로그 한 건), 리뷰 |
+| 작업명, 공개 오류 코드, 추적 가능한 ID를 남깁니다. 서비스 공통 형식은 `BaseException`이 `예외 이름 -> 공개 코드` 한 줄이고 4xx는 INFO(스택 없음), 500으로 매핑한 것은 예기치 않은 오류라 ERROR(스택 포함, `ErrorLogs` 알림 대상), 그 밖의 5xx(503·504 등 예상한 저하)는 WARN(스택 포함)입니다. DB 일시 장애 503은 WARN(스택 없음), 예기치 않은 예외·Spring MVC의 5xx는 ERROR로 스택과 함께 한 번 남깁니다. | `GlobalExceptionHandlerTest`(500의 ERROR 로그 한 건, `BaseException`의 500 ERROR·503 WARN 로그), 리뷰 |
 | 원문 요청·응답, 인증값, 개인정보, 이를 포함할 수 있는 외부 예외 메시지는 로그에서 제외합니다. 오류 분류, 외부 상태 코드 등 허용된 값만 기록합니다. | 리뷰 |
 
 ## 알려진 한계

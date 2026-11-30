@@ -84,7 +84,7 @@ class GlobalExceptionHandlerTest :
             return response.status to response.contentAsString
         }
 
-        fun errorEventsWhile(block: () -> Unit): List<ILoggingEvent> {
+        fun eventsWhile(level: Level, block: () -> Unit): List<ILoggingEvent> {
             val logger = LoggerFactory.getLogger(GlobalExceptionHandler::class.java) as Logger
             val appender = ListAppender<ILoggingEvent>().also { listAppender ->
                 listAppender.start()
@@ -92,7 +92,7 @@ class GlobalExceptionHandlerTest :
             }
             try {
                 block()
-                return appender.list.filter { event -> event.level == Level.ERROR }
+                return appender.list.filter { event -> event.level == level }
             } finally {
                 logger.detachAppender(appender)
             }
@@ -132,7 +132,7 @@ class GlobalExceptionHandlerTest :
         describe("예기치 않은 예외") {
             it("500과 INTERNAL_SERVER_ERROR만 주고 원문 메시지는 싣지 않으며 ERROR 로그를 스택과 함께 한 번 남긴다") {
                 var result: Pair<Int, String>? = null
-                val events = errorEventsWhile { result = responseOf(get("/probe/boom")) }
+                val events = eventsWhile(Level.ERROR) { result = responseOf(get("/probe/boom")) }
 
                 result shouldBe (500 to """{"code":"INTERNAL_SERVER_ERROR"}""")
                 events shouldHaveSize 1
@@ -140,7 +140,7 @@ class GlobalExceptionHandlerTest :
                 events.single().formattedMessage shouldNotContain "secret-host"
             }
             it("클라이언트가 연결을 끊은 오류는 ERROR로 남기지 않는다") {
-                errorEventsWhile { responseOf(get("/probe/disconnect")) }.shouldBeEmpty()
+                eventsWhile(Level.ERROR) { responseOf(get("/probe/disconnect")) }.shouldBeEmpty()
             }
             it("DB가 일시적으로 안 되면 503과 SERVICE_UNAVAILABLE을 준다") {
                 responseOf(get("/probe/db-down")) shouldBe (503 to """{"code":"SERVICE_UNAVAILABLE"}""")
