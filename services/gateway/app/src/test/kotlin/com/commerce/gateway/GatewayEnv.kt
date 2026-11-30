@@ -69,7 +69,7 @@ object GatewayEnv {
 
     fun gatewayArguments(): Array<String> {
         return SERVICES
-            .map { service -> "--spring.cloud.discovery.client.simple.instances.$service[0].uri=${upstream.url}" }
+            .map { service -> "--gateway.upstream.$service=${upstream.url}" }
             .toTypedArray()
     }
 

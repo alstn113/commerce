@@ -13,7 +13,6 @@ dependencyManagement {
 
 dependencies {
     implementation(catalog.library("spring-cloud-starter-gateway-server-webflux"))
-    implementation(catalog.library("spring-cloud-starter-loadbalancer"))
     implementation(catalog.library("spring-boot-starter-data-redis-reactive"))
     implementation(catalog.library("spring-boot-starter-actuator"))
     runtimeOnly(catalog.library("micrometer-registry-prometheus"))

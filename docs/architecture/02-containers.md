@@ -75,7 +75,7 @@ flowchart LR
 
 | 서비스 | 동기로 부르는 곳 | 동기로 받는 곳 |
 |---|---|---|
-| gateway | 서비스 6개(`lb://`) | 클라이언트 |
+| gateway | 서비스 6개(`gateway.upstream.<서비스>` 주소 하나씩) | 클라이언트 |
 | user | – | 클라이언트, 다른 서비스의 JWKS 조회 |
 | order | coupon `POST /internal/v1/coupons/{id}/reserve`(3초 기한, [서킷](README.md#2-용어--이-문서들에-자주-나오는-말) `coupon`), 결제 PG(서킷 `tosspayments`) | 클라이언트, PG [웹훅](README.md#2-용어--이-문서들에-자주-나오는-말), catalog·display의 `/internal/**`(서비스 토큰) |
 | coupon | – | 클라이언트, order의 `/internal/**`(서비스 토큰) |
