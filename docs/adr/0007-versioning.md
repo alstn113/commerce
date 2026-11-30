@@ -77,7 +77,7 @@ date: 2026-11-30
 
 ### 확인 방법 (Confirmation)
 
-- 경로: `services/gateway/app/src/test/kotlin/com/commerce/gateway/GatewayRoutesTest.kt`, 각 서비스 `app`의 `OpenApiSnapshotIT.kt`(스냅샷의 경로·보안 스키마, 예: `services/order/app/src/test/kotlin/com/commerce/order/OpenApiSnapshotIT.kt`), `services/gateway/app/src/test/kotlin/com/commerce/gateway/GatewayApiTest.kt`(`/internal` 404와 경로 우회 400)
+- 경로: `services/gateway/app/src/test/kotlin/com/commerce/gateway/GatewayRoutesTest.kt`, `docs/contracts/openapi/<서비스>.yaml`(경로·보안 스키마의 원본), `services/gateway/app/src/test/kotlin/com/commerce/gateway/GatewayApiTest.kt`(`/internal` 404와 경로 우회 400)
 - 메시지: `tests/system/src/test/kotlin/com/commerce/system/contract/MessageSchemaContractTest.kt`(fixture가 `schemaVersion` `const: 1`을 통과), 소비자 시험 `OrderEventMessageTest`·`OrderSaleMessageTest`·`ProductEventMessageTest`·`UsageCommandListenerTest`·`UsageResultMessageTest`(없거나 2면 거절), 통합 시험 `UsageCommandListenerIT`·`CouponReplyListenerIT`·`RankingConsumerIT`·`ProductIndexingIT`(DLT로 감)
 - 캐시 키: `RedisExhibitionSnapshotIT`, `RankingSchedulerIT`, `display`·`catalog` 모듈의 `ExhibitionRedisKeys`·`RankingKeys` 사용 시험
 
