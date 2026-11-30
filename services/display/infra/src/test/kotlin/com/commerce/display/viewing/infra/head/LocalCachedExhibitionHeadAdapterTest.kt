@@ -8,6 +8,7 @@ import com.commerce.display.viewing.domain.ExhibitionHead
 import com.commerce.display.viewing.infra.head.config.ExhibitionHeadProperties
 import com.commerce.display.viewing.infra.persistence.repository.ExhibitionHeadQueryRepository
 import com.commerce.display.viewing.infra.persistence.repository.HeadReadResult
+import io.github.resilience4j.bulkhead.BulkheadRegistry
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
@@ -57,6 +58,7 @@ class LocalCachedExhibitionHeadAdapterTest :
                 viewingStatistics = ViewingStatistics(monotonicClock),
                 exhibitionHeadProperties = properties,
                 headReadMeterBinder = HeadReadMeterBinder(),
+                bulkheadRegistry = BulkheadRegistry.ofDefaults(),
             )
         }
 

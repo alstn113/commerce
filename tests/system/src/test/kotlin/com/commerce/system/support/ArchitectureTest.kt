@@ -153,7 +153,7 @@ class ArchitectureTest :
                 )
             }
 
-            it("application은 domain·application과 Spring stereotype·transaction·dao, SLF4J만 쓴다") {
+            it("application은 domain·application과 Spring stereotype·transaction·dao, Resilience4j Bulkhead, SLF4J만 쓴다") {
                 checkRule(
                     rule = classes()
                         .that()
@@ -166,6 +166,7 @@ class ArchitectureTest :
                             "org.springframework.stereotype..",
                             "org.springframework.transaction..",
                             "org.springframework.dao..",
+                            "io.github.resilience4j.bulkhead..",
                             "org.slf4j..",
                             *STANDARD_PACKAGES,
                         ),

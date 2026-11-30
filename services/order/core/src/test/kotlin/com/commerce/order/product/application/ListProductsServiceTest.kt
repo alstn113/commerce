@@ -2,6 +2,7 @@ package com.commerce.order.product.application
 
 import com.commerce.order.product.application.dto.ListProductsQuery
 import com.commerce.order.product.application.exception.ProductReadBusyException
+import io.github.resilience4j.bulkhead.BulkheadRegistry
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
@@ -36,6 +37,7 @@ class ListProductsServiceTest :
                 val productReadLimitHandler = ProductReadLimitHandler(
                     productReadPolicy = productReadPolicy,
                     transactionManager = mockk<PlatformTransactionManager>(relaxed = true),
+                    bulkheadRegistry = BulkheadRegistry.ofDefaults(),
                 )
                 val service = ListProductsService(
                     productRepository = productRepository,

@@ -4,6 +4,7 @@ import com.commerce.order.ordering.application.dto.ProductSalesPageResult
 import com.commerce.order.ordering.application.dto.ProductSalesQuery
 import com.commerce.order.ordering.application.exception.InvalidProductSalesQueryException
 import com.commerce.order.ordering.domain.ProductSalesCursor
+import io.github.resilience4j.bulkhead.BulkheadRegistry
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
@@ -47,7 +48,7 @@ class ListProductSalesServiceTest :
                     emptyPage
                 val listProductSalesService = ListProductSalesService(
                     productSalesRepository = productSalesRepository,
-                    productSalesLimitHandler = ProductSalesLimitHandler(policy),
+                    productSalesLimitHandler = ProductSalesLimitHandler(policy, BulkheadRegistry.ofDefaults()),
                     productSalesPolicy = policy,
                 )
 
@@ -58,7 +59,7 @@ class ListProductSalesServiceTest :
                 val productSalesRepository = mockk<ProductSalesRepository>()
                 val listProductSalesService = ListProductSalesService(
                     productSalesRepository = productSalesRepository,
-                    productSalesLimitHandler = ProductSalesLimitHandler(policy),
+                    productSalesLimitHandler = ProductSalesLimitHandler(policy, BulkheadRegistry.ofDefaults()),
                     productSalesPolicy = policy,
                 )
                 val invalidQueries = listOf(
@@ -87,7 +88,7 @@ class ListProductSalesServiceTest :
                 } returns emptyPage
                 val listProductSalesService = ListProductSalesService(
                     productSalesRepository = productSalesRepository,
-                    productSalesLimitHandler = ProductSalesLimitHandler(policy),
+                    productSalesLimitHandler = ProductSalesLimitHandler(policy, BulkheadRegistry.ofDefaults()),
                     productSalesPolicy = policy,
                 )
 

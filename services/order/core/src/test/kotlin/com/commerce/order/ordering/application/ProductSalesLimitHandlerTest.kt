@@ -2,6 +2,7 @@ package com.commerce.order.ordering.application
 
 import com.commerce.order.ordering.application.exception.ProductSalesBusyException
 import com.commerce.order.ordering.application.exception.ProductSalesTimeoutException
+import io.github.resilience4j.bulkhead.BulkheadRegistry
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
@@ -13,7 +14,11 @@ import java.util.concurrent.TimeUnit
 
 class ProductSalesLimitHandlerTest :
     DescribeSpec({
-        fun handlerOf(pageConcurrency: Int, topConcurrency: Int): ProductSalesLimitHandler {
+        fun handlerOf(
+            pageConcurrency: Int,
+            topConcurrency: Int,
+            bulkheadRegistry: BulkheadRegistry = BulkheadRegistry.ofDefaults(),
+        ): ProductSalesLimitHandler {
             return ProductSalesLimitHandler(
                 ProductSalesPolicy(
                     maxWindow = Duration.ofHours(24),
@@ -24,6 +29,7 @@ class ProductSalesLimitHandlerTest :
                     topConcurrency = topConcurrency,
                     queryTimeout = Duration.ofSeconds(10),
                 ),
+                bulkheadRegistry,
             )
         }
 
@@ -80,6 +86,15 @@ class ProductSalesLimitHandlerTest :
                 }
 
                 handler.runTop { 5 } shouldBe 5
+            }
+
+            it("몫마다 이름 붙은 격벽에 정책의 상한을 걸어 포화를 지표로 볼 수 있게 한다") {
+                val bulkheadRegistry = BulkheadRegistry.ofDefaults()
+                handlerOf(pageConcurrency = 2, topConcurrency = 3, bulkheadRegistry = bulkheadRegistry)
+
+                bulkheadRegistry.allBulkheads.associate { bulkhead ->
+                    bulkhead.name to bulkhead.bulkheadConfig.maxConcurrentCalls
+                } shouldBe mapOf("product-sales-page" to 2, "product-sales-top" to 3)
             }
 
             it("집계가 다른 예외로 실패해도 자리를 돌려준다") {

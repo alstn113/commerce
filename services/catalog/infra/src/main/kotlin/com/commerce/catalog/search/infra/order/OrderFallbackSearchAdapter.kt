@@ -8,12 +8,14 @@ import com.commerce.catalog.search.application.ProductFallbackSearcher
 import com.commerce.catalog.search.domain.FallbackPage
 import com.commerce.catalog.search.domain.ProductSnapshot
 import com.commerce.catalog.search.domain.SearchCriteria
+import io.github.resilience4j.bulkhead.BulkheadRegistry
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import org.springframework.stereotype.Component
 
 @Component
 class OrderFallbackSearchAdapter(
     circuitBreakerRegistry: CircuitBreakerRegistry,
+    bulkheadRegistry: BulkheadRegistry,
     orderProductProperties: OrderProductProperties,
 ) : ProductFallbackSearcher {
     private val orderProductClient = OrderProductClient(
@@ -24,6 +26,7 @@ class OrderFallbackSearchAdapter(
     )
     private val guardedOrderCall = GuardedOrderCall(
         circuitBreakerRegistry = circuitBreakerRegistry,
+        bulkheadRegistry = bulkheadRegistry,
         circuitName = CIRCUIT_BREAKER,
         maxConcurrent = orderProductProperties.maxConcurrentFallbacks,
     )

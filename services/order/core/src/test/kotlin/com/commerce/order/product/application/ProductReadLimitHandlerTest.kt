@@ -2,6 +2,7 @@ package com.commerce.order.product.application
 
 import com.commerce.order.product.application.exception.ProductReadBusyException
 import com.commerce.order.product.application.exception.ProductReadTimeoutException
+import io.github.resilience4j.bulkhead.BulkheadRegistry
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
@@ -25,6 +26,7 @@ class ProductReadLimitHandlerTest :
             searchConcurrency: Int = 1,
             displayConcurrency: Int = 1,
             transactionManager: PlatformTransactionManager = mockk<PlatformTransactionManager>(relaxed = true),
+            bulkheadRegistry: BulkheadRegistry = BulkheadRegistry.ofDefaults(),
         ): ProductReadLimitHandler {
             return ProductReadLimitHandler(
                 productReadPolicy = ProductReadPolicy(
@@ -36,6 +38,7 @@ class ProductReadLimitHandlerTest :
                     lookupQueryTimeout = Duration.ofSeconds(1),
                 ),
                 transactionManager = transactionManager,
+                bulkheadRegistry = bulkheadRegistry,
             )
         }
 
@@ -197,6 +200,26 @@ class ProductReadLimitHandlerTest :
 
                 opened.single().isReadOnly shouldBe true
                 opened.single().isolationLevel shouldBe TransactionDefinition.ISOLATION_REPEATABLE_READ
+            }
+
+            it("몫마다 이름 붙은 격벽에 정책의 상한을 걸어 포화를 지표로 볼 수 있게 한다") {
+                val bulkheadRegistry = BulkheadRegistry.ofDefaults()
+                handlerOf(
+                    lookupConcurrency = 2,
+                    scanConcurrency = 3,
+                    searchConcurrency = 4,
+                    displayConcurrency = 5,
+                    bulkheadRegistry = bulkheadRegistry,
+                )
+
+                bulkheadRegistry.allBulkheads.associate { bulkhead ->
+                    bulkhead.name to bulkhead.bulkheadConfig.maxConcurrentCalls
+                } shouldBe mapOf(
+                    "product-read-lookup" to 2,
+                    "product-read-scan" to 3,
+                    "product-read-search" to 4,
+                    "product-read-display" to 5,
+                )
             }
 
             it("다른 예외로 실패해도 자리를 돌려준다") {
