@@ -7,10 +7,10 @@ object DisplayContainers {
     private const val DISPLAY_REDIS_MAX_MEMORY = "64mb"
 
     fun displayRedis(): GenericContainer<*> {
-        return GenericContainer("redis:7.4-alpine")
+        return GenericContainer(Images.valkey)
             .withExposedPorts(DISPLAY_REDIS_PORT)
             .withCommand(
-                "redis-server",
+                "valkey-server",
                 "--maxmemory",
                 DISPLAY_REDIS_MAX_MEMORY,
                 "--maxmemory-policy",

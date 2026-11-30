@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# checks/ 전체 공용(옛 E1~E6, 가벼운 확인). 새 MySQL·Kafka·Redis 컨테이너와 앱 네 개를 띄우고 내립니다.
+# checks/ 전체 공용(옛 E1~E6, 가벼운 확인). 새 MySQL·Kafka·Valkey(Redis 호환) 컨테이너와 앱 네 개를 띄우고 내립니다.
 # 고정 포트의 Docker 컨테이너를 쓰므로 한 번에 하나씩 실행합니다(다른 시험과 동시에 돌리지 않음).
 # 앱 jar는 main 작업 트리와 떼어 둔 worktree(SRC)에서 빌드한 것을 씁니다(다른 세션의 수정과 섞이지 않게).
 # 준비: git worktree add --detach $SRC <커밋> && (cd $SRC && JAVA_HOME=<JDK 25> ./gradlew bootJar)  (2026-11-28 측정은 ae897d2)
@@ -7,6 +7,7 @@
 SRC=${SRC:-${TMPDIR:-/tmp}/commerce-load-checks-src}
 APPS=$SRC; [ -d "$SRC/services" ] && APPS=$SRC/services # 옛 커밋은 루트, 새 구조는 services/ 아래
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+. "$HERE/../../images.properties" # 컨테이너 이미지 단일 출처(MYSQL_IMAGE 등)
 FLOW=$HERE/../checkout/flow.js
 OUT=${OUT:-$HERE/../out/checks} # 원자료. tests/load/out은 git 제외
 RUN=${RUN:-/tmp/load-checks-run} # 로그·pid(저장소 밖)
@@ -23,9 +24,9 @@ q() { docker exec load-checks-mysql mysql -uroot -proot -N "$@" 2>/dev/null; }
 
 infra_up() { # 인자: MySQL 추가 옵션
   docker rm -f load-checks-mysql load-checks-kafka load-checks-redis >/dev/null 2>&1; sleep 2
-  docker run -d --name load-checks-mysql -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=order_db -p 127.0.0.1:3307:3306 mysql:8.4 --max-connections=500 "$@" >/dev/null
-  docker run -d --name load-checks-kafka -p 127.0.0.1:9092:9092 apache/kafka:4.1.1 >/dev/null
-  docker run -d --name load-checks-redis -p 127.0.0.1:6379:6379 redis:7.4-alpine >/dev/null
+  docker run -d --name load-checks-mysql -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=order_db -p 127.0.0.1:3307:3306 $MYSQL_IMAGE --max-connections=500 "$@" >/dev/null
+  docker run -d --name load-checks-kafka -p 127.0.0.1:9092:9092 $KAFKA_IMAGE >/dev/null
+  docker run -d --name load-checks-redis -p 127.0.0.1:6379:6379 $VALKEY_IMAGE >/dev/null
   until q -e "CREATE DATABASE IF NOT EXISTS coupon_db; CREATE DATABASE IF NOT EXISTS notification_db; CREATE DATABASE IF NOT EXISTS user_db" >/dev/null; do sleep 2; done
   sleep 8 # Kafka 기동
 }

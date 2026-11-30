@@ -1,2 +1,5 @@
 commerce:
   internal-service-token: local-internal-service-token
+springdoc:
+  api-docs:
+    enabled: true

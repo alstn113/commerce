@@ -11,7 +11,7 @@ BODY=$(docker exec "$MYSQL" mysql -uroot -proot -N -B --default-character-set=ut
 NOW_MS=$(($(date +%s) * 1000))
 BUILT=$((NOW_MS - AGE * 1000))
 SOFT_UNTIL=$((BUILT + SOFT * 1000))
-docker exec "$REDIS" redis-cli DEL "$KEY" > /dev/null
-docker exec "$REDIS" redis-cli HSET "$KEY" builtAt "$BUILT" softUntil "$SOFT_UNTIL" body "$BODY" > /dev/null
-docker exec "$REDIS" redis-cli PEXPIRE "$KEY" $(((HARD_TTL - AGE) * 1000)) > /dev/null
+docker exec "$REDIS" valkey-cli DEL "$KEY" > /dev/null
+docker exec "$REDIS" valkey-cli HSET "$KEY" builtAt "$BUILT" softUntil "$SOFT_UNTIL" body "$BODY" > /dev/null
+docker exec "$REDIS" valkey-cli PEXPIRE "$KEY" $(((HARD_TTL - AGE) * 1000)) > /dev/null
 echo "snapshot written: builtAt=$BUILT age=${AGE}s softUntil=+${SOFT}s ttl=$((HARD_TTL - AGE))s items=100"

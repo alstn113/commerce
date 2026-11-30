@@ -55,6 +55,6 @@ object CatalogEnv {
     }
 
     fun flushRankingRedis() {
-        rankingRedis.execInContainer("redis-cli", "FLUSHALL")
+        rankingRedis.valkeyCli("FLUSHALL")
     }
 }

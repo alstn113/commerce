@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 전시(display) 측정 M1~M6(121의 10절). 노트북 한 대 값이라 자릿수와 방향만 봅니다.
 # 전제: tests/load/checkout/run.sh up 으로 order(18080)·user(18083)·coupon·notification과 MySQL(3307)·Kafka가 떠 있어야 합니다.
-# 사용: tests/load/display/display.sh up                 display 전용 MySQL(3308)·Redis(16381)와 display 두 대(8085·8185, 관리 9085·9185)
+# 사용: tests/load/display/display.sh up                 display 전용 MySQL(3308)·Valkey(16381, Redis 호환)와 display 두 대(8085·8185, 관리 9085·9185)
 #       tests/load/display/display.sh seed               상품 200개와 지면 40개(1~20번 30장, 21~40번 200장)
 #       tests/load/display/display.sh m1 | m2             단계(≤500/s)·행사(≤5,000/s)
 #       tests/load/display/display.sh m3 [empty|filled]   두 대 재시작 뒤 콜드 복구(Redis 비움·채움), 그리고 한 대 롤링
@@ -11,6 +11,7 @@
 #       tests/load/display/display.sh down
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
+. tests/images.properties # 컨테이너 이미지 단일 출처(MYSQL_IMAGE 등)
 OUT=tests/load/out; mkdir -p $OUT
 JDK=${JDK:-$(/usr/libexec/java_home -v 25)}
 OP=18080; UP=18083
@@ -69,10 +70,14 @@ run_k6() {
 case "$1" in
 up)
   docker inspect $DISPLAY_MYSQL >/dev/null 2>&1 || docker run -d --name $DISPLAY_MYSQL -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=display_db \
-    -p 127.0.0.1:$DISPLAY_DB_PORT:3306 mysql:8.4 --max-connections=200 >/dev/null
+    -p 127.0.0.1:$DISPLAY_DB_PORT:3306 $MYSQL_IMAGE --max-connections=200 >/dev/null
   until docker exec $DISPLAY_MYSQL mysql -uroot -proot -e "SELECT 1" display_db >/dev/null 2>&1; do sleep 2; done
-  docker inspect $REDIS >/dev/null 2>&1 || docker run -d --name $REDIS -p 127.0.0.1:$REDIS_PORT:6379 redis:7.4-alpine \
-    redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru >/dev/null
+  # 같은 이름의 컨테이너가 다른 이미지(옛 Redis 등)면 지우고 다시 만듭니다.
+  [ "$(docker inspect -f '{{.Config.Image}}' $REDIS 2>/dev/null)" = "$VALKEY_IMAGE" ] || {
+    docker rm -f $REDIS >/dev/null 2>&1
+    docker run -d --name $REDIS -p 127.0.0.1:$REDIS_PORT:6379 $VALKEY_IMAGE \
+      valkey-server --maxmemory 256mb --maxmemory-policy allkeys-lru >/dev/null
+  }
   JAVA_HOME=$JDK ./gradlew -q :services:display:app:bootJar
   for i in 0 1; do start_display $i; done
   for i in 0 1; do wait_display $i; done
@@ -128,7 +133,7 @@ m3)
   warm_all
   [ $MODE = filled ] && { sleep 2; warm_all; }
   for i in 0 1; do stop_display $i; done
-  [ $MODE = empty ] && docker exec $REDIS redis-cli FLUSHALL >/dev/null
+  [ $MODE = empty ] && docker exec $REDIS valkey-cli FLUSHALL >/dev/null
   for i in 0 1; do start_display $i; done
   for i in 0 1; do wait_display $i; done
   T0=$(now_ms)
@@ -196,7 +201,7 @@ m6)
   for n in 1 2 3; do
     tests/load/checkout/run.sh k6 30 > /dev/null; cp $OUT/rate30-hot0.json $OUT/m6-base$n.json
   done
-  for i in 0 1; do stop_display $i; done; docker exec $REDIS redis-cli FLUSHALL >/dev/null
+  for i in 0 1; do stop_display $i; done; docker exec $REDIS valkey-cli FLUSHALL >/dev/null
   for i in 0 1; do start_display $i; done; for i in 0 1; do wait_display $i; done
   ( run_k6 m6-display 5000 40 uniform -e P99=150 -e ERR=0.005 -e MAXVUS=4000 ) &
   STORM=$!

@@ -2,6 +2,7 @@ package com.commerce.catalog.common.infra
 
 import com.commerce.system.support.CatalogEnv
 import com.commerce.system.support.Env
+import com.commerce.system.support.valkeyCli
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import org.junit.jupiter.api.Test
@@ -16,8 +17,7 @@ class RankingRedisEnvIT {
 
     private fun configOf(name: String): String {
         return CatalogEnv.rankingRedis
-            .execInContainer("redis-cli", "CONFIG", "GET", name)
-            .stdout
+            .valkeyCli("CONFIG", "GET", name)
             .lines()[1]
     }
 }

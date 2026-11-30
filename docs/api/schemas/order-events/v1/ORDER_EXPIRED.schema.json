@@ -1,0 +1,57 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ORDER_EXPIRED",
+  "description": "결제 제한 시간이 지나 주문이 만료됐거나, 사용자가 새 주문을 만들면서 결제 전인 이전 주문이 대체돼 닫힌 사건입니다. notification이 알림을 만들고 랭킹은 건너뜁니다. 열린 모델입니다. 소비자(notification, catalog 랭킹)가 모르는 필드를 무시하므로 (`@JsonIgnoreProperties(ignoreUnknown = true)` 또는 Spring Boot ObjectMapper 기본값 — `ConsumerOpenModelIT`가 확인) additionalProperties를 막지 않습니다. 선택 필드를 더하는 것은 호환 변경이고, 필수 필드 추가·삭제·이름·타입 변경은 새 버전(v2 폴더)으로 냅니다.",
+  "type": "object",
+  "required": [
+    "eventId",
+    "type",
+    "orderId",
+    "userId",
+    "occurredAt",
+    "data"
+  ],
+  "properties": {
+    "eventId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 36,
+      "description": "UUID 문자열입니다. 소비자가 중복 제거 키로 쓰고 36자를 넘으면 DLT로 보냅니다."
+    },
+    "type": {
+      "type": "string",
+      "const": "ORDER_EXPIRED",
+      "description": "사건 종류입니다. 소비자 매핑 키이고 40자를 넘으면 notification이 DLT로 보냅니다."
+    },
+    "orderId": {
+      "type": "integer",
+      "format": "int64",
+      "minimum": 1,
+      "description": "주문 ID입니다. 메시지 키와 같은 값입니다."
+    },
+    "userId": {
+      "type": "integer",
+      "format": "int64",
+      "minimum": 1,
+      "description": "주문한 사용자 ID입니다."
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "사건이 기록된 시각(UTC)입니다."
+    },
+    "data": {
+      "type": "object",
+      "description": "사건 종류별 내용입니다.",
+      "properties": {
+        "reason": {
+          "type": "string",
+          "enum": [
+            "SUPERSEDED"
+          ],
+          "description": "새 주문으로 대체돼 닫은 경우에만 SUPERSEDED가 들어가고, 시간 만료는 비어 있습니다."
+        }
+      }
+    }
+  }
+}

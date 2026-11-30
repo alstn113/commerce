@@ -31,6 +31,7 @@ class SecurityConfig {
                 authorize(HttpMethod.GET, "/catalog/search", permitAll)
                 authorize(HttpMethod.GET, "/catalog/popular", permitAll)
                 authorize("/internal/**", internalServiceAuthorizationManager)
+                authorize(HttpMethod.GET, "/v3/api-docs", internalServiceAuthorizationManager)
                 authorize("/actuator/health/**", permitAll)
                 authorize("/error", permitAll)
                 authorize(EndpointRequest.to("prometheus"), permitAll)

@@ -8,6 +8,7 @@ import com.commerce.catalog.ranking.infra.redis.RankingKeys
 import com.commerce.system.support.AbstractRankingTest
 import com.commerce.system.support.Env
 import com.commerce.system.support.TestClock
+import com.commerce.system.support.valkeyCli
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.longs.shouldBeBetween
@@ -106,7 +107,7 @@ class RankingLuaIT : AbstractRankingTest() {
         val keys = stringRedisTemplate.keys("*").orEmpty()
 
         keys.size shouldBe 4
-        Env.redis.execInContainer("redis-cli", "KEYS", "catalog:ranking*").stdout.isBlank() shouldBe true
+        Env.redis.valkeyCli("KEYS", "catalog:ranking*").isBlank() shouldBe true
         keys.forEach { key ->
             key.startsWith(RankingKeys.PREFIX) shouldBe true
             stringRedisTemplate.getExpire(key, TimeUnit.MILLISECONDS).shouldBeGreaterThan(0L)

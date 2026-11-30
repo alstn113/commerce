@@ -16,3 +16,6 @@ resilience4j:
     instances:
       opensearch-search:
         wait-duration-in-open-state: 1s
+springdoc:
+  api-docs:
+    enabled: true

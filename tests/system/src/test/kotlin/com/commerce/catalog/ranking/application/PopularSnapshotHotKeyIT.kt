@@ -9,6 +9,7 @@ import com.commerce.system.support.AbstractRankingTest
 import com.commerce.system.support.CatalogEnv
 import com.commerce.system.support.JitterOnlyCache
 import com.commerce.system.support.TestClock
+import com.commerce.system.support.valkeyCli
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.ints.shouldBeLessThanOrEqual
 import io.kotest.matchers.shouldBe
@@ -155,7 +156,7 @@ class PopularSnapshotHotKeyIT : AbstractRankingTest() {
     fun `로컬 캐시는 요청이 몰려도 Redis 스냅샷 읽기를 로컬 TTL당 한 번 안팎으로 줄인다`() {
         publishSnapshot()
         clearLocalCache()
-        CatalogEnv.rankingRedis.execInContainer("redis-cli", "CONFIG", "RESETSTAT")
+        CatalogEnv.rankingRedis.valkeyCli("CONFIG", "RESETSTAT")
         val startedAt = System.nanoTime()
 
         repeat(REQUESTS * 5) { getPopularProductsService(query) }

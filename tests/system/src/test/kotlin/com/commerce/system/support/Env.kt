@@ -29,18 +29,18 @@ object Env {
     private const val PARTITION_WAIT_MILLIS = 200L
     private val partitionWaitTimeout = Duration.ofSeconds(60)
 
-    val mysql: MySQLContainer<*> = MySQLContainer("mysql:8.4")
+    val mysql: MySQLContainer<*> = MySQLContainer(Images.mysql)
         .withDatabaseName("order_db")
         .withUsername("root")
         .withPassword("root")
         .also { container -> container.start() }
         .also { container -> createDatabases(container) }
 
-    val redis: GenericContainer<*> = GenericContainer("redis:7.4-alpine")
+    val redis: GenericContainer<*> = GenericContainer(Images.valkey)
         .withExposedPorts(REDIS_PORT)
         .also { container -> container.start() }
 
-    val kafka: KafkaContainer = KafkaContainer("apache/kafka:4.1.1").also { container ->
+    val kafka: KafkaContainer = KafkaContainer(Images.kafka).also { container ->
         container.start()
         createOrderEventsTopic(container)
     }

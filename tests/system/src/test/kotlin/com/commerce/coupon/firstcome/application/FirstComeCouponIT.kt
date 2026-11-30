@@ -7,6 +7,7 @@ import com.commerce.system.support.Env
 import com.commerce.system.support.Http
 import com.commerce.system.support.HttpResult
 import com.commerce.system.support.TestClock
+import com.commerce.system.support.valkeyCli
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
@@ -55,7 +56,7 @@ class FirstComeCouponIT : AbstractIntegrationTest() {
     }
 
     private fun redisCli(vararg arguments: String) {
-        Env.redis.execInContainer("redis-cli", *arguments)
+        Env.redis.valkeyCli(*arguments)
     }
 
     @Test
@@ -219,8 +220,7 @@ class FirstComeCouponIT : AbstractIntegrationTest() {
 
         fun expireTimeOf(key: String): Long {
             return Env.redis
-                .execInContainer("redis-cli", "PEXPIRETIME", key)
-                .stdout
+                .valkeyCli("PEXPIRETIME", key)
                 .trim()
                 .toLong()
         }

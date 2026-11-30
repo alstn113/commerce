@@ -15,6 +15,7 @@ import com.commerce.system.support.CatalogEnv
 import com.commerce.system.support.OrderRankingStub.StubOrder
 import com.commerce.system.support.RankingEnv
 import com.commerce.system.support.TestClock
+import com.commerce.system.support.valkeyCli
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.longs.shouldBeGreaterThan
@@ -246,7 +247,7 @@ class RankingRebuildIT : AbstractRankingTest() {
         repository.begin(runId = "single-run", lockToken = token) shouldBe true
         repository.addPage("single-run", buckets.last(), listOf(SoldItem(productId = 101L, quantity = 3L))) shouldBe
             true
-        CatalogEnv.rankingRedis.execInContainer("redis-cli", "CONFIG", "RESETSTAT")
+        CatalogEnv.rankingRedis.valkeyCli("CONFIG", "RESETSTAT")
 
         repository.publish(
             runId = "single-run",

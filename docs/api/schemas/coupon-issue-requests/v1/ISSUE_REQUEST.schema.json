@@ -1,0 +1,30 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ISSUE_REQUEST",
+  "description": "선착순 쿠폰 발급 접수 건입니다. coupon이 DB에 접수한 뒤(HTTP 202) 같은 서비스의 소비자가 발급을 마무리합니다. 소비자는 templateId·userId가 숫자가 아니거나 requestedAt이 없으면 DLT로 보내고 템플릿·사용자 조합으로 중복 발급을 막습니다. 열린 모델입니다. 소비자(coupon)가 필요한 세 필드만 읽고 나머지는 보지 않으므로 additionalProperties를 막지 않습니다. 선택 필드를 더하는 것은 호환 변경이고, 필수 필드 추가·삭제·이름·타입 변경은 새 버전(v2 폴더)으로 냅니다.",
+  "type": "object",
+  "required": [
+    "templateId",
+    "userId",
+    "requestedAt"
+  ],
+  "properties": {
+    "templateId": {
+      "type": "integer",
+      "format": "int64",
+      "minimum": 1,
+      "description": "쿠폰 템플릿 ID입니다. 메시지 키와 같은 값입니다."
+    },
+    "userId": {
+      "type": "integer",
+      "format": "int64",
+      "minimum": 1,
+      "description": "발급을 받는 사용자 ID입니다."
+    },
+    "requestedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "접수 시각(UTC)입니다."
+    }
+  }
+}

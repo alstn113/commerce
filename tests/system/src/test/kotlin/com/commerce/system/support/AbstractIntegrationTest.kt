@@ -211,7 +211,7 @@ abstract class AbstractIntegrationTest {
         DataCleaner.clean(Env.notificationDatabase)
         DataCleaner.clean(Env.couponDatabase)
         DataCleaner.clean(Env.userDatabase)
-        Env.redis.execInContainer("redis-cli", "FLUSHALL")
+        Env.redis.valkeyCli("FLUSHALL")
         TestClock.reset()
         SqlInterceptor.clear()
         faultyCouponClient.reset()

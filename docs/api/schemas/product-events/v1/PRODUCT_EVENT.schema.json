@@ -1,0 +1,146 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "PRODUCT_EVENT",
+  "description": "상품·SKU가 실제로 바뀐 사건입니다(재고 변화는 사건이 없음). catalog 색인이 상품별 최신 version을 external 버전으로 색인합니다. 삭제·판매중지도 문서를 남기는 상태 사건입니다. type만 다르고 모양은 같아 스키마 하나를 세 메시지가 씁니다. 열린 모델입니다. 소비자(catalog 색인)가 모르는 필드를 무시하므로 (`@JsonIgnoreProperties(ignoreUnknown = true)` 또는 Spring Boot ObjectMapper 기본값 — `ConsumerOpenModelIT`가 확인) additionalProperties를 막지 않습니다. 선택 필드를 더하는 것은 호환 변경이고, 필수 필드 추가·삭제·이름·타입 변경은 새 버전(v2 폴더)으로 냅니다.",
+  "type": "object",
+  "required": [
+    "type",
+    "eventId",
+    "productId",
+    "version",
+    "occurredAt",
+    "data"
+  ],
+  "properties": {
+    "type": {
+      "type": "string",
+      "enum": [
+        "PRODUCT_CREATED",
+        "PRODUCT_UPDATED",
+        "PRODUCT_DELETED"
+      ],
+      "description": "사건 종류입니다."
+    },
+    "eventId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 36,
+      "description": "UUID 문자열입니다. 재전송해도 같은 값입니다."
+    },
+    "productId": {
+      "type": "integer",
+      "format": "int64",
+      "minimum": 1,
+      "description": "상품 ID입니다. 메시지 키와 같은 값이어야 하고 다르면 catalog가 DLT로 보냅니다."
+    },
+    "version": {
+      "type": "integer",
+      "format": "int64",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "description": "상품 버전입니다. 상품별로 늘어나며 색인의 external 버전입니다."
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "사건이 기록된 시각(UTC)입니다."
+    },
+    "data": {
+      "type": "object",
+      "description": "변경 뒤 상품 스냅샷입니다.",
+      "required": [
+        "name",
+        "category",
+        "price",
+        "status"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "상품 이름입니다. 공백뿐이거나 100자를 넘으면 DLT로 갑니다."
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "카테고리입니다. 40자를 넘으면 DLT로 갑니다."
+        },
+        "price": {
+          "type": "integer",
+          "format": "int64",
+          "minimum": 0,
+          "description": "대표가(원)입니다. 판매 중 SKU의 최저가이고 음수면 DLT로 갑니다."
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "ON_SALE",
+            "SUSPENDED",
+            "DELETED"
+          ],
+          "description": "상품 판매 상태입니다."
+        },
+        "optionNames": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "옵션 이름 목록입니다. 구 생산자의 사건(legacy fixture)에는 없습니다."
+        },
+        "skus": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/sku"
+          },
+          "description": "삭제되지 않은 SKU 전부(id 순)입니다. 구 생산자의 사건(legacy fixture)에는 없습니다."
+        }
+      }
+    }
+  },
+  "definitions": {
+    "sku": {
+      "type": "object",
+      "description": "삭제되지 않은 SKU 한 건입니다. 재고는 싣지 않습니다.",
+      "required": [
+        "skuId",
+        "firstOptionValue",
+        "secondOptionValue",
+        "price",
+        "status"
+      ],
+      "properties": {
+        "skuId": {
+          "type": "integer",
+          "format": "int64",
+          "minimum": 1,
+          "description": "SKU ID입니다."
+        },
+        "firstOptionValue": {
+          "type": "string",
+          "description": "첫째 옵션 값입니다. 옵션이 없으면 빈 문자열입니다."
+        },
+        "secondOptionValue": {
+          "type": "string",
+          "description": "둘째 옵션 값입니다. 옵션이 없으면 빈 문자열입니다."
+        },
+        "price": {
+          "type": "integer",
+          "format": "int64",
+          "minimum": 0,
+          "description": "SKU 가격(원)입니다."
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "ON_SALE",
+            "SUSPENDED",
+            "DELETED"
+          ],
+          "description": "SKU 판매 상태입니다."
+        }
+      }
+    }
+  }
+}

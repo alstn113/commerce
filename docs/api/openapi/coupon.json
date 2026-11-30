@@ -1,0 +1,666 @@
+{
+  "components": {
+    "schemas": {
+      "CommandLogRecordResponse": {
+        "properties": {
+          "command": {
+            "type": "string"
+          },
+          "seq": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "status": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [ "command", "seq", "status" ],
+        "type": "object"
+      },
+      "ConfirmUsageRequest": {
+        "properties": {
+          "discountAmount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "seq": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [ "discountAmount", "seq" ],
+        "type": "object"
+      },
+      "CreateTemplateRequest": {
+        "properties": {
+          "discountType": {
+            "type": "string"
+          },
+          "discountValue": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "firstCome": {
+            "type": "boolean"
+          },
+          "maxDiscount": {
+            "format": "int64",
+            "type": [ "integer", "null" ]
+          },
+          "maxIssueCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "minOrderAmount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "validDays": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "waitingRoom": {
+            "type": "boolean"
+          }
+        },
+        "required": [ "discountType", "discountValue", "firstCome", "maxIssueCount", "minOrderAmount", "name", "validDays", "waitingRoom" ],
+        "type": "object"
+      },
+      "IssuedCouponResponse": {
+        "properties": {
+          "expiresAt": {
+            "type": "string"
+          },
+          "userCouponId": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [ "expiresAt", "userCouponId" ],
+        "type": "object"
+      },
+      "ReleaseUsageRequest": {
+        "properties": {
+          "reason": {
+            "enum": [ "EXPIRED_UNPAID", "PAYMENT_FAILED", "APPROVAL_CANCELED" ],
+            "type": "string"
+          },
+          "seq": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [ "reason", "seq" ],
+        "type": "object"
+      },
+      "ReserveCouponRequest": {
+        "properties": {
+          "finalOrderAmount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "orderId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "paymentAttemptId": {
+            "type": "string"
+          },
+          "userId": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [ "finalOrderAmount", "orderId", "paymentAttemptId", "userId" ],
+        "type": "object"
+      },
+      "RestoreUsageRequest": {
+        "properties": {
+          "cancelCompletedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "fault": {
+            "enum": [ "CUSTOMER", "SELLER" ],
+            "type": "string"
+          },
+          "seq": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [ "cancelCompletedAt", "fault", "seq" ],
+        "type": "object"
+      },
+      "StatusResponse": {
+        "properties": {
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [ "status" ],
+        "type": "object"
+      },
+      "TemplateResponse": {
+        "properties": {
+          "templateId": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [ "templateId" ],
+        "type": "object"
+      },
+      "UsageHistoryResponse": {
+        "properties": {
+          "commands": {
+            "items": {
+              "$ref": "#/components/schemas/CommandLogRecordResponse"
+            },
+            "type": "array"
+          },
+          "discountAmount": {
+            "format": "int64",
+            "type": [ "integer", "null" ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "usageId": {
+            "type": "string"
+          }
+        },
+        "required": [ "commands", "status", "usageId" ],
+        "type": "object"
+      },
+      "UsageReply": {
+        "properties": {
+          "code": {
+            "enum": [ "RESERVED", "CONFIRMED", "RELEASED", "RESTORED", "NOT_RESTORED", "COMPENSATED", "BAD_SEQ", "BAD_USAGE_ID", "USAGE_NOT_FOUND", "COUPON_NOT_FOUND", "NO_RESERVATION", "ALREADY_CONFIRMED", "USAGE_CLOSED", "COUPON_HELD", "COUPON_EXPIRED", "MIN_ORDER_AMOUNT_NOT_MET", "AMOUNT_MISMATCH", "IDEMPOTENCY_MISMATCH", "CONFIRM_PENDING" ],
+            "type": [ "string", "null" ]
+          },
+          "compensationCouponId": {
+            "format": "int64",
+            "type": [ "integer", "null" ]
+          },
+          "discountAmount": {
+            "format": "int64",
+            "type": [ "integer", "null" ]
+          },
+          "expiresAt": {
+            "type": [ "string", "null" ]
+          },
+          "holderAttemptId": {
+            "type": [ "string", "null" ]
+          },
+          "replayed": {
+            "type": [ "boolean", "null" ]
+          },
+          "reservedDiscount": {
+            "format": "int64",
+            "type": [ "integer", "null" ]
+          },
+          "result": {
+            "enum": [ "RESERVED", "CONFIRMED", "RELEASED", "RESTORED", "NOT_RESTORED", "COMPENSATED", "BAD_SEQ", "BAD_USAGE_ID", "USAGE_NOT_FOUND", "COUPON_NOT_FOUND", "NO_RESERVATION", "ALREADY_CONFIRMED", "USAGE_CLOSED", "COUPON_HELD", "COUPON_EXPIRED", "MIN_ORDER_AMOUNT_NOT_MET", "AMOUNT_MISMATCH", "IDEMPOTENCY_MISMATCH", "CONFIRM_PENDING" ],
+            "type": [ "string", "null" ]
+          },
+          "status": {
+            "enum": [ "RESERVED", "CONFIRMED", "RELEASED", "RESTORED", "NOT_RESTORED", "COMPENSATED", "BAD_SEQ", "BAD_USAGE_ID", "USAGE_NOT_FOUND", "COUPON_NOT_FOUND", "NO_RESERVATION", "ALREADY_CONFIRMED", "USAGE_CLOSED", "COUPON_HELD", "COUPON_EXPIRED", "MIN_ORDER_AMOUNT_NOT_MET", "AMOUNT_MISMATCH", "IDEMPOTENCY_MISMATCH", "CONFIRM_PENDING" ],
+            "type": [ "string", "null" ]
+          },
+          "tombstone": {
+            "type": [ "boolean", "null" ]
+          },
+          "usageId": {
+            "type": [ "string", "null" ]
+          },
+          "usageStatus": {
+            "enum": [ "RESERVED", "CONFIRMED", "CONFIRM_REJECTED", "RELEASED", "RESTORED", "NOT_RESTORED", "COMPENSATED" ],
+            "type": [ "string", "null" ]
+          }
+        },
+        "type": "object"
+      },
+      "UsagesResponse": {
+        "properties": {
+          "usages": {
+            "items": {
+              "$ref": "#/components/schemas/UsageHistoryResponse"
+            },
+            "type": "array"
+          }
+        },
+        "required": [ "usages" ],
+        "type": "object"
+      },
+      "UserCouponResponse": {
+        "properties": {
+          "expiresAt": {
+            "type": "string"
+          },
+          "holderAttemptId": {
+            "type": [ "string", "null" ]
+          },
+          "source": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "templateId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "userCouponId": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [ "expiresAt", "source", "status", "templateId", "userCouponId" ],
+        "type": "object"
+      },
+      "WaitingRoomResponse": {
+        "properties": {
+          "etaSeconds": {
+            "format": "int64",
+            "type": [ "integer", "null" ]
+          },
+          "passMs": {
+            "format": "int64",
+            "type": [ "integer", "null" ]
+          },
+          "passSeconds": {
+            "format": "int64",
+            "type": [ "integer", "null" ]
+          },
+          "pollAfterMs": {
+            "format": "int64",
+            "type": [ "integer", "null" ]
+          },
+          "rank": {
+            "format": "int64",
+            "type": [ "integer", "null" ]
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [ "status" ],
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "title": "coupon-service",
+    "version": "1.0.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/coupon-templates": {
+      "post": {
+        "operationId": "createTemplate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTemplateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [ "issue-controller" ]
+      }
+    },
+    "/coupon-templates/{templateId}/entries": {
+      "post": {
+        "operationId": "enter",
+        "parameters": [ {
+          "in": "path",
+          "name": "templateId",
+          "required": true,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        } ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [ "first-come-controller" ]
+      }
+    },
+    "/coupon-templates/{templateId}/entries/me": {
+      "get": {
+        "operationId": "entry",
+        "parameters": [ {
+          "in": "path",
+          "name": "templateId",
+          "required": true,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        } ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [ "first-come-controller" ]
+      }
+    },
+    "/coupon-templates/{templateId}/issue": {
+      "post": {
+        "operationId": "issue",
+        "parameters": [ {
+          "in": "path",
+          "name": "templateId",
+          "required": true,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        } ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssuedCouponResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [ "issue-controller" ]
+      }
+    },
+    "/coupon-templates/{templateId}/queue": {
+      "post": {
+        "operationId": "join",
+        "parameters": [ {
+          "in": "path",
+          "name": "templateId",
+          "required": true,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        } ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/WaitingRoomResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [ "first-come-controller" ]
+      }
+    },
+    "/coupon-templates/{templateId}/queue/me": {
+      "get": {
+        "operationId": "position",
+        "parameters": [ {
+          "in": "path",
+          "name": "templateId",
+          "required": true,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        } ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/WaitingRoomResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [ "first-come-controller" ]
+      }
+    },
+    "/internal/coupons/{userCouponId}/reserve": {
+      "post": {
+        "operationId": "reserve",
+        "parameters": [ {
+          "in": "path",
+          "name": "userCouponId",
+          "required": true,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        } ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReserveCouponRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageReply"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [ "usage-controller" ]
+      }
+    },
+    "/internal/usages": {
+      "get": {
+        "operationId": "find",
+        "parameters": [ {
+          "in": "query",
+          "name": "usageId",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        }, {
+          "in": "query",
+          "name": "paymentAttemptId",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        } ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsagesResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [ "usage-controller" ]
+      }
+    },
+    "/internal/usages/{usageId}/confirm": {
+      "post": {
+        "operationId": "confirm",
+        "parameters": [ {
+          "in": "path",
+          "name": "usageId",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        } ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmUsageRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageReply"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [ "usage-controller" ]
+      }
+    },
+    "/internal/usages/{usageId}/release": {
+      "post": {
+        "operationId": "release",
+        "parameters": [ {
+          "in": "path",
+          "name": "usageId",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        } ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleaseUsageRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageReply"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [ "usage-controller" ]
+      }
+    },
+    "/internal/usages/{usageId}/restore": {
+      "post": {
+        "operationId": "restore",
+        "parameters": [ {
+          "in": "path",
+          "name": "usageId",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        } ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoreUsageRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageReply"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [ "usage-controller" ]
+      }
+    },
+    "/users/me/coupons": {
+      "get": {
+        "operationId": "coupons",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/UserCouponResponse"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [ "issue-controller" ]
+      }
+    }
+  }
+}

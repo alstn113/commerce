@@ -6,6 +6,7 @@ import com.commerce.system.support.Env
 import com.commerce.system.support.Http
 import com.commerce.system.support.HttpResult
 import com.commerce.system.support.TestClock
+import com.commerce.system.support.valkeyCli
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import java.time.Duration
@@ -39,8 +40,8 @@ class WaitingRoomIT : AbstractIntegrationTest() {
         redisCli("DEL", "fc:{$templateId}:admit")
     }
 
-    private fun redisCli(vararg arguments: String) {
-        Env.redis.execInContainer("redis-cli", *arguments)
+    private fun redisCli(vararg arguments: String): String {
+        return Env.redis.valkeyCli(*arguments)
     }
 
     private fun recoverTwice() {
@@ -146,14 +147,18 @@ class WaitingRoomIT : AbstractIntegrationTest() {
         admit() shouldBe 1
         (myPosition(templateId, 1).map["passSeconds"] as Number).toInt() shouldBe 5
         val fieldTimeToLive =
-            Env.redis
-                .execInContainer("redis-cli", "HPTTL", "fc:{$templateId}:passes", "FIELDS", "1", "1")
-                .stdout
+            redisCli("HPTTL", "fc:{$templateId}:passes", "FIELDS", "1", "1")
                 .trim()
                 .lines()
                 .last()
                 .toLong()
         (fieldTimeToLive in 1..5000) shouldBe true
+
+        // 왜: 키 만료가 아니라 필드 만료로 해시가 비는지 보려고 키 수명만 늘림
+        redisCli("PEXPIRE", "fc:{$templateId}:passes", "600000")
+        eventually {
+            redisCli("EXISTS", "fc:{$templateId}:passes").trim() shouldBe "0"
+        }
     }
 
     @Test

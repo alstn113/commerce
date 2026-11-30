@@ -101,7 +101,7 @@ abstract class AbstractRankingTest {
     }
 
     fun redisCommandCalls(command: String): Long {
-        val stats = CatalogEnv.rankingRedis.execInContainer("redis-cli", "INFO", "commandstats").stdout
+        val stats = CatalogEnv.rankingRedis.valkeyCli("INFO", "commandstats")
         val line = stats.lines().firstOrNull { text -> text.startsWith("cmdstat_$command:") } ?: return 0L
         return line.substringAfter("calls=").substringBefore(",").toLong()
     }

@@ -1,0 +1,63 @@
+# API 계약
+
+서비스 사이의 계약 원본입니다. 동기 HTTP API(서비스 6개)와 Kafka 메시지(토픽 5개와 DLT)를 탭 둘로 봅니다.
+
+```bash
+cd <저장소 루트>
+python3 -m http.server 4001 -d docs
+```
+
+`http://localhost:4001/api/`를 엽니다. 주소 끝에 `?view=asyncapi`를 붙이면 AsyncAPI 탭이, `?view=openapi&svc=coupon`이면 그 서비스의 OpenAPI가 열립니다. OpenAPI는 Swagger UI, AsyncAPI는 Redoc이고 둘 다 CDN의 고정 버전이라 인터넷이 필요합니다. `file://`로 열면 뷰어 대신 이 실행 안내만 뜹니다.
+
+## 무엇이 원본인가
+
+| 계약 | 원본 | 지키는 시험 |
+|---|---|---|
+| 동기 HTTP API | **서비스 코드**(Controller·DTO). `openapi/<서비스>.json`은 코드에서 뽑아 커밋한 스냅샷입니다 | `OpenApiSnapshotIT`: 서비스를 띄워 `/v3/api-docs`를 받아 스냅샷과 비교하고, 다르면 실패합니다 |
+| Kafka 메시지 | **손으로 쓴** `asyncapi.yaml`(토픽·키·서명·발행/소비 서비스와 그룹)과 `schemas/<토픽>/v1/*.schema.json`(JSON Schema draft-07) | `MessageSchemaContractTest`: fixture(`tests/system/src/test/resources/contracts/<토픽>/v1/`, `legacy/` 포함)를 스키마로 검증하고 토픽 주소·서명 헤더 이름을 코드 상수와 대조합니다. `ConsumerOpenModelIT`: 소비자가 모르는 필드를 무시하는지 확인합니다 |
+
+스냅샷에는 서비스 이름(`info.title`)과 버전(`info.version`)만 넣고 서버 주소는 넣지 않습니다(환경마다 다르기 때문). 상태 코드·오류 응답은 코드에서 읽히는 만큼만 적히므로 부족하면 컨트롤러에 `@ApiResponse`를 더합니다.
+
+## 서비스별 공개 범위
+
+OpenAPI 스냅샷의 서비스 6개가 어떻게 열려 있는지입니다(gateway는 문서 대상이 아님). 규칙의 원문은 [인증·gateway·서버 분리](../../.claude/rules/architecture-edge.md)입니다.
+
+| 서비스 | 토큰 없이 여는 경로 | 인증 | gateway 경유 | `/internal` 포함 |
+|---|---|---|---|---|
+| order | `GET /products`·`/products/*`, `POST /webhooks/toss` | JWT. 상품·SKU 등록·수정·삭제는 `ADMIN`, `/internal/**`은 서비스 토큰 | 예(`/orders/**`·`/cart/**`·`/products…`·`/webhooks/toss`) | 예 |
+| coupon | 없음 | JWT. `POST /coupon-templates`는 `ADMIN`, `/internal/**`은 서비스 토큰 | 예(`/coupon-templates/**`·`/users/me/coupons`) | 예 |
+| notification | 없음 | JWT | 예(`GET /users/me/notifications`) | 아니오 |
+| user | `POST /users`, `POST /auth/tokens`, `GET /.well-known/jwks.json` | `GET /users/me`만 JWT | 예(네 경로 모두) | 아니오 |
+| catalog | `GET /catalog/search`·`/catalog/popular` | 없음(JWT를 쓰지 않음) | 예(두 경로 모두 GET만) | 아니오 |
+| display | `GET /display/exhibitions/*` | `/display/admin/**`는 `ADMIN` JWT | 예(`/display/exhibitions/*`·`/display/admin/**`) | 아니오 |
+
+- 스냅샷에 coupon의 `/internal/usages/*/confirm`·`release`·`restore`가 있는 것은 롤링 배포와 롤백을 위해 옛 HTTP 엔드포인트를 남겨 두었기 때문입니다. 지금 order는 Kafka 명령으로 보내고, 모든 order 인스턴스가 새 버전이 된 뒤 지웁니다([쿠폰 명령의 Kafka 전환](../../.claude/rules/architecture-messaging.md#쿠폰-명령의-kafka-전환)의 「기존 HTTP 엔드포인트와 배포 순서」).
+- 알려진 한계: 스냅샷에는 아직 `202` 응답(결제 결과 불명, 선착순 접수)과 보안 스키마(JWT·서비스 토큰)가 없습니다. 코드(`@ApiResponse`·보안 스키마)를 보강한 뒤 스냅샷을 다시 뽑을 예정입니다.
+
+## 바꿀 때 순서
+
+**동기 API**
+
+1. 코드를 바꿉니다.
+2. `./gradlew :tests:system:test --tests '*OpenApiSnapshotIT*'`가 스냅샷과 다르다고 실패합니다.
+3. 의도한 변경이면 `./gradlew :tests:system:test --tests '*OpenApiSnapshotIT*' -Popenapi.update=true`로 `openapi/*.json`을 새로 쓰고, diff를 리뷰해서 코드와 함께 커밋합니다.
+
+**메시지**
+
+1. 스키마(`schemas/<토픽>/v1/`)와 필요하면 `asyncapi.yaml`을 먼저 바꿉니다.
+2. fixture(`contracts/<토픽>/v1/`)를 더하거나 고칩니다. 구 생산자의 모양은 `legacy/`에 둡니다.
+3. 생산자·소비자 코드를 바꿉니다.
+4. `./gradlew :tests:system:test --tests '*MessageSchemaContractTest*' --tests '*ConsumerOpenModelIT*'`와 바꾼 모듈의 시험을 돌립니다.
+
+## 하위 호환
+
+- 선택 필드를 더하는 것은 괜찮습니다. 소비자는 모르는 필드를 무시하므로 스키마는 열린 모델입니다.
+- 삭제, 이름·타입·의미 변경, 필수 필드 추가, enum 값 삭제는 하지 않습니다. 필요하면 `v2` 폴더를 새로 만들고 소비자 전환 순서를 먼저 정합니다.
+- 메시지 본문에는 버전 필드가 없고 폴더(`v1`)가 버전입니다.
+
+## `/v3/api-docs` 노출
+
+- 운영: `springdoc.api-docs.enabled=false`라서 엔드포인트가 없습니다. `local` 프로필(`<서비스>-local.yml`)과 시험 프로필에서만 켭니다.
+- 켜도 익명으로는 못 받습니다. order·coupon·notification·user는 유효한 JWT, catalog는 서비스 토큰(`X-Internal-Service-Token`), display는 `ADMIN` JWT가 필요합니다. 공개 경로는 늘리지 않았습니다.
+- gateway는 `/v3/**`를 라우팅하지 않고 gateway 자신은 문서 대상이 아닙니다.
+- 지키는 시험: `ApiDocsExposureTest`(서비스 6개의 기본 yml은 끄고 local yml만 켬), `OpenApiSnapshotIT`(익명 401, 운영 설정으로 끄면 인증해도 404).

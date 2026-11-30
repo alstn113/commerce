@@ -39,6 +39,7 @@ class SecurityConfig {
             authorizeHttpRequests {
                 authorize(HttpMethod.GET, "/display/exhibitions/*", permitAll)
                 authorize("/display/admin/**", hasRole(ADMIN_ROLE))
+                authorize(HttpMethod.GET, "/v3/api-docs", hasRole(ADMIN_ROLE))
                 authorize("/actuator/health/**", permitAll)
                 authorize("/error", permitAll)
                 authorize(EndpointRequest.to("prometheus"), permitAll)

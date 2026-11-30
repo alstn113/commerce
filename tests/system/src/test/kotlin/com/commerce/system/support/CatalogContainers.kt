@@ -8,16 +8,15 @@ import java.time.Duration
 object CatalogContainers {
     const val OPENSEARCH_PORT = 9200
     const val RANKING_REDIS_PORT = 6379
-    private const val OPENSEARCH_VERSION = "3.10.1"
     private const val OPENSEARCH_HEAP = "-Xms512m -Xmx512m"
     private const val RANKING_REDIS_MAX_MEMORY = "256mb"
     private val openSearchStartupTimeout = Duration.ofMinutes(5)
 
     fun openSearch(): GenericContainer<*> {
-        val image = ImageFromDockerfile("commerce/opensearch-nori:$OPENSEARCH_VERSION", false)
+        val image = ImageFromDockerfile("commerce/opensearch-nori:${Images.versionOf(Images.openSearch)}", false)
             .withDockerfileFromBuilder { builder ->
                 builder
-                    .from("opensearchproject/opensearch:$OPENSEARCH_VERSION")
+                    .from(Images.openSearch)
                     .run("/usr/share/opensearch/bin/opensearch-plugin install --batch analysis-nori")
                     .build()
             }
@@ -38,10 +37,10 @@ object CatalogContainers {
     }
 
     fun rankingRedis(): GenericContainer<*> {
-        return GenericContainer("redis:7.4-alpine")
+        return GenericContainer(Images.valkey)
             .withExposedPorts(RANKING_REDIS_PORT)
             .withCommand(
-                "redis-server",
+                "valkey-server",
                 "--maxmemory",
                 RANKING_REDIS_MAX_MEMORY,
                 "--maxmemory-policy",

@@ -32,7 +32,7 @@
 ./gradlew spotlessCheck detekt test e2eTest   # JDK 25 툴체인
 ```
 
-Docker가 켜져 있어야 합니다(Testcontainers MySQL 8.4, Kafka 4.1, Redis 7.4 두 개(쿠폰용·랭킹용), OpenSearch 3.10.1). OpenSearch는 nori 플러그인을 넣은 이미지를 처음 한 번 빌드하므로 인터넷이 필요합니다. 단위 테스트는 각 모듈에, 서비스를 같은 JVM에 각자 포트로 띄우는 통합·API·인수·경계 규칙 테스트는 `tests/system`에 있습니다.
+Docker가 켜져 있어야 합니다(Testcontainers MySQL 8.4, Kafka 4.1, Valkey 9.0 세 개(쿠폰용·랭킹용·전시용), OpenSearch 3.9). 이미지와 정확한 패치 태그는 `tests/images.properties` 한 곳에 있고 시험과 `tests/load` 스크립트가 같이 읽습니다(AWS 관리형 서비스가 지원하는 버전에 맞춤). OpenSearch는 nori 플러그인을 넣은 이미지를 처음 한 번 빌드하므로 인터넷이 필요합니다. 단위 테스트는 각 모듈에, 서비스를 같은 JVM에 각자 포트로 띄우는 통합·API·인수·경계 규칙 테스트는 `tests/system`에 있습니다.
 
 이전 Flyway 이력이 있는 로컬 DB는 데이터를 보존하고, 통합한 `V1__init.sql`로 초기화할 빈 로컬 DB에 연결합니다. 내 주문 목록(`GET /orders`)이 `orders`·`order_items`에 컬럼을 더하느라 `V1__init.sql`이 다시 바뀌었으므로(Flyway 체크섬이 달라짐) 그 전에 만든 로컬 DB에는 붙지 않습니다. 기존 DB를 보존한 채 api·worker를 새 스키마의 빈 DB로 함께 옮깁니다.
 

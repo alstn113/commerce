@@ -6,7 +6,7 @@ PEND=${PEND:-3000} # 발행 끝난 행 뒤에 쌓인 PENDING 백로그 수(옵�
 D=$OUT/old-claim-query-pend$PEND; mkdir -p $D
 trap 'docker rm -f load-checks-mysql >/dev/null 2>&1' EXIT
 docker rm -f load-checks-mysql >/dev/null 2>&1
-docker run -d --name load-checks-mysql -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=order_db -p 127.0.0.1:3307:3306 mysql:8.4 --max-connections=100 >/dev/null
+docker run -d --name load-checks-mysql -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=order_db -p 127.0.0.1:3307:3306 $MYSQL_IMAGE --max-connections=100 >/dev/null
 until q -e "SELECT 1" >/dev/null; do sleep 2; done; sleep 5
 SCHEMA=$APPS/order/infra/src/main/resources/db/order/V1__init.sql
 OLD="SELECT e.id, e.order_id, e.payload, e.attempts FROM order_events e

@@ -4,6 +4,7 @@ import com.commerce.catalog.CatalogApplication
 import com.commerce.system.support.CatalogContainers
 import com.commerce.system.support.CatalogEnv
 import com.commerce.system.support.Env
+import com.commerce.system.support.Images
 import com.commerce.system.support.causes
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
@@ -57,9 +58,9 @@ class RankingRedisGuardStartupTest {
 
     @Test
     fun `퇴출 정책이 noeviction이 아닌 Redis에는 시작하지 않는다`() {
-        GenericContainer("redis:7.4-alpine")
+        GenericContainer(Images.valkey)
             .withExposedPorts(CatalogContainers.RANKING_REDIS_PORT)
-            .withCommand("redis-server", "--maxmemory-policy", "allkeys-lru")
+            .withCommand("valkey-server", "--maxmemory-policy", "allkeys-lru")
             .use { evictingRedis ->
                 evictingRedis.start()
 
@@ -115,9 +116,9 @@ class RankingRedisGuardStartupTest {
     }
 
     private fun infoDeniedRedis(): GenericContainer<*> {
-        return GenericContainer("redis:7.4-alpine")
+        return GenericContainer(Images.valkey)
             .withExposedPorts(CatalogContainers.RANKING_REDIS_PORT)
-            .withCommand("redis-server", "--user", "default", "on", "nopass", "~*", "&*", "+@all", "-info")
+            .withCommand("valkey-server", "--user", "default", "on", "nopass", "~*", "&*", "+@all", "-info")
     }
 
     private fun startCatalog(vararg arguments: String): ConfigurableApplicationContext {

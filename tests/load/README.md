@@ -257,7 +257,7 @@ setup()에서 관리자로 로그인해 상품·템플릿을 만듭니다. VU마
 | 기계 | Apple M5 Pro, 15코어, 24GB |
 | display | JDK 25, `-Xms256m -Xmx512m`, 두 대(8085·8185, 관리 9085·9185), 직접 호출(gateway 경유 아님), k6가 번갈아 부름 |
 | order | `run.sh up`의 한 대(18080, 실제 `/internal/display/products`), 상품 200개 |
-| 저장소 | display 전용 MySQL 8.4(3308), 전용 Redis 7.4(16381, `allkeys-lru` 256MB), order·user는 `run.sh`의 MySQL(3307) |
+| 저장소 | display 전용 MySQL 8.4(3308), 전용 Redis 7.4(16381, `allkeys-lru` 256MB. 측정 뒤 `display.sh`는 Valkey 이미지로 바꿨고 이미지는 `tests/images.properties`), order·user는 `run.sh`의 MySQL(3307) |
 | 지면 | 1~20번 30장(구좌 3 × 10), 21~40번 200장(구좌 4 × 50). `display.js`는 `constant-arrival-rate`, `discardResponseBodies` |
 
 ```bash
@@ -292,13 +292,14 @@ tests/load/display/display.sh down
 
 ## display 전용 Redis·`display_db` 기동과 연결
 
-display는 order의 MySQL·Redis와 따로 MySQL `display_db`와 전시 전용 Redis(`allkeys-lru`, 카드 캐시라 잃어도 무해)를 씁니다. `infra/monitoring/compose.yaml`은 관측 도구용이라 이 둘을 띄우지 않고, 지금까지는 `tests/load/display/display.sh up`과 시험(Testcontainers)에만 들어 있었습니다. 스크립트 없이 한 대를 직접 띄울 때의 명령입니다(스키마는 기동 때 Flyway가 `classpath:db/display`로 만듭니다).
+display는 order의 MySQL·Redis와 따로 MySQL `display_db`와 전시 전용 Redis(이미지는 Valkey, `allkeys-lru`, 카드 캐시라 잃어도 무해)를 씁니다. `infra/monitoring/compose.yaml`은 관측 도구용이라 이 둘을 띄우지 않고, 지금까지는 `tests/load/display/display.sh up`과 시험(Testcontainers)에만 들어 있었습니다. 스크립트 없이 한 대를 직접 띄울 때의 명령입니다(스키마는 기동 때 Flyway가 `classpath:db/display`로 만듭니다).
 
 ```bash
+. tests/images.properties   # MYSQL_IMAGE·VALKEY_IMAGE(AWS 관리형이 지원하는 버전, 패치 고정)
 docker run -d --name display-mysql -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=display_db \
-  -p 127.0.0.1:3308:3306 mysql:8.4 --max-connections=200
-docker run -d --name display-redis -p 127.0.0.1:16381:6379 redis:7.4-alpine \
-  redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru
+  -p 127.0.0.1:3308:3306 $MYSQL_IMAGE --max-connections=200
+docker run -d --name display-redis -p 127.0.0.1:16381:6379 $VALKEY_IMAGE \
+  valkey-server --maxmemory 256mb --maxmemory-policy allkeys-lru
 ./gradlew :services:display:app:bootJar
 java -jar services/display/app/build/libs/display-service.jar --spring.profiles.active=local --server.address=127.0.0.1 \
   --spring.datasource.url="jdbc:mysql://localhost:3308/display_db?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&connectTimeout=1000&socketTimeout=3000" \
@@ -318,7 +319,7 @@ java -jar services/display/app/build/libs/display-service.jar --spring.profiles.
 
 ```bash
 docker exec display-mysql mysql -uroot -proot display_db -e "SELECT id, status, content_version, min_serve_version FROM display_pages"
-docker exec display-redis redis-cli --scan --pattern 'display:exhibition:*'
+docker exec display-redis valkey-cli --scan --pattern 'display:exhibition:*'
 curl -s -o /dev/null -w '%{http_code}\n' localhost:8085/display/exhibitions/1   # 404면 정상(지면이 없음), 503이면 DB·Redis·order 연결 확인, 000이면 기동 전
 ```
 

@@ -40,7 +40,7 @@ object DisplayEnv {
     }
 
     fun flushRedis() {
-        redis.execInContainer("redis-cli", "FLUSHALL")
+        redis.valkeyCli("FLUSHALL")
     }
 
     fun stopApp(context: ServletWebServerApplicationContext) {

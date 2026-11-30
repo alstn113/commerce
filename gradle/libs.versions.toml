@@ -13,6 +13,8 @@ mockk = "1.14.11"
 archunit = "1.5.1"
 resilience4j = "2.4.0"
 opensearchJava = "3.10.0"
+springdoc = "3.2.1"
+jsonSchemaValidator = "3.0.9"
 
 [libraries]
 kotest-runner-junit5 = { module = "io.kotest:kotest-runner-junit5", version.ref = "kotest" }
@@ -23,6 +25,8 @@ querydsl-jpa = { module = "io.github.openfeign.querydsl:querydsl-jpa", version.r
 querydsl-ksp-codegen = { module = "io.github.openfeign.querydsl:querydsl-ksp-codegen", version.ref = "querydsl" }
 resilience4j-spring-boot4 = { module = "io.github.resilience4j:resilience4j-spring-boot4", version.ref = "resilience4j" }
 opensearch-java = { module = "org.opensearch.client:opensearch-java", version.ref = "opensearchJava" }
+springdoc-openapi-starter-webmvc-api = { module = "org.springdoc:springdoc-openapi-starter-webmvc-api", version.ref = "springdoc" }
+json-schema-validator = { module = "com.networknt:json-schema-validator", version.ref = "jsonSchemaValidator" }
 spring-security-oauth2-jose = { module = "org.springframework.security:spring-security-oauth2-jose" }
 spring-boot-bom = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "springBoot" }
 spring-cloud-bom = { module = "org.springframework.cloud:spring-cloud-dependencies", version.ref = "springCloud" }

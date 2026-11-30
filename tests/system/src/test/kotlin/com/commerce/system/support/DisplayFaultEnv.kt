@@ -18,7 +18,7 @@ object DisplayFaultEnv {
     private val paused = ConcurrentHashMap.newKeySet<String>()
 
     val mysql: MySQLContainer<*> by lazy {
-        MySQLContainer("mysql:8.4")
+        MySQLContainer(Images.mysql)
             .withDatabaseName("display_db")
             .withUsername("root")
             .withPassword("root")

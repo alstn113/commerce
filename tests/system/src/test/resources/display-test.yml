@@ -14,3 +14,6 @@ display:
     assembly-deadline: 5s
   clock:
     check-enabled: false
+springdoc:
+  api-docs:
+    enabled: true
