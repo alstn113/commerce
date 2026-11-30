@@ -4,6 +4,7 @@ import com.commerce.coupon.CouponIntegrationTest
 import com.commerce.coupon.usage.domain.CommandSequence
 import com.commerce.support.Containers
 import com.commerce.support.Contracts
+import com.commerce.support.HttpResult
 import com.commerce.support.KafkaSupport
 import com.commerce.support.TestClock
 import com.commerce.support.eventually
@@ -229,6 +230,74 @@ class UsageCommandListenerIT : CouponIntegrationTest() {
     }
 
     @Test
+    fun `해제가 먼저 도착한 시도의 늦은 예약은 묘비 때문에 409 USAGE_CLOSED로 거절한다`() {
+        val orderId = nextOrderId()
+        val userCouponId = issued(template(), 1)
+        topicReader(RESULTS_TOPIC).use { results ->
+            send(orderId, commandOf("RELEASE", orderId, Reserved(userCouponId, "attempt-${orderId}_$userCouponId")))
+            results.valuesOf(orderId.toString(), count = 1)
+        }
+
+        val late = reserveRequest(userCouponId, orderId)
+
+        late.status shouldBe 409
+        late.map["code"] shouldBe "USAGE_CLOSED"
+        couponStatus(userCouponId) shouldBe "ISSUED"
+    }
+
+    @Test
+    fun `이미 확정된 사용 건의 RELEASE는 ALREADY_CONFIRMED를 발행하고 쿠폰은 사용 상태 그대로다`() {
+        val orderId = nextOrderId()
+        val reserved = reserve(orderId)
+        topicReader(RESULTS_TOPIC).use { results ->
+            send(orderId, commandOf("CONFIRM", orderId, reserved))
+            results.valuesOf(orderId.toString(), count = 1)
+
+            send(orderId, commandOf("RELEASE", orderId, reserved))
+            val published = results.valuesOf(orderId.toString(), count = 2)
+
+            objectMapper.readTree(published.last())["outcome"].asString() shouldBe "ALREADY_CONFIRMED"
+        }
+        couponStatus(reserved.userCouponId) shouldBe "USED"
+    }
+
+    @Test
+    fun `쿠폰이 이미 만료됐으면 고객 책임 RESTORE는 NOT_RESTORED를 발행하고 쿠폰은 사용 상태 그대로다`() {
+        val orderId = nextOrderId()
+        val reserved = reserve(orderId, template(validDays = 1))
+        val restore = commandOf("RESTORE", orderId, reserved)
+            .replace(FIXTURE_CANCEL_COMPLETED_AT, TestClock.instant().plus(Duration.ofDays(2)).toString())
+        topicReader(RESULTS_TOPIC).use { results ->
+            send(orderId, commandOf("CONFIRM", orderId, reserved))
+            results.valuesOf(orderId.toString(), count = 1)
+
+            send(orderId, restore)
+            val published = results.valuesOf(orderId.toString(), count = 2)
+
+            objectMapper.readTree(published.last())["outcome"].asString() shouldBe "NOT_RESTORED"
+        }
+        usageStatus(reserved.usageId) shouldBe "NOT_RESTORED"
+        couponStatus(reserved.userCouponId) shouldBe "USED"
+    }
+
+    @Test
+    fun `없는 사용 건의 CONFIRM은 USAGE_NOT_FOUND, 규칙과 다른 usageId의 RELEASE는 BAD_USAGE_ID를 발행하고 아무것도 바꾸지 않는다`() {
+        val orderId = nextOrderId()
+        val reserved = reserve(orderId)
+        topicReader(RESULTS_TOPIC).use { results ->
+            send(orderId, commandOf("CONFIRM", orderId, Reserved(reserved.userCouponId, "attempt-9_9")))
+            send(orderId, commandOf("RELEASE", orderId, Reserved(reserved.userCouponId, "a_0${reserved.userCouponId}")))
+
+            val outcomes = results.valuesOf(orderId.toString(), count = 2)
+                .map { body -> objectMapper.readTree(body)["outcome"].asString() }
+
+            outcomes shouldBe listOf("USAGE_NOT_FOUND", "BAD_USAGE_ID")
+        }
+        couponStatus(reserved.userCouponId) shouldBe "RESERVED"
+        usageStatus(reserved.usageId) shouldBe "RESERVED"
+    }
+
+    @Test
     fun `쿠폰 DB가 잠깐 안 되면 결과 없이 재시도하고 복구되면 처리해 발행한다`() {
         val orderId = nextOrderId()
         val reserved = reserve(orderId)
@@ -267,20 +336,23 @@ class UsageCommandListenerIT : CouponIntegrationTest() {
         }
     }
 
-    private fun reserve(orderId: Long): Reserved {
-        val userCouponId = issued(template(), 1)
-        val response =
-            coupon.post(
-                path = "/internal/v1/coupons/$userCouponId/reserve",
-                body = mapOf(
-                    "orderId" to orderId,
-                    "paymentAttemptId" to "attempt-$orderId",
-                    "userId" to 1,
-                    "finalOrderAmount" to 20_000,
-                ),
-            )
+    private fun reserve(orderId: Long, templateId: Long = template()): Reserved {
+        val userCouponId = issued(templateId, 1)
+        val response = reserveRequest(userCouponId, orderId)
         response.status shouldBe 200
         return Reserved(userCouponId = userCouponId, usageId = response.map["usageId"] as String)
+    }
+
+    private fun reserveRequest(userCouponId: Long, orderId: Long): HttpResult {
+        return coupon.post(
+            path = "/internal/v1/coupons/$userCouponId/reserve",
+            body = mapOf(
+                "orderId" to orderId,
+                "paymentAttemptId" to "attempt-$orderId",
+                "userId" to 1,
+                "finalOrderAmount" to 20_000,
+            ),
+        )
     }
 
     private fun send(orderId: Long, body: String) {
@@ -372,6 +444,7 @@ class UsageCommandListenerIT : CouponIntegrationTest() {
         private const val FIXTURE_USAGE_ID = "c4b1e1b0-7c53-4a3a-8d0e-0f6f4a5b2c11_9"
         private const val FIXTURE_COMPENSATION_COUPON_ID = 42L
         private const val FIXTURE_DISCOUNT_AMOUNT = 3000L
+        private const val FIXTURE_CANCEL_COMPLETED_AT = "2026-11-27T01:02:03.456Z"
         private val orderIds = AtomicLong(1_000)
 
         private fun nextOrderId(): Long {

@@ -25,7 +25,7 @@ class CouponControllerApiTest : CouponIntegrationTest() {
     }
 
     @Test
-    fun `같은 명령을 다시 보내면 저장된 응답을 주고 같은 순번에 다른 본문이면 422를 준다`() {
+    fun `같은 예약을 다시 보내면 저장된 응답을 주고 같은 순번에 다른 본문이면 422를 준다`() {
         val userCouponId = issued(template(), 1)
         val body = mapOf("orderId" to 1, "paymentAttemptId" to "a1", "userId" to 1, "finalOrderAmount" to 20_000)
         val first = coupon.post("/internal/v1/coupons/$userCouponId/reserve", body)
@@ -38,13 +38,10 @@ class CouponControllerApiTest : CouponIntegrationTest() {
             "IDEMPOTENCY_MISMATCH"
 
         val usageId = first.map["usageId"]
-        val confirmBody = mapOf("discountAmount" to 3000, "seq" to 2)
-        coupon.post("/internal/v1/usages/$usageId/confirm", confirmBody).status shouldBe 200
-        coupon.post("/internal/v1/usages/$usageId/confirm", confirmBody).map["replayed"] shouldBe true
-        couponStatus(userCouponId) shouldBe "USED"
+        couponStatus(userCouponId) shouldBe "RESERVED"
         val usages = coupon.get("/internal/v1/usages?usageId=$usageId").map["usages"] as List<*>
         val commands = (usages.single() as Map<*, *>)["commands"] as List<*>
-        commands.map { command -> (command as Map<*, *>)["seq"] } shouldBe listOf(1, 2)
+        commands.map { command -> (command as Map<*, *>)["seq"] } shouldBe listOf(1)
     }
 
     @Test
@@ -75,13 +72,5 @@ class CouponControllerApiTest : CouponIntegrationTest() {
         val passed = couponApi.withHeader(INTERNAL_SERVICE_TOKEN_HEADER, InternalService.TOKEN).get(path)
         passed.status shouldBe 404
         passed.map["code"] shouldBe "USAGE_NOT_FOUND"
-    }
-
-    @Test
-    fun `규칙과 다른 표기의 usageId로 온 해제는 거부한다`() {
-        val userCouponId = issued(template(), 1)
-        val releaseBody = mapOf("reason" to "PAYMENT_FAILED", "seq" to 3)
-        coupon.post("/internal/v1/usages/a_0$userCouponId/release", releaseBody).status shouldBe 400
-        coupon.post("/internal/v1/usages/a_$userCouponId/release", releaseBody).map["tombstone"] shouldBe true
     }
 }

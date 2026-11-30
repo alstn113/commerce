@@ -1,6 +1,10 @@
 package com.commerce.coupon.usage.application
 
 import com.commerce.coupon.CouponIntegrationTest
+import com.commerce.coupon.usage.application.dto.ReleaseUsageCommand
+import com.commerce.coupon.usage.application.dto.UsageOutcome
+import com.commerce.coupon.usage.domain.CommandSequence
+import com.commerce.coupon.usage.domain.ReleaseReason
 import com.commerce.support.Containers
 import com.commerce.support.TestClock
 import io.kotest.matchers.shouldBe
@@ -31,8 +35,15 @@ class PurgeCommandLogsServiceIT : CouponIntegrationTest() {
                 "finalOrderAmount" to 20_000,
             ),
         )
-        val releaseBody = mapOf("reason" to "EXPIRED_UNPAID", "seq" to 3)
-        coupon.post("/internal/v1/usages/${reserved.map["usageId"]}/release", releaseBody).status shouldBe 200
+        val released = applicationContext
+            .getBean(ReleaseUsageService::class.java)(
+            ReleaseUsageCommand(
+                usageId = reserved.map["usageId"] as String,
+                reason = ReleaseReason.EXPIRED_UNPAID,
+                sequence = CommandSequence.FINISH,
+            ),
+        )
+        released.outcome shouldBe UsageOutcome.RELEASED
     }
 
     @Test

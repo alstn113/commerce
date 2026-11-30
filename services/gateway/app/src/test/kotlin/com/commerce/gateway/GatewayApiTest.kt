@@ -61,7 +61,6 @@ class GatewayApiTest {
         listOf(
             internalCaller.get("/internal/v1/usages?usageId=a_1"),
             internalCaller.post("/internal/v1/coupons/1/reserve", mapOf("orderId" to 1)),
-            internalCaller.post("/internal/v1/usages/a_1/confirm", mapOf("orderId" to 1)),
             internalCaller.get("/dev/consistency"),
             internalCaller.post("/dev/toss/authenticate", mapOf("orderId" to "a_1", "amount" to 1_000)),
             internalCaller.get("/actuator/health"),

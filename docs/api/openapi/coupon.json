@@ -18,20 +18,6 @@
         "required": [ "command", "seq", "status" ],
         "type": "object"
       },
-      "ConfirmUsageRequest": {
-        "properties": {
-          "discountAmount": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "seq": {
-            "format": "int32",
-            "type": "integer"
-          }
-        },
-        "required": [ "discountAmount", "seq" ],
-        "type": "object"
-      },
       "CreateTemplateRequest": {
         "properties": {
           "discountType": {
@@ -83,20 +69,6 @@
         "required": [ "expiresAt", "userCouponId" ],
         "type": "object"
       },
-      "ReleaseUsageRequest": {
-        "properties": {
-          "reason": {
-            "enum": [ "EXPIRED_UNPAID", "PAYMENT_FAILED", "APPROVAL_CANCELED" ],
-            "type": "string"
-          },
-          "seq": {
-            "format": "int32",
-            "type": "integer"
-          }
-        },
-        "required": [ "reason", "seq" ],
-        "type": "object"
-      },
       "ReserveCouponRequest": {
         "properties": {
           "finalOrderAmount": {
@@ -116,24 +88,6 @@
           }
         },
         "required": [ "finalOrderAmount", "orderId", "paymentAttemptId", "userId" ],
-        "type": "object"
-      },
-      "RestoreUsageRequest": {
-        "properties": {
-          "cancelCompletedAt": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "fault": {
-            "enum": [ "CUSTOMER", "SELLER" ],
-            "type": "string"
-          },
-          "seq": {
-            "format": "int32",
-            "type": "integer"
-          }
-        },
-        "required": [ "cancelCompletedAt", "fault", "seq" ],
         "type": "object"
       },
       "StatusResponse": {
@@ -602,126 +556,6 @@
           "serviceToken": [ ]
         } ],
         "summary": "쿠폰 사용 건 조회",
-        "tags": [ "usage-controller" ]
-      }
-    },
-    "/internal/v1/usages/{usageId}/confirm": {
-      "post": {
-        "operationId": "confirm",
-        "parameters": [ {
-          "in": "path",
-          "name": "usageId",
-          "required": true,
-          "schema": {
-            "type": "string"
-          }
-        } ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ConfirmUsageRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/UsageReply"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "security": [ {
-          "serviceToken": [ ]
-        } ],
-        "summary": "쿠폰 사용 확정(Kafka 명령 전환 전 경로)",
-        "tags": [ "usage-controller" ]
-      }
-    },
-    "/internal/v1/usages/{usageId}/release": {
-      "post": {
-        "operationId": "release",
-        "parameters": [ {
-          "in": "path",
-          "name": "usageId",
-          "required": true,
-          "schema": {
-            "type": "string"
-          }
-        } ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ReleaseUsageRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/UsageReply"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "security": [ {
-          "serviceToken": [ ]
-        } ],
-        "summary": "쿠폰 예약 해제(Kafka 명령 전환 전 경로)",
-        "tags": [ "usage-controller" ]
-      }
-    },
-    "/internal/v1/usages/{usageId}/restore": {
-      "post": {
-        "operationId": "restore",
-        "parameters": [ {
-          "in": "path",
-          "name": "usageId",
-          "required": true,
-          "schema": {
-            "type": "string"
-          }
-        } ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RestoreUsageRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/UsageReply"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "security": [ {
-          "serviceToken": [ ]
-        } ],
-        "summary": "쿠폰 복원(Kafka 명령 전환 전 경로)",
         "tags": [ "usage-controller" ]
       }
     }
