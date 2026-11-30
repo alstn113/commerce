@@ -3,6 +3,7 @@ package com.commerce.order.ordering.application
 import com.commerce.order.ordering.application.dto.ProductSaleResult
 import com.commerce.order.ordering.application.dto.TopProductSalesQuery
 import com.commerce.order.ordering.application.exception.InvalidProductSalesQueryException
+import io.github.resilience4j.bulkhead.BulkheadRegistry
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
@@ -32,7 +33,7 @@ class ListTopProductSalesServiceTest :
                 every { productSalesRepository.findTopSales(from, from.plusSeconds(60), 500) } returns sales
                 val listTopProductSalesService = ListTopProductSalesService(
                     productSalesRepository = productSalesRepository,
-                    productSalesLimitHandler = ProductSalesLimitHandler(policy),
+                    productSalesLimitHandler = ProductSalesLimitHandler(policy, BulkheadRegistry.ofDefaults()),
                     productSalesPolicy = policy,
                 )
 
@@ -45,7 +46,7 @@ class ListTopProductSalesServiceTest :
                 val productSalesRepository = mockk<ProductSalesRepository>()
                 val listTopProductSalesService = ListTopProductSalesService(
                     productSalesRepository = productSalesRepository,
-                    productSalesLimitHandler = ProductSalesLimitHandler(policy),
+                    productSalesLimitHandler = ProductSalesLimitHandler(policy, BulkheadRegistry.ofDefaults()),
                     productSalesPolicy = policy,
                 )
                 val invalidQueries = listOf(

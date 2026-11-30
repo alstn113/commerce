@@ -6,12 +6,14 @@ import com.commerce.catalog.common.infra.order.OrderProductClient
 import com.commerce.catalog.common.infra.order.config.OrderProductProperties
 import com.commerce.catalog.search.application.ProductConfirmer
 import com.commerce.catalog.search.domain.ProductSnapshot
+import io.github.resilience4j.bulkhead.BulkheadRegistry
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import org.springframework.stereotype.Component
 
 @Component
 class OrderProductConfirmationAdapter(
     circuitBreakerRegistry: CircuitBreakerRegistry,
+    bulkheadRegistry: BulkheadRegistry,
     orderProductProperties: OrderProductProperties,
 ) : ProductConfirmer {
     private val orderProductClient = OrderProductClient(
@@ -22,6 +24,7 @@ class OrderProductConfirmationAdapter(
     )
     private val guardedOrderCall = GuardedOrderCall(
         circuitBreakerRegistry = circuitBreakerRegistry,
+        bulkheadRegistry = bulkheadRegistry,
         circuitName = CIRCUIT_BREAKER,
         maxConcurrent = orderProductProperties.maxConcurrentLookups,
     )

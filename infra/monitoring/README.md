@@ -130,6 +130,9 @@ max by (pipeline) (commerce_backlog_age_seconds)
 resilience4j_circuitbreaker_state{state="open"} == 1
 sum by (name) (increase(resilience4j_circuitbreaker_not_permitted_calls_total[5m]))
 
+# 동시 실행 상한(격벽) 남은 자리, 0이면 가득 차 새 요청을 바로 거절하는 중
+resilience4j_bulkhead_available_concurrent_calls == 0
+
 # DB 풀 대기와 시간 초과
 hikaricp_connections_pending
 increase(hikaricp_connections_timeout_total[5m])

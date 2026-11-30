@@ -6,6 +6,7 @@ import com.commerce.catalog.common.infra.order.config.OrderProductProperties
 import com.commerce.catalog.indexing.application.ProductScanner
 import com.commerce.catalog.indexing.domain.ProductDocument
 import com.commerce.catalog.indexing.domain.ProductScanPage
+import io.github.resilience4j.bulkhead.BulkheadRegistry
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import org.springframework.stereotype.Component
 import java.time.Clock
@@ -13,6 +14,7 @@ import java.time.Clock
 @Component
 class OrderProductScanAdapter(
     circuitBreakerRegistry: CircuitBreakerRegistry,
+    bulkheadRegistry: BulkheadRegistry,
     orderProductProperties: OrderProductProperties,
     private val clock: Clock,
 ) : ProductScanner {
@@ -24,6 +26,7 @@ class OrderProductScanAdapter(
     )
     private val guardedOrderCall = GuardedOrderCall(
         circuitBreakerRegistry = circuitBreakerRegistry,
+        bulkheadRegistry = bulkheadRegistry,
         circuitName = CIRCUIT_BREAKER,
         maxConcurrent = 1,
     )

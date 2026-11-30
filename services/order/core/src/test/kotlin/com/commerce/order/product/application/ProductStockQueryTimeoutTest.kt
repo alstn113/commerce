@@ -7,6 +7,7 @@ import com.commerce.order.product.application.dto.ScanProductsQuery
 import com.commerce.order.product.application.dto.SearchProductsQuery
 import com.commerce.order.product.domain.Product
 import com.commerce.order.product.domain.ProductStatus
+import io.github.resilience4j.bulkhead.BulkheadRegistry
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import io.mockk.every
@@ -42,6 +43,7 @@ class ProductStockQueryTimeoutTest :
             val productReadLimitHandler = ProductReadLimitHandler(
                 productReadPolicy = productReadPolicy,
                 transactionManager = mockk<PlatformTransactionManager>(relaxed = true),
+                bulkheadRegistry = BulkheadRegistry.ofDefaults(),
             )
             val productResultHandler: ProductResultHandler
 

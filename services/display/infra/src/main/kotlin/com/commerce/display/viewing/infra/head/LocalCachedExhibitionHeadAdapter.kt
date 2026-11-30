@@ -11,6 +11,9 @@ import com.commerce.display.viewing.domain.ViewingMetric
 import com.commerce.display.viewing.infra.head.config.ExhibitionHeadProperties
 import com.commerce.display.viewing.infra.persistence.repository.ExhibitionHeadQueryRepository
 import com.github.benmanes.caffeine.cache.Caffeine
+import io.github.resilience4j.bulkhead.Bulkhead
+import io.github.resilience4j.bulkhead.BulkheadConfig
+import io.github.resilience4j.bulkhead.BulkheadRegistry
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.DisposableBean
 import org.springframework.stereotype.Component
@@ -21,7 +24,6 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
-import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 
@@ -33,6 +35,7 @@ class LocalCachedExhibitionHeadAdapter(
     private val viewingStatistics: ViewingStatistics,
     private val exhibitionHeadProperties: ExhibitionHeadProperties,
     private val headReadMeterBinder: HeadReadMeterBinder,
+    private val bulkheadRegistry: BulkheadRegistry,
 ) : ExhibitionHeadReader,
     DisposableBean {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -41,8 +44,8 @@ class LocalCachedExhibitionHeadAdapter(
         .maximumSize(exhibitionHeadProperties.maxEntries)
         .build<Long, Entry>()
     private val flights = ConcurrentHashMap<Long, CompletableFuture<Entry>>()
-    private val knownSlots = Semaphore(exhibitionHeadProperties.knownReadConcurrency)
-    private val unknownSlots = Semaphore(exhibitionHeadProperties.unknownReadConcurrency)
+    private val knownBulkhead = bulkheadOf("exhibition-head-known", exhibitionHeadProperties.knownReadConcurrency)
+    private val unknownBulkhead = bulkheadOf("exhibition-head-unknown", exhibitionHeadProperties.unknownReadConcurrency)
     private val readExecutor = Executors.newFixedThreadPool(
         exhibitionHeadProperties.knownReadConcurrency + exhibitionHeadProperties.unknownReadConcurrency,
     ) { task ->
@@ -147,23 +150,23 @@ class LocalCachedExhibitionHeadAdapter(
         if (existing != null) {
             return existing
         }
-        val slots = if (known) knownSlots else unknownSlots
-        if (!slots.tryAcquire()) {
+        val bulkhead = if (known) knownBulkhead else unknownBulkhead
+        if (!bulkhead.tryAcquirePermission()) {
             flights.remove(exhibitionId, created)
             created.completeExceptionally(IllegalStateException("head read slots are full"))
             return created
         }
         try {
-            readExecutor.execute { fetch(exhibitionId, created, slots) }
+            readExecutor.execute { fetch(exhibitionId, created, bulkhead) }
         } catch (exception: RejectedExecutionException) {
-            slots.release()
+            bulkhead.releasePermission()
             flights.remove(exhibitionId, created)
             created.completeExceptionally(exception)
         }
         return created
     }
 
-    private fun fetch(exhibitionId: Long, flight: CompletableFuture<Entry>, slots: Semaphore) {
+    private fun fetch(exhibitionId: Long, flight: CompletableFuture<Entry>, bulkhead: Bulkhead) {
         var loaded: Entry? = null
         var failure: Exception = IllegalStateException("head read did not finish")
         try {
@@ -172,7 +175,7 @@ class LocalCachedExhibitionHeadAdapter(
         } catch (exception: Exception) {
             failure = exception
         } finally {
-            slots.release()
+            bulkhead.onComplete()
             flights.remove(exhibitionId, flight)
         }
         if (loaded != null) {
@@ -180,6 +183,16 @@ class LocalCachedExhibitionHeadAdapter(
         } else {
             flight.completeExceptionally(failure)
         }
+    }
+
+    private fun bulkheadOf(name: String, maxConcurrentCalls: Int): Bulkhead {
+        val config = BulkheadConfig
+            .custom()
+            .maxConcurrentCalls(maxConcurrentCalls)
+            .maxWaitDuration(Duration.ZERO)
+            .writableStackTraceEnabled(false)
+            .build()
+        return bulkheadRegistry.bulkhead(name, config)
     }
 
     private fun readHead(exhibitionId: Long): Entry {
