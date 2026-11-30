@@ -14,7 +14,6 @@ fun viewingPolicyOf(queueCapacity: Int = 32, chunkSize: Int = 100): ViewingPolic
         queueCapacity = queueCapacity,
         chunkSize = chunkSize,
         headLease = Duration.ofSeconds(10),
-        clockTolerance = Duration.ofSeconds(1),
         maxResponseMaxAge = Duration.ofSeconds(3),
         primeAhead = Duration.ofSeconds(60),
     )

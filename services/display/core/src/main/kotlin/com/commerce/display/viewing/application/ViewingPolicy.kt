@@ -13,7 +13,6 @@ data class ViewingPolicy(
     val queueCapacity: Int,
     val chunkSize: Int,
     val headLease: Duration,
-    val clockTolerance: Duration?,
     val maxResponseMaxAge: Duration,
     val primeAhead: Duration,
 )

@@ -5,11 +5,13 @@ import com.commerce.display.DisplayIntegrationTest
 import com.commerce.display.OffsetClock
 import com.commerce.display.SectionFixture
 import com.commerce.display.viewing.application.AssemblyLaneHandler
+import com.commerce.display.viewing.application.ViewingStatistics
 import com.commerce.display.viewing.domain.AssemblyFailure
 import com.commerce.display.viewing.domain.AssemblyOutcome
 import com.commerce.display.viewing.domain.AssemblyTrigger
 import com.commerce.support.Http
 import com.commerce.support.TestClock
+import io.kotest.matchers.longs.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import java.time.Clock
@@ -17,7 +19,7 @@ import java.time.Duration
 
 class DisplayClockAndInstanceIT : DisplayIntegrationTest() {
     @Test
-    fun `인스턴스 시계가 DB와 1초보다 더 어긋나면 503이고 안쪽이면 200이다`() {
+    fun `인스턴스 시계가 DB와 크게 어긋나도 200으로 내고 어긋남은 지표 값으로만 남긴다`() {
         orderStub.product(1)
         val now = Clock.systemUTC().instant()
         val id = insertExhibition(
@@ -27,26 +29,14 @@ class DisplayClockAndInstanceIT : DisplayIntegrationTest() {
             startAt = now.minusSeconds(3_600),
             endAt = now.plusSeconds(3_600),
         )
-        val skewed = DisplayEnv.startApp(
-            OffsetClock(Clock.systemUTC(), Duration.ofSeconds(2)),
-            DisplayEnv.databaseUrl,
-            CLOCK_CHECK,
-        )
-        val aligned = DisplayEnv.startApp(
-            OffsetClock(Clock.systemUTC(), Duration.ofMillis(300)),
-            DisplayEnv.databaseUrl,
-            CLOCK_CHECK,
-        )
+        val skewed = DisplayEnv.startApp(OffsetClock(Clock.systemUTC(), Duration.ofSeconds(2)), DisplayEnv.databaseUrl)
         try {
-            val skewedResponse = Http { DisplayEnv.urlOf(skewed) }.get("/api/v1/display/exhibitions/$id")
-            val alignedResponse = Http { DisplayEnv.urlOf(aligned) }.get("/api/v1/display/exhibitions/$id")
+            val response = Http { DisplayEnv.urlOf(skewed) }.get("/api/v1/display/exhibitions/$id")
 
-            skewedResponse.status shouldBe 503
-            skewedResponse.map["code"] shouldBe "EXHIBITION_UNAVAILABLE"
-            alignedResponse.status shouldBe 200
+            response.status shouldBe 200
+            skewed.getBean(ViewingStatistics::class.java).clockOffset().abs().toMillis() shouldBeGreaterThan 1_000L
         } finally {
             DisplayEnv.stopApp(skewed)
-            DisplayEnv.stopApp(aligned)
         }
     }
 
@@ -100,9 +90,5 @@ class DisplayClockAndInstanceIT : DisplayIntegrationTest() {
 
         lane.submitIndependent(1, AssemblyTrigger.COLD) { AssemblyOutcome.NotFound }.get() shouldBe
             AssemblyOutcome.Failed(AssemblyFailure.QUEUE_FULL)
-    }
-
-    companion object {
-        private const val CLOCK_CHECK = "--display.clock.check-enabled=true"
     }
 }

@@ -82,7 +82,7 @@ SLO·알림은 아직 없고(새 SLO는 운영 목표가 생길 때 `display-req
 | `display_assembly_total` | `trigger` = cold·soft·version·prime·prewarm·publish, `result` = ok·fail·expired | 조립 횟수와 만료 |
 | `display_head_read_seconds` | — | 머리 읽기 시간(`histogram_quantile`로 p99) |
 | `display_value_age_seconds` | — | 서빙 중인 카드의 최대 나이(120초 대비) |
-| `display_clock_offset_seconds` | — | 인스턴스 시계 - DB `NOW(6)`(±1초 검사) |
+| `display_clock_offset_seconds` | — | 인스턴스 시계 - DB `NOW(6)`. 어긋나도 요청은 실패시키지 않고 이 값으로만 봅니다. 알림은 `abs(display_clock_offset_seconds)`가 1초 넘는 상태가 몇 분 이어질 때 울리게 두는 것이 좋습니다(아직 규칙은 없음) |
 | `display_assembly_queue` | — | 조립 대기열 길이(상한 32) |
 
 order 쪽 포화는 `http_server_requests_seconds_count{uri="/internal/v1/display/products",status="503"}`이고, 조립이 연달아 실패하거나 값이 128KB를 넘으면 `ALERT` 로그가 남습니다. `display.edit.visible.lag`과 `display.response.bytes`는 만들지 않았습니다(편집 반영 지연은 M4가 두 인스턴스를 직접 폴링해서 재고, 응답 크기는 값 크기 검사가 막습니다).

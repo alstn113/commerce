@@ -103,18 +103,6 @@ class GetExhibitionServiceTest :
                 head.failure = ExhibitionUnavailableException("db is down")
                 shouldThrow<ExhibitionUnavailableException> { service(query) }
             }
-
-            it("인스턴스 시계가 DB와 1초보다 더 어긋나면 503이다") {
-                val (harness, head) = fixture()
-                val service = serviceOf(harness, head)
-
-                head.always(head.readingOf(PAGE_START, PAGE_END, clockOffset = Duration.ofMillis(1_001)))
-                shouldThrow<ExhibitionUnavailableException> { service(query) }
-                head.always(head.readingOf(PAGE_START, PAGE_END, clockOffset = Duration.ofMillis(-1_001)))
-                shouldThrow<ExhibitionUnavailableException> { service(query) }
-                head.always(head.readingOf(PAGE_START, PAGE_END, clockOffset = Duration.ofMillis(1_000)))
-                service(query).version shouldBe 7
-            }
         }
 
         describe("카드 버전과 나이") {

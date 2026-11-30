@@ -10,8 +10,6 @@ display:
     expire-after: 250ms
   cache:
     assembly-deadline: 5s
-  clock:
-    check-enabled: false
 springdoc:
   api-docs:
     enabled: true
