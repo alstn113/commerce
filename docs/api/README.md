@@ -14,7 +14,7 @@ python3 -m http.server 4001 -d docs
 | 계약 | 원본 | 지키는 시험 |
 |---|---|---|
 | 동기 HTTP API | **서비스 코드**(Controller·DTO). `openapi/<서비스>.json`은 코드에서 뽑아 커밋한 스냅샷입니다 | `<서비스>/app`의 `OpenApiSnapshotIT`: 서비스 앱을 띄워 `/v3/api-docs`를 받아 스냅샷과 비교하고, 다르면 실패합니다 |
-| Kafka 메시지 | **손으로 쓴** `asyncapi.yaml`(토픽·키·서명·발행/소비 서비스와 그룹)과 `schemas/<토픽>/v1/*.schema.json`(JSON Schema draft-07) | `MessageSchemaContractTest`: fixture(`tests/system/src/test/resources/contracts/<토픽>/v1/`, `legacy/` 포함)를 스키마로 검증하고 토픽 주소·서명 헤더 이름을 코드 상수와 대조합니다. `ConsumerOpenModelIT`: 소비자가 모르는 필드를 무시하는지 확인합니다 |
+| Kafka 메시지 | **손으로 쓴** `asyncapi.yaml`(토픽·키·서명·발행/소비 서비스와 그룹)과 `schemas/<토픽>/v1/*.schema.json`(JSON Schema draft-07) | `MessageSchemaContractTest`: fixture(`tests/system/src/test/resources/contracts/<토픽>/v1/`, `legacy/` 포함)를 스키마로 검증하고 토픽 주소·서명 헤더 이름을 코드 상수와 대조합니다. 소비자 서비스(`order`·`coupon`·`notification`·`catalog`)의 `ConsumerOpenModelIT`: 소비자가 모르는 필드를 무시하는지 확인합니다 |
 
 스냅샷에는 서비스 이름(`info.title`)과 버전(`info.version`)만 넣고 서버 주소는 넣지 않습니다(환경마다 다르기 때문). 상태 코드·오류 응답은 코드에서 읽히는 만큼만 적히므로 부족하면 컨트롤러에 `@ApiResponse`를 더합니다.
 

@@ -11,8 +11,16 @@ class ApiDocsExposureTest {
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = ["order", "coupon", "notification", "user", "catalog", "display"])
     fun `운영 기본 설정은 OpenAPI 문서를 끄고 local 프로필만 켠다`(service: String) {
-        enabledOf(File(resourceDirectory(service), "$service.yml")) shouldBe false
-        enabledOf(File(resourceDirectory(service), "$service-local.yml")) shouldBe true
+        enabledOf(configOf(service, profile = null)) shouldBe false
+        enabledOf(configOf(service, profile = "local")) shouldBe true
+    }
+
+    // 왜: 설정 파일 이름을 <서비스>.yml에서 application.yml로 바꿔도 같은 시험이 두 이름을 모두 읽음
+    private fun configOf(service: String, profile: String?): File {
+        val suffix = if (profile == null) "" else "-$profile"
+        return listOf("$service$suffix.yml", "application$suffix.yml")
+            .map { name -> File(resourceDirectory(service), name) }
+            .first { file -> file.isFile }
     }
 
     private fun resourceDirectory(service: String): File {
