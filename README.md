@@ -102,6 +102,11 @@ java -jar gateway-service.jar   # 업스트림은 spring.cloud.discovery.client.
 - core에는 Spring context·tx와 SLF4J가 있습니다. 모듈과 계층 경계는 [아키텍처 규칙](.claude/rules/architecture.md#서비스와-모듈)을 따릅니다.
 - 서비스는 서로의 모듈에 의존하지 않고 HTTP·Kafka로만 통신합니다. 서버를 나눌 때 `services/order/*`만 떼어 가면 됩니다.
 
+## 설계 기록
+
+- [트래픽 가정](docs/00-traffic-assumptions.md): 공개 사례 범위로 둔 단계별 가정과, 노트북에서 잰 측정 상한
+- [결정 기록](docs/decisions/): 릴레이 병목, 결제 결과 불명, 선착순 쿠폰 유실, 핫 키 스탬피드, 집기 쿼리. 각각 배경 → 선택지 → 고른 이유 → 검증 → 한계
+
 ## 어디를 보면 되나
 
 | 파일 | 무엇 |
