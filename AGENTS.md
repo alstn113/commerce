@@ -7,10 +7,10 @@
 ## 먼저 지킬 것
 
 - **기존 코드 모양을 따라 쓰지 않습니다.** 고치지 않은 위반이 남아 있을 수 있으니 규칙 문서를 기준으로 씁니다.
-- 이름은 줄이지 않고, 함수는 `{ return }` 블록 본문으로 씁니다. 주석은 `// 왜:` 한 줄 예외만 허용합니다. 파일에는 최상위 타입을 하나만 둡니다([코드 작성](.harness/rules/code-style.md)).
-- Controller는 `Request`·`Params`를 `Command`·`Query`로 만들어 Service에 넘깁니다([DTO·폴더 배치](.harness/rules/dto.md)).
-- 나가는 쪽 인터페이스는 `application/` 바로 아래에 두고, `port` 패키지와 `XxxPort` 이름은 쓰지 않습니다. 이름은 `PaymentGateway`·`MessageSender`·`EventPublisher`처럼 역할을 말하게 짓습니다([DTO·폴더 배치](.harness/rules/dto.md)).
-- Controller 본문은 `val command`(읽기는 `val query`), `val result = xxxService(command)`, `return XxxResponse.from(result)` 세 단계로 나눠 쓰고 한 식으로 뭉치지 않습니다. 요청 본문은 `@RequestBody @Valid` 순서입니다([코드 작성](.harness/rules/code-style.md)). 응답은 `val response`로 먼저 만들고 `ResponseEntity`는 호출마다 줄을 나눠 씁니다.
+- 이름은 줄이지 않고, 함수는 `{ return }` 블록 본문으로 씁니다. 주석은 `// 왜:` 한 줄 예외만 허용합니다. 파일에는 최상위 타입을 하나만 둡니다([코드 작성](.claude/rules/code-style.md)).
+- Controller는 `Request`·`Params`를 `Command`·`Query`로 만들어 Service에 넘깁니다([DTO·폴더 배치](.claude/rules/dto.md)).
+- 나가는 쪽 인터페이스는 `application/` 바로 아래에 두고, `port` 패키지와 `XxxPort` 이름은 쓰지 않습니다. 이름은 `PaymentGateway`·`MessageSender`·`EventPublisher`처럼 역할을 말하게 짓습니다([DTO·폴더 배치](.claude/rules/dto.md)).
+- Controller 본문은 `val command`(읽기는 `val query`), `val result = xxxService(command)`, `return XxxResponse.from(result)` 세 단계로 나눠 쓰고 한 식으로 뭉치지 않습니다. 요청 본문은 `@RequestBody @Valid` 순서입니다([코드 작성](.claude/rules/code-style.md)). 응답은 `val response`로 먼저 만들고 `ResponseEntity`는 호출마다 줄을 나눠 씁니다.
 
 ## 작업별 규칙
 
@@ -18,15 +18,15 @@
 
 | 규칙 | 언제 읽나 |
 |---|---|
-| [아키텍처](.harness/rules/architecture.md) | 서비스·모듈 의존, 나가는 인터페이스, 트랜잭션, 잠금, 영속성, 외부 호출 장애 처리를 바꿀 때 |
-| [메시징·전송 계약](.harness/rules/architecture-messaging.md) | Kafka·outbox(서비스가 outbox에 기록하는 변경 포함)·릴레이·쿠폰 명령·메시지 계약, catalog의 색인·랭킹·검색 폴백을 바꿀 때 |
-| [빌드 type](.harness/rules/architecture-build.md) | 새 모듈을 만들거나 `gradle.properties`·의존성 버전을 바꿀 때 |
-| [인증·gateway·서버 분리](.harness/rules/architecture-edge.md) | 인증·JWT·`@CurrentUserId`·보안 설정·gateway·`/internal`·catalog 공개 경로·api/worker 역할·서비스 설정 파일을 바꿀 때 |
-| [코드 작성](.harness/rules/code-style.md) | Kotlin 코드의 본문·파일·이름·주석을 다루거나 ID·상수를 만들 때 |
-| [DTO·폴더 배치](.harness/rules/dto.md) | 타입이나 패키지를 배치하거나 HTTP·메시지 계약을 바꿀 때 |
-| [예외와 오류 응답](.harness/rules/exception.md) | 입력 검증, 예외 번역, 오류 응답 또는 로그를 바꿀 때 |
-| [테스트](.harness/rules/testing.md) | 테스트·fixture를 작성하거나 시간·공유 상태를 다룰 때 |
-| [설계 리뷰 체크리스트](.harness/rules/review-checklist.md) | 새 모델·유스케이스·인터페이스를 설계하거나 변경을 리뷰할 때 |
+| [아키텍처](.claude/rules/architecture.md) | 서비스·모듈 의존, 나가는 인터페이스, 트랜잭션, 잠금, 영속성, 외부 호출 장애 처리를 바꿀 때 |
+| [메시징·전송 계약](.claude/rules/architecture-messaging.md) | Kafka·outbox(서비스가 outbox에 기록하는 변경 포함)·릴레이·쿠폰 명령·메시지 계약, catalog의 색인·랭킹·검색 폴백을 바꿀 때 |
+| [빌드 type](.claude/rules/architecture-build.md) | 새 모듈을 만들거나 `gradle.properties`·의존성 버전을 바꿀 때 |
+| [인증·gateway·서버 분리](.claude/rules/architecture-edge.md) | 인증·JWT·`@CurrentUserId`·보안 설정·gateway·`/internal`·catalog 공개 경로·api/worker 역할·서비스 설정 파일을 바꿀 때 |
+| [코드 작성](.claude/rules/code-style.md) | Kotlin 코드의 본문·파일·이름·주석을 다루거나 ID·상수를 만들 때 |
+| [DTO·폴더 배치](.claude/rules/dto.md) | 타입이나 패키지를 배치하거나 HTTP·메시지 계약을 바꿀 때 |
+| [예외와 오류 응답](.claude/rules/exception.md) | 입력 검증, 예외 번역, 오류 응답 또는 로그를 바꿀 때 |
+| [테스트](.claude/rules/testing.md) | 테스트·fixture를 작성하거나 시간·공유 상태를 다룰 때 |
+| [설계 리뷰 체크리스트](.claude/rules/review-checklist.md) | 새 모델·유스케이스·인터페이스를 설계하거나 변경을 리뷰할 때 |
 
 ## 명령어
 
@@ -40,6 +40,6 @@ JDK 25 툴체인을 쓰고, 통합·E2E 테스트에는 Docker가 필요합니�
 
 ## 변경 범위
 
-- 규칙은 `AGENTS.md`와 `.harness/rules/`에서 고칩니다. `CLAUDE.md`는 `@AGENTS.md`로 이를 가져오고, `.claude/rules`·`.agents/rules`는 이를 가리키는 링크입니다.
+- 규칙은 `AGENTS.md`와 `.claude/rules/`에서 고칩니다. `CLAUDE.md`는 `@AGENTS.md`로 이 파일을 가져오고, Claude는 `.claude/rules/`를 자동으로 읽습니다. 다른 에이전트는 위 표의 링크를 따라 읽습니다.
 - `git push`, 원격 브랜치 생성, PR 생성은 사용자가 직접 요청할 때만 합니다.
 - 사람에게 전달하는 문서·커밋 메시지·오류 메시지는 한국어 존댓말로 씁니다.

@@ -15,9 +15,9 @@
                        OpenSearch(상품 색인) · 랭킹 전용 Redis · Kafka order-events 소비 · order 내부 API(가격·판매 상태 재확인)
 ```
 
-- 쿠폰 `reserve`는 동기 HTTP입니다. `confirm`·`release`·`restore`는 outbox 릴레이가 Kafka 명령(`coupon-usage-commands`)으로 보내고 쿠폰이 결과 사건(`coupon-usage-results`)으로 답합니다. 결과가 없으면 같은 명령을 재발행합니다. 확정 전 `restore`는 `RETRY` 결과로 미룹니다. 주문 사건도 Kafka로 보냅니다. [전송 계약](.harness/rules/architecture-messaging.md#현재-전송-계약)
+- 쿠폰 `reserve`는 동기 HTTP입니다. `confirm`·`release`·`restore`는 outbox 릴레이가 Kafka 명령(`coupon-usage-commands`)으로 보내고 쿠폰이 결과 사건(`coupon-usage-results`)으로 답합니다. 결과가 없으면 같은 명령을 재발행합니다. 확정 전 `restore`는 `RETRY` 결과로 미룹니다. 주문 사건도 Kafka로 보냅니다. [전송 계약](.claude/rules/architecture-messaging.md#현재-전송-계약)
 - 상품 검색: 상품 원본과 쓰기는 order에 있고 catalog는 읽기만 합니다. 상품 변경이 `product-events`로 나가면 catalog가 nori 형태소 분석을 쓰는 OpenSearch 인덱스(`products-v<N>` + 별칭, 외부 버전)에 색인하고, 검색 응답은 order에서 가격·판매 상태를 다시 확인해 만듭니다(확인할 수 없으면 `verified=false`). OpenSearch 장애 때만 order 내부 검색으로 DB 폴백합니다. 전체 재색인은 소비를 멈추고 새 인덱스를 채운 뒤 별칭을 한 번에 바꿉니다.
-- 구매 단위(SKU): 장바구니·주문·재고·가격은 `skuId` 기준이고 상품은 이름·옵션 축 이름·판매 상태·대표가(판매중 SKU 최저가)만 가집니다. 상품 상태는 `skus.product_status`에 같은 트랜잭션으로 복제해 주문이 SKU 행 하나로 판매 가능 여부와 재고를 판정하고, SKU 행은 모든 경로가 PK 오름차순으로만 잠급니다(관리자만 상품 행을 맨 앞에 잡음). 장바구니는 줄 50·줄당 100·전체 300개로 제한하고 사용자별 `carts` 행 잠금 아래에서 검사합니다. 설계와 근거는 [잠금 순서](.harness/rules/architecture.md#도메인-이벤트와-잠금-순서)입니다.
+- 구매 단위(SKU): 장바구니·주문·재고·가격은 `skuId` 기준이고 상품은 이름·옵션 축 이름·판매 상태·대표가(판매중 SKU 최저가)만 가집니다. 상품 상태는 `skus.product_status`에 같은 트랜잭션으로 복제해 주문이 SKU 행 하나로 판매 가능 여부와 재고를 판정하고, SKU 행은 모든 경로가 PK 오름차순으로만 잠급니다(관리자만 상품 행을 맨 앞에 잡음). 장바구니는 줄 50·줄당 100·전체 300개로 제한하고 사용자별 `carts` 행 잠금 아래에서 검사합니다. 설계와 근거는 [잠금 순서](.claude/rules/architecture.md#도메인-이벤트와-잠금-순서)입니다.
 - 인기 순위: `order-events`의 결제·취소를 랭킹 전용 Redis의 1시간 버킷 24개에 Lua로 멱등 집계해 5초마다 TOP 스냅샷을 만들고(주기 재구축은 order의 판매 집계 내부 API) `GET /catalog/popular`가 읽습니다.
 - 핫 키: 인기 스냅샷은 읽기가 한 키에 몰립니다. 논리 만료(10초) 뒤 갱신은 한 번만 하고(단일 비행 + 분산 락), 요청은 기다리지 않고 낡은 값을 받으며, 로컬 캐시 2초, 만든 지 60초가 지나면 503입니다. 지터만 넣으면 키 하나가 만료될 때 요청 수만큼 갱신한다는 것을 `PopularSnapshotHotKeyIT`가 보입니다.
 - 모니터링: 서비스 여섯 개가 Prometheus 지표를 관리 포트로 내고 SLO 6개·알림 4개·Grafana 대시보드 2장이 `monitoring/`에 있습니다. [모니터링 안내](monitoring/README.md)
@@ -88,8 +88,8 @@ java -jar gateway-service.jar   # 업스트림은 spring.cloud.discovery.client.
 
 같은 호스트에서 api와 worker를 함께 띄우면 포트가 겹치므로 worker에 `--server.port`를 따로 줍니다. gateway의 업스트림 주소와 order의 `commerce.coupon-base-url`은 api 인스턴스만 가리킵니다. 외부에는 gateway(8000)만 열고 서비스 포트는 사설 네트워크에 둡니다. 재색인은 worker 한 대 전제이고 별칭이 없으면(첫 배포) worker가 기동 뒤 한 번 만듭니다.
 
-- 모듈 구성은 각 모듈 `gradle.properties`의 `type=`(LINE build-recipe-plugin), 의존성 좌표는 `gradle/libs.versions.toml`에 있습니다([빌드 type](.harness/rules/architecture-build.md#빌드-type)).
-- core에는 Spring context·tx와 SLF4J가 있습니다. 모듈과 계층 경계는 [아키텍처 규칙](.harness/rules/architecture.md#서비스와-모듈)을 따릅니다.
+- 모듈 구성은 각 모듈 `gradle.properties`의 `type=`(LINE build-recipe-plugin), 의존성 좌표는 `gradle/libs.versions.toml`에 있습니다([빌드 type](.claude/rules/architecture-build.md#빌드-type)).
+- core에는 Spring context·tx와 SLF4J가 있습니다. 모듈과 계층 경계는 [아키텍처 규칙](.claude/rules/architecture.md#서비스와-모듈)을 따릅니다.
 - 서비스는 서로의 모듈에 의존하지 않고 HTTP·Kafka로만 통신합니다. 서버를 나눌 때 `order/*`만 떼어 가면 됩니다.
 
 ## 어디를 보면 되나
@@ -128,6 +128,6 @@ java -jar gateway-service.jar   # 업스트림은 spring.cloud.discovery.client.
 
 E2E는 `./gradlew e2eTest`로 실행합니다. gateway bootJar는 별도 프로세스로, 주문 서버 2대·쿠폰·알림·사용자·catalog는 스케줄러를 켜고 띄웁니다. gateway를 거쳐 HTTP로만 가입 → 로그인 → 주문 → 결제 → 쿠폰 → 알림과 상품 검색·인기 순위, 429와 `/internal` 차단을 확인합니다. E2E는 `check`에 포함되고 `./gradlew test`에서는 빠집니다.
 
-인터페이스는 타입마다 파일을 둡니다. [코드 작성 규칙](.harness/rules/code-style.md)
+인터페이스는 타입마다 파일을 둡니다. [코드 작성 규칙](.claude/rules/code-style.md)
 
-사용자 API는 user 서비스가 발급한 `Authorization: Bearer <JWT>`의 `sub`를 사용자 ID로 씁니다. `X-User-Id` 헤더는 읽지 않습니다. 서비스 사이 경로(`/internal/**`)는 서비스 토큰으로 막고 gateway가 라우팅하지 않습니다. PG 웹훅과 상품 조회(`GET /products`), catalog의 검색·인기(`GET /catalog/search`, `/catalog/popular`)는 토큰 없이 받습니다. [인증](.harness/rules/architecture-edge.md#인증)
+사용자 API는 user 서비스가 발급한 `Authorization: Bearer <JWT>`의 `sub`를 사용자 ID로 씁니다. `X-User-Id` 헤더는 읽지 않습니다. 서비스 사이 경로(`/internal/**`)는 서비스 토큰으로 막고 gateway가 라우팅하지 않습니다. PG 웹훅과 상품 조회(`GET /products`), catalog의 검색·인기(`GET /catalog/search`, `/catalog/popular`)는 토큰 없이 받습니다. [인증](.claude/rules/architecture-edge.md#인증)
