@@ -153,4 +153,4 @@ process_start_time_seconds
 - 관리 포트 환경변수: `MANAGEMENT_SERVER_PORT`가 있는 셸에서 gateway에 다른 양수 포트를 인수로 줬을 때 환경변수 포트가 열린 일이 있었지만, Boot의 일반 우선순위(실행 인수가 환경변수보다 위)와 달라 원인을 확정하지 못했습니다. e2e는 양수 관리 포트 시험에서만 이 변수를 지웁니다. 서비스를 띄우는 셸에서 변수를 지우는 것이 대처입니다.
 - 서비스 4개만 띄우는 부하 시험(`tests/load/checkout/run.sh up`)에서도 Prometheus는 여섯 대상을 긁으므로 catalog·gateway의 `TargetDown`(3분 뒤)과 catalog 미기동으로 나빠지는 `ranking-fresh`가 울립니다. 이 시험 중에는 두 알림을 소음으로 보거나, 띄운 네 대상만 넣은 `prometheus.yml`로 Prometheus를 따로 띄웁니다.
 - 요청형 SLO의 분자·분모는 `uri`와 `status`만 보고 HTTP 메서드를 나누지 않습니다. Spring MVC는 GET 매핑으로 HEAD도 처리하므로 설계에 없는 HEAD·OPTIONS 요청이 많아지면 좋은 사건·유효 사건 수가 설계보다 늘 수 있습니다. 그런 트래픽이 보이면 여섯 창의 selector에 `method`를 더합니다.
-- 관리 포트 시험은 익명 요청의 401·403·404를 모두 「열리지 않음」으로 받아들이고(인증 거절과 엔드포인트 부재를 구분하지 않음), 노출 목록을 와일드카드로 넓히는 시험은 user만 부팅해 확인합니다. 나머지 서비스·gateway는 같은 yml 설정을 쓰고 gateway의 비정상 주소 설정은 e2e가 기동 실패로 확인합니다.
+- 관리 포트 시험은 익명 요청의 401·403·404를 모두 「열리지 않음」으로 받아들이고(인증 거절과 엔드포인트 부재를 구분하지 않음), 노출 목록을 와일드카드로 넓히는 시험은 user만 부팅해 확인합니다. 나머지 서비스·gateway는 같은 yml 설정을 쓰고, gateway 시험(`GatewayManagementTest`)은 관리 포트의 `prometheus` 노출과 주 포트의 `/actuator` 차단만 확인합니다. 관리 포트의 바인딩 주소·접근 범위는 앱도 시험도 검사하지 않으므로 수집기 보안 그룹으로 제한합니다.
