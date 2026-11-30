@@ -1,0 +1,136 @@
+package com.commerce.notification.presentation.api.exception
+
+import ch.qos.logback.classic.Level
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
+import io.kotest.core.spec.style.DescribeSpec
+import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldHaveSize
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldNotContain
+import org.slf4j.LoggerFactory
+import org.springframework.dao.CannotAcquireLockException
+import org.springframework.http.MediaType
+import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.RequestBuilder
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
+import org.springframework.test.web.servlet.setup.MockMvcBuilders
+import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestParam
+import org.springframework.web.bind.annotation.ResponseBody
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping
+import java.io.IOException
+
+class ApiExceptionHandlerTest :
+    DescribeSpec({
+        class Probe {
+            @GetMapping("/probe/boom")
+            @ResponseBody
+            fun boom(): String {
+                throw IllegalStateException("jdbc:mysql://secret-host/db")
+            }
+
+            @GetMapping("/probe/disconnect")
+            @ResponseBody
+            fun disconnect(): String {
+                throw IOException("Broken pipe")
+            }
+
+            @GetMapping("/probe/db-down")
+            @ResponseBody
+            fun databaseDown(): String {
+                throw CannotAcquireLockException("lock wait timeout")
+            }
+
+            @GetMapping("/probe/size")
+            @ResponseBody
+            fun size(@RequestParam size: Int): Map<String, Int> {
+                return mapOf("size" to size)
+            }
+
+            @PostMapping("/probe/echo")
+            @ResponseBody
+            fun echo(@RequestBody body: Map<String, Any>): Map<String, Any> {
+                return body
+            }
+        }
+
+        val mockMvc: MockMvc = MockMvcBuilders
+            .standaloneSetup(Probe())
+            // 왜: @Controller를 달면 통합 시험의 컴포넌트 스캔이 Probe를 실제 앱에 등록하므로 핸들러 판정을 직접 정함
+            .setCustomHandlerMapping {
+                object : RequestMappingHandlerMapping() {
+                    override fun isHandler(beanType: Class<*>): Boolean {
+                        return beanType == Probe::class.java
+                    }
+                }
+            }
+            .setControllerAdvice(ApiExceptionHandler())
+            .build()
+
+        fun responseOf(request: RequestBuilder): Pair<Int, String> {
+            val response = mockMvc.perform(request).andReturn().response
+            return response.status to response.contentAsString
+        }
+
+        fun errorEventsWhile(block: () -> Unit): List<ILoggingEvent> {
+            val logger = LoggerFactory.getLogger(ApiExceptionHandler::class.java) as Logger
+            val appender = ListAppender<ILoggingEvent>().also { listAppender ->
+                listAppender.start()
+                logger.addAppender(listAppender)
+            }
+            try {
+                block()
+                return appender.list.filter { event -> event.level == Level.ERROR }
+            } finally {
+                logger.detachAppender(appender)
+            }
+        }
+
+        describe("표준 MVC 예외") {
+            it("없는 경로는 404와 NOT_FOUND를 준다") {
+                responseOf(get("/probe/none")) shouldBe (404 to """{"code":"NOT_FOUND"}""")
+            }
+            it("허용하지 않는 메서드는 405와 METHOD_NOT_ALLOWED를 준다") {
+                responseOf(post("/probe/boom")) shouldBe (405 to """{"code":"METHOD_NOT_ALLOWED"}""")
+            }
+            it("지원하지 않는 본문 형식은 415와 UNSUPPORTED_MEDIA_TYPE을 준다") {
+                val request = post("/probe/echo").contentType(MediaType.TEXT_PLAIN).content("x")
+                responseOf(request) shouldBe (415 to """{"code":"UNSUPPORTED_MEDIA_TYPE"}""")
+            }
+            it("깨진 JSON은 400을 주고 파서의 메시지를 싣지 않는다") {
+                val request = post("/probe/echo").contentType(MediaType.APPLICATION_JSON).content("{")
+                responseOf(request) shouldBe (400 to """{"code":"BAD_REQUEST"}""")
+            }
+            it("빠진 쿼리 파라미터와 타입이 틀린 쿼리 파라미터는 400이다") {
+                responseOf(get("/probe/size")) shouldBe (400 to """{"code":"BAD_REQUEST"}""")
+                responseOf(get("/probe/size?size=abc")) shouldBe (400 to """{"code":"BAD_REQUEST"}""")
+            }
+            it("받을 수 없는 Accept여도 406과 NOT_ACCEPTABLE 본문을 준다") {
+                val request = get("/probe/size?size=1").accept(MediaType.APPLICATION_XML)
+                responseOf(request) shouldBe (406 to """{"code":"NOT_ACCEPTABLE"}""")
+            }
+        }
+
+        describe("예기치 않은 예외") {
+            it("500과 INTERNAL_SERVER_ERROR만 주고 원문 메시지는 싣지 않으며 ERROR 로그를 스택과 함께 한 번 남긴다") {
+                var result: Pair<Int, String>? = null
+                val events = errorEventsWhile { result = responseOf(get("/probe/boom")) }
+
+                result shouldBe (500 to """{"code":"INTERNAL_SERVER_ERROR"}""")
+                events shouldHaveSize 1
+                events.single().throwableProxy.message shouldBe "jdbc:mysql://secret-host/db"
+                events.single().formattedMessage shouldNotContain "secret-host"
+            }
+            it("클라이언트가 연결을 끊은 오류는 ERROR로 남기지 않는다") {
+                errorEventsWhile { responseOf(get("/probe/disconnect")) }.shouldBeEmpty()
+            }
+            it("DB가 일시적으로 안 되면 503과 SERVICE_UNAVAILABLE을 준다") {
+                responseOf(get("/probe/db-down")) shouldBe (503 to """{"code":"SERVICE_UNAVAILABLE"}""")
+            }
+        }
+    })
