@@ -59,7 +59,7 @@ object E2eEnv {
     val notificationUrl = "http://localhost:$notificationPort"
     val catalogUrl = "http://localhost:$catalogPort"
 
-    // 왜: gateway는 서비스마다 주소 하나만 받고 가짜 PG도 주문 서버마다 따로라, 주문·전시 모두 첫째만 gateway 뒤에 두고 둘째는 시험이 직접 부름
+    // 왜: gateway는 서비스마다 주소 하나만 받고 가짜 PG도 주문 서버마다 따로라 둘째는 시험이 직접 부르고, 같은 DB라 첫째의 Flyway가 끝난 뒤에 띄움
     val orderUrls: List<String> = orderPorts.map { port -> "http://localhost:$port" }
 
     val displayUrls: List<String> = displayPorts.map { port -> "http://localhost:$port" }
@@ -140,7 +140,6 @@ object E2eEnv {
             .forEach { process -> process.awaitStarted() }
     }
 
-    // 왜: 같은 DB를 쓰는 둘째 서버는 첫째의 Flyway 마이그레이션이 끝난 뒤에 띄움
     private val secondOrder: ServiceProcess = orderServer(index = 1)
 
     private val secondDisplay: ServiceProcess = displayServer(index = 1)
