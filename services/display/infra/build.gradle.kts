@@ -1,0 +1,12 @@
+plugins {
+    id("commerce.infra")
+    id("commerce.jpa")
+}
+
+dependencies {
+    implementation(libs.spring.boot.starter.data.redis)
+    implementation(libs.resilience4j.spring.boot4)
+    implementation(libs.spring.boot.starter.restclient)
+    implementation(libs.caffeine)
+    implementation(libs.micrometer.core)
+}

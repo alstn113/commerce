@@ -1,0 +1,75 @@
+import org.springframework.boot.gradle.tasks.bundling.BootJar
+
+plugins {
+    id("commerce.kotlin")
+}
+
+val gatewayPath = ":services:gateway:app"
+val serviceApps = rootProject.subprojects
+    .filter { subproject -> subproject.name == "app" && subproject.parent?.parent?.path == ":services" }
+    .filterNot { subproject -> subproject.path == gatewayPath }
+val services = serviceApps.map { app -> checkNotNull(app.parent) }
+
+evaluationDependsOn(gatewayPath)
+
+dependencies {
+    services.forEach { service ->
+        testImplementation(project("${service.path}:core"))
+        testImplementation(project("${service.path}:infra"))
+        testImplementation(project("${service.path}:app"))
+    }
+    testImplementation(catalog.library("spring-boot-starter-test"))
+    testImplementation(catalog.library("spring-boot-starter-webmvc"))
+    testImplementation(catalog.library("spring-boot-starter-jdbc"))
+    testImplementation(catalog.library("spring-boot-starter-data-jpa"))
+    testImplementation(catalog.library("spring-boot-starter-kafka"))
+    testImplementation(catalog.library("spring-boot-starter-data-redis"))
+    testImplementation(catalog.library("jackson-module-kotlin"))
+    testImplementation(catalog.library("archunit"))
+    testImplementation(catalog.library("spring-security-oauth2-jose"))
+    testImplementation(catalog.library("resilience4j-spring-boot4"))
+    testImplementation(catalog.library("micrometer-registry-prometheus"))
+    testImplementation(catalog.library("testcontainers-mysql"))
+    testImplementation(catalog.library("testcontainers-kafka"))
+    testImplementation(catalog.library("opensearch-java"))
+}
+
+val testSourceSet = sourceSets["test"]
+val gatewayJar = project(gatewayPath).tasks.named<BootJar>("bootJar")
+val serviceProjectPaths = rootProject.subprojects
+    .map { subproject -> subproject.path }
+    .filter { path -> path.startsWith(":services:") && !path.startsWith(":services:gateway") }
+    .map { path -> path.removePrefix(":services") }
+    .sorted()
+    .joinToString(",")
+val moduleDirectories = rootProject.subprojects
+    .filter { subproject -> subproject.childProjects.isEmpty() }
+    .map { subproject -> subproject.projectDir.relativeTo(rootProject.projectDir).invariantSeparatorsPath }
+    .sorted()
+    .joinToString(",")
+
+tasks.named<Test>("test") {
+    exclude("com/commerce/e2e/**")
+    maxHeapSize = "1g"
+    inputs.property("architecture.serviceProjectPaths", serviceProjectPaths)
+    systemProperty("architecture.serviceProjectPaths", serviceProjectPaths)
+    inputs.property("architecture.moduleDirectories", moduleDirectories)
+    systemProperty("architecture.moduleDirectories", moduleDirectories)
+}
+
+val e2e = tasks.register<Test>("e2eTest") {
+    description = "gateway와 주문 2대·쿠폰·알림·사용자 서비스를 띄워 gateway 앞문으로만 흐름을 확인"
+    group = "verification"
+    testClassesDirs = testSourceSet.output.classesDirs
+    classpath = testSourceSet.runtimeClasspath
+    include("com/commerce/e2e/**")
+    maxHeapSize = "1g"
+    dependsOn(gatewayJar)
+    inputs.file(gatewayJar.flatMap { jar -> jar.archiveFile })
+    systemProperty("gateway.jar", gatewayJar.get().archiveFile.get().asFile.path)
+    shouldRunAfter("test")
+}
+
+tasks.named("check") {
+    dependsOn(e2e)
+}

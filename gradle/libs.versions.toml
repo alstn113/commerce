@@ -11,7 +11,6 @@ querydsl = "7.6"
 kotest = "6.2.5"
 mockk = "1.14.11"
 archunit = "1.5.1"
-buildRecipe = "1.1.1"
 resilience4j = "2.4.0"
 opensearchJava = "3.10.0"
 
@@ -58,7 +57,6 @@ testcontainers-mysql = { module = "org.testcontainers:testcontainers-mysql" }
 testcontainers-kafka = { module = "org.testcontainers:testcontainers-kafka" }
 
 [plugins]
-build-recipe = { id = "com.linecorp.build-recipe-plugin", version.ref = "buildRecipe" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlin-jpa = { id = "org.jetbrains.kotlin.plugin.jpa", version.ref = "kotlin" }
 kotlin-allopen = { id = "org.jetbrains.kotlin.plugin.allopen", version.ref = "kotlin" }

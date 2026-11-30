@@ -20,7 +20,7 @@
 |---|---|
 | [아키텍처](.claude/rules/architecture.md) | 서비스·모듈 의존, 나가는 인터페이스, 트랜잭션, 잠금, 영속성, 외부 호출 장애 처리를 바꿀 때 |
 | [메시징·전송 계약](.claude/rules/architecture-messaging.md) | Kafka·outbox(서비스가 outbox에 기록하는 변경 포함)·릴레이·쿠폰 명령·메시지 계약, catalog의 색인·랭킹·검색 폴백을 바꿀 때 |
-| [빌드 type](.claude/rules/architecture-build.md) | 새 모듈을 만들거나 `gradle.properties`·의존성 버전을 바꿀 때 |
+| [빌드 구성](.claude/rules/architecture-build.md) | 새 모듈을 만들거나 `build-logic/`·모듈 `build.gradle.kts`·의존성 버전을 바꿀 때 |
 | [인증·gateway·서버 분리](.claude/rules/architecture-edge.md) | 인증·JWT·`@CurrentUserId`·보안 설정·gateway·`/internal`·catalog 공개 경로·api/worker 역할·서비스 설정 파일을 바꿀 때 |
 | [코드 작성](.claude/rules/code-style.md) | Kotlin 코드의 본문·파일·이름·주석을 다루거나 ID·상수를 만들 때 |
 | [DTO·폴더 배치](.claude/rules/dto.md) | 타입이나 패키지를 배치하거나 HTTP·메시지 계약을 바꿀 때 |

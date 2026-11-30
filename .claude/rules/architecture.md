@@ -2,7 +2,7 @@
 
 # 아키텍처
 
-이 파일은 항상 지킬 규칙입니다. 전송·Kafka는 [architecture-messaging.md](architecture-messaging.md), 빌드 type은 [architecture-build.md](architecture-build.md), 인증·gateway·서버 분리는 [architecture-edge.md](architecture-edge.md)를 봅니다.
+이 파일은 항상 지킬 규칙입니다. 전송·Kafka는 [architecture-messaging.md](architecture-messaging.md), 빌드 구성은 [architecture-build.md](architecture-build.md), 인증·gateway·서버 분리는 [architecture-edge.md](architecture-edge.md)를 봅니다.
 
 ## 서비스와 모듈
 

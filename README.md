@@ -98,7 +98,7 @@ java -jar gateway-service.jar   # 업스트림은 spring.cloud.discovery.client.
 
 같은 호스트에서 api와 worker를 함께 띄우면 포트가 겹치므로 worker에 `--server.port`를 따로 줍니다. gateway의 업스트림 주소와 order의 `commerce.coupon-base-url`은 api 인스턴스만 가리킵니다. 외부에는 gateway(8000)만 열고 서비스 포트는 사설 네트워크에 둡니다. 재색인은 worker 한 대 전제이고 별칭이 없으면(첫 배포) worker가 기동 뒤 한 번 만듭니다.
 
-- 모듈 구성은 각 모듈 `gradle.properties`의 `type=`(LINE build-recipe-plugin), 의존성 좌표는 `gradle/libs.versions.toml`에 있습니다([빌드 type](.claude/rules/architecture-build.md#빌드-type)).
+- 빌드 설정은 `build-logic/`의 convention plugin(`commerce.kotlin`·`core`·`infra`·`app`·`jpa`·`gateway`·`systemtest`)에 있고, 각 모듈 `build.gradle.kts`가 자기 종류와 쓰는 라이브러리를 직접 적습니다. 의존성 좌표는 `gradle/libs.versions.toml`에 있습니다([빌드 구성](.claude/rules/architecture-build.md#빌드-구성-convention-plugin)).
 - core에는 Spring context·tx와 SLF4J가 있습니다. 모듈과 계층 경계는 [아키텍처 규칙](.claude/rules/architecture.md#서비스와-모듈)을 따릅니다.
 - 서비스는 서로의 모듈에 의존하지 않고 HTTP·Kafka로만 통신합니다. 서버를 나눌 때 `services/order/*`만 떼어 가면 됩니다.
 

@@ -1,29 +1,28 @@
 ---
 paths:
   - "**/build.gradle.kts"
-  - "**/gradle.properties"
+  - "build-logic/**"
   - "settings.gradle.kts"
   - "gradle/libs.versions.toml"
 ---
 
-새 모듈은 `settings.gradle.kts`에 `include` 한 줄과 모듈 `gradle.properties`의 `type=`으로 추가하고, 의존성은 `gradle/libs.versions.toml`에 둡니다.
+새 모듈은 `settings.gradle.kts`에 `include` 한 줄과 모듈의 `build.gradle.kts`(convention plugin 한두 개 + 그 모듈이 쓰는 의존성)로 추가하고, 의존성 좌표는 `gradle/libs.versions.toml`에 둡니다.
 
-# 빌드 type
+# 빌드 구성: convention plugin
 
-모듈 구성은 [LINE build-recipe-plugin](https://github.com/line/gradle-multi-project-support)으로 합니다. `settings.gradle.kts`에 `include(":services:order:core")`를 한 줄에 하나씩 쓰고 각 모듈의 `gradle.properties`에 `type=`을 둡니다. 루트 `build.gradle.kts`가 `configureByTypePrefix("kotlin")`과 `configureByTypeHaving("조각")`으로 의존성과 플러그인을 붙입니다(type을 `-`로 나눈 조각). 의존성 좌표는 모두 `gradle/libs.versions.toml`에 두고, 빌드 스크립트에 `"group:artifact"` 문자열을 쓰지 않습니다(`CodeRuleTest`).
+공통 빌드 설정은 `build-logic/`(included build)의 convention plugin으로 둡니다. Gradle 공식 권장 방식입니다(`allprojects`·`subprojects`처럼 루트에서 주입하지 않음). 루트 `settings.gradle.kts`의 `pluginManagement { includeBuild("build-logic") }`가 플러그인을 불러오고, 루트 `build.gradle.kts`는 없습니다. 각 모듈의 `build.gradle.kts`가 `plugins { id("commerce.infra") }`처럼 자기 종류를 적용하고, 쓰는 라이브러리를 `implementation(libs.…)`으로 직접 적습니다. 그래서 모듈 파일만 열면 그 모듈의 의존이 보입니다. 의존성 좌표는 모두 버전 카탈로그에 두고, 빌드 스크립트에 `"group:artifact"` 문자열을 쓰지 않습니다(`CodeRuleTest`).
 
-| 조각 | 붙는 것 |
+| convention plugin (`build-logic/src/main/kotlin/`) | 붙는 것 |
 |---|---|
-| `kotlin` | Kotlin·JDK 25, Boot BOM, Spotless, detekt, kotlin-reflect, Kotest·MockK |
-| `core` | spring-context·tx, SLF4J |
-| `infra` | 자기 `core`, jackson-module-kotlin |
-| `app` | Boot 플러그인, 자기 `core`·`infra`, webmvc, Actuator(+Prometheus 레지스트리는 런타임만), jackson-module-kotlin, `<서비스>-service.jar` |
-| `jpa` | data-jpa(JDBC 포함), Flyway(+MySQL 드라이버), Querydsl(KSP), JPA·allopen 플러그인. DB가 없는 모듈에는 붙이지 않습니다. |
-| `gateway` | Boot 플러그인, Spring Cloud BOM(`2025.1.5`, Boot 4.0·4.1 지원 열차), Gateway Server WebFlux·LoadBalancer 스타터, reactive Redis, Actuator(+Prometheus 레지스트리), `gateway-service.jar`. `app`과 달리 core·infra를 붙이지 않습니다. |
-| `jdbc` `kafka` `redis` `resilience` `security` `validation` `restclient` | 각 스타터(Resilience4j, OAuth2 리소스 서버) |
-| `opensearch` | opensearch-java(Apache HttpClient 5 전송, Jackson 3 매퍼) |
-| `caffeine` | Caffeine(Boot BOM이 버전을 정함) |
-| `metrics` | micrometer-core(`MeterBinder`를 두는 infra용) |
-| `systemtest` | 서비스 전체와 Testcontainers·ArchUnit·Prometheus 레지스트리(`scrape()`용), `e2eTest` 작업(gateway bootJar에 의존) |
+| `commerce.kotlin` | Kotlin·JDK 25, Boot BOM, Spotless, detekt(기준선은 `config/detekt/baseline/<모듈 경로>.xml`), kotlin-reflect, Kotest·MockK, 시험 공통 시스템 속성 |
+| `commerce.core` | `commerce.kotlin` + spring-context·tx, SLF4J |
+| `commerce.infra` | `commerce.kotlin` + 같은 서비스의 `core`, jackson-module-kotlin |
+| `commerce.app` | `commerce.kotlin` + Boot 플러그인, 같은 서비스의 `core`·`infra`, webmvc, Actuator(+Prometheus 레지스트리는 런타임만), jackson-module-kotlin, `<서비스>-service.jar` |
+| `commerce.jpa` | infra에 더해 적용: data-jpa(JDBC 포함), Flyway(+MySQL 드라이버), Querydsl(KSP), JPA·allopen 플러그인. DB가 없는 모듈에는 붙이지 않습니다. |
+| `commerce.gateway` | `commerce.kotlin` + Boot 플러그인, Spring Cloud BOM(`2025.1.5`, Boot 4.0·4.1 지원 열차), Gateway Server WebFlux·LoadBalancer 스타터, reactive Redis, Actuator(+Prometheus 레지스트리), `gateway-service.jar`. `app`과 달리 core·infra를 붙이지 않습니다. |
+| `commerce.systemtest` | `commerce.kotlin` + Gradle에 등록된 서비스 전체(`:services:*:app`에서 구함, gateway 제외)와 Testcontainers·ArchUnit·Prometheus 레지스트리(`scrape()`용), `e2eTest` 작업(gateway bootJar에 의존), 규칙 시험에 넘기는 `architecture.serviceProjectPaths`·`architecture.moduleDirectories` |
 
-조각은 그 모듈이 컴파일에 쓰는 것만 붙입니다. app이 런타임에만 필요한 Flyway·Redis·Resilience4j는 infra에서 따라옵니다. 모듈별 type은 각 `gradle.properties`가 원본이고, `./gradlew allProjectReport`로 모듈마다 붙은 조각을 봅니다.
+Kafka·Redis·Resilience4j·보안·검증·RestClient·OpenSearch·Caffeine·micrometer 같은 라이브러리는 convention으로 만들지 않고, 쓰는 모듈의 `build.gradle.kts`에 한 줄씩 적습니다. 모듈은 컴파일에 쓰는 것만 적습니다. app이 런타임에만 필요한 Flyway·Redis·Resilience4j는 infra에서 따라옵니다.
+
+- convention 스크립트의 `plugins {}`에는 버전을 쓸 수 없으므로, 외부 플러그인은 `build-logic/build.gradle.kts`가 플러그인 marker 좌표로 classpath에 올립니다. 버전은 카탈로그의 `[plugins]`가 정합니다.
+- convention 스크립트 안에서는 type-safe `libs`를 쓰지 않고 `catalog.library("…")`(`build-logic/src/main/kotlin/Catalog.kt`, `VersionCatalogsExtension`)로 읽습니다. 모듈의 `build.gradle.kts`에서는 `libs.…`를 그대로 씁니다.
