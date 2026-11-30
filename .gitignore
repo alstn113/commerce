@@ -9,3 +9,6 @@ bin/
 out/
 hs_err_pid*
 replay_pid*
+CLAUDE.local.md
+.claude/settings.local.json
+.env
