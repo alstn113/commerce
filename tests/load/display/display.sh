@@ -31,7 +31,7 @@ start_display() {
   echo $! > $OUT/display$i.pid
 }
 wait_display() {
-  until [ "$(curl -s -o /dev/null -w '%{http_code}' localhost:${DP[$1]}/display/exhibitions/1)" != 000 ]; do sleep 0.2; done
+  until [ "$(curl -s -o /dev/null -w '%{http_code}' localhost:${DP[$1]}/api/v1/display/exhibitions/1)" != 000 ]; do sleep 0.2; done
 }
 stop_display() {
   [ -f $OUT/display$1.pid ] && kill "$(cat $OUT/display$1.pid)" 2>/dev/null || true
@@ -47,7 +47,7 @@ lookups_total() {
 cpu_seconds() { ps -o time= -p "$1" | python3 -c 'import sys;p=sys.stdin.read().strip().split(":");print(sum(float(v)*60**i for i,v in enumerate(reversed(p))))'; }
 
 warm_all() {
-  for id in $(seq 1 40); do for i in 0 1; do curl -s -o /dev/null localhost:${DP[$i]}/display/exhibitions/$id; done; done
+  for id in $(seq 1 40); do for i in 0 1; do curl -s -o /dev/null localhost:${DP[$i]}/api/v1/display/exhibitions/$id; done; done
   sleep 3
 }
 
@@ -84,11 +84,11 @@ up)
   echo up ;;
 seed)
   # 상품 200개(order 관리자 API)와 지면 40개(SQL). 관리자는 checkout/run.sh up이 만든 계정입니다.
-  TOKEN=$(curl -s -X POST localhost:$UP/auth/tokens -H 'Content-Type: application/json' \
+  TOKEN=$(curl -s -X POST localhost:$UP/api/v1/auth/tokens -H 'Content-Type: application/json' \
     -d "{\"email\":\"$ADMIN_EMAIL\",\"password\":\"$PASSWORD\"}" | jq -r .accessToken)
   EXISTING=$(docker exec $MYSQL mysql -uroot -proot -N -B --default-character-set=utf8mb4 order_db -e "SELECT COUNT(*) FROM products WHERE name LIKE '전시용 상품 %'" 2>/dev/null)
   for n in $(seq $((EXISTING + 1)) 200); do
-    curl -s -o /dev/null -X POST localhost:$OP/products -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+    curl -s -o /dev/null -X POST localhost:$OP/api/v1/products -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
       -d "{\"name\":\"전시용 상품 $n\",\"price\":$((10000 + n)),\"stock\":50}"
   done
   IDS=$(docker exec $MYSQL mysql -uroot -proot -N -B --default-character-set=utf8mb4 order_db -e "SELECT id FROM products WHERE name LIKE '전시용 상품 %' ORDER BY id LIMIT 200" 2>/dev/null | tr '\n' ' ')
@@ -110,7 +110,7 @@ for page in range(1, 41):
         chosen += ids[:per_section - len(chosen)]
         print("INSERT INTO display_items(section_id, product_id, sort_order) VALUES " + ",".join(f"({section_id},{product},{position})" for position, product in enumerate(chosen)) + ";")
 PY
-  echo "seed ok"; curl -s -o /dev/null -w 'page1=%{http_code}\n' localhost:${DP[0]}/display/exhibitions/1 ;;
+  echo "seed ok"; curl -s -o /dev/null -w 'page1=%{http_code}\n' localhost:${DP[0]}/api/v1/display/exhibitions/1 ;;
 m1)
   warm_all
   for pattern in uniform single; do
@@ -139,7 +139,7 @@ m3)
   T0=$(now_ms)
   PROBES=()
   for id in $(seq 1 20); do
-    ( until [ "$(curl -s -o /dev/null -w '%{http_code}' localhost:${DP[0]}/display/exhibitions/$id)" = 200 ]; do sleep 0.02; done
+    ( until [ "$(curl -s -o /dev/null -w '%{http_code}' localhost:${DP[0]}/api/v1/display/exhibitions/$id)" = 200 ]; do sleep 0.02; done
       echo "$(( $(now_ms) - T0 ))" ) > $OUT/m3-first200-$id.txt &
     PROBES+=($!)
   done

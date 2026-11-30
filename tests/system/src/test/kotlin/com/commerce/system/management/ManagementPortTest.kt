@@ -191,9 +191,9 @@ class ManagementPortTest {
             "/actuator/env",
             "/actuator/loggers",
             "/actuator/beans",
-            "/orders",
-            "/cart",
-            "/catalog/search",
+            "/api/v1/orders",
+            "/api/v1/cart",
+            "/api/v1/catalog/search",
         )
         private val WIDE_EXPOSURE_PATHS = listOf(
             "/actuator/health",

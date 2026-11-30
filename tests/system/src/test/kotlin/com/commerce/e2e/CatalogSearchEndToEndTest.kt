@@ -16,7 +16,7 @@ class CatalogSearchEndToEndTest {
         val operator = gateway.withToken(tokenOf(admin = true))
         val keyword = "3searchable${System.nanoTime()}"
         val created = operator.post(
-            path = "/products",
+            path = "/api/v1/products",
             body = mapOf("name" to keyword, "price" to 20_000, "stock" to INITIAL_STOCK),
         )
         val productId = (created.map["productId"] as Number).toLong()
@@ -25,14 +25,14 @@ class CatalogSearchEndToEndTest {
         eventually(timeoutMs = SEARCH_TIMEOUT_MILLIS) { search(keyword) shouldBe listOf(productId) }
         eventually(timeoutMs = SEARCH_TIMEOUT_MILLIS) { search(keyword, "minPrice=24000") shouldBe emptyList() }
 
-        operator.patch("/products/$productId/skus/$skuId", mapOf("price" to 25_000)).status shouldBe 200
+        operator.patch("/api/v1/products/$productId/skus/$skuId", mapOf("price" to 25_000)).status shouldBe 200
 
         eventually(timeoutMs = SEARCH_TIMEOUT_MILLIS) { search(keyword, "minPrice=24000") shouldBe listOf(productId) }
-        gateway.get("/catalog/search?q=$keyword").map["items"].let { items ->
+        gateway.get("/api/v1/catalog/search?q=$keyword").map["items"].let { items ->
             ((items as List<*>).single() as Map<*, *>)["price"] shouldBe 25_000
         }
 
-        operator.delete("/products/$productId").status shouldBe 204
+        operator.delete("/api/v1/products/$productId").status shouldBe 204
 
         eventually(timeoutMs = SEARCH_TIMEOUT_MILLIS) { search(keyword) shouldBe emptyList() }
     }
@@ -43,7 +43,7 @@ class CatalogSearchEndToEndTest {
         val operator = gateway.withToken(tokenOf(admin = true))
         val keyword = "1optioned${System.nanoTime()}"
         val created = operator.post(
-            path = "/products",
+            path = "/api/v1/products",
             body = mapOf(
                 "name" to keyword,
                 "optionNames" to listOf("색상"),
@@ -58,7 +58,7 @@ class CatalogSearchEndToEndTest {
         val (red, blue) = (created.map["skuIds"] as List<*>).map { skuId -> (skuId as Number).toLong() }
 
         eventually(timeoutMs = SEARCH_TIMEOUT_MILLIS) { search(keyword) shouldBe listOf(productId) }
-        gateway.get("/catalog/search?q=$keyword").map["items"].let { items ->
+        gateway.get("/api/v1/catalog/search?q=$keyword").map["items"].let { items ->
             ((items as List<*>).single() as Map<*, *>)["price"] shouldBe 10_000
         }
         search(keyword, "maxPrice=15000") shouldBe listOf(productId)
@@ -73,12 +73,12 @@ class CatalogSearchEndToEndTest {
 
     private fun buy(skuId: Long) {
         val buyer = gateway.withToken(tokenOf(admin = false))
-        buyer.post("/cart/items/$skuId", mapOf("quantity" to 1)).status shouldBe 200
-        buyer.post("/orders").status shouldBe 200
+        buyer.post("/api/v1/cart/items/$skuId", mapOf("quantity" to 1)).status shouldBe 200
+        buyer.post("/api/v1/orders").status shouldBe 200
     }
 
     private fun search(keyword: String, extra: String = ""): List<Long> {
-        val response = gateway.get("/catalog/search?q=${URLEncoder.encode(keyword, Charsets.UTF_8)}&$extra")
+        val response = gateway.get("/api/v1/catalog/search?q=${URLEncoder.encode(keyword, Charsets.UTF_8)}&$extra")
         response.status shouldBe 200
         return (response.map["items"] as List<*>).map { item -> ((item as Map<*, *>)["productId"] as Number).toLong() }
     }
@@ -86,7 +86,7 @@ class CatalogSearchEndToEndTest {
     private fun tokenOf(admin: Boolean): String {
         val email = "searcher-${System.nanoTime()}@example.com"
         val registered = gateway.post(
-            path = "/users",
+            path = "/api/v1/users",
             body = mapOf("email" to email, "password" to PASSWORD, "name" to "운영자"),
         )
         registered.status shouldBe 201
@@ -99,7 +99,7 @@ class CatalogSearchEndToEndTest {
                 }
             }
         }
-        val login = gateway.post(path = "/auth/tokens", body = mapOf("email" to email, "password" to PASSWORD))
+        val login = gateway.post(path = "/api/v1/auth/tokens", body = mapOf("email" to email, "password" to PASSWORD))
         login.status shouldBe 200
         return login.map["accessToken"] as String
     }

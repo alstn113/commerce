@@ -283,7 +283,7 @@ class UsageCommandListenerIT : AbstractIntegrationTest() {
         val userCouponId = issued(template(), 1)
         val response =
             coupon.post(
-                path = "/internal/coupons/$userCouponId/reserve",
+                path = "/internal/v1/coupons/$userCouponId/reserve",
                 body = mapOf(
                     "orderId" to orderId,
                     "paymentAttemptId" to "attempt-$orderId",

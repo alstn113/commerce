@@ -25,8 +25,8 @@ class GatewayManagementEndToEndTest {
             "/actuator/env",
             "/actuator/loggers",
             "/actuator/beans",
-            "/orders",
-            "/cart",
+            "/api/v1/orders",
+            "/api/v1/cart",
         ).forEach { path -> TextHttp.get(management + path).status shouldBe 404 }
     }
 

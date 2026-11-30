@@ -98,7 +98,7 @@ class PreparePaymentServiceIT : AbstractIntegrationTest() {
         )
         val codes = concurrently(2) { index ->
             val response = coupon.post(
-                "/internal/coupons/$userCouponId/reserve",
+                "/internal/v1/coupons/$userCouponId/reserve",
                 mapOf(
                     "orderId" to 100 + index,
                     "paymentAttemptId" to "attempt-$index",
@@ -210,7 +210,7 @@ class PreparePaymentServiceIT : AbstractIntegrationTest() {
         usageStatus("${prepared.attemptId}_$userCouponId") shouldBe "RELEASED"
 
         val late = coupon.post(
-            "/internal/coupons/$userCouponId/reserve",
+            "/internal/v1/coupons/$userCouponId/reserve",
             mapOf(
                 "orderId" to orderId,
                 "paymentAttemptId" to prepared.attemptId,

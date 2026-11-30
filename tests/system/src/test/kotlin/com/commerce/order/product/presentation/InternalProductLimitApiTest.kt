@@ -20,7 +20,7 @@ class InternalProductLimitApiTest : AbstractApiTest() {
     @Test
     fun `같은 종류의 읽기가 상한만큼 돌고 있으면 새 요청은 바로 503이고 오래 걸린 요청은 기한에 503으로 끝난다`() {
         product(10_000)
-        val path = "/internal/products/scan?size=10"
+        val path = "/internal/v1/products/scan?size=10"
         val internalApi = orderApi.withHeader(INTERNAL_SERVICE_TOKEN_HEADER, Env.internalServiceToken)
         val pool = Executors.newSingleThreadExecutor()
 
@@ -48,10 +48,10 @@ class InternalProductLimitApiTest : AbstractApiTest() {
 
         lockProductsTable {
             val lookupStartedAt = System.nanoTime()
-            val lookup = internalApi.get("/internal/products?ids=$productId")
+            val lookup = internalApi.get("/internal/v1/products?ids=$productId")
             val lookupElapsed = Duration.ofNanos(System.nanoTime() - lookupStartedAt)
             val listingStartedAt = System.nanoTime()
-            val listing = orderApi.get("/products")
+            val listing = orderApi.get("/api/v1/products")
             val listingElapsed = Duration.ofNanos(System.nanoTime() - listingStartedAt)
 
             listOf(lookup, listing).forEach { response ->
@@ -62,7 +62,7 @@ class InternalProductLimitApiTest : AbstractApiTest() {
             (listingElapsed < SHORTER_THAN_QUERY_TIMEOUT) shouldBe true
         }
 
-        internalApi.get("/internal/products?ids=$productId").status shouldBe 200
+        internalApi.get("/internal/v1/products?ids=$productId").status shouldBe 200
     }
 
     @Test
@@ -72,9 +72,9 @@ class InternalProductLimitApiTest : AbstractApiTest() {
 
         holdAllConnections {
             val displayStartedAt = System.nanoTime()
-            val display = internalApi.get("/internal/display/products?ids=$productId")
+            val display = internalApi.get("/internal/v1/display/products?ids=$productId")
             val displayElapsed = Duration.ofNanos(System.nanoTime() - displayStartedAt)
-            val lookup = internalApi.get("/internal/products?ids=$productId")
+            val lookup = internalApi.get("/internal/v1/products?ids=$productId")
 
             listOf(display, lookup).forEach { response ->
                 response.status shouldBe 503
@@ -83,7 +83,7 @@ class InternalProductLimitApiTest : AbstractApiTest() {
             (displayElapsed < CONNECTION_WAIT_LIMIT) shouldBe true
         }
 
-        internalApi.get("/internal/display/products?ids=$productId").status shouldBe 200
+        internalApi.get("/internal/v1/display/products?ids=$productId").status shouldBe 200
     }
 
     private fun holdAllConnections(block: () -> Unit) {

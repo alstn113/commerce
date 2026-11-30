@@ -22,7 +22,7 @@ class InternalDisplayProductApiTest : AbstractApiTest() {
 
     @Test
     fun `서비스 토큰이 없거나 틀린 호출은 401이고 JWT만으로는 403이며 토큰이 있어야 읽는다`() {
-        val path = "/internal/display/products?ids=1"
+        val path = "/internal/v1/display/products?ids=1"
 
         orderApi.get(path).status shouldBe 401
         orderApi.withHeader(INTERNAL_SERVICE_TOKEN_HEADER, "wrong").get(path).status shouldBe 401
@@ -36,11 +36,11 @@ class InternalDisplayProductApiTest : AbstractApiTest() {
         val hundred = (1..100).joinToString(",")
         val overHundred = (1..101).joinToString(",")
 
-        internalApi.get("/internal/display/products?ids=$hundred").status shouldBe 200
-        internalApi.get("/internal/display/products?ids=$overHundred").status shouldBe 400
-        internalApi.get("/internal/display/products?ids=").status shouldBe 400
-        internalApi.get("/internal/display/products").status shouldBe 400
-        internalApi.get("/internal/display/products?ids=abc").status shouldBe 400
+        internalApi.get("/internal/v1/display/products?ids=$hundred").status shouldBe 200
+        internalApi.get("/internal/v1/display/products?ids=$overHundred").status shouldBe 400
+        internalApi.get("/internal/v1/display/products?ids=").status shouldBe 400
+        internalApi.get("/internal/v1/display/products").status shouldBe 400
+        internalApi.get("/internal/v1/display/products?ids=abc").status shouldBe 400
     }
 
     @Test
@@ -48,7 +48,7 @@ class InternalDisplayProductApiTest : AbstractApiTest() {
         val onSaleId = product(299_000, stock = 5, name = "애플워치 SE 44mm")
         val soldOutId = product(9_900, stock = 0, name = "무선 충전 패드")
 
-        val response = internalApi.get("/internal/display/products?ids=$soldOutId,987654,$onSaleId,$onSaleId")
+        val response = internalApi.get("/internal/v1/display/products?ids=$soldOutId,987654,$onSaleId,$onSaleId")
 
         response.status shouldBe 200
         val items = items(response)
@@ -73,7 +73,7 @@ class InternalDisplayProductApiTest : AbstractApiTest() {
             ),
         )
 
-        val item = items(internalApi.get("/internal/display/products?ids=${created.productId}")).single()
+        val item = items(internalApi.get("/internal/v1/display/products?ids=${created.productId}")).single()
 
         item["price"] shouldBe 20_000
         item["purchasable"] shouldBe true
@@ -83,10 +83,10 @@ class InternalDisplayProductApiTest : AbstractApiTest() {
     fun `판매중지와 삭제 상품은 상태 그대로 주고 구매 가능하지 않다`() {
         val suspendedId = product(20_000)
         val deletedId = product(30_000)
-        orderApi.asAdmin().patch("/products/$suspendedId", mapOf("status" to "SUSPENDED"))
-        orderApi.asAdmin().delete("/products/$deletedId")
+        orderApi.asAdmin().patch("/api/v1/products/$suspendedId", mapOf("status" to "SUSPENDED"))
+        orderApi.asAdmin().delete("/api/v1/products/$deletedId")
 
-        val result = items(internalApi.get("/internal/display/products?ids=$suspendedId,$deletedId"))
+        val result = items(internalApi.get("/internal/v1/display/products?ids=$suspendedId,$deletedId"))
 
         result.map { item -> item["status"] } shouldBe listOf("SUSPENDED", "DELETED")
         result.map { item -> item["purchasable"] } shouldBe listOf(false, false)
@@ -95,7 +95,7 @@ class InternalDisplayProductApiTest : AbstractApiTest() {
     @Test
     fun `전시 몫이 가득 차면 새 요청은 바로 503 PRODUCT_READ_BUSY이고 일반 상품 조회 칸은 쓰지 않는다`() {
         val productId = product(10_000)
-        val path = "/internal/display/products?ids=$productId"
+        val path = "/internal/v1/display/products?ids=$productId"
         val pool = Executors.newFixedThreadPool(DISPLAY_SLOTS)
 
         lockTable("products") {
@@ -105,7 +105,7 @@ class InternalDisplayProductApiTest : AbstractApiTest() {
             val startedAt = System.nanoTime()
             val rejected = internalApi.get(path)
             val rejectedElapsed = Duration.ofNanos(System.nanoTime() - startedAt)
-            val lookup = internalApi.get("/internal/products?ids=$productId")
+            val lookup = internalApi.get("/internal/v1/products?ids=$productId")
 
             rejected.status shouldBe 503
             rejected.map["code"] shouldBe "PRODUCT_READ_BUSY"
@@ -123,7 +123,7 @@ class InternalDisplayProductApiTest : AbstractApiTest() {
     @Test
     fun `일반 상품 조회 칸이 가득 차도 전시 조회는 자기 몫으로 돈다`() {
         val productId = product(10_000)
-        val lookupPath = "/internal/products?ids=$productId"
+        val lookupPath = "/internal/v1/products?ids=$productId"
         val pool = Executors.newFixedThreadPool(LOOKUP_SLOTS)
 
         lockTable("products") {
@@ -131,7 +131,7 @@ class InternalDisplayProductApiTest : AbstractApiTest() {
             eventually { blockedStatements() shouldBe LOOKUP_SLOTS }
 
             val lookup = internalApi.get(lookupPath)
-            val display = internalApi.get("/internal/display/products?ids=$productId")
+            val display = internalApi.get("/internal/v1/display/products?ids=$productId")
 
             lookup.map["code"] shouldBe "PRODUCT_READ_BUSY"
             display.map["code"] shouldBe "PRODUCT_READ_TIMEOUT"
@@ -143,7 +143,7 @@ class InternalDisplayProductApiTest : AbstractApiTest() {
     @Test
     fun `SKU 재고 합계 쿼리가 막혀도 조회 기한에 503 PRODUCT_READ_TIMEOUT으로 끝나고 전시 몫을 돌려준다`() {
         val productId = product(10_000)
-        val path = "/internal/display/products?ids=$productId"
+        val path = "/internal/v1/display/products?ids=$productId"
 
         lockTable("skus") {
             val startedAt = System.nanoTime()

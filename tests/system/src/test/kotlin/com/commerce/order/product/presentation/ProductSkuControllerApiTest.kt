@@ -17,7 +17,7 @@ class ProductSkuControllerApiTest : AbstractApiTest() {
 
     private fun optionProduct(): HttpResult {
         return orderApi.asAdmin().post(
-            path = "/products",
+            path = "/api/v1/products",
             body = mapOf(
                 "name" to "옵션 상품",
                 "optionNames" to listOf("색상", "사이즈"),
@@ -43,7 +43,10 @@ class ProductSkuControllerApiTest : AbstractApiTest() {
         val (productId, skuIds) = idsOf(created)
         skuIds.size shouldBe 2
         skuIds.none { skuId -> skuId == productId } shouldBe true
-        val changed = orderApi.asAdmin().patch("/products/$productId", mapOf("optionNames" to listOf("컬러", "크기")))
+        val changed = orderApi.asAdmin().patch(
+            "/api/v1/products/$productId",
+            mapOf("optionNames" to listOf("컬러", "크기")),
+        )
         changed.status shouldBe 200
         changed.map["optionNames"] shouldBe listOf("컬러", "크기")
         changed.map["price"] shouldBe 10_000
@@ -76,7 +79,7 @@ class ProductSkuControllerApiTest : AbstractApiTest() {
             mapOf("name" to "상품", "optionNames" to listOf("a", "b", "c"), "skus" to one),
             mapOf("name" to "상품", "skus" to List(101) { index -> sku("옵션$index", "") }),
             mapOf("name" to "상품", "skus" to listOf(mapOf("firstOptionValue" to "빨강", "price" to 0, "stock" to 1))),
-        ).forEach { body -> admin.post("/products", body).status shouldBe 400 }
+        ).forEach { body -> admin.post("/api/v1/products", body).status shouldBe 400 }
 
         productCount() shouldBe 0
     }
@@ -86,13 +89,13 @@ class ProductSkuControllerApiTest : AbstractApiTest() {
         val admin = orderApi.asAdmin()
 
         val invalid = admin.post(
-            path = "/products",
+            path = "/api/v1/products",
             body = mapOf("name" to "상품", "optionNames" to listOf("색상"), "skus" to listOf(sku("빨강", "M"))),
         )
         invalid.status shouldBe 400
         invalid.map["code"] shouldBe "INVALID_SKU_OPTIONS"
         val conflict = admin.post(
-            path = "/products",
+            path = "/api/v1/products",
             body = mapOf(
                 "name" to "상품",
                 "optionNames" to listOf("색상"),
@@ -109,16 +112,16 @@ class ProductSkuControllerApiTest : AbstractApiTest() {
         val (productId, _) = idsOf(optionProduct())
         val admin = orderApi.asAdmin()
 
-        admin.patch("/products/$productId", mapOf("price" to null)).status shouldBe 400
-        admin.patch("/products/$productId", mapOf("price" to 12_000)).status shouldBe 400
-        admin.patch("/products/$productId", mapOf("name" to "새 이름")).status shouldBe 200
+        admin.patch("/api/v1/products/$productId", mapOf("price" to null)).status shouldBe 400
+        admin.patch("/api/v1/products/$productId", mapOf("price" to 12_000)).status shouldBe 400
+        admin.patch("/api/v1/products/$productId", mapOf("name" to "새 이름")).status shouldBe 200
     }
 
     @Test
     fun `옵션 축 이름이 비었거나 길면 등록과 수정 모두 400 INVALID_SKU_OPTIONS이고 상품은 그대로다`() {
         val admin = orderApi.asAdmin()
         val oneAxis = admin.post(
-            path = "/products",
+            path = "/api/v1/products",
             body = mapOf("name" to "상품", "optionNames" to listOf("색상"), "skus" to listOf(sku("빨강", ""))),
         )
         val (productId, _) = idsOf(oneAxis)
@@ -126,25 +129,25 @@ class ProductSkuControllerApiTest : AbstractApiTest() {
 
         invalidNames.forEach { optionNames ->
             val created = admin.post(
-                path = "/products",
+                path = "/api/v1/products",
                 body = mapOf("name" to "새 상품", "optionNames" to optionNames, "skus" to listOf(sku("빨강", ""))),
             )
             created.status shouldBe 400
             created.map["code"] shouldBe "INVALID_SKU_OPTIONS"
-            val changed = admin.patch("/products/$productId", mapOf("optionNames" to optionNames))
+            val changed = admin.patch("/api/v1/products/$productId", mapOf("optionNames" to optionNames))
             changed.status shouldBe 400
             changed.map["code"] shouldBe "INVALID_SKU_OPTIONS"
         }
 
         val nullName = listOf<String?>(null)
         admin.post(
-            path = "/products",
+            path = "/api/v1/products",
             body = mapOf("name" to "새 상품", "optionNames" to nullName, "skus" to listOf(sku("빨강", ""))),
         ).status shouldBe 400
-        admin.patch("/products/$productId", mapOf("optionNames" to nullName)).status shouldBe 400
+        admin.patch("/api/v1/products/$productId", mapOf("optionNames" to nullName)).status shouldBe 400
         productCount() shouldBe 1
         productVersion(productId) shouldBe 1
-        admin.patch("/products/$productId", mapOf("optionNames" to listOf(" 컬러 "))).let { response ->
+        admin.patch("/api/v1/products/$productId", mapOf("optionNames" to listOf(" 컬러 "))).let { response ->
             response.status shouldBe 200
             response.map["optionNames"] shouldBe listOf("컬러")
         }
@@ -153,14 +156,14 @@ class ProductSkuControllerApiTest : AbstractApiTest() {
     @Test
     fun `SKU 경로 세 개는 관리자만 쓰고 일반 사용자는 403과 FORBIDDEN, 토큰이 없으면 401이다`() {
         val (productId, skuIds) = idsOf(optionProduct())
-        val skuPath = "/products/$productId/skus/${skuIds.first()}"
+        val skuPath = "/api/v1/products/$productId/skus/${skuIds.first()}"
         val addBody = mapOf("price" to 9_000, "stock" to 1, "firstOptionValue" to "초록", "secondOptionValue" to "S")
         val changeBody = mapOf("price" to 8_000)
 
-        orderApi.post("/products/$productId/skus", addBody).status shouldBe 401
+        orderApi.post("/api/v1/products/$productId/skus", addBody).status shouldBe 401
         orderApi.patch(skuPath, changeBody).status shouldBe 401
         orderApi.delete(skuPath).status shouldBe 401
-        val forbidden = orderApi.asUser(1).post("/products/$productId/skus", addBody)
+        val forbidden = orderApi.asUser(1).post("/api/v1/products/$productId/skus", addBody)
         forbidden.status shouldBe 403
         forbidden.map["code"] shouldBe "FORBIDDEN"
         orderApi.asUser(1).patch(skuPath, changeBody).status shouldBe 403
@@ -168,7 +171,7 @@ class ProductSkuControllerApiTest : AbstractApiTest() {
         productVersion(productId) shouldBe 1
 
         val admin = orderApi.asAdmin()
-        val added = admin.post("/products/$productId/skus", addBody)
+        val added = admin.post("/api/v1/products/$productId/skus", addBody)
         added.status shouldBe 200
         added.map.keys shouldBe setOf("skuId", "version")
         added.map["version"] shouldBe 2
@@ -185,15 +188,18 @@ class ProductSkuControllerApiTest : AbstractApiTest() {
         val (productId, skuIds) = idsOf(optionProduct())
         val (otherProductId, otherSkuIds) = idsOf(optionProduct())
         val admin = orderApi.asAdmin()
-        val skuPath = "/products/$productId/skus/${skuIds.first()}"
+        val skuPath = "/api/v1/products/$productId/skus/${skuIds.first()}"
 
-        admin.patch("/products/$productId/skus/${otherSkuIds.first()}", mapOf("price" to 1_000)).let { response ->
+        admin.patch(
+            "/api/v1/products/$productId/skus/${otherSkuIds.first()}",
+            mapOf("price" to 1_000),
+        ).let { response ->
             response.status shouldBe 404
             response.map["code"] shouldBe "SKU_NOT_FOUND"
         }
-        admin.delete("/products/$otherProductId/skus/${skuIds.first()}").status shouldBe 404
+        admin.delete("/api/v1/products/$otherProductId/skus/${skuIds.first()}").status shouldBe 404
         admin.post(
-            path = "/products/$productId/skus",
+            path = "/api/v1/products/$productId/skus",
             body = mapOf("price" to 1_000, "stock" to 1, "firstOptionValue" to "빨강", "secondOptionValue" to "m"),
         ).let { response ->
             response.status shouldBe 409
@@ -209,9 +215,9 @@ class ProductSkuControllerApiTest : AbstractApiTest() {
             response.status shouldBe 409
             response.map["code"] shouldBe "PRODUCT_VERSION_CONFLICT"
         }
-        admin.delete("/products/$productId?expectedVersion=9").status shouldBe 409
+        admin.delete("/api/v1/products/$productId?expectedVersion=9").status shouldBe 409
         admin.delete(skuPath).status shouldBe 204
-        admin.delete("/products/$productId/skus/${skuIds.last()}").let { response ->
+        admin.delete("/api/v1/products/$productId/skus/${skuIds.last()}").let { response ->
             response.status shouldBe 409
             response.map["code"] shouldBe "LAST_SKU_REQUIRED"
         }
@@ -222,8 +228,8 @@ class ProductSkuControllerApiTest : AbstractApiTest() {
         val (productId, _) = idsOf(optionProduct())
         val admin = orderApi.asAdmin()
 
-        admin.patch("/products/$productId", mapOf("price" to 12_000)).status shouldBe 400
-        admin.patch("/products/$productId", mapOf("optionNames" to listOf("색상"))).let { response ->
+        admin.patch("/api/v1/products/$productId", mapOf("price" to 12_000)).status shouldBe 400
+        admin.patch("/api/v1/products/$productId", mapOf("optionNames" to listOf("색상"))).let { response ->
             response.status shouldBe 400
             response.map["code"] shouldBe "INVALID_SKU_OPTIONS"
         }

@@ -11,6 +11,9 @@ import com.commerce.order.cart.presentation.api.dto.CartLineResponse
 import com.commerce.order.cart.presentation.api.dto.ChangeCartItemQuantityRequest
 import com.commerce.order.common.presentation.api.CurrentUserId
 import com.commerce.order.config.ApiOnly
+import com.commerce.order.config.OpenApiConfig
+import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.security.SecurityRequirement
 import jakarta.validation.Valid
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
@@ -21,6 +24,7 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RestController
 
 @RestController
+@SecurityRequirement(name = OpenApiConfig.USER_JWT)
 @ApiOnly
 class CartController(
     private val getCartService: GetCartService,
@@ -28,14 +32,16 @@ class CartController(
     private val changeCartItemQuantityService: ChangeCartItemQuantityService,
     private val removeCartItemService: RemoveCartItemService,
 ) {
-    @GetMapping("/cart")
+    @Operation(summary = "장바구니 조회")
+    @GetMapping("/api/v1/cart")
     fun cart(@CurrentUserId userId: Long): List<CartLineResponse> {
         val query = CartQuery(userId)
         val lines = getCartService(query)
         return lines.map { line -> CartLineResponse.from(line) }
     }
 
-    @PostMapping("/cart/items/{skuId}")
+    @Operation(summary = "장바구니에 SKU 담기")
+    @PostMapping("/api/v1/cart/items/{skuId}")
     fun add(@CurrentUserId userId: Long, @PathVariable skuId: Long, @RequestBody @Valid request: AddCartItemRequest) {
         val command = request.toCommand(
             userId = userId,
@@ -44,7 +50,8 @@ class CartController(
         addCartItemService(command)
     }
 
-    @PutMapping("/cart/items/{skuId}")
+    @Operation(summary = "장바구니 SKU 수량 바꾸기")
+    @PutMapping("/api/v1/cart/items/{skuId}")
     fun set(
         @CurrentUserId userId: Long,
         @PathVariable skuId: Long,
@@ -57,7 +64,8 @@ class CartController(
         changeCartItemQuantityService(command)
     }
 
-    @DeleteMapping("/cart/items/{skuId}")
+    @Operation(summary = "장바구니에서 SKU 빼기")
+    @DeleteMapping("/api/v1/cart/items/{skuId}")
     fun remove(@CurrentUserId userId: Long, @PathVariable skuId: Long) {
         val command = RemoveCartItemCommand(
             userId = userId,

@@ -73,10 +73,10 @@ class ExhibitionViewApiTest : AbstractDisplayTest() {
         val endsNow = windowed(startAt = now.minusSeconds(3_600), endAt = now)
         val endsLater = windowed(startAt = now.minusSeconds(3_600), endAt = now.plusMillis(1))
 
-        displayApi.get("/display/exhibitions/$startsNow").status shouldBe 200
-        displayApi.get("/display/exhibitions/$startsLater").status shouldBe 404
-        displayApi.get("/display/exhibitions/$endsNow").status shouldBe 404
-        displayApi.get("/display/exhibitions/$endsLater").status shouldBe 200
+        displayApi.get("/api/v1/display/exhibitions/$startsNow").status shouldBe 200
+        displayApi.get("/api/v1/display/exhibitions/$startsLater").status shouldBe 404
+        displayApi.get("/api/v1/display/exhibitions/$endsNow").status shouldBe 404
+        displayApi.get("/api/v1/display/exhibitions/$endsLater").status shouldBe 200
     }
 
     @Test
@@ -103,9 +103,9 @@ class ExhibitionViewApiTest : AbstractDisplayTest() {
             endAt = now.plusSeconds(7_200),
         )
 
-        val open = displayApi.get("/display/exhibitions/$id")
+        val open = displayApi.get("/api/v1/display/exhibitions/$id")
         TestClock.advance(Duration.ofSeconds(4_000))
-        val allClosed = displayApi.get("/display/exhibitions/$id")
+        val allClosed = displayApi.get("/api/v1/display/exhibitions/$id")
 
         (open.map["sections"] as List<*>).map { section -> (section as Map<*, *>)["title"] } shouldBe listOf("열린 구좌")
         allClosed.status shouldBe 200
@@ -117,14 +117,14 @@ class ExhibitionViewApiTest : AbstractDisplayTest() {
         orderStub.product(1)
         orderStub.product(2)
         val id = publishedWith(listOf(1))
-        displayApi.get("/display/exhibitions/$id").map["stale"] shouldBe false
+        displayApi.get("/api/v1/display/exhibitions/$id").map["stale"] shouldBe false
         orderStub.holdFirstLookup = CountDownLatch(1)
         orderStub.lookupRequests.clear()
 
         replace(id, 3, listOf(sectionBody(listOf(1, 2))))
         eventually { orderStub.lookupRequests.size shouldBe 1 }
         eventually {
-            val during = displayApi.get("/display/exhibitions/$id")
+            val during = displayApi.get("/api/v1/display/exhibitions/$id")
             during.status shouldBe 200
             during.map["stale"] shouldBe true
             during.map["version"] shouldBe 3
@@ -132,7 +132,7 @@ class ExhibitionViewApiTest : AbstractDisplayTest() {
         orderStub.holdFirstLookup?.countDown()
 
         eventually {
-            val after = displayApi.get("/display/exhibitions/$id")
+            val after = displayApi.get("/api/v1/display/exhibitions/$id")
             after.map["version"] shouldBe 4
             after.map["stale"] shouldBe false
         }
@@ -142,13 +142,13 @@ class ExhibitionViewApiTest : AbstractDisplayTest() {
     fun `노출을 늘린 편집 뒤 order가 죽어 있어도 이전 카드를 카드 기한까지 stale로 준다`() {
         orderStub.product(1)
         val id = publishedWith(listOf(1))
-        displayApi.get("/display/exhibitions/$id").status shouldBe 200
+        displayApi.get("/api/v1/display/exhibitions/$id").status shouldBe 200
         orderStub.status = 503
 
         replace(id, 3, listOf(sectionBody(listOf(1, 2))))
 
         eventually {
-            val response = displayApi.get("/display/exhibitions/$id")
+            val response = displayApi.get("/api/v1/display/exhibitions/$id")
             response.status shouldBe 200
             response.map["stale"] shouldBe true
         }
@@ -159,7 +159,7 @@ class ExhibitionViewApiTest : AbstractDisplayTest() {
         orderStub.product(1)
         orderStub.product(2)
         val id = publishedWith(listOf(1, 2))
-        displayApi.get("/display/exhibitions/$id").status shouldBe 200
+        displayApi.get("/api/v1/display/exhibitions/$id").status shouldBe 200
         orderStub.status = 503
 
         replace(id, 3, listOf(sectionBody(listOf(1))))
@@ -176,11 +176,11 @@ class ExhibitionViewApiTest : AbstractDisplayTest() {
     fun `품절 관측이 60초를 넘으면 soldOut이 null이고 카드가 120초를 넘으면 503이다`() {
         orderStub.product(1)
         val id = insertExhibition(listOf(SectionFixture(listOf(1))))
-        displayApi.get("/display/exhibitions/$id").status shouldBe 200
+        displayApi.get("/api/v1/display/exhibitions/$id").status shouldBe 200
         orderStub.status = 503
 
         TestClock.advance(Duration.ofSeconds(61))
-        val staleSoldOut = displayApi.get("/display/exhibitions/$id")
+        val staleSoldOut = displayApi.get("/api/v1/display/exhibitions/$id")
         TestClock.advance(Duration.ofSeconds(60))
         val tooOld = rawGet(id)
 
@@ -198,7 +198,7 @@ class ExhibitionViewApiTest : AbstractDisplayTest() {
         val id = insertExhibition(listOf(SectionFixture(listOf(1))))
         orderStub.holdFirstLookup = CountDownLatch(1)
 
-        val responses = (1..WAITERS).map { inBackground { displayApi.get("/display/exhibitions/$id") } }
+        val responses = (1..WAITERS).map { inBackground { displayApi.get("/api/v1/display/exhibitions/$id") } }
         eventually { orderStub.lookupRequests.size shouldBe 1 }
         orderStub.holdFirstLookup?.countDown()
 
@@ -212,10 +212,10 @@ class ExhibitionViewApiTest : AbstractDisplayTest() {
         val opensAt = TestClock.instant().plusMillis(500)
         val id = windowed(startAt = opensAt, endAt = opensAt.plusSeconds(3_600))
 
-        val behind = displayApi.get("/display/exhibitions/$id")
-        val ahead = secondDisplayApi.get("/display/exhibitions/$id")
+        val behind = displayApi.get("/api/v1/display/exhibitions/$id")
+        val ahead = secondDisplayApi.get("/api/v1/display/exhibitions/$id")
         TestClock.advance(Duration.ofMillis(500))
-        val opened = displayApi.get("/display/exhibitions/$id")
+        val opened = displayApi.get("/api/v1/display/exhibitions/$id")
 
         behind.status shouldBe 404
         ahead.status shouldBe 200
@@ -241,7 +241,7 @@ class ExhibitionViewApiTest : AbstractDisplayTest() {
 
     private fun rawGet(exhibitionId: Long): RawResponse {
         val request = HttpRequest
-            .newBuilder(URI.create("${DisplayEnv.url}/display/exhibitions/$exhibitionId"))
+            .newBuilder(URI.create("${DisplayEnv.url}/api/v1/display/exhibitions/$exhibitionId"))
             .GET()
             .build()
         val response = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString())

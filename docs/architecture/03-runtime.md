@@ -23,7 +23,7 @@ sequenceDiagram
     participant K as Kafka
     participant N as notification
 
-    C->>O: POST /orders
+    C->>O: POST /api/v1/orders
     Note over O: 재고 차감 + PENDING 주문<br/>(한 트랜잭션, 결제 기한 15분)
     O-->>C: 주문 생성
     C->>O: POST …/payments/prepare
@@ -140,20 +140,20 @@ sequenceDiagram
     participant CT as catalog
     participant OS as OpenSearch
 
-    A->>O: PATCH /products/:id<br/>(ADMIN)
+    A->>O: PATCH /api/v1/products/:id<br/>(ADMIN)
     Note over O: tx: 상품·SKU 변경 (version + 1)<br/>+ product_events 기록
     O-->>A: 200
     O-)K: product-events
     K-)CT: 소비<br/>(catalog-indexer)
     Note over CT: 서명 검증<br/>상품별 최신 version만 반영
     CT->>OS: 색인
-    C->>CT: GET /catalog/search
+    C->>CT: GET /api/v1/catalog/search
     CT->>OS: 후보 조회 (판매중만, 250ms)
-    CT->>O: GET /internal/products<br/>(가격·판매 상태 재확인)
+    CT->>O: GET /internal/v1/products<br/>(가격·판매 상태 재확인)
     O-->>CT: 현재 가격·상태
     CT-->>C: 결과 (verified = true)
     alt OpenSearch 장애
-        CT->>O: GET /internal/products/search
+        CT->>O: GET /internal/v1/products/search
         CT-->>C: 결과 (source = DATABASE)
     end
 ```

@@ -15,16 +15,16 @@ export const options = {
 };
 
 export function setup() {
-  const admin = http.post(`${U}/auth/tokens`, JSON.stringify({ email: __ENV.ADMIN_EMAIL, password: PASSWORD }), J).json('accessToken');
-  const sku = http.post(`${O}/products`, JSON.stringify({ name: `${N * 10}`, price: 10000, stock: N * 10 }), auth(admin)).json('skuIds')[0];
+  const admin = http.post(`${U}/api/v1/auth/tokens`, JSON.stringify({ email: __ENV.ADMIN_EMAIL, password: PASSWORD }), J).json('accessToken');
+  const sku = http.post(`${O}/api/v1/products`, JSON.stringify({ name: `${N * 10}`, price: 10000, stock: N * 10 }), auth(admin)).json('skuIds')[0];
   const rows = [];
   for (let i = 0; i < N; i++) {
     const email = `e6u${i}-${__ENV.SALT}@load.test`;
-    http.post(`${U}/users`, JSON.stringify({ email, password: PASSWORD, name: 'u' }), J);
-    const token = http.post(`${U}/auth/tokens`, JSON.stringify({ email, password: PASSWORD }), J).json('accessToken');
-    http.post(`${O}/cart/items/${sku}`, JSON.stringify({ quantity: 1 }), auth(token));
-    const orderId = http.post(`${O}/orders`, null, auth(token)).json('orderId');
-    const prepared = http.post(`${O}/orders/${orderId}/payments/prepare`, JSON.stringify({}), auth(token));
+    http.post(`${U}/api/v1/users`, JSON.stringify({ email, password: PASSWORD, name: 'u' }), J);
+    const token = http.post(`${U}/api/v1/auth/tokens`, JSON.stringify({ email, password: PASSWORD }), J).json('accessToken');
+    http.post(`${O}/api/v1/cart/items/${sku}`, JSON.stringify({ quantity: 1 }), auth(token));
+    const orderId = http.post(`${O}/api/v1/orders`, null, auth(token)).json('orderId');
+    const prepared = http.post(`${O}/api/v1/orders/${orderId}/payments/prepare`, JSON.stringify({}), auth(token));
     if (prepared.status !== 200) throw new Error(`prepare ${prepared.status} ${prepared.body}`);
     const attemptId = prepared.json('attemptId'), amount = prepared.json('amount');
     const paymentKey = http.post(`${O}/dev/toss/authenticate`, JSON.stringify({ orderId: attemptId, amount }), J).json('paymentKey');
@@ -35,6 +35,6 @@ export function setup() {
 
 export default function (rows) {
   const r = rows[__VU - 1];
-  http.post(`${O}/orders/${r.orderId}/payments/confirm`,
+  http.post(`${O}/api/v1/orders/${r.orderId}/payments/confirm`,
     JSON.stringify({ paymentKey: r.paymentKey, paymentAttemptId: r.attemptId, amount: r.amount }), auth(r.token));
 }

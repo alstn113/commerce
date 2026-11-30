@@ -29,7 +29,7 @@ class OrderDisplayClient(orderDisplayProperties: OrderDisplayProperties) {
                     .get()
                     .uri { builder ->
                         builder
-                            .path("/internal/display/products")
+                            .path("/internal/v1/display/products")
                             .queryParam("ids", productIds.joinToString(","))
                             .build()
                     }.exchange { _, response -> readBody(response) },

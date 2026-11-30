@@ -12,7 +12,7 @@ import java.util.Base64
 class UserControllerApiTest : AbstractApiTest() {
     private fun register(email: String, password: String = PASSWORD): HttpResult {
         return userApi.post(
-            path = "/users",
+            path = "/api/v1/users",
             body = mapOf(
                 "email" to email,
                 "password" to password,
@@ -23,7 +23,7 @@ class UserControllerApiTest : AbstractApiTest() {
 
     private fun login(email: String, password: String): HttpResult {
         return userApi.post(
-            path = "/auth/tokens",
+            path = "/api/v1/auth/tokens",
             body = mapOf(
                 "email" to email,
                 "password" to password,
@@ -42,7 +42,7 @@ class UserControllerApiTest : AbstractApiTest() {
         token.map["tokenType"] shouldBe "Bearer"
         token.map["expiresIn"] shouldBe 900
 
-        val profile = userApi.withToken(token.map["accessToken"] as String).get("/users/me")
+        val profile = userApi.withToken(token.map["accessToken"] as String).get("/api/v1/users/me")
         profile.status shouldBe 200
         (profile.map["userId"] as Number).toLong() shouldBe userId
         profile.map["email"] shouldBe "buyer@example.com"
@@ -118,7 +118,7 @@ class UserControllerApiTest : AbstractApiTest() {
 
     @Test
     fun `토큰 없이 내 정보를 보면 401과 UNAUTHORIZED를 준다`() {
-        val response = userApi.get("/users/me")
+        val response = userApi.get("/api/v1/users/me")
         response.status shouldBe 401
         response.map["code"] shouldBe "UNAUTHORIZED"
     }
@@ -135,7 +135,7 @@ class UserControllerApiTest : AbstractApiTest() {
         val accessToken = login(email = "buyer@example.com", password = PASSWORD).map["accessToken"] as String
         val header = String(Base64.getUrlDecoder().decode(accessToken.substringBefore('.')))
         header shouldContain "\"kid\":\"${key["kid"]}\""
-        orderApi.withToken(accessToken).get("/cart").status shouldBe 200
+        orderApi.withToken(accessToken).get("/api/v1/cart").status shouldBe 200
     }
 
     companion object {

@@ -20,7 +20,7 @@ class StubOrderServer : AutoCloseable {
     @Volatile var delayMillis: Long = 0
 
     init {
-        server.createContext("/internal/display/products") { exchange ->
+        server.createContext("/internal/v1/display/products") { exchange ->
             tokens += exchange.requestHeaders.getFirst("X-Internal-Service-Token")
             queries += exchange.requestURI.rawQuery
             if (delayMillis > 0) {

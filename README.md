@@ -13,14 +13,14 @@
                 │      outbox ──Kafka product-events(상품 변경, 키 = productId)──▶ catalog-service
                 ├─▶ coupon-service
                 ├─▶ notification-service ◀──Kafka order-events(사건, 키 = orderId)── order-service
-                └─▶ catalog-service(GET /catalog/search, /catalog/popular)
+                └─▶ catalog-service(GET /api/v1/catalog/search, /api/v1/catalog/popular)
                        OpenSearch(상품 색인) · 랭킹 전용 Redis · Kafka order-events 소비 · order 내부 API(가격·판매 상태 재확인)
 ```
 
 - 쿠폰 `reserve`는 동기 HTTP입니다. `confirm`·`release`·`restore`는 outbox 릴레이가 Kafka 명령(`coupon-usage-commands`)으로 보내고 쿠폰이 결과 사건(`coupon-usage-results`)으로 답합니다. 결과가 없으면 같은 명령을 재발행합니다. 확정 전 `restore`는 `RETRY` 결과로 미룹니다. 주문 사건도 Kafka로 보냅니다. [전송 계약](.claude/rules/architecture-messaging.md#현재-전송-계약)
 - 상품 검색: 상품 원본과 쓰기는 order에 있고 catalog는 읽기만 합니다. 상품 변경이 `product-events`로 나가면 catalog가 nori 형태소 분석을 쓰는 OpenSearch 인덱스(`products-v<N>` + 별칭, 외부 버전)에 색인하고, 검색 응답은 order에서 가격·판매 상태를 다시 확인해 만듭니다(확인할 수 없으면 `verified=false`). OpenSearch 장애 때만 order 내부 검색으로 DB 폴백합니다. 전체 재색인은 소비를 멈추고 새 인덱스를 채운 뒤 별칭을 한 번에 바꿉니다.
 - 구매 단위(SKU): 장바구니·주문·재고·가격은 `skuId` 기준이고 상품은 이름·옵션 축 이름·판매 상태·대표가(판매중 SKU 최저가)만 가집니다. 상품 상태는 `skus.product_status`에 같은 트랜잭션으로 복제해 주문이 SKU 행 하나로 판매 가능 여부와 재고를 판정하고, SKU 행은 모든 경로가 PK 오름차순으로만 잠급니다(관리자만 상품 행을 맨 앞에 잡음). 장바구니는 줄 50·줄당 100·전체 300개로 제한하고 사용자별 `carts` 행 잠금 아래에서 검사합니다. 설계와 근거는 [잠금 순서](.claude/rules/architecture.md#도메인-이벤트와-잠금-순서)입니다.
-- 인기 순위: `order-events`의 결제·취소를 랭킹 전용 Redis의 1시간 버킷 24개에 Lua로 멱등 집계해 5초마다 TOP 스냅샷을 만들고(주기 재구축은 order의 판매 집계 내부 API) `GET /catalog/popular`가 읽습니다.
+- 인기 순위: `order-events`의 결제·취소를 랭킹 전용 Redis의 1시간 버킷 24개에 Lua로 멱등 집계해 5초마다 TOP 스냅샷을 만들고(주기 재구축은 order의 판매 집계 내부 API) `GET /api/v1/catalog/popular`가 읽습니다.
 - 핫 키: 인기 스냅샷은 읽기가 한 키에 몰립니다. 논리 만료(10초) 뒤 갱신은 한 번만 하고(단일 비행 + 분산 락), 요청은 기다리지 않고 낡은 값을 받으며, 로컬 캐시 2초, 만든 지 60초가 지나면 503입니다. 지터만 넣으면 키 하나가 만료될 때 요청 수만큼 갱신한다는 것을 `PopularSnapshotHotKeyIT`가 보입니다.
 - 모니터링: 서비스 여섯 개가 Prometheus 지표를 관리 포트로 내고 SLO 6개·알림 4개·Grafana 대시보드 2장이 `infra/monitoring/`에 있습니다. [모니터링 안내](infra/monitoring/README.md)
 
@@ -34,7 +34,7 @@
 
 Docker가 켜져 있어야 합니다(Testcontainers MySQL 8.4, Kafka 4.1, Valkey 9.0 세 개(쿠폰용·랭킹용·전시용), OpenSearch 3.9). 이미지와 정확한 패치 태그는 `tests/images.properties` 한 곳에 있고 시험과 `tests/load` 스크립트가 같이 읽습니다(AWS 관리형 서비스가 지원하는 버전에 맞춤). OpenSearch는 nori 플러그인을 넣은 이미지를 처음 한 번 빌드하므로 인터넷이 필요합니다. 단위 테스트는 각 모듈에, 서비스를 같은 JVM에 각자 포트로 띄우는 통합·API·인수·경계 규칙 테스트는 `tests/system`에 있습니다.
 
-이전 Flyway 이력이 있는 로컬 DB는 데이터를 보존하고, 통합한 `V1__init.sql`로 초기화할 빈 로컬 DB에 연결합니다. 내 주문 목록(`GET /orders`)이 `orders`·`order_items`에 컬럼을 더하느라 `V1__init.sql`이 다시 바뀌었으므로(Flyway 체크섬이 달라짐) 그 전에 만든 로컬 DB에는 붙지 않습니다. 기존 DB를 보존한 채 api·worker를 새 스키마의 빈 DB로 함께 옮깁니다.
+이전 Flyway 이력이 있는 로컬 DB는 데이터를 보존하고, 통합한 `V1__init.sql`로 초기화할 빈 로컬 DB에 연결합니다. 내 주문 목록(`GET /api/v1/orders`)이 `orders`·`order_items`에 컬럼을 더하느라 `V1__init.sql`이 다시 바뀌었으므로(Flyway 체크섬이 달라짐) 그 전에 만든 로컬 DB에는 붙지 않습니다. 기존 DB를 보존한 채 api·worker를 새 스키마의 빈 DB로 함께 옮깁니다.
 
 ## 서비스·포트·토픽
 
@@ -147,4 +147,4 @@ E2E는 `./gradlew e2eTest`로 실행합니다. gateway bootJar는 별도 프로�
 
 인터페이스는 타입마다 파일을 둡니다. [코드 작성 규칙](.claude/rules/code-style.md)
 
-사용자 API는 user 서비스가 발급한 `Authorization: Bearer <JWT>`의 `sub`를 사용자 ID로 씁니다. `X-User-Id` 헤더는 읽지 않습니다. 서비스 사이 경로(`/internal/**`)는 서비스 토큰으로 막고 gateway가 라우팅하지 않습니다. PG 웹훅과 상품 조회(`GET /products`), catalog의 검색·인기(`GET /catalog/search`, `/catalog/popular`)는 토큰 없이 받습니다. [인증](.claude/rules/architecture-edge.md#인증)
+사용자 API는 user 서비스가 발급한 `Authorization: Bearer <JWT>`의 `sub`를 사용자 ID로 씁니다. `X-User-Id` 헤더는 읽지 않습니다. 서비스 사이 경로(`/internal/**`)는 서비스 토큰으로 막고 gateway가 라우팅하지 않습니다. PG 웹훅과 상품 조회(`GET /api/v1/products`), catalog의 검색·인기(`GET /api/v1/catalog/search`, `/api/v1/catalog/popular`)는 토큰 없이 받습니다. [인증](.claude/rules/architecture-edge.md#인증)

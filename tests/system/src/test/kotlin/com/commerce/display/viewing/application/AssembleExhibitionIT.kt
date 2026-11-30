@@ -101,13 +101,13 @@ class AssembleExhibitionIT : AbstractDisplayTest() {
         try {
             val api = Http { DisplayEnv.urlOf(server) }
             orderStub.holdFirstLookup = CountDownLatch(1)
-            val firstResponse = inBackground { api.get("/display/exhibitions/$exhibitionId") }
+            val firstResponse = inBackground { api.get("/api/v1/display/exhibitions/$exhibitionId") }
             eventually { orderStub.lookupRequests.size shouldBe 1 }
 
             api
                 .asAdmin()
                 .put(
-                    "/display/admin/exhibitions/$exhibitionId",
+                    "/api/v1/display/admin/exhibitions/$exhibitionId",
                     mapOf(
                         "expectedVersion" to 7,
                         "title" to "겨울 맞이 기획전",

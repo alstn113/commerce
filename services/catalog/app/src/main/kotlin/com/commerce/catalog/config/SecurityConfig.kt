@@ -28,8 +28,8 @@ class SecurityConfig {
             sessionManagement { sessionCreationPolicy = SessionCreationPolicy.STATELESS }
             exceptionHandling { authenticationEntryPoint = unauthorizedEntryPoint }
             authorizeHttpRequests {
-                authorize(HttpMethod.GET, "/catalog/search", permitAll)
-                authorize(HttpMethod.GET, "/catalog/popular", permitAll)
+                authorize(HttpMethod.GET, "/api/v1/catalog/search", permitAll)
+                authorize(HttpMethod.GET, "/api/v1/catalog/popular", permitAll)
                 authorize("/internal/**", internalServiceAuthorizationManager)
                 authorize(HttpMethod.GET, "/v3/api-docs", internalServiceAuthorizationManager)
                 authorize("/actuator/health/**", permitAll)

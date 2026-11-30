@@ -19,7 +19,7 @@ class GatewayEndToEndTest {
 
     private fun login(client: Http): HttpResult {
         return client.post(
-            path = "/auth/tokens",
+            path = "/api/v1/auth/tokens",
             body = mapOf("email" to "nobody@example.com", "password" to "password-1234"),
         )
     }
@@ -49,12 +49,12 @@ class GatewayEndToEndTest {
 
     @Test
     fun `선착순 입장과 대기열은 같은 한도를 나눠 쓰고 넘으면 429이다`() {
-        val entries = statuses { strictGateway.get("/coupon-templates/1/entries/me") }
+        val entries = statuses { strictGateway.get("/api/v1/coupon-templates/1/entries/me") }
 
         entries.first() shouldBe 401
         entries shouldContain 429
-        eventually { strictGateway.get("/coupon-templates/1/queue/me").status shouldBe 401 }
-        statuses { strictGateway.post("/coupon-templates/1/queue") } shouldContain 429
+        eventually { strictGateway.get("/api/v1/coupon-templates/1/queue/me").status shouldBe 401 }
+        statuses { strictGateway.post("/api/v1/coupon-templates/1/queue") } shouldContain 429
     }
 
     @Test
@@ -72,12 +72,12 @@ class GatewayEndToEndTest {
         val direct = Http(headers = mapOf(INTERNAL_SERVICE_TOKEN_HEADER to environment.internalServiceToken)) {
             environment.couponUrl
         }
-        direct.get("/internal/usages?usageId=a_1").map["code"] shouldBe "USAGE_NOT_FOUND"
+        direct.get("/internal/v1/usages?usageId=a_1").map["code"] shouldBe "USAGE_NOT_FOUND"
 
         listOf(
-            internalCaller.get("/internal/usages?usageId=a_1"),
-            internalCaller.post("/internal/coupons/1/reserve", mapOf("orderId" to 1)),
-            internalCaller.post("/internal/usages/a_1/confirm", mapOf("orderId" to 1)),
+            internalCaller.get("/internal/v1/usages?usageId=a_1"),
+            internalCaller.post("/internal/v1/coupons/1/reserve", mapOf("orderId" to 1)),
+            internalCaller.post("/internal/v1/usages/a_1/confirm", mapOf("orderId" to 1)),
             internalCaller.get("/dev/consistency"),
             internalCaller.post("/dev/toss/authenticate", mapOf("orderId" to "a_1", "amount" to 1_000)),
             internalCaller.get("/actuator/health"),
@@ -91,16 +91,16 @@ class GatewayEndToEndTest {
     @Test
     fun `경로를 우회해 내부 경로를 부르려는 요청은 400으로 막힌다`() {
         statusOfRawPath("/.well-known/jwks.json") shouldBe 200
-        statusOfRawPath("/orders/1/payments/123e4567-e89b-12d3-a456-426614174000/abandon") shouldBe 401
+        statusOfRawPath("/api/v1/orders/1/payments/123e4567-e89b-12d3-a456-426614174000/abandon") shouldBe 401
 
         listOf(
-            "/coupon-templates/../internal/usages?usageId=a_1",
-            "/coupon-templates/%2e%2e/internal/usages?usageId=a_1",
-            "/coupon-templates/..;/internal/usages?usageId=a_1",
-            "/coupon-templates/%2e%2e%2finternal/usages?usageId=a_1",
-            "/coupon-templates/..%5cinternal/usages?usageId=a_1",
-            "//internal/usages?usageId=a_1",
-            "/coupon-templates//internal/usages?usageId=a_1",
+            "/api/v1/coupon-templates/../internal/v1/usages?usageId=a_1",
+            "/api/v1/coupon-templates/%2e%2e/internal/v1/usages?usageId=a_1",
+            "/api/v1/coupon-templates/..;/internal/v1/usages?usageId=a_1",
+            "/api/v1/coupon-templates/%2e%2e%2finternal/v1/usages?usageId=a_1",
+            "/api/v1/coupon-templates/..%5cinternal/v1/usages?usageId=a_1",
+            "//internal/v1/usages?usageId=a_1",
+            "/api/v1/coupon-templates//internal/v1/usages?usageId=a_1",
         ).forEach { path ->
             withClue(path) {
                 statusOfRawPath(path) shouldBe 400
@@ -112,13 +112,13 @@ class GatewayEndToEndTest {
     fun `라우트에 없는 경로와 메서드는 404이다`() {
         gateway.get("/nothing").status shouldBe 404
         gateway.get("/").status shouldBe 404
-        gateway.delete("/users").status shouldBe 404
-        gateway.delete("/products").status shouldBe 404
+        gateway.delete("/api/v1/users").status shouldBe 404
+        gateway.delete("/api/v1/products").status shouldBe 404
     }
 
     @Test
     fun `gateway는 토큰을 검사하지 않고 그대로 넘겨 서비스가 401을 준다`() {
-        val response = Http(accessToken = "not-a-jwt") { environment.gatewayUrl }.get("/cart")
+        val response = Http(accessToken = "not-a-jwt") { environment.gatewayUrl }.get("/api/v1/cart")
 
         response.status shouldBe 401
         response.map["code"] shouldBe "UNAUTHORIZED"

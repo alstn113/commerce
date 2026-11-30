@@ -24,15 +24,17 @@ OpenAPI 스냅샷의 서비스 6개가 어떻게 열려 있는지입니다(gatew
 
 | 서비스 | 토큰 없이 여는 경로 | 인증 | gateway 경유 | `/internal` 포함 |
 |---|---|---|---|---|
-| order | `GET /products`·`/products/*`, `POST /webhooks/toss` | JWT. 상품·SKU 등록·수정·삭제는 `ADMIN`, `/internal/**`은 서비스 토큰 | 예(`/orders/**`·`/cart/**`·`/products…`·`/webhooks/toss`) | 예 |
-| coupon | 없음 | JWT. `POST /coupon-templates`는 `ADMIN`, `/internal/**`은 서비스 토큰 | 예(`/coupon-templates/**`·`/users/me/coupons`) | 예 |
-| notification | 없음 | JWT | 예(`GET /users/me/notifications`) | 아니오 |
-| user | `POST /users`, `POST /auth/tokens`, `GET /.well-known/jwks.json` | `GET /users/me`만 JWT | 예(네 경로 모두) | 아니오 |
-| catalog | `GET /catalog/search`·`/catalog/popular` | 없음(JWT를 쓰지 않음) | 예(두 경로 모두 GET만) | 아니오 |
-| display | `GET /display/exhibitions/*` | `/display/admin/**`는 `ADMIN` JWT | 예(`/display/exhibitions/*`·`/display/admin/**`) | 아니오 |
+| order | `GET /api/v1/products`·`/api/v1/products/*`, `POST /api/v1/webhooks/toss` | JWT. 상품·SKU 등록·수정·삭제는 `ADMIN`, `/internal/**`은 서비스 토큰 | 예(`/api/v1/orders/**`·`/api/v1/cart/**`·`/api/v1/products…`·`/api/v1/webhooks/toss`) | 예 |
+| coupon | 없음 | JWT. `POST /api/v1/coupon-templates`는 `ADMIN`, `/internal/**`은 서비스 토큰 | 예(`/api/v1/coupon-templates/**`·`/api/v1/users/me/coupons`) | 예 |
+| notification | 없음 | JWT | 예(`GET /api/v1/users/me/notifications`) | 아니오 |
+| user | `POST /api/v1/users`, `POST /api/v1/auth/tokens`, `GET /.well-known/jwks.json` | `GET /api/v1/users/me`만 JWT | 예(네 경로 모두) | 아니오 |
+| catalog | `GET /api/v1/catalog/search`·`/api/v1/catalog/popular` | 없음(JWT를 쓰지 않음) | 예(두 경로 모두 GET만) | 아니오 |
+| display | `GET /api/v1/display/exhibitions/*` | `/api/v1/display/admin/**`는 `ADMIN` JWT | 예(`/api/v1/display/exhibitions/*`·`/api/v1/display/admin/**`) | 아니오 |
 
-- 스냅샷에 coupon의 `/internal/usages/*/confirm`·`release`·`restore`가 있는 것은 롤링 배포와 롤백을 위해 옛 HTTP 엔드포인트를 남겨 두었기 때문입니다. 지금 order는 Kafka 명령으로 보내고, 모든 order 인스턴스가 새 버전이 된 뒤 지웁니다([쿠폰 명령의 Kafka 전환](../../.claude/rules/architecture-messaging.md#쿠폰-명령의-kafka-전환)의 「기존 HTTP 엔드포인트와 배포 순서」).
-- 알려진 한계: 스냅샷에는 아직 `202` 응답(결제 결과 불명, 선착순 접수)과 보안 스키마(JWT·서비스 토큰)가 없습니다. 코드(`@ApiResponse`·보안 스키마)를 보강한 뒤 스냅샷을 다시 뽑을 예정입니다.
+- 스냅샷에 coupon의 `/internal/v1/usages/*/confirm`·`release`·`restore`가 있는 것은 롤링 배포와 롤백을 위해 옛 HTTP 엔드포인트를 남겨 두었기 때문입니다. 지금 order는 Kafka 명령으로 보내고, 모든 order 인스턴스가 새 버전이 된 뒤 지웁니다([쿠폰 명령의 Kafka 전환](../../.claude/rules/architecture-messaging.md#쿠폰-명령의-kafka-전환)의 「기존 HTTP 엔드포인트와 배포 순서」).
+- 보안 스키마는 둘입니다. `userJwt`(user 서비스가 발급한 Bearer JWT, 관리자 경로는 `scopes`에 `ADMIN`)와 `serviceToken`(헤더 `X-Internal-Service-Token`, order·coupon의 `/internal/v1/**`). 토큰 없이 여는 연산에는 `security`가 없습니다.
+- `202`는 두 곳입니다. 선착순 응모(`POST /api/v1/coupon-templates/{templateId}/entries`)는 접수만 했다는 뜻이고 `GET …/entries/me`로, 결제 승인(`POST /api/v1/orders/{orderId}/payments/confirm`)은 PG 결과 불명이고 `GET /api/v1/orders/{orderId}`로 결과를 조회합니다. 설명은 각 연산의 응답에 있습니다.
+- 버전: 바깥 API는 `/api/v1/…`, 서비스 사이는 `/internal/v1/…`입니다. 표준 경로 `/.well-known/jwks.json`만 버전이 없습니다. [ADR 0007](../adr/0007-versioning.md)
 
 ## 바꿀 때 순서
 

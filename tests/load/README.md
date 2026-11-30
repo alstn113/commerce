@@ -49,7 +49,7 @@
 
 | 파일 | 무엇을 재나 | 실행 예 | 결과를 쓰는 곳 |
 |---|---|---|---|
-| `popular.js` | `GET /catalog/popular`를 초당 1,000회 30초 읽어 p99(합격선 50ms)와 오류율을 잽니다 | `k6 run -e CATALOG=http://localhost:8084 tests/load/popular/popular.js` | `docs/adr/0004`(결과 없음) |
+| `popular.js` | `GET /api/v1/catalog/popular`를 초당 1,000회 30초 읽어 p99(합격선 50ms)와 오류율을 잽니다 | `k6 run -e CATALOG=http://localhost:8084 tests/load/popular/popular.js` | `docs/adr/0004`(결과 없음) |
 | `popular-snapshot.sh` | (준비물) 측정용 스냅샷을 랭킹 Redis에 직접 써서 신선·만료 경계를 만듭니다 | `tests/load/popular/popular-snapshot.sh RANKING_REDIS_CONTAINER commerce-k6-mysql 0` | `docs/adr/0004` |
 
 ### `display/` 전시 조회 (M1~M6)
@@ -256,7 +256,7 @@ setup()에서 관리자로 로그인해 상품·템플릿을 만듭니다. VU마
 |---|---|
 | 기계 | Apple M5 Pro, 15코어, 24GB |
 | display | JDK 25, `-Xms256m -Xmx512m`, 두 대(8085·8185, 관리 9085·9185), 직접 호출(gateway 경유 아님), k6가 번갈아 부름 |
-| order | `run.sh up`의 한 대(18080, 실제 `/internal/display/products`), 상품 200개 |
+| order | `run.sh up`의 한 대(18080, 실제 `/internal/v1/display/products`), 상품 200개 |
 | 저장소 | display 전용 MySQL 8.4(3308), 전용 Redis 7.4(16381, `allkeys-lru` 256MB. 측정 뒤 `display.sh`는 Valkey 이미지로 바꿨고 이미지는 `tests/images.properties`), order·user는 `run.sh`의 MySQL(3307) |
 | 지면 | 1~20번 30장(구좌 3 × 10), 21~40번 200장(구좌 4 × 50). `display.js`는 `constant-arrival-rate`, `discardResponseBodies` |
 
@@ -332,7 +332,7 @@ curl -s -o /dev/null -w '%{http_code}\n' localhost:8085/display/exhibitions/1   
 | display 두 대의 등록과 헬스 제외 | gateway·LB에 display 주소 두 개를 등록하고, 응답하지 않는 서버는 헬스 체크로 뺍니다. 새 서버는 첫 읽기가 머리 읽기 기한(300ms)을 넘어 503이 나는 기동 직후 1초를 지나도록 예열 요청 뒤에 넣습니다 | 헬스 체크가 없으면 죽은 서버도 몫을 받습니다(`architecture-edge.md`의 알려진 한계). gateway 경유 롤링으로 오류율을 봅니다 |
 | 롤링 `maxSurge = 0`과 대수 상한 | 롤링 중 추가 프로세스를 만들지 않고 오토스케일 상한을 2로 둡니다. 더 늘리려면 order 대수나 order의 display 몫(`commerce.product-read.display-concurrency`, 기본 2)을 먼저 올립니다 | 대수 계약 `D_peak × 1 ≤ (O − 1) × 2`(121의 9절, `D_peak` = 오토스케일 상한 + 롤링 추가 프로세스, `O` = order 대수). order 2대면 `D_peak ≤ 2`입니다 |
 | order 앞 LB | `display.order.base-url`은 주소 하나라 order 두 대 이상은 앞단 LB나 서비스 주소가 맡고, 죽은 order는 LB 헬스 체크로 뺍니다 | order 한 대가 빠져도 남은 한 대의 display 몫 2칸 안에 들어야 합니다. 어기면 order가 503 `PRODUCT_READ_BUSY`로 자기를 지키고 display는 카드 기한(120초) 안에서 낡은 카드를 씁니다 |
-| order 세마포어와 Hikari 풀 공유 | display 몫 2칸은 일반 상품 조회 6칸과 따로 세지만 DB 커넥션 풀(`order.yml` 기본 20)은 같이 씁니다. 기본의 읽기 동시 실행 합 15(6 + 1 + 3 + 2 + 판매 집계 3) < 20은 설정 합계 검사일 뿐이라, 피크에 주문·배치가 쓸 여유와 오토스케일로 order 주소가 늘 때의 주소별 포화는 따로 확인합니다 | `hikaricp.connections.pending`, `http_server_requests{uri="/internal/display/products",status="503"}`, `display_order_lookups_total{result="busy"}`를 봅니다. display 조회는 상품 읽기 1초 + SKU 합계 1초의 SQL 상한을 가집니다 |
+| order 세마포어와 Hikari 풀 공유 | display 몫 2칸은 일반 상품 조회 6칸과 따로 세지만 DB 커넥션 풀(`order.yml` 기본 20)은 같이 씁니다. 기본의 읽기 동시 실행 합 15(6 + 1 + 3 + 2 + 판매 집계 3) < 20은 설정 합계 검사일 뿐이라, 피크에 주문·배치가 쓸 여유와 오토스케일로 order 주소가 늘 때의 주소별 포화는 따로 확인합니다 | `hikaricp.connections.pending`, `http_server_requests{uri="/internal/v1/display/products",status="503"}`, `display_order_lookups_total{result="busy"}`를 봅니다. display 조회는 상품 읽기 1초 + SKU 합계 1초의 SQL 상한을 가집니다 |
 | 시계 | 인스턴스 시계를 NTP로 맞춥니다. DB와 1초(왕복 지연을 뺀 범위 기준)를 넘게 어긋나면 그 서버는 503이고 예약 경계는 서버마다 최대 1초 일찍·늦게 갈립니다 | `display_clock_offset_seconds`, `DisplayClockAndInstanceIT` |
-| 노출 범위 | 서비스 포트를 바깥에 열지 않고 gateway만 공개합니다. `/internal/display/products`는 gateway에 라우트가 없고 서비스 토큰이 필요합니다 | `DisplayExhibitionEndToEndTest` |
+| 노출 범위 | 서비스 포트를 바깥에 열지 않고 gateway만 공개합니다. `/internal/v1/display/products`는 gateway에 라우트가 없고 서비스 토큰이 필요합니다 | `DisplayExhibitionEndToEndTest` |
 | 철회 종단 시간 | 캐시(`Cache-Control: max-age` 최대 3초)를 포함한 철회 → 마지막 200 시간은 배포 환경에서 재야 합니다 | 목표 6초, 계약 10초 |

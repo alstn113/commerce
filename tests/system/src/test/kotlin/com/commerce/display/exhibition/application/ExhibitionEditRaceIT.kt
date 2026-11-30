@@ -26,7 +26,7 @@ class ExhibitionEditRaceIT : AbstractDisplayTest() {
         results.single { response -> response.status == 409 }.map["code"] shouldBe "EXHIBITION_VERSION_CONFLICT"
         pageRow(id)["version"] shouldBe 2L
         val winnerProduct = if (results[0].status == 200) 1 else 2
-        val sections = adminApi.get("/display/admin/exhibitions/$id").map["sections"] as List<*>
+        val sections = adminApi.get("/api/v1/display/admin/exhibitions/$id").map["sections"] as List<*>
         (sections.single() as Map<*, *>)["productIds"] shouldBe listOf(winnerProduct)
     }
 
@@ -70,7 +70,7 @@ class ExhibitionEditRaceIT : AbstractDisplayTest() {
         replace(id, 1, listOf(sectionBody(listOf(1))))
 
         val published = publishWhile(id, expectedVersion = 2) {
-            adminApi.delete("/display/admin/exhibitions/$id?expectedVersion=2")
+            adminApi.delete("/api/v1/display/admin/exhibitions/$id?expectedVersion=2")
         }
 
         published.status shouldBe 404

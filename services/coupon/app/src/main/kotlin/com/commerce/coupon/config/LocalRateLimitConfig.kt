@@ -34,6 +34,6 @@ class LocalRateLimitConfig(@Value("\${coupon.first-come.local-limit-per-second:2
                         return false
                     }
                 },
-            ).addPathPatterns("/coupon-templates/*/entries/**", "/coupon-templates/*/queue/**")
+            ).addPathPatterns("/api/v1/coupon-templates/*/entries/**", "/api/v1/coupon-templates/*/queue/**")
     }
 }

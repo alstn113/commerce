@@ -29,7 +29,7 @@ flowchart LR
     classDef ext stroke-dasharray: 4 3
 ```
 
-웹훅은 gateway의 `order-product-webhook` 라우트(`POST /webhooks/toss`)를 지나 order로 들어옵니다. PG를 부르는 것은 order이고, 업체를 부르는 것은 notification입니다. 업체는 구매자에게 문자·푸시를 보냅니다.
+웹훅은 gateway의 `order-product-webhook` 라우트(`POST /api/v1/webhooks/toss`)를 지나 order로 들어옵니다. PG를 부르는 것은 order이고, 업체를 부르는 것은 notification입니다. 업체는 구매자에게 문자·푸시를 보냅니다.
 
 ## 2. 바깥과 주고받는 것 — 구매자·관리자·PG·업체
 

@@ -20,11 +20,11 @@ class FirstComeCouponIT : AbstractIntegrationTest() {
     }
 
     private fun enter(templateId: Long, userId: Long): HttpResult {
-        return apiAs(userId).post("/coupon-templates/$templateId/entries")
+        return apiAs(userId).post("/api/v1/coupon-templates/$templateId/entries")
     }
 
     private fun entryStatus(templateId: Long, userId: Long): Any? {
-        return apiAs(userId).get("/coupon-templates/$templateId/entries/me").map["status"]
+        return apiAs(userId).get("/api/v1/coupon-templates/$templateId/entries/me").map["status"]
     }
 
     private fun issuedCount(templateId: Long): Int {
@@ -173,7 +173,7 @@ class FirstComeCouponIT : AbstractIntegrationTest() {
     fun `남의 명의로는 응모할 수 없다(토큰이 없으면 본문에 사용자를 넣어도 401)`() {
         val templateId = template(maxIssue = 5, firstCome = true)
         val anonymous = Http { Env.couponUrl }.withHeader("X-User-Id", "1")
-        val response = anonymous.post("/coupon-templates/$templateId/entries", mapOf("userId" to 1))
+        val response = anonymous.post("/api/v1/coupon-templates/$templateId/entries", mapOf("userId" to 1))
         response.status shouldBe 401
         response.map["code"] shouldBe "UNAUTHORIZED"
         entryStatus(templateId = templateId, userId = 1) shouldBe "NONE"

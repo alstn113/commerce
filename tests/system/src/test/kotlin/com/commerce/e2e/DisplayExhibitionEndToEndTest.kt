@@ -18,41 +18,44 @@ class DisplayExhibitionEndToEndTest {
         val exhibitionId = createExhibition(operator, productId)
 
         val published = operator.post(
-            "/display/admin/exhibitions/$exhibitionId/publish",
+            "/api/v1/display/admin/exhibitions/$exhibitionId/publish",
             mapOf("expectedVersion" to 2),
         )
 
         published.status shouldBe 200
-        val viaGateway = gateway.get("/display/exhibitions/$exhibitionId")
+        val viaGateway = gateway.get("/api/v1/display/exhibitions/$exhibitionId")
         viaGateway.status shouldBe 200
         val item = (((viaGateway.map["sections"] as List<*>).single() as Map<*, *>)["items"] as List<*>).single()
         (item as Map<*, *>)["price"] shouldBe 29_000
         item["soldOut"] shouldBe false
         directDisplays.forEach { display ->
-            eventually { display.get("/display/exhibitions/$exhibitionId").status shouldBe 200 }
+            eventually { display.get("/api/v1/display/exhibitions/$exhibitionId").status shouldBe 200 }
         }
 
-        operator.post("/display/admin/exhibitions/$exhibitionId/withdraw").status shouldBe 200
+        operator.post("/api/v1/display/admin/exhibitions/$exhibitionId/withdraw").status shouldBe 200
 
         directDisplays.forEach { display ->
             eventually(timeoutMs = WITHDRAW_TIMEOUT_MILLIS) {
-                display.get("/display/exhibitions/$exhibitionId").status shouldBe 404
+                display.get("/api/v1/display/exhibitions/$exhibitionId").status shouldBe 404
             }
         }
         repeat(AFTER_WITHDRAW_POLLS) {
-            directDisplays.forEach { display -> display.get("/display/exhibitions/$exhibitionId").status shouldBe 404 }
+            directDisplays.forEach { display ->
+                display.get("/api/v1/display/exhibitions/$exhibitionId").status shouldBe
+                    404
+            }
         }
-        gateway.get("/display/exhibitions/$exhibitionId").status shouldBe 404
+        gateway.get("/api/v1/display/exhibitions/$exhibitionId").status shouldBe 404
     }
 
     @Test
     fun `관리 경로는 토큰이 없으면 401이고 일반 사용자는 403이며 내부 경로는 gateway에서 404다`() {
         val user = gateway.withToken(tokenOf(admin = false))
 
-        gateway.get("/display/admin/exhibitions").status shouldBe 401
-        user.get("/display/admin/exhibitions").status shouldBe 403
-        gateway.get("/internal/display/products?ids=1").status shouldBe 404
-        gateway.get("/display/other").status shouldBe 404
+        gateway.get("/api/v1/display/admin/exhibitions").status shouldBe 401
+        user.get("/api/v1/display/admin/exhibitions").status shouldBe 403
+        gateway.get("/internal/v1/display/products?ids=1").status shouldBe 404
+        gateway.get("/api/v1/display/other").status shouldBe 404
     }
 
     @Test
@@ -60,11 +63,11 @@ class DisplayExhibitionEndToEndTest {
         val order = Http { environment.orderUrls.first() }
         val user = order.withToken(tokenOf(admin = false))
 
-        order.get("/internal/display/products?ids=1").status shouldBe 401
-        user.get("/internal/display/products?ids=1").status shouldBe 403
+        order.get("/internal/v1/display/products?ids=1").status shouldBe 401
+        user.get("/internal/v1/display/products?ids=1").status shouldBe 403
         order
             .withHeader("X-Internal-Service-Token", environment.internalServiceToken)
-            .get("/internal/display/products?ids=1")
+            .get("/internal/v1/display/products?ids=1")
             .status shouldBe 200
     }
 
@@ -72,7 +75,7 @@ class DisplayExhibitionEndToEndTest {
     fun `전시 조회는 한도를 넘으면 gateway가 429를 준다`() {
         val strict = Http { environment.strictGatewayUrl }
 
-        val statuses = (1..STRICT_ATTEMPTS).map { strict.get("/display/exhibitions/1").status }
+        val statuses = (1..STRICT_ATTEMPTS).map { strict.get("/api/v1/display/exhibitions/1").status }
 
         statuses.first() shouldBe 404
         statuses shouldContain 429
@@ -82,20 +85,20 @@ class DisplayExhibitionEndToEndTest {
     fun `Redis에 닿지 않는 gateway는 전시 조회의 요청 제한을 풀고 그대로 통과시킨다`() {
         val withoutRedis = Http { environment.gatewayWithoutRedisUrl }
 
-        val statuses = (1..STRICT_ATTEMPTS).map { withoutRedis.get("/display/exhibitions/1").status }
+        val statuses = (1..STRICT_ATTEMPTS).map { withoutRedis.get("/api/v1/display/exhibitions/1").status }
 
         statuses.distinct() shouldBe listOf(404)
     }
 
     private fun createExhibition(operator: Http, productId: Long): Long {
         val created = operator.post(
-            "/display/admin/exhibitions",
+            "/api/v1/display/admin/exhibitions",
             mapOf("title" to "겨울 맞이 기획전", "startAt" to "2026-01-01T00:00:00Z", "endAt" to "2099-01-01T00:00:00Z"),
         )
         val exhibitionId = (created.map["exhibitionId"] as Number).toLong()
         operator
             .put(
-                "/display/admin/exhibitions/$exhibitionId",
+                "/api/v1/display/admin/exhibitions/$exhibitionId",
                 mapOf(
                     "expectedVersion" to 1,
                     "title" to "겨울 맞이 기획전",
@@ -119,7 +122,10 @@ class DisplayExhibitionEndToEndTest {
     }
 
     private fun createProduct(operator: Http, name: String, price: Int): Long {
-        val created = operator.post("/products", mapOf("name" to name, "price" to price, "stock" to PRODUCT_STOCK))
+        val created = operator.post(
+            "/api/v1/products",
+            mapOf("name" to name, "price" to price, "stock" to PRODUCT_STOCK),
+        )
         created.status shouldBe 200
         return (created.map["productId"] as Number).toLong()
     }
@@ -127,7 +133,7 @@ class DisplayExhibitionEndToEndTest {
     private fun tokenOf(admin: Boolean): String {
         val email = "display-${System.nanoTime()}@example.com"
         val registered = gateway.post(
-            path = "/users",
+            path = "/api/v1/users",
             body = mapOf("email" to email, "password" to PASSWORD, "name" to "운영자"),
         )
         registered.status shouldBe 201
@@ -140,7 +146,7 @@ class DisplayExhibitionEndToEndTest {
                 }
             }
         }
-        val login = gateway.post(path = "/auth/tokens", body = mapOf("email" to email, "password" to PASSWORD))
+        val login = gateway.post(path = "/api/v1/auth/tokens", body = mapOf("email" to email, "password" to PASSWORD))
         login.status shouldBe 200
         return login.map["accessToken"] as String
     }

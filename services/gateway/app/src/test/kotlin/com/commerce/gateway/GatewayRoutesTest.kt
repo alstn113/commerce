@@ -44,7 +44,7 @@ class GatewayRoutesTest :
             }
 
             it("내부·개발·운영 경로와 전체를 받는 경로는 라우팅하지 않는다") {
-                paths shouldContain "/orders/**"
+                paths shouldContain "/api/v1/orders/**"
                 paths.none { path ->
                     path == "/**" || listOf("/internal", "/dev", "/actuator").any { prefix -> path.startsWith(prefix) }
                 } shouldBe true
@@ -55,7 +55,10 @@ class GatewayRoutesTest :
 
                 catalogRoute.uri.toString() shouldBe "lb://catalog"
                 catalogRoute.predicates.map { predicate -> predicate.name to predicate.args.values.toList() } shouldBe
-                    listOf("Method" to listOf("GET"), "Path" to listOf("/catalog/search", "/catalog/popular"))
+                    listOf(
+                        "Method" to listOf("GET"),
+                        "Path" to listOf("/api/v1/catalog/search", "/api/v1/catalog/popular"),
+                    )
             }
 
             it("상품 조회 라우트는 읽기만, 변경 라우트는 POST·PATCH·DELETE만 상품과 SKU 경로로 order에 보낸다") {
@@ -65,17 +68,17 @@ class GatewayRoutesTest :
 
                 readRoute.uri.toString() shouldBe "lb://order"
                 readRoute.predicates.map { predicate -> predicate.name to predicate.args.values.toList() } shouldBe
-                    listOf("Method" to listOf("GET"), "Path" to listOf("/products", "/products/*"))
+                    listOf("Method" to listOf("GET"), "Path" to listOf("/api/v1/products", "/api/v1/products/*"))
                 createRoute.predicates.map { predicate -> predicate.name to predicate.args.values.toList() } shouldBe
                     listOf(
                         "Method" to listOf("POST"),
-                        "Path" to listOf("/products", "/products/*/skus", "/webhooks/toss"),
+                        "Path" to listOf("/api/v1/products", "/api/v1/products/*/skus", "/api/v1/webhooks/toss"),
                     )
                 adminRoute.uri.toString() shouldBe "lb://order"
                 adminRoute.predicates.map { predicate -> predicate.name to predicate.args.values.toList() } shouldBe
                     listOf(
                         "Method" to listOf("PATCH", "DELETE"),
-                        "Path" to listOf("/products/*", "/products/*/skus/*"),
+                        "Path" to listOf("/api/v1/products/*", "/api/v1/products/*/skus/*"),
                     )
             }
 
@@ -85,11 +88,11 @@ class GatewayRoutesTest :
 
                 readRoute.uri.toString() shouldBe "lb://display"
                 readRoute.predicates.map { predicate -> predicate.name to predicate.args.values.toList() } shouldBe
-                    listOf("Method" to listOf("GET"), "Path" to listOf("/display/exhibitions/*"))
+                    listOf("Method" to listOf("GET"), "Path" to listOf("/api/v1/display/exhibitions/*"))
                 readRoute.filters.map { filter -> filter.name } shouldBe listOf("RequestRateLimiter")
                 adminRoute.uri.toString() shouldBe "lb://display"
                 adminRoute.predicates.map { predicate -> predicate.name to predicate.args.values.toList() } shouldBe
-                    listOf("Path" to listOf("/display/admin/**"))
+                    listOf("Path" to listOf("/api/v1/display/admin/**"))
             }
 
             it("선착순 입장이 쿠폰 전체 라우트보다 앞에 있다") {

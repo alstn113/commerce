@@ -24,7 +24,7 @@ class CatalogRankingEndToEndTest {
         check(environment.catalogUrl.isNotBlank())
         eventually(timeoutMs = RANKING_TIMEOUT_MILLIS) {
             rankingConsumerAssignedPartitions() shouldBe ORDER_EVENT_PARTITIONS
-            gateway.get("/catalog/popular?limit=$LIMIT").status shouldBe 200
+            gateway.get("/api/v1/catalog/popular?limit=$LIMIT").status shouldBe 200
         }
         val operator = signedUp(admin = true)
         val buyer = signedUp(admin = false)
@@ -79,7 +79,7 @@ class CatalogRankingEndToEndTest {
     }
 
     private fun popularItems(): List<Map<*, *>> {
-        val response = gateway.get("/catalog/popular?limit=$LIMIT")
+        val response = gateway.get("/api/v1/catalog/popular?limit=$LIMIT")
         response.status shouldBe 200
         return (response.map["items"] as List<*>).map { item -> item as Map<*, *> }
     }
@@ -111,7 +111,7 @@ class CatalogRankingEndToEndTest {
         stock: Int,
     ): Long {
         val response = operator.post(
-            path = "/products",
+            path = "/api/v1/products",
             body = mapOf("name" to name, "price" to price, "stock" to stock),
         )
         response.status shouldBe 200
@@ -122,11 +122,11 @@ class CatalogRankingEndToEndTest {
 
     private fun payOrder(buyer: Http, productId: Long, quantity: Int): Long {
         buyer
-            .post(path = "/cart/items/${skuIds.getValue(productId)}", body = mapOf("quantity" to quantity))
+            .post(path = "/api/v1/cart/items/${skuIds.getValue(productId)}", body = mapOf("quantity" to quantity))
             .status shouldBe 200
-        val orderId = (buyer.post("/orders").map["orderId"] as Number).toLong()
+        val orderId = (buyer.post("/api/v1/orders").map["orderId"] as Number).toLong()
         val prepared = buyer.post(
-            path = "/orders/$orderId/payments/prepare",
+            path = "/api/v1/orders/$orderId/payments/prepare",
             body = mapOf<String, Any?>("userCouponId" to null),
         )
         prepared.status shouldBe 200
@@ -136,7 +136,7 @@ class CatalogRankingEndToEndTest {
             .post(path = "/dev/toss/authenticate", body = mapOf("orderId" to attemptId, "amount" to amount))
             .map["paymentKey"]
         val confirmed = buyer.post(
-            path = "/orders/$orderId/payments/confirm",
+            path = "/api/v1/orders/$orderId/payments/confirm",
             body = mapOf("paymentKey" to paymentKey, "paymentAttemptId" to attemptId, "amount" to amount),
         )
         confirmed.status shouldBe 200
@@ -144,13 +144,14 @@ class CatalogRankingEndToEndTest {
     }
 
     private fun cancel(buyer: Http, orderId: Long, quantities: Map<Long, Int>?) {
-        buyer.post(path = "/orders/$orderId/cancel", body = mapOf("quantities" to quantities)).status shouldBe 200
+        buyer.post(path = "/api/v1/orders/$orderId/cancel", body = mapOf("quantities" to quantities)).status shouldBe
+            200
     }
 
     private fun signedUp(admin: Boolean): Http {
         val email = "ranking-${System.nanoTime()}@example.com"
         val registered = gateway.post(
-            path = "/users",
+            path = "/api/v1/users",
             body = mapOf("email" to email, "password" to PASSWORD, "name" to "랭킹"),
         )
         registered.status shouldBe 201
@@ -163,7 +164,7 @@ class CatalogRankingEndToEndTest {
                 }
             }
         }
-        val login = gateway.post(path = "/auth/tokens", body = mapOf("email" to email, "password" to PASSWORD))
+        val login = gateway.post(path = "/api/v1/auth/tokens", body = mapOf("email" to email, "password" to PASSWORD))
         login.status shouldBe 200
         return gateway.withToken(login.map["accessToken"] as String)
     }

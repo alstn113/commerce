@@ -16,8 +16,8 @@ tests:
       - &reconcile {series: 'commerce_backlog_age_seconds{pipeline="reconcile",application="order",role="all"}', values: '0+0x200'}
       - &index_lag {series: 'commerce_backlog_age_seconds{pipeline="index-lag",application="catalog",role="all"}', values: '0+0x200'}
       - &popular_snapshot {series: 'commerce_backlog_age_seconds{pipeline="popular-snapshot",application="catalog",role="all"}', values: '0+0x200'}
-      - {series: 'http_server_requests_seconds_count{application="order",role="all",method="POST",uri="/orders",status="500"}', values: '0+10x200'}
-      - {series: 'http_server_requests_seconds_bucket{application="order",role="all",method="POST",uri="/orders",status="500",le="1.0"}', values: '0+10x200'}
+      - {series: 'http_server_requests_seconds_count{application="order",role="all",method="POST",uri="/api/v1/orders",status="500"}', values: '0+10x200'}
+      - {series: 'http_server_requests_seconds_bucket{application="order",role="all",method="POST",uri="/api/v1/orders",status="500",le="1.0"}', values: '0+10x200'}
     alert_rule_test:
       - eval_time: 70m
         alertname: SloBurnPage
@@ -44,8 +44,8 @@ tests:
       - *reconcile
       - *index_lag
       - *popular_snapshot
-      - {series: 'http_server_requests_seconds_count{application="order",role="all",method="POST",uri="/orders",status="500"}', values: '0+1x200'}
-      - {series: 'http_server_requests_seconds_bucket{application="order",role="all",method="POST",uri="/orders",status="500",le="1.0"}', values: '0+1x200'}
+      - {series: 'http_server_requests_seconds_count{application="order",role="all",method="POST",uri="/api/v1/orders",status="500"}', values: '0+1x200'}
+      - {series: 'http_server_requests_seconds_bucket{application="order",role="all",method="POST",uri="/api/v1/orders",status="500",le="1.0"}', values: '0+1x200'}
     alert_rule_test:
       - eval_time: 70m
         alertname: SloBurnPage
@@ -68,8 +68,8 @@ tests:
       - *reconcile
       - *index_lag
       - *popular_snapshot
-      - {series: 'http_server_requests_seconds_count{application="order",role="all",method="POST",uri="/orders/{orderId}/payments/confirm",status="202"}', values: '0+10x200'}
-      - {series: 'http_server_requests_seconds_bucket{application="order",role="all",method="POST",uri="/orders/{orderId}/payments/confirm",status="202",le="1.0"}', values: '0+10x200'}
+      - {series: 'http_server_requests_seconds_count{application="order",role="all",method="POST",uri="/api/v1/orders/{orderId}/payments/confirm",status="202"}', values: '0+10x200'}
+      - {series: 'http_server_requests_seconds_bucket{application="order",role="all",method="POST",uri="/api/v1/orders/{orderId}/payments/confirm",status="202",le="1.0"}', values: '0+10x200'}
     alert_rule_test:
       - eval_time: 70m
         alertname: SloBurnPage
@@ -88,8 +88,8 @@ tests:
       - *reconcile
       - *index_lag
       - *popular_snapshot
-      - {series: 'http_server_requests_seconds_count{application="order",role="all",method="POST",uri="/orders/{orderId}/payments/confirm",status="200"}', values: '0+10x200'}
-      - {series: 'http_server_requests_seconds_bucket{application="order",role="all",method="POST",uri="/orders/{orderId}/payments/confirm",status="200",le="1.0"}', values: '0+10x200'}
+      - {series: 'http_server_requests_seconds_count{application="order",role="all",method="POST",uri="/api/v1/orders/{orderId}/payments/confirm",status="200"}', values: '0+10x200'}
+      - {series: 'http_server_requests_seconds_bucket{application="order",role="all",method="POST",uri="/api/v1/orders/{orderId}/payments/confirm",status="200",le="1.0"}', values: '0+10x200'}
     alert_rule_test:
       - eval_time: 70m
         alertname: SloBurnPage

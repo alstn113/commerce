@@ -26,7 +26,7 @@ class BootstrapReindexIT : AbstractCatalogIntegrationTest() {
         val result = bootstrapReindexService()
 
         result?.scanned shouldBe 3
-        val response = catalogApi.get("/catalog/search?q=삼성전자")
+        val response = catalogApi.get("/api/v1/catalog/search?q=삼성전자")
         response.status shouldBe 200
         (response.map["items"] as List<*>).size shouldBe 3
     }

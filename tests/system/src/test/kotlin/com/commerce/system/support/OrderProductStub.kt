@@ -51,9 +51,11 @@ class OrderProductStub : AutoCloseable {
         server.executor = Executors.newFixedThreadPool(HANDLER_THREADS) { task ->
             Thread(task, "order-product-stub").apply { isDaemon = true }
         }
-        server.createContext("/internal/products") { exchange -> handle(exchange) { respondLookup(exchange) } }
-        server.createContext("/internal/products/scan") { exchange -> handle(exchange) { respondScan(exchange) } }
-        server.createContext("/internal/products/search") { exchange -> handle(exchange) { respondSearch(exchange) } }
+        server.createContext("/internal/v1/products") { exchange -> handle(exchange) { respondLookup(exchange) } }
+        server.createContext("/internal/v1/products/scan") { exchange -> handle(exchange) { respondScan(exchange) } }
+        server.createContext("/internal/v1/products/search") { exchange ->
+            handle(exchange) { respondSearch(exchange) }
+        }
         server.start()
         url = "http://localhost:${server.address.port}"
     }

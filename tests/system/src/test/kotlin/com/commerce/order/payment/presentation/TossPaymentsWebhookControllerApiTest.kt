@@ -24,7 +24,7 @@ class TossPaymentsWebhookControllerApiTest : AbstractApiTest() {
             "data" to mapOf("orderId" to result.attemptId, "status" to "ABORTED"),
         )
         repeat(7) {
-            orderApi.post("/webhooks/toss", hook).status shouldBe 200
+            orderApi.post("/api/v1/webhooks/toss", hook).status shouldBe 200
         }
         orderStatus(orderId) shouldBe "PAID"
         outboxRows().count { row -> row.first == "confirm" } shouldBe 1
@@ -36,19 +36,19 @@ class TossPaymentsWebhookControllerApiTest : AbstractApiTest() {
             "eventType" to "PAYMENT_STATUS_CHANGED",
             "data" to mapOf("orderId" to "unknown-attempt", "status" to "DONE"),
         )
-        orderApi.post("/webhooks/toss", hook).status shouldBe 200
+        orderApi.post("/api/v1/webhooks/toss", hook).status shouldBe 200
         fakeTossPayments.lookups.get() shouldBe 0
     }
 
     @Test
     fun `모르는 사건 종류는 200만 주고 아무것도 바꾸지 않는다`() {
         val hook = mapOf("eventType" to "DEPOSIT_CALLBACK", "data" to mapOf("orderId" to "x"))
-        orderApi.post("/webhooks/toss", hook).status shouldBe 200
+        orderApi.post("/api/v1/webhooks/toss", hook).status shouldBe 200
     }
 
     @Test
     fun `모르는 사건의 data가 객체가 아니어도 200만 준다`() {
         val hook = mapOf("eventType" to "UNRECOGNIZED", "data" to emptyList<Any>())
-        orderApi.post("/webhooks/toss", hook).status shouldBe 200
+        orderApi.post("/api/v1/webhooks/toss", hook).status shouldBe 200
     }
 }

@@ -27,7 +27,7 @@ class CommerceEndToEndTest {
 
     private fun product(price: Long, stock: Int): Long {
         val response = clientOf(operatorId).post(
-            path = "/products",
+            path = "/api/v1/products",
             body = mapOf("name" to "$stock", "price" to price, "stock" to stock),
         )
         val productId = (response.map["productId"] as Number).toLong()
@@ -37,7 +37,7 @@ class CommerceEndToEndTest {
 
     private fun couponFor(userId: Long, discount: Long = 3_000): Long {
         val templateResponse = clientOf(operatorId).post(
-            path = "/coupon-templates",
+            path = "/api/v1/coupon-templates",
             body = mapOf(
                 "name" to "e2e",
                 "discountType" to "FIXED",
@@ -48,14 +48,14 @@ class CommerceEndToEndTest {
             ),
         )
         val templateId = (templateResponse.map["templateId"] as Number).toLong()
-        val issueResponse = clientOf(userId).post("/coupon-templates/$templateId/issue")
+        val issueResponse = clientOf(userId).post("/api/v1/coupon-templates/$templateId/issue")
         issueResponse.status shouldBe 200
         return (issueResponse.map["userCouponId"] as Number).toLong()
     }
 
     @Suppress("UNCHECKED_CAST")
     private fun couponStatus(userId: Long, userCouponId: Long): Any? {
-        val response = clientOf(userId).get("/users/me/coupons")
+        val response = clientOf(userId).get("/api/v1/users/me/coupons")
         response.status shouldBe 200
         val coupons = response.body as List<Map<String, Any?>>
         return coupons.single { coupon -> (coupon["userCouponId"] as Number).toLong() == userCouponId }["status"]
@@ -63,16 +63,16 @@ class CommerceEndToEndTest {
 
     private fun placeOrder(userId: Long, productId: Long, quantity: Int): HttpResult {
         val cartResponse = clientOf(userId).post(
-            path = "/cart/items/${skuIds.getValue(productId)}",
+            path = "/api/v1/cart/items/${skuIds.getValue(productId)}",
             body = mapOf("quantity" to quantity),
         )
         cartResponse.status shouldBe 200
-        return clientOf(userId).post("/orders")
+        return clientOf(userId).post("/api/v1/orders")
     }
 
     private fun prepare(userId: Long, orderId: Long, userCouponId: Long? = null): ReadyPayment {
         val response = clientOf(userId).post(
-            path = "/orders/$orderId/payments/prepare",
+            path = "/api/v1/orders/$orderId/payments/prepare",
             body = mapOf("userCouponId" to userCouponId),
         )
         response.status shouldBe 200
@@ -89,7 +89,7 @@ class CommerceEndToEndTest {
                 body = mapOf("orderId" to ready.attemptId, "amount" to ready.amount),
             ).map["paymentKey"]
         return clientOf(userId).post(
-            path = "/orders/$orderId/payments/confirm",
+            path = "/api/v1/orders/$orderId/payments/confirm",
             body = mapOf(
                 "paymentKey" to paymentKey,
                 "paymentAttemptId" to ready.attemptId,
@@ -99,12 +99,12 @@ class CommerceEndToEndTest {
     }
 
     private fun orderView(userId: Long, orderId: Long): Map<String, Any?> {
-        return clientOf(userId).get("/orders/$orderId").map
+        return clientOf(userId).get("/api/v1/orders/$orderId").map
     }
 
     @Suppress("UNCHECKED_CAST")
     private fun notifications(userId: Long): List<Map<String, Any?>> {
-        val response = clientOf(userId).get("/users/me/notifications")
+        val response = clientOf(userId).get("/api/v1/users/me/notifications")
         response.status shouldBe 200
         return response.body as List<Map<String, Any?>>
     }
@@ -154,7 +154,7 @@ class CommerceEndToEndTest {
 
     private fun register(email: String): Long {
         val registered = gateway.post(
-            path = "/users",
+            path = "/api/v1/users",
             body = mapOf(
                 "email" to email,
                 "password" to PASSWORD,
@@ -167,7 +167,7 @@ class CommerceEndToEndTest {
 
     private fun login(email: String): String {
         val login = gateway.post(
-            path = "/auth/tokens",
+            path = "/api/v1/auth/tokens",
             body = mapOf(
                 "email" to email,
                 "password" to PASSWORD,
@@ -207,10 +207,10 @@ class CommerceEndToEndTest {
     fun `앞문으로 상품은 누구나 조회하고 관리자만 바꾸거나 지우며 삭제된 상품은 조회되지 않는다`() {
         val userId = newUser()
         val productId = product(price = 20_000, stock = 3)
-        val path = "/products/$productId"
+        val path = "/api/v1/products/$productId"
 
         gateway.get(path).map["price"] shouldBe 20_000
-        gateway.get("/products?size=5").status shouldBe 200
+        gateway.get("/api/v1/products?size=5").status shouldBe 200
         val skuPath = "$path/skus/${skuIds.getValue(productId)}"
         clientOf(userId).patch(skuPath, mapOf("price" to 1_000)).status shouldBe 403
         clientOf(userId).patch(path, mapOf("name" to "남의 상품")).status shouldBe 403
@@ -223,7 +223,7 @@ class CommerceEndToEndTest {
         gateway.get(path).map["price"] shouldBe 25_000
         clientOf(operatorId).delete(path).status shouldBe 204
         gateway.get(path).status shouldBe 404
-        gateway.get("/internal/products?ids=$productId").status shouldBe 404
+        gateway.get("/internal/v1/products?ids=$productId").status shouldBe 404
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -240,7 +240,7 @@ class CommerceEndToEndTest {
         val buyerOrderId = orderIdOf(placeOrder(userId = buyerId, productId = productId, quantity = 2))
         val strangerOrderId = orderIdOf(placeOrder(userId = strangerId, productId = productId, quantity = 1))
 
-        val own = clientOf(buyerId).get("/orders")
+        val own = clientOf(buyerId).get("/api/v1/orders")
         own.status shouldBe 200
         listedOrderIds(own) shouldBe listOf(buyerOrderId)
         val item = (own.map["items"] as List<*>).single() as Map<*, *>
@@ -252,13 +252,13 @@ class CommerceEndToEndTest {
 
         val probing = clientOf(buyerId)
             .withHeader("X-User-Id", strangerId.toString())
-            .get("/orders?before=${strangerOrderId + 1}&userId=$strangerId&size=50")
+            .get("/api/v1/orders?before=${strangerOrderId + 1}&userId=$strangerId&size=50")
         probing.status shouldBe 200
         listedOrderIds(probing) shouldBe listOf(buyerOrderId)
-        listedOrderIds(clientOf(strangerId).get("/orders")) shouldBe listOf(strangerOrderId)
-        gateway.get("/orders").status shouldBe 401
-        gateway.get("/orders?size=0").status shouldBe 401
-        clientOf(buyerId).get("/orders?size=0").map["code"] shouldBe "INVALID_ORDER_LIST_QUERY"
+        listedOrderIds(clientOf(strangerId).get("/api/v1/orders")) shouldBe listOf(strangerOrderId)
+        gateway.get("/api/v1/orders").status shouldBe 401
+        gateway.get("/api/v1/orders?size=0").status shouldBe 401
+        clientOf(buyerId).get("/api/v1/orders?size=0").map["code"] shouldBe "INVALID_ORDER_LIST_QUERY"
     }
 
     @Test
@@ -272,7 +272,7 @@ class CommerceEndToEndTest {
         eventually { couponStatus(userId = userId, userCouponId = userCouponId) shouldBe "USED" }
 
         val cancelResponse = clientOf(userId).post(
-            path = "/orders/$orderId/cancel",
+            path = "/api/v1/orders/$orderId/cancel",
             body = mapOf<String, Any?>(),
         )
         cancelResponse.map["refund"] shouldBe 17_000
@@ -373,7 +373,7 @@ class CommerceEndToEndTest {
 
     private fun optionProduct(): HttpResult {
         return clientOf(operatorId).post(
-            path = "/products",
+            path = "/api/v1/products",
             body = mapOf(
                 "name" to "5옵션 상품",
                 "optionNames" to listOf("색상", "사이즈"),
@@ -395,10 +395,10 @@ class CommerceEndToEndTest {
         val (redMedium, blueMedium) = (created.map["skuIds"] as List<*>).map { skuId -> (skuId as Number).toLong() }
         (redMedium != productId && blueMedium != productId) shouldBe true
         listOf(redMedium to 1, blueMedium to 2).forEach { (skuId, quantity) ->
-            clientOf(userId).post("/cart/items/$skuId", mapOf("quantity" to quantity)).status shouldBe 200
+            clientOf(userId).post("/api/v1/cart/items/$skuId", mapOf("quantity" to quantity)).status shouldBe 200
         }
 
-        val orderId = orderIdOf(clientOf(userId).post("/orders"))
+        val orderId = orderIdOf(clientOf(userId).post("/api/v1/orders"))
 
         skuStock(redMedium) shouldBe 4
         skuStock(blueMedium) shouldBe 3
@@ -412,12 +412,14 @@ class CommerceEndToEndTest {
         items.map { item -> item["optionSummary"] } shouldBe listOf("색상: 빨강 / 사이즈: M", "색상: 파랑 / 사이즈: M")
         val redItemId = (items.first()["itemId"] as Number).toLong()
 
-        val canceled = clientOf(userId).post("/orders/$orderId/cancel", mapOf("quantities" to mapOf("$redItemId" to 1)))
+        val canceled = clientOf(
+            userId,
+        ).post("/api/v1/orders/$orderId/cancel", mapOf("quantities" to mapOf("$redItemId" to 1)))
 
         canceled.status shouldBe 200
         skuStock(redMedium) shouldBe 5
         skuStock(blueMedium) shouldBe 3
-        gateway.get("/products/$productId").map["soldOut"] shouldBe false
+        gateway.get("/api/v1/products/$productId").map["soldOut"] shouldBe false
         consistent()
     }
 

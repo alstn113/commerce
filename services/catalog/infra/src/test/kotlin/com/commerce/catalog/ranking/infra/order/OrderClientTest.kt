@@ -21,7 +21,7 @@ class OrderClientTest :
         val queries = CopyOnWriteArrayList<String>()
         val tokens = CopyOnWriteArrayList<String?>()
         val server = HttpServer.create(InetSocketAddress("localhost", 0), 0)
-        server.createContext("/internal/products") { exchange: HttpExchange ->
+        server.createContext("/internal/v1/products") { exchange: HttpExchange ->
             queries += URLDecoder.decode(exchange.requestURI.rawQuery.orEmpty(), Charsets.UTF_8)
             tokens += exchange.requestHeaders.getFirst("X-Internal-Service-Token")
             val bytes = lookupFixture.toByteArray(Charsets.UTF_8)

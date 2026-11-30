@@ -51,10 +51,10 @@ apps_up() { # 인자: order 추가 실행 인수
     --spring.datasource.url="$(printf "$URL" notification_db)" --server.port=$NP --management.server.port=$NM > $RUN/notification.log 2>&1 &
   echo $! > $RUN/notification.pid
   until { kill -0 $(cat $RUN/order.pid) 2>/dev/null || { echo "order 기동 실패:"; grep -m3 -E 'Caused by.*(Exception|Error)' $RUN/order.log | tail -2; return 1; }; } \
-     && [ "$(curl -s -o /dev/null -w '%{http_code}' localhost:$OP/cart)" = 401 ] \
-     && [ "$(curl -s -o /dev/null -w '%{http_code}' localhost:$CP/users/me/coupons)" = 401 ] \
-     && [ "$(curl -s -o /dev/null -w '%{http_code}' localhost:$NP/users/me/notifications)" = 401 ]; do sleep 1; done
-  curl -s -o /dev/null -X POST localhost:$UP/users -H 'Content-Type: application/json' \
+     && [ "$(curl -s -o /dev/null -w '%{http_code}' localhost:$OP/api/v1/cart)" = 401 ] \
+     && [ "$(curl -s -o /dev/null -w '%{http_code}' localhost:$CP/api/v1/users/me/coupons)" = 401 ] \
+     && [ "$(curl -s -o /dev/null -w '%{http_code}' localhost:$NP/api/v1/users/me/notifications)" = 401 ]; do sleep 1; done
+  curl -s -o /dev/null -X POST localhost:$UP/api/v1/users -H 'Content-Type: application/json' \
     -d "{\"email\":\"$ADMIN_EMAIL\",\"password\":\"$PASSWORD\",\"name\":\"admin\"}"
   q -e "UPDATE user_db.users SET role = 'ADMIN' WHERE email = '$ADMIN_EMAIL'"
 }

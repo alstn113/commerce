@@ -37,8 +37,8 @@ class SecurityConfig {
                 jwt { }
             }
             authorizeHttpRequests {
-                authorize(HttpMethod.GET, "/display/exhibitions/*", permitAll)
-                authorize("/display/admin/**", hasRole(ADMIN_ROLE))
+                authorize(HttpMethod.GET, "/api/v1/display/exhibitions/*", permitAll)
+                authorize("/api/v1/display/admin/**", hasRole(ADMIN_ROLE))
                 authorize(HttpMethod.GET, "/v3/api-docs", hasRole(ADMIN_ROLE))
                 authorize("/actuator/health/**", permitAll)
                 authorize("/error", permitAll)

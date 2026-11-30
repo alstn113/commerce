@@ -23,7 +23,7 @@ class ExhibitionEditApiTest : AbstractDisplayTest() {
 
         replaced.status shouldBe 200
         replaced.map["version"] shouldBe 2
-        val read = adminApi.get("/display/admin/exhibitions/$id")
+        val read = adminApi.get("/api/v1/display/admin/exhibitions/$id")
         val sections = read.map["sections"] as List<*>
         sections.map { section -> (section as Map<*, *>)["title"] } shouldBe listOf("첫 번째", "두 번째", "빈 구좌")
         sections.map { section -> (section as Map<*, *>)["productIds"] } shouldBe
@@ -39,7 +39,7 @@ class ExhibitionEditApiTest : AbstractDisplayTest() {
         val replaced = replace(id, 2, emptyList())
 
         replaced.status shouldBe 200
-        val read = adminApi.get("/display/admin/exhibitions/$id")
+        val read = adminApi.get("/api/v1/display/admin/exhibitions/$id")
         (read.map["sections"] as List<*>).shouldBeEmpty()
         displayDatabase.sql("SELECT COUNT(*) FROM display_items").query(Int::class.java).single() shouldBe 0
         displayDatabase.sql("SELECT COUNT(*) FROM display_sections").query(Int::class.java).single() shouldBe 0
@@ -54,7 +54,7 @@ class ExhibitionEditApiTest : AbstractDisplayTest() {
 
         stale.status shouldBe 409
         stale.map["code"] shouldBe "EXHIBITION_VERSION_CONFLICT"
-        val sections = adminApi.get("/display/admin/exhibitions/$id").map["sections"] as List<*>
+        val sections = adminApi.get("/api/v1/display/admin/exhibitions/$id").map["sections"] as List<*>
         (sections.single() as Map<*, *>)["productIds"] shouldBe listOf(1)
     }
 
@@ -90,7 +90,7 @@ class ExhibitionEditApiTest : AbstractDisplayTest() {
             response.status shouldBe 400
             response.map["code"] shouldBe "INVALID_EXHIBITION"
         }
-        adminApi.put("/display/admin/exhibitions/$id", mapOf("title" to "제목")).status shouldBe 400
+        adminApi.put("/api/v1/display/admin/exhibitions/$id", mapOf("title" to "제목")).status shouldBe 400
         pageRow(id)["version"] shouldBe 1L
     }
 
@@ -99,7 +99,7 @@ class ExhibitionEditApiTest : AbstractDisplayTest() {
         replace(999, 1, emptyList()).status shouldBe 404
         publish(999, 1).status shouldBe 404
         withdraw(999).status shouldBe 404
-        adminApi.delete("/display/admin/exhibitions/999?expectedVersion=1").status shouldBe 404
+        adminApi.delete("/api/v1/display/admin/exhibitions/999?expectedVersion=1").status shouldBe 404
     }
 
     @Test
@@ -142,7 +142,7 @@ class ExhibitionEditApiTest : AbstractDisplayTest() {
         val id = createDraft(startAt = "2026-11-01T00:00:00Z", endAt = "2026-11-20T00:00:00Z")
         adminApi
             .put(
-                "/display/admin/exhibitions/$id",
+                "/api/v1/display/admin/exhibitions/$id",
                 mapOf(
                     "expectedVersion" to 1,
                     "title" to "지난 기획전",
@@ -218,15 +218,15 @@ class ExhibitionEditApiTest : AbstractDisplayTest() {
         replace(published, 1, listOf(sectionBody(listOf(1))))
         publish(published, 2)
 
-        adminApi.delete("/display/admin/exhibitions/$draft?expectedVersion=1").let { response ->
+        adminApi.delete("/api/v1/display/admin/exhibitions/$draft?expectedVersion=1").let { response ->
             response.status shouldBe 409
             response.map["code"] shouldBe "EXHIBITION_NOT_DELETABLE"
         }
-        adminApi.delete("/display/admin/exhibitions/$published?expectedVersion=3").status shouldBe 409
-        adminApi.delete("/display/admin/exhibitions/$draft").status shouldBe 400
-        adminApi.delete("/display/admin/exhibitions/$draft?expectedVersion=2").status shouldBe 204
+        adminApi.delete("/api/v1/display/admin/exhibitions/$published?expectedVersion=3").status shouldBe 409
+        adminApi.delete("/api/v1/display/admin/exhibitions/$draft").status shouldBe 400
+        adminApi.delete("/api/v1/display/admin/exhibitions/$draft?expectedVersion=2").status shouldBe 204
 
-        adminApi.get("/display/admin/exhibitions/$draft").status shouldBe 404
+        adminApi.get("/api/v1/display/admin/exhibitions/$draft").status shouldBe 404
         displayDatabase
             .sql("SELECT COUNT(*) FROM display_items WHERE product_id = 2")
             .query(Int::class.java)
@@ -237,31 +237,31 @@ class ExhibitionEditApiTest : AbstractDisplayTest() {
     fun `목록은 id 내림차순 키셋으로 50개까지 낸다`() {
         val ids = (1..3).map { createDraft() }
 
-        val first = adminApi.get("/display/admin/exhibitions?size=2")
-        val second = adminApi.get("/display/admin/exhibitions?size=2&before=${first.map["nextBefore"]}")
+        val first = adminApi.get("/api/v1/display/admin/exhibitions?size=2")
+        val second = adminApi.get("/api/v1/display/admin/exhibitions?size=2&before=${first.map["nextBefore"]}")
 
         (first.map["items"] as List<*>).map { item -> (item as Map<*, *>)["exhibitionId"] } shouldBe
             listOf(ids[2].toInt(), ids[1].toInt())
         (second.map["items"] as List<*>).map { item -> (item as Map<*, *>)["exhibitionId"] } shouldBe
             listOf(ids[0].toInt())
         second.map["nextBefore"] shouldBe null
-        adminApi.get("/display/admin/exhibitions?size=51").status shouldBe 400
-        adminApi.get("/display/admin/exhibitions?size=0").status shouldBe 400
+        adminApi.get("/api/v1/display/admin/exhibitions?size=51").status shouldBe 400
+        adminApi.get("/api/v1/display/admin/exhibitions?size=0").status shouldBe 400
     }
 
     @Test
     fun `편집 경로는 토큰이 없으면 401이고 일반 사용자는 403이다`() {
         val calls = listOf(
-            { api: Http -> api.get("/display/admin/exhibitions") },
+            { api: Http -> api.get("/api/v1/display/admin/exhibitions") },
             { api: Http ->
-                api.put("/display/admin/exhibitions/1", mapOf("expectedVersion" to 1))
+                api.put("/api/v1/display/admin/exhibitions/1", mapOf("expectedVersion" to 1))
             },
             { api: Http ->
-                api.post("/display/admin/exhibitions/1/publish", mapOf("expectedVersion" to 1))
+                api.post("/api/v1/display/admin/exhibitions/1/publish", mapOf("expectedVersion" to 1))
             },
-            { api: Http -> api.post("/display/admin/exhibitions/1/withdraw") },
+            { api: Http -> api.post("/api/v1/display/admin/exhibitions/1/withdraw") },
             { api: Http ->
-                api.delete("/display/admin/exhibitions/1?expectedVersion=1")
+                api.delete("/api/v1/display/admin/exhibitions/1?expectedVersion=1")
             },
         )
 

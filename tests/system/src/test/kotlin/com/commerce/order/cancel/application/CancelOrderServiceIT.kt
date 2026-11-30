@@ -88,7 +88,7 @@ class CancelOrderServiceIT : AbstractIntegrationTest() {
 
         @Suppress("UNCHECKED_CAST")
         val body = jacksonObjectMapper().readValue(payload, Map::class.java) as Map<String, Any?>
-        val again = coupon.post("/internal/usages/$usageId/restore", body)
+        val again = coupon.post("/internal/v1/usages/$usageId/restore", body)
         again.map["replayed"] shouldBe true
         val compensations = Env.couponDatabase
             .sql("SELECT id FROM user_coupons WHERE source = 'COMPENSATION'")

@@ -124,7 +124,7 @@
   },
   "openapi": "3.1.0",
   "paths": {
-    "/catalog/popular": {
+    "/api/v1/catalog/popular": {
       "get": {
         "operationId": "popular",
         "parameters": [ {
@@ -150,10 +150,11 @@
             "description": "OK"
           }
         },
+        "summary": "인기 상품 목록",
         "tags": [ "popular-products-controller" ]
       }
     },
-    "/catalog/search": {
+    "/api/v1/catalog/search": {
       "get": {
         "operationId": "search",
         "parameters": [ {
@@ -234,6 +235,7 @@
             "description": "OK"
           }
         },
+        "summary": "상품 검색",
         "tags": [ "search-controller" ]
       }
     }

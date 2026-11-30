@@ -320,7 +320,7 @@ abstract class AbstractIntegrationTest {
         waitingRoom: Boolean = false,
     ): Long {
         val response = couponApi.asAdmin().post(
-            path = "/coupon-templates",
+            path = "/api/v1/coupon-templates",
             body = mapOf(
                 "name" to "t",
                 "discountType" to type,
@@ -337,7 +337,7 @@ abstract class AbstractIntegrationTest {
     }
 
     fun issue(templateId: Long, userId: Long): HttpResult {
-        return couponApi.asUser(userId).post("/coupon-templates/$templateId/issue")
+        return couponApi.asUser(userId).post("/api/v1/coupon-templates/$templateId/issue")
     }
 
     fun issued(templateId: Long, userId: Long): Long {

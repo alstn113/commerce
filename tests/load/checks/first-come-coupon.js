@@ -23,7 +23,7 @@ export const options = {
 export default function () {
   const index = exec.scenario.iterationInTest;
   if (index >= tokens.length) return;
-  const r = http.post(`${C}/coupon-templates/${TEMPLATE}/entries`, null,
+  const r = http.post(`${C}/api/v1/coupon-templates/${TEMPLATE}/entries`, null,
     { headers: { Authorization: `Bearer ${tokens[index]}` }, timeout: '10s' });
   if (r.status === 202) accepted.add(1); else other.add(1, { status: `${r.status}` });
 }

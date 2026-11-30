@@ -248,7 +248,7 @@ ERD의 `외부` 컬럼이 무엇을 가리키는지는 이 표가 유일한 정�
 | coupon `coupon_usages.order_id`·`payment_attempt_id` | order `orders.id`, `payment_attempts.id` | reserve 요청 본문 | 쿠폰 쪽은 값만 보관하고 order를 조회하지 않음 |
 | coupon `user_coupons.user_id`·`first_come_entries.user_id` | user `users.id` | JWT `sub` | 위와 같음 |
 | notification `notifications.user_id`·`order_id`, `inbox.order_id`·`event_id` | user, order, `order_events.event_id` | `order-events` 사건의 값. `eventId`로 중복 제거 | 사건을 못 받으면 알림이 없음. order가 재발행 |
-| display `display_items.product_id` | order `products.id` | 조회 때 order `/internal/display/products`로 이름·가격·판매 상태를 조립해 Redis에 캐시 | order는 없는 상품 ID를 응답에서 생략하고, 캐시 카드는 120초 안에서만 제공 |
+| display `display_items.product_id` | order `products.id` | 조회 때 order `/internal/v1/display/products`로 이름·가격·판매 상태를 조립해 Redis에 캐시 | order는 없는 상품 ID를 응답에서 생략하고, 캐시 카드는 120초 안에서만 제공 |
 | catalog 색인 `productId`, 랭킹 member | order `products.id` | `product-events`(색인), `order-events`(랭킹), order 내부 읽기 API(재확인·재구축) | 재색인·재구축이 보정. 검색 응답은 order에서 가격·상태를 다시 확인 |
 
 ## 6. Redis·OpenSearch·Kafka — 잃으면 어떻게 복구하나

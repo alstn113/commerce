@@ -19,10 +19,10 @@ class CartControllerApiTest : AbstractApiTest() {
         val (redMedium, blueMedium) = created.skuIds
         val user = orderApi.asUser(1)
 
-        user.post("/cart/items/$redMedium", mapOf("quantity" to 2)).status shouldBe 200
-        user.post("/cart/items/$blueMedium", mapOf("quantity" to 2)).status shouldBe 200
+        user.post("/api/v1/cart/items/$redMedium", mapOf("quantity" to 2)).status shouldBe 200
+        user.post("/api/v1/cart/items/$blueMedium", mapOf("quantity" to 2)).status shouldBe 200
 
-        val cart = user.get("/cart")
+        val cart = user.get("/api/v1/cart")
         cart.status shouldBe 200
         @Suppress("UNCHECKED_CAST")
         val lines = cart.body as List<Map<String, Any?>>
@@ -60,23 +60,23 @@ class CartControllerApiTest : AbstractApiTest() {
         )
         val user = orderApi.asUser(1)
 
-        user.post("/cart/items/987654", mapOf("quantity" to 1)).let { response ->
+        user.post("/api/v1/cart/items/987654", mapOf("quantity" to 1)).let { response ->
             response.status shouldBe 404
             response.map["code"] shouldBe "SKU_NOT_FOUND"
         }
-        user.post("/cart/items/$suspended", mapOf("quantity" to 1)).let { response ->
+        user.post("/api/v1/cart/items/$suspended", mapOf("quantity" to 1)).let { response ->
             response.status shouldBe 409
             response.map["code"] shouldBe "SKU_UNAVAILABLE"
         }
-        user.post("/cart/items/$fine", mapOf("quantity" to 101)).let { response ->
+        user.post("/api/v1/cart/items/$fine", mapOf("quantity" to 101)).let { response ->
             response.status shouldBe 409
             response.map["code"] shouldBe "CART_LIMIT_EXCEEDED"
         }
-        user.post("/cart/items/$fine", mapOf("quantity" to 0)).status shouldBe 400
-        user.post("/cart/items/$fine", mapOf("quantity" to -1)).status shouldBe 400
-        user.put("/cart/items/$suspended", mapOf("quantity" to 2)).status shouldBe 409
-        user.put("/cart/items/$suspended", mapOf("quantity" to 0)).status shouldBe 200
-        user.delete("/cart/items/$suspended").status shouldBe 200
+        user.post("/api/v1/cart/items/$fine", mapOf("quantity" to 0)).status shouldBe 400
+        user.post("/api/v1/cart/items/$fine", mapOf("quantity" to -1)).status shouldBe 400
+        user.put("/api/v1/cart/items/$suspended", mapOf("quantity" to 2)).status shouldBe 409
+        user.put("/api/v1/cart/items/$suspended", mapOf("quantity" to 0)).status shouldBe 200
+        user.delete("/api/v1/cart/items/$suspended").status shouldBe 200
     }
 
     @Test
@@ -96,12 +96,12 @@ class CartControllerApiTest : AbstractApiTest() {
         val overLimit = mapOf("quantity" to 101)
 
         listOf(
-            user.post("/cart/items/987654", overLimit) to ("SKU_NOT_FOUND" to 404),
-            user.put("/cart/items/987654", overLimit) to ("SKU_NOT_FOUND" to 404),
-            user.post("/cart/items/$suspended", overLimit) to ("SKU_UNAVAILABLE" to 409),
-            user.put("/cart/items/$suspended", overLimit) to ("SKU_UNAVAILABLE" to 409),
-            user.post("/cart/items/$fine", overLimit) to ("CART_LIMIT_EXCEEDED" to 409),
-            user.put("/cart/items/$fine", overLimit) to ("CART_LIMIT_EXCEEDED" to 409),
+            user.post("/api/v1/cart/items/987654", overLimit) to ("SKU_NOT_FOUND" to 404),
+            user.put("/api/v1/cart/items/987654", overLimit) to ("SKU_NOT_FOUND" to 404),
+            user.post("/api/v1/cart/items/$suspended", overLimit) to ("SKU_UNAVAILABLE" to 409),
+            user.put("/api/v1/cart/items/$suspended", overLimit) to ("SKU_UNAVAILABLE" to 409),
+            user.post("/api/v1/cart/items/$fine", overLimit) to ("CART_LIMIT_EXCEEDED" to 409),
+            user.put("/api/v1/cart/items/$fine", overLimit) to ("CART_LIMIT_EXCEEDED" to 409),
         ).forEach { (response, expected) ->
             response.map["code"] shouldBe expected.first
             response.status shouldBe expected.second
@@ -113,11 +113,11 @@ class CartControllerApiTest : AbstractApiTest() {
         val created = productWithSkus(skus = listOf(NewSku(price = 1_000, stock = 5)), optionNames = emptyList())
         val skuId = created.skuIds.single()
 
-        orderApi.post("/cart/items/$skuId", mapOf("quantity" to 1)).status shouldBe 401
-        orderApi.get("/cart").status shouldBe 401
-        orderApi.asUser(1).post("/cart/items/$skuId", mapOf("quantity" to 1)).status shouldBe 200
+        orderApi.post("/api/v1/cart/items/$skuId", mapOf("quantity" to 1)).status shouldBe 401
+        orderApi.get("/api/v1/cart").status shouldBe 401
+        orderApi.asUser(1).post("/api/v1/cart/items/$skuId", mapOf("quantity" to 1)).status shouldBe 200
 
-        (orderApi.asUser(2).get("/cart").body as List<*>).size shouldBe 0
+        (orderApi.asUser(2).get("/api/v1/cart").body as List<*>).size shouldBe 0
     }
 
     @Test
@@ -130,18 +130,18 @@ class CartControllerApiTest : AbstractApiTest() {
         )
         val (redMedium, blueMedium) = created.skuIds
         val user = orderApi.asUser(1)
-        user.post("/cart/items/$redMedium", mapOf("quantity" to 1)).status shouldBe 200
-        user.post("/cart/items/$blueMedium", mapOf("quantity" to 1)).status shouldBe 200
+        user.post("/api/v1/cart/items/$redMedium", mapOf("quantity" to 1)).status shouldBe 200
+        user.post("/api/v1/cart/items/$blueMedium", mapOf("quantity" to 1)).status shouldBe 200
 
-        val orderId = (user.post("/orders").map["orderId"] as Number).toLong()
+        val orderId = (user.post("/api/v1/orders").map["orderId"] as Number).toLong()
         pay(orderId = orderId, userId = 1).code shouldBe "PAID"
 
         @Suppress("UNCHECKED_CAST")
-        val items = user.get("/orders/$orderId").map["items"] as List<Map<String, Any?>>
+        val items = user.get("/api/v1/orders/$orderId").map["items"] as List<Map<String, Any?>>
         items.map { item -> (item["skuId"] as Number).toLong() } shouldBe listOf(redMedium, blueMedium)
         items.map { item -> item["optionSummary"] } shouldBe listOf("색상: 빨강 / 사이즈: M", "색상: 파랑 / 사이즈: M")
         val redItemId = (items.first()["itemId"] as Number).toLong()
-        user.post("/orders/$orderId/cancel", mapOf("quantities" to mapOf("$redItemId" to 1))).status shouldBe 200
+        user.post("/api/v1/orders/$orderId/cancel", mapOf("quantities" to mapOf("$redItemId" to 1))).status shouldBe 200
         skuStock(redMedium) shouldBe 5
         skuStock(blueMedium) shouldBe 4
     }
@@ -157,19 +157,19 @@ class CartControllerApiTest : AbstractApiTest() {
         )
         val (fine, suspended) = created.skuIds
         val user = orderApi.asUser(1)
-        user.post("/cart/items/$fine", mapOf("quantity" to 1)).status shouldBe 200
-        user.post("/cart/items/$suspended", mapOf("quantity" to 1)).status shouldBe 200
+        user.post("/api/v1/cart/items/$fine", mapOf("quantity" to 1)).status shouldBe 200
+        user.post("/api/v1/cart/items/$suspended", mapOf("quantity" to 1)).status shouldBe 200
         changeSkuService(
             ChangeSkuCommand(productId = created.productId, skuId = suspended, status = SkuStatus.SUSPENDED),
         )
 
-        user.post("/orders").let { response ->
+        user.post("/api/v1/orders").let { response ->
             response.status shouldBe 409
             response.map shouldBe mapOf("code" to "SKU_UNAVAILABLE")
         }
         skuStock(fine) shouldBe 5
-        user.delete("/cart/items/$suspended").status shouldBe 200
+        user.delete("/api/v1/cart/items/$suspended").status shouldBe 200
         orderDatabase.sql("UPDATE cart_items SET quantity = 301 WHERE user_id = 1").update()
-        user.post("/orders").map["code"] shouldBe "CART_LIMIT_EXCEEDED"
+        user.post("/api/v1/orders").map["code"] shouldBe "CART_LIMIT_EXCEEDED"
     }
 }

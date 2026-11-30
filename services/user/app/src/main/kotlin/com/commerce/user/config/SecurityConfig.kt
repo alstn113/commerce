@@ -32,8 +32,8 @@ class SecurityConfig {
                 jwt { }
             }
             authorizeHttpRequests {
-                authorize(HttpMethod.POST, "/users", permitAll)
-                authorize(HttpMethod.POST, "/auth/tokens", permitAll)
+                authorize(HttpMethod.POST, "/api/v1/users", permitAll)
+                authorize(HttpMethod.POST, "/api/v1/auth/tokens", permitAll)
                 authorize(HttpMethod.GET, "/.well-known/jwks.json", permitAll)
                 authorize("/actuator/health/**", permitAll)
                 authorize("/error", permitAll)

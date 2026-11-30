@@ -1,4 +1,4 @@
-// 전시 조회(GET /display/exhibitions/{id})를 초당 RATE번 읽습니다. display 두 대를 번갈아 직접 부릅니다(gateway 경유 아님).
+// 전시 조회(GET /api/v1/display/exhibitions/{id})를 초당 RATE번 읽습니다. display 두 대를 번갈아 직접 부릅니다(gateway 경유 아님).
 // 실행: k6 run -e RATE=500 -e DUR=60s -e PATTERN=uniform|single|hot [-e PAGES=20 -e FIRST=1 -e HOT=0.9 -e P99=50 -e ERR=0.001] tests/load/display/display.js
 //   uniform = 지면 PAGES개를 고르게, single = 지면 한 개(FIRST), hot = 한 개에 HOT 비율 + 나머지 고르게
 //   T0 = 시작 시각(epoch ms)을 주면 시작 뒤 초별 실패 수(fail_s0~fail_s29)를 셉니다(콜드·재시작 시험).
@@ -47,7 +47,7 @@ function pick() {
 
 export default function () {
   const base = DISPLAYS[__ITER % DISPLAYS.length];
-  const response = http.get(`${base}/display/exhibitions/${pick()}`);
+  const response = http.get(`${base}/api/v1/display/exhibitions/${pick()}`);
   if (response.status === 503) {
     unavailable.add(1);
   }

@@ -62,7 +62,7 @@ class ReindexProductsServiceIT : AbstractCatalogIntegrationTest() {
         )
         val searcher = Executors.newSingleThreadExecutor()
         val searching = searcher.submit {
-            val path = "/catalog/search?q=삼성전자&size=5"
+            val path = "/api/v1/catalog/search?q=삼성전자&size=5"
             while (running.get()) {
                 val response = catalogApi.get(path)
                 requests.incrementAndGet()

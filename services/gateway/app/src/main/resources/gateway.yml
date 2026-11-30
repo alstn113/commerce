@@ -40,7 +40,7 @@ spring:
               uri: lb://user
               predicates:
                 - Method=POST
-                - Path=/users,/auth/tokens
+                - Path=/api/v1/users,/api/v1/auth/tokens
               filters:
                 - name: RequestRateLimiter
                   args:
@@ -50,21 +50,21 @@ spring:
               uri: lb://user
               predicates:
                 - Method=GET
-                - Path=/users/me,/.well-known/jwks.json
+                - Path=/api/v1/users/me,/.well-known/jwks.json
             - id: order
               uri: lb://order
               predicates:
-                - Path=/orders/**,/cart/**
+                - Path=/api/v1/orders/**,/api/v1/cart/**
             - id: order-product-webhook
               uri: lb://order
               predicates:
                 - Method=POST
-                - Path=/products,/products/*/skus,/webhooks/toss
+                - Path=/api/v1/products,/api/v1/products/*/skus,/api/v1/webhooks/toss
             - id: product-read
               uri: lb://order
               predicates:
                 - Method=GET
-                - Path=/products,/products/*
+                - Path=/api/v1/products,/api/v1/products/*
               filters:
                 - name: RequestRateLimiter
                   args:
@@ -74,11 +74,11 @@ spring:
               uri: lb://order
               predicates:
                 - Method=PATCH,DELETE
-                - Path=/products/*,/products/*/skus/*
+                - Path=/api/v1/products/*,/api/v1/products/*/skus/*
             - id: coupon-first-come
               uri: lb://coupon
               predicates:
-                - Path=/coupon-templates/*/entries/**,/coupon-templates/*/queue/**
+                - Path=/api/v1/coupon-templates/*/entries/**,/api/v1/coupon-templates/*/queue/**
               filters:
                 - name: RequestRateLimiter
                   args:
@@ -87,22 +87,22 @@ spring:
             - id: coupon
               uri: lb://coupon
               predicates:
-                - Path=/coupon-templates/**
+                - Path=/api/v1/coupon-templates/**
             - id: coupon-mine
               uri: lb://coupon
               predicates:
                 - Method=GET
-                - Path=/users/me/coupons
+                - Path=/api/v1/users/me/coupons
             - id: notification
               uri: lb://notification
               predicates:
                 - Method=GET
-                - Path=/users/me/notifications
+                - Path=/api/v1/users/me/notifications
             - id: catalog
               uri: lb://catalog
               predicates:
                 - Method=GET
-                - Path=/catalog/search,/catalog/popular
+                - Path=/api/v1/catalog/search,/api/v1/catalog/popular
               filters:
                 - name: RequestRateLimiter
                   args:
@@ -112,7 +112,7 @@ spring:
               uri: lb://display
               predicates:
                 - Method=GET
-                - Path=/display/exhibitions/*
+                - Path=/api/v1/display/exhibitions/*
               filters:
                 - name: RequestRateLimiter
                   args:
@@ -121,7 +121,7 @@ spring:
             - id: display-admin
               uri: lb://display
               predicates:
-                - Path=/display/admin/**
+                - Path=/api/v1/display/admin/**
 management:
   server:
     port: -1   # 관리 포트를 켤 때는 실행 인수 --management.server.port=9000. 루프백에만 바인딩(gateway는 보안 계층이 없음)

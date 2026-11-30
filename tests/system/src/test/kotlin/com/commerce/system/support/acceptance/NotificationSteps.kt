@@ -8,7 +8,7 @@ class NotificationSteps(private val acceptanceTest: AbstractAcceptanceTest) {
     fun list(userId: Long): List<Map<String, Any?>> {
         return acceptanceTest.notificationApi
             .asUser(userId)
-            .get("/users/me/notifications")
+            .get("/api/v1/users/me/notifications")
             .body as List<Map<String, Any?>>
     }
 

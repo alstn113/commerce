@@ -47,7 +47,7 @@ class SecurityConfig {
             }
             authorizeHttpRequests {
                 authorize("/internal/**", internalServiceAuthorizationManager)
-                authorize(HttpMethod.POST, "/coupon-templates", hasRole(ADMIN_ROLE))
+                authorize(HttpMethod.POST, "/api/v1/coupon-templates", hasRole(ADMIN_ROLE))
                 authorize("/actuator/health/**", permitAll)
                 authorize("/error", permitAll)
                 authorize(EndpointRequest.to("prometheus"), permitAll)

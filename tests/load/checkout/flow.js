@@ -42,7 +42,7 @@ function auth(token) {
 }
 
 function login(email) {
-  const r = http.post(`${U}/auth/tokens`, JSON.stringify({ email, password: PASSWORD }), J);
+  const r = http.post(`${U}/api/v1/auth/tokens`, JSON.stringify({ email, password: PASSWORD }), J);
   return r.status === 200 ? r.json('accessToken') : null;
 }
 
@@ -54,12 +54,12 @@ export function setup() {
   for (let i = 0; i < 20; i++) {
     // 상품 이름에 처음 재고를 적어 두면 /dev/consistency가 재고 대조에 씁니다(SKU마다 처음 재고가 같을 때는 ?initialStock=도 됩니다).
     const stock = +(__ENV.STOCK || 1000000); // 적은 재고 + HOT이면 "선착순 한정 재고"
-    const r = http.post(`${O}/products`, JSON.stringify({ name: `${stock}`, price: 10000, stock }), A);
+    const r = http.post(`${O}/api/v1/products`, JSON.stringify({ name: `${stock}`, price: 10000, stock }), A);
     if (r.status !== 200) abort(`상품 생성 실패 ${r.status}`);
     skus.push(r.json('skuIds')[0]); // 장바구니·주문은 SKU 기준입니다. 상품은 SKU 하나(옵션 없음)로 만듭니다.
   }
   for (let i = 0; i < TEMPLATES; i++) {
-    const r = http.post(`${C}/coupon-templates`, JSON.stringify({
+    const r = http.post(`${C}/api/v1/coupon-templates`, JSON.stringify({
       name: 'load', discountType: 'FIXED', discountValue: 1000, minOrderAmount: 0, maxIssueCount: 10000000, validDays: 30,
     }), A);
     if (r.status !== 200) abort(`템플릿 생성 실패 ${r.status}`);
@@ -73,7 +73,7 @@ const tokens = {}; // VU 안에서만 씀(사용자 칸 → 토큰)
 function userToken(slot) {
   if (tokens[slot]) return tokens[slot];
   const email = `vu${__VU}-${slot}-${__ENV.SALT || 0}@load.test`;
-  const r = http.post(`${U}/users`, JSON.stringify({ email, password: PASSWORD, name: 'load' }), J);
+  const r = http.post(`${U}/api/v1/users`, JSON.stringify({ email, password: PASSWORD, name: 'load' }), J);
   if (r.status !== 201) return null;
   tokens[slot] = login(email);
   return tokens[slot];
@@ -87,23 +87,23 @@ export default function (d) {
   const sku = HOT ? d.skus[0] : d.skus[(__VU + __ITER) % d.skus.length];
   const t = d.templates[__ITER % d.templates.length];
 
-  let r = http.post(`${C}/coupon-templates/${t}/issue`, null, T);
+  let r = http.post(`${C}/api/v1/coupon-templates/${t}/issue`, null, T);
   if (r.status !== 200) return fail.add(1, { step: 'issue', status: `${r.status}` });
   const couponId = r.json('userCouponId');
 
-  http.post(`${O}/cart/items/${sku}`, JSON.stringify({ quantity: 1 }), T);
-  r = http.post(`${O}/orders`, null, T);
+  http.post(`${O}/api/v1/cart/items/${sku}`, JSON.stringify({ quantity: 1 }), T);
+  r = http.post(`${O}/api/v1/orders`, null, T);
   step.order.add(r.timings.duration);
   if (r.status !== 200) return fail.add(1, { step: 'order', status: `${r.status}` }); // 품절(409)도 여기
   const orderId = r.json('orderId');
 
-  r = http.post(`${O}/orders/${orderId}/payments/prepare`, JSON.stringify({ userCouponId: couponId }), T);
+  r = http.post(`${O}/api/v1/orders/${orderId}/payments/prepare`, JSON.stringify({ userCouponId: couponId }), T);
   step.prepare.add(r.timings.duration);
   if (r.status !== 200) return fail.add(1, { step: 'prepare', status: `${r.status}` });
   const attemptId = r.json('attemptId'), amount = r.json('amount');
 
   const pk = http.post(`${O}/dev/toss/authenticate`, JSON.stringify({ orderId: attemptId, amount }), J).json('paymentKey');
-  r = http.post(`${O}/orders/${orderId}/payments/confirm`,
+  r = http.post(`${O}/api/v1/orders/${orderId}/payments/confirm`,
     JSON.stringify({ paymentKey: pk, paymentAttemptId: attemptId, amount }), T);
   step.confirm.add(r.timings.duration);
   if (!check(r, { paid: (x) => x.status === 200 })) return fail.add(1, { step: 'confirm', status: `${r.status}` });

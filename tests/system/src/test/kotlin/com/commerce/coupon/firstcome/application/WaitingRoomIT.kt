@@ -21,15 +21,15 @@ class WaitingRoomIT : AbstractIntegrationTest() {
     }
 
     private fun join(templateId: Long, userId: Long): HttpResult {
-        return apiAs(userId).post("/coupon-templates/$templateId/queue")
+        return apiAs(userId).post("/api/v1/coupon-templates/$templateId/queue")
     }
 
     private fun myPosition(templateId: Long, userId: Long): HttpResult {
-        return apiAs(userId).get("/coupon-templates/$templateId/queue/me")
+        return apiAs(userId).get("/api/v1/coupon-templates/$templateId/queue/me")
     }
 
     private fun enter(templateId: Long, userId: Long): HttpResult {
-        return apiAs(userId).post("/coupon-templates/$templateId/entries")
+        return apiAs(userId).post("/api/v1/coupon-templates/$templateId/entries")
     }
 
     private fun admit(): Int {

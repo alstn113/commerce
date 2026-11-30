@@ -2,6 +2,7 @@ package com.commerce.order.ordering.presentation.api
 
 import com.commerce.order.common.presentation.api.CurrentUserId
 import com.commerce.order.config.ApiOnly
+import com.commerce.order.config.OpenApiConfig
 import com.commerce.order.ordering.application.GetOrderService
 import com.commerce.order.ordering.application.ListOrdersService
 import com.commerce.order.ordering.application.PlaceOrderService
@@ -12,6 +13,8 @@ import com.commerce.order.ordering.presentation.api.dto.ListOrdersParams
 import com.commerce.order.ordering.presentation.api.dto.OrderListResponse
 import com.commerce.order.ordering.presentation.api.dto.OrderResponse
 import com.commerce.order.ordering.presentation.api.dto.PlacedOrderResponse
+import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.security.SecurityRequirement
 import jakarta.validation.Valid
 import org.slf4j.LoggerFactory
 import org.springframework.validation.BindingResult
@@ -21,6 +24,7 @@ import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RestController
 
 @RestController
+@SecurityRequirement(name = OpenApiConfig.USER_JWT)
 @ApiOnly
 class OrderController(
     private val placeOrderService: PlaceOrderService,
@@ -29,14 +33,16 @@ class OrderController(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    @PostMapping("/orders")
+    @Operation(summary = "장바구니로 주문 만들기")
+    @PostMapping("/api/v1/orders")
     fun place(@CurrentUserId userId: Long): PlacedOrderResponse {
         val command = PlaceOrderCommand(userId)
         val orderId = placeOrderService(command)
         return PlacedOrderResponse(orderId)
     }
 
-    @GetMapping("/orders")
+    @Operation(summary = "내 주문 목록")
+    @GetMapping("/api/v1/orders")
     fun list(
         @CurrentUserId userId: Long,
         @Valid params: ListOrdersParams,
@@ -55,7 +61,8 @@ class OrderController(
         return OrderListResponse.from(result)
     }
 
-    @GetMapping("/orders/{orderId}")
+    @Operation(summary = "주문 상세 조회")
+    @GetMapping("/api/v1/orders/{orderId}")
     fun order(@CurrentUserId userId: Long, @PathVariable orderId: Long): OrderResponse {
         val query = OrderQuery(
             orderId = orderId,

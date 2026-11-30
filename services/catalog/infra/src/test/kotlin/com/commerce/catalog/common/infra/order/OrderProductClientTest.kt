@@ -26,15 +26,15 @@ class OrderProductClientTest :
         val queries = CopyOnWriteArrayList<String>()
         val tokens = CopyOnWriteArrayList<String?>()
         val bodies = mutableMapOf(
-            "/internal/products" to fixture("lookup-response.json"),
-            "/internal/products/scan" to fixture("scan-response.json"),
-            "/internal/products/search" to fixture("search-response.json"),
+            "/internal/v1/products" to fixture("lookup-response.json"),
+            "/internal/v1/products/scan" to fixture("scan-response.json"),
+            "/internal/v1/products/search" to fixture("search-response.json"),
         )
         var status = 200
         val slowGate = CountDownLatch(1)
         var slow = false
         val server = HttpServer.create(InetSocketAddress("localhost", 0), 0)
-        server.createContext("/internal/products") { exchange: HttpExchange ->
+        server.createContext("/internal/v1/products") { exchange: HttpExchange ->
             queries += exchange.requestURI.rawQuery.orEmpty()
             tokens += exchange.requestHeaders.getFirst("X-Internal-Service-Token")
             if (slow) {

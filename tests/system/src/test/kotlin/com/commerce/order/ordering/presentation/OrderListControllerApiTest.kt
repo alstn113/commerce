@@ -49,7 +49,7 @@ class OrderListControllerApiTest : AbstractApiTest() {
 
     @Test
     fun `토큰이 없으면 401과 UNAUTHORIZED를 준다`() {
-        val response = orderApi.get("/orders")
+        val response = orderApi.get("/api/v1/orders")
 
         response.status shouldBe 401
         response.map["code"] shouldBe "UNAUTHORIZED"
@@ -60,7 +60,7 @@ class OrderListControllerApiTest : AbstractApiTest() {
         val issuedAt = Clock.systemUTC().instant().minus(Duration.ofHours(1))
         val expired = TestTokens.issue(userId = 1, issuedAt = issuedAt)
 
-        val response = orderApi.withToken(expired).get("/orders")
+        val response = orderApi.withToken(expired).get("/api/v1/orders")
 
         response.status shouldBe 401
         response.map["code"] shouldBe "UNAUTHORIZED"
@@ -83,7 +83,7 @@ class OrderListControllerApiTest : AbstractApiTest() {
         )
 
         badQueries.forEach { query ->
-            val response = orderApi.asUser(1).get("/orders?$query")
+            val response = orderApi.asUser(1).get("/api/v1/orders?$query")
             "$query -> ${response.status}" shouldBe "$query -> 400"
             response.map["code"] shouldBe "INVALID_ORDER_LIST_QUERY"
             response.map.keys shouldBe setOf("code")
@@ -93,8 +93,8 @@ class OrderListControllerApiTest : AbstractApiTest() {
     @Test
     fun `잘못된 쿼리를 거절하면 작업명과 사용자 ID와 틀린 필드 이름만 INFO로 남기고 입력 원문은 남기지 않는다`() {
         LogCapture(OrderController::class.java).use { capture ->
-            orderApi.asUser(7).get("/orders?before=raw-input-zzz").status shouldBe 400
-            orderApi.asUser(7).get("/orders?size=999").status shouldBe 400
+            orderApi.asUser(7).get("/api/v1/orders?before=raw-input-zzz").status shouldBe 400
+            orderApi.asUser(7).get("/api/v1/orders?size=999").status shouldBe 400
 
             val (bindingFailure, rangeFailure) = capture.infos.filter { info -> info.contains("list-orders") }
             bindingFailure shouldContain "userId=7"
@@ -112,7 +112,7 @@ class OrderListControllerApiTest : AbstractApiTest() {
 
         lockOrdersTable {
             val startedAt = System.nanoTime()
-            val response = orderApi.asUser(1).get("/orders")
+            val response = orderApi.asUser(1).get("/api/v1/orders")
             val elapsed = Duration.ofNanos(System.nanoTime() - startedAt)
 
             response.status shouldBe 503
@@ -120,24 +120,24 @@ class OrderListControllerApiTest : AbstractApiTest() {
             (elapsed < SHORTER_THAN_READ_TIMEOUT) shouldBe true
         }
 
-        orderApi.asUser(1).get("/orders").status shouldBe 200
+        orderApi.asUser(1).get("/api/v1/orders").status shouldBe 200
     }
 
     @Test
     fun `size를 생략하면 20개이고 1과 50은 허용한다`() {
         val orderIds = ordersOf(userId = 1, count = 51)
 
-        val byDefault = orderApi.asUser(1).get("/orders")
+        val byDefault = orderApi.asUser(1).get("/api/v1/orders")
         byDefault.status shouldBe 200
         orderIdsOf(byDefault) shouldContainExactly orderIds.reversed().take(20)
         nextBeforeOf(byDefault) shouldBe orderIds[31]
 
-        val smallest = orderApi.asUser(1).get("/orders?size=1")
+        val smallest = orderApi.asUser(1).get("/api/v1/orders?size=1")
         smallest.status shouldBe 200
         orderIdsOf(smallest) shouldContainExactly listOf(orderIds.last())
         nextBeforeOf(smallest) shouldBe orderIds.last()
 
-        val largest = orderApi.asUser(1).get("/orders?size=50")
+        val largest = orderApi.asUser(1).get("/api/v1/orders?size=50")
         largest.status shouldBe 200
         orderIdsOf(largest) shouldContainExactly orderIds.reversed().take(50)
         nextBeforeOf(largest) shouldBe orderIds[1]
@@ -152,7 +152,7 @@ class OrderListControllerApiTest : AbstractApiTest() {
         do {
             (cursors.size < MAX_PAGES) shouldBe true
             val query = if (before == null) "size=2" else "size=2&before=$before"
-            val page = orderApi.asUser(1).get("/orders?$query")
+            val page = orderApi.asUser(1).get("/api/v1/orders?$query")
             page.status shouldBe 200
             read += orderIdsOf(page)
             before = nextBeforeOf(page)
@@ -170,12 +170,12 @@ class OrderListControllerApiTest : AbstractApiTest() {
     fun `before는 1이어도 되고 그 주문 자신은 빼고 더 오래된 것만 준다`() {
         val orderIds = ordersOf(userId = 1, count = 3)
 
-        val oldest = orderApi.asUser(1).get("/orders?before=1")
+        val oldest = orderApi.asUser(1).get("/api/v1/orders?before=1")
         oldest.status shouldBe 200
         itemsOf(oldest) shouldBe emptyList()
         nextBeforeOf(oldest) shouldBe null
 
-        val beforeNewest = orderApi.asUser(1).get("/orders?before=${orderIds[2]}")
+        val beforeNewest = orderApi.asUser(1).get("/api/v1/orders?before=${orderIds[2]}")
         orderIdsOf(beforeNewest) shouldContainExactly listOf(orderIds[1], orderIds[0])
     }
 
@@ -183,10 +183,12 @@ class OrderListControllerApiTest : AbstractApiTest() {
     fun `빈 값은 생략과 같고 같은 이름을 두 번 보내면 첫 값만 쓴다`() {
         val orderIds = ordersOf(userId = 1, count = 3)
 
-        orderIdsOf(orderApi.asUser(1).get("/orders?size=&before=&status=")) shouldContainExactly
+        orderIdsOf(orderApi.asUser(1).get("/api/v1/orders?size=&before=&status=")) shouldContainExactly
             orderIds.reversed()
-        orderIdsOf(orderApi.asUser(1).get("/orders?size=1&size=3")) shouldContainExactly listOf(orderIds[2])
-        orderIdsOf(orderApi.asUser(1).get("/orders?before=${orderIds[1]}&before=${orderIds[2]}")) shouldContainExactly
+        orderIdsOf(orderApi.asUser(1).get("/api/v1/orders?size=1&size=3")) shouldContainExactly listOf(orderIds[2])
+        orderIdsOf(
+            orderApi.asUser(1).get("/api/v1/orders?before=${orderIds[1]}&before=${orderIds[2]}"),
+        ) shouldContainExactly
             listOf(orderIds[0])
     }
 
@@ -195,7 +197,7 @@ class OrderListControllerApiTest : AbstractApiTest() {
         val productId = product(price = 10_000, name = "내 상품")
         val orderId = orderOf(1, productId to 2)
 
-        val response = orderApi.asUser(1).get("/orders?status=PENDING")
+        val response = orderApi.asUser(1).get("/api/v1/orders?status=PENDING")
 
         response.status shouldBe 200
         response.map.keys shouldBe setOf("items", "nextBefore")
@@ -224,13 +226,13 @@ class OrderListControllerApiTest : AbstractApiTest() {
         item["itemCount"] shouldBe 1
         item["representativeName"] shouldBe "내 상품"
         Instant.parse(item["createdAt"] as String)
-        orderApi.asUser(1).get("/orders?status=PAID").map shouldBe
+        orderApi.asUser(1).get("/api/v1/orders?status=PAID").map shouldBe
             mapOf("items" to emptyList<Any?>(), "nextBefore" to null)
     }
 
     @Test
     fun `주문이 없으면 빈 items와 명시적 null 커서를 준다`() {
-        val response = orderApi.asUser(1).get("/orders")
+        val response = orderApi.asUser(1).get("/api/v1/orders")
 
         response.status shouldBe 200
         response.map shouldBe mapOf("items" to emptyList<Any?>(), "nextBefore" to null)
@@ -241,16 +243,16 @@ class OrderListControllerApiTest : AbstractApiTest() {
         val mine = ordersOf(userId = 1, count = 2)
         val others = ordersOf(userId = 2, count = 2)
 
-        orderIdsOf(orderApi.asUser(1).get("/orders")) shouldContainExactly mine.reversed()
-        orderIdsOf(orderApi.asUser(2).get("/orders")) shouldContainExactly others.reversed()
+        orderIdsOf(orderApi.asUser(1).get("/api/v1/orders")) shouldContainExactly mine.reversed()
+        orderIdsOf(orderApi.asUser(2).get("/api/v1/orders")) shouldContainExactly others.reversed()
         val probing = orderApi
             .asUser(1)
             .withHeader("X-User-Id", "2")
-            .get("/orders?userId=2&before=${others.last() + 1}&size=50")
+            .get("/api/v1/orders?userId=2&before=${others.last() + 1}&size=50")
         probing.status shouldBe 200
         orderIdsOf(probing) shouldContainExactly mine.reversed()
-        orderApi.withHeader("X-User-Id", "2").get("/orders").status shouldBe 401
-        orderIdsOf(orderApi.asUser(3).get("/orders")) shouldBe emptyList()
+        orderApi.withHeader("X-User-Id", "2").get("/api/v1/orders").status shouldBe 401
+        orderIdsOf(orderApi.asUser(3).get("/api/v1/orders")) shouldBe emptyList()
     }
 
     @Test
@@ -259,7 +261,7 @@ class OrderListControllerApiTest : AbstractApiTest() {
         val orderId = orderOf(1, productId to 2)
         val units = getOrderService(OrderQuery(orderId = orderId)).units
 
-        val response = orderApi.asUser(1).get("/orders/$orderId")
+        val response = orderApi.asUser(1).get("/api/v1/orders/$orderId")
 
         response.status shouldBe 200
         val body = response.map
@@ -301,7 +303,7 @@ class OrderListControllerApiTest : AbstractApiTest() {
         itemBody["productName"] shouldBe "상세 상품"
         itemBody["unitPrice"] shouldBe 10_000
         itemBody["quantity"] shouldBe 2
-        orderApi.asUser(2).get("/orders/$orderId").status shouldBe 404
+        orderApi.asUser(2).get("/api/v1/orders/$orderId").status shouldBe 404
     }
 
     companion object {

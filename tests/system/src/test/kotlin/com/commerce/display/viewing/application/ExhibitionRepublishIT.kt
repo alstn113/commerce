@@ -33,12 +33,12 @@ class ExhibitionRepublishIT : AbstractDisplayTest() {
             val fillApi = Http { DisplayEnv.urlOf(fillServer) }
             orderStub.holdFirstLookup = CountDownLatch(1)
 
-            val slowFill = inBackground { fillApi.get("/display/exhibitions/$id") }
+            val slowFill = inBackground { fillApi.get("/api/v1/display/exhibitions/$id") }
             eventually { orderStub.lookupRequests.size shouldBe 1 }
-            operator.post("/display/admin/exhibitions/$id/withdraw").map["version"] shouldBe 8
+            operator.post("/api/v1/display/admin/exhibitions/$id/withdraw").map["version"] shouldBe 8
             operator
                 .put(
-                    "/display/admin/exhibitions/$id",
+                    "/api/v1/display/admin/exhibitions/$id",
                     mapOf(
                         "expectedVersion" to 8,
                         "title" to "겨울 맞이 기획전",
@@ -48,7 +48,7 @@ class ExhibitionRepublishIT : AbstractDisplayTest() {
                     ),
                 ).map["version"] shouldBe 9
             operator
-                .post("/display/admin/exhibitions/$id/publish", mapOf("expectedVersion" to 9))
+                .post("/api/v1/display/admin/exhibitions/$id/publish", mapOf("expectedVersion" to 9))
                 .map["version"] shouldBe 10
             bean(StringRedisTemplate::class.java).delete(ExhibitionRedisKeys.snapshot(id))
             TestMonotonicClock.skip(HEAD_EXPIRY_SKIP)
@@ -62,8 +62,8 @@ class ExhibitionRepublishIT : AbstractDisplayTest() {
                     .get(ExhibitionRedisKeys.snapshot(id), "version") shouldBe "7"
             }
             lateV7.status shouldBe 503
-            val onFirst = fillApi.get("/display/exhibitions/$id")
-            val onSecond = secondDisplayApi.get("/display/exhibitions/$id")
+            val onFirst = fillApi.get("/api/v1/display/exhibitions/$id")
+            val onSecond = secondDisplayApi.get("/api/v1/display/exhibitions/$id")
             listOf(onFirst, onSecond).forEach { response ->
                 response.status shouldBe 200
                 response.map["version"] shouldBe 10
@@ -88,11 +88,11 @@ class ExhibitionRepublishIT : AbstractDisplayTest() {
         )
         try {
             val staleHeadApi = Http { DisplayEnv.urlOf(staleHeadServer) }
-            staleHeadApi.get("/display/exhibitions/$id").status shouldBe 200
-            adminApi.post("/display/admin/exhibitions/$id/withdraw").map["version"] shouldBe 8
+            staleHeadApi.get("/api/v1/display/exhibitions/$id").status shouldBe 200
+            adminApi.post("/api/v1/display/admin/exhibitions/$id/withdraw").map["version"] shouldBe 8
             adminApi
                 .put(
-                    "/display/admin/exhibitions/$id",
+                    "/api/v1/display/admin/exhibitions/$id",
                     mapOf(
                         "expectedVersion" to 8,
                         "title" to "예약 공개 기획전",
@@ -104,9 +104,9 @@ class ExhibitionRepublishIT : AbstractDisplayTest() {
             publish(id, 9).map["version"] shouldBe 10
             staleHeadServer.getBean(LocalExhibitionSnapshotCache::class.java).clear()
 
-            val beforeStart = staleHeadApi.get("/display/exhibitions/$id")
+            val beforeStart = staleHeadApi.get("/api/v1/display/exhibitions/$id")
             TestClock.advance(Duration.ofDays(SCHEDULED_AFTER_DAYS))
-            val afterStart = staleHeadApi.get("/display/exhibitions/$id")
+            val afterStart = staleHeadApi.get("/api/v1/display/exhibitions/$id")
 
             beforeStart.status shouldBe 404
             afterStart.status shouldBe 200
@@ -122,14 +122,14 @@ class ExhibitionRepublishIT : AbstractDisplayTest() {
         orderStub.product(1)
         val id = insertExhibition(listOf(SectionFixture(listOf(1))), version = 3)
         DisplayEnv.secondApp
-        displayApi.get("/display/exhibitions/$id").status shouldBe 200
-        secondDisplayApi.get("/display/exhibitions/$id").status shouldBe 200
+        displayApi.get("/api/v1/display/exhibitions/$id").status shouldBe 200
+        secondDisplayApi.get("/api/v1/display/exhibitions/$id").status shouldBe 200
 
-        secondDisplayApi.asAdmin().post("/display/admin/exhibitions/$id/withdraw").status shouldBe 200
+        secondDisplayApi.asAdmin().post("/api/v1/display/admin/exhibitions/$id/withdraw").status shouldBe 200
 
         eventually {
-            displayApi.get("/display/exhibitions/$id").status shouldBe 404
-            secondDisplayApi.get("/display/exhibitions/$id").status shouldBe 404
+            displayApi.get("/api/v1/display/exhibitions/$id").status shouldBe 404
+            secondDisplayApi.get("/api/v1/display/exhibitions/$id").status shouldBe 404
         }
     }
 

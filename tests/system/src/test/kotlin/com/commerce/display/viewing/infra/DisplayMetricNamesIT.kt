@@ -18,8 +18,8 @@ class DisplayMetricNamesIT : AbstractDisplayTest() {
         val statistics = bean(ViewingStatistics::class.java)
         val servedBefore = statistics.countOf(ViewingMetric.EXHIBITION_RESPONSES, "served")
         val lookupsBefore = statistics.countOf(ViewingMetric.ORDER_LOOKUPS, "ok")
-        displayApi.get("/display/exhibitions/$id").status
-        displayApi.get("/display/exhibitions/$MISSING_ID").status
+        displayApi.get("/api/v1/display/exhibitions/$id").status
+        displayApi.get("/api/v1/display/exhibitions/$MISSING_ID").status
 
         val scraped = prometheusMeterRegistry.scrape()
 

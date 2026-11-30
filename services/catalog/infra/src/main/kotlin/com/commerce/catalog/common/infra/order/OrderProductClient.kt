@@ -25,7 +25,7 @@ class OrderProductClient(
     fun lookup(productIds: List<Long>): OrderProductsResponse {
         return http.get(OrderProductsResponse::class.java) { builder ->
             builder
-                .path("/internal/products")
+                .path("/internal/v1/products")
                 .queryParam("ids", productIds.joinToString(","))
                 .build()
         }
@@ -34,7 +34,7 @@ class OrderProductClient(
     fun scan(afterId: Long, size: Int): OrderProductScanResponse {
         return http.get(OrderProductScanResponse::class.java) { builder ->
             builder
-                .path("/internal/products/scan")
+                .path("/internal/v1/products/scan")
                 .queryParam("afterId", afterId)
                 .queryParam("size", size)
                 .build()
@@ -50,7 +50,7 @@ class OrderProductClient(
         size: Int,
     ): OrderProductSearchResponse {
         return http.get(OrderProductSearchResponse::class.java) { builder ->
-            builder.path("/internal/products/search").queryParam("q", "{keyword}")
+            builder.path("/internal/v1/products/search").queryParam("q", "{keyword}")
             if (category != null) {
                 builder.queryParam("category", "{category}")
             }

@@ -24,7 +24,7 @@ class CouponAdapter(private val couponClient: CouponClient, circuitBreakerRegist
     ): ReserveResult {
         val response = try {
             post(
-                path = "/internal/coupons/$userCouponId/reserve",
+                path = "/internal/v1/coupons/$userCouponId/reserve",
                 body = ReserveCouponRequest(
                     orderId = orderId,
                     paymentAttemptId = attemptId,

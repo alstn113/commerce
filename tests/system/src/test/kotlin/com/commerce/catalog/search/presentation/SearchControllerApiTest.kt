@@ -9,7 +9,7 @@ import java.util.Base64
 
 class SearchControllerApiTest : AbstractCatalogIntegrationTest() {
     private fun get(query: String): HttpResult {
-        return catalogApi.get("/catalog/search?$query")
+        return catalogApi.get("/api/v1/catalog/search?$query")
     }
 
     @Test

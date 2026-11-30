@@ -38,7 +38,7 @@
 | JWKS | user가 공개하는 JWT 검증용 공개 키 목록(`/.well-known/jwks.json`) | [06](06-crosscutting.md) 1.2, [인증](../../.claude/rules/architecture-edge.md#인증) |
 | HMAC 서명 | 서비스 토큰으로 토픽·메시지 키·본문에 서명해 헤더 `x-internal-signature`에 싣고, 받는 쪽이 다시 계산해 비교하는 위조 방지 | [쿠폰 명령의 Kafka 전환](../../.claude/rules/architecture-messaging.md#쿠폰-명령의-kafka-전환) |
 | 서킷 브레이커 | 외부 호출이 계속 실패하면 일정 시간 호출 자체를 막는 장치(Resilience4j) | [외부 호출 장애 처리](../../.claude/rules/architecture.md#외부-호출-장애-처리) |
-| 웹훅 | PG가 결제 결과를 우리 쪽 주소(`POST /webhooks/toss`)로 직접 알리는 호출 | [01](01-context.md) 2절, [03](03-runtime.md) 2절 |
+| 웹훅 | PG가 결제 결과를 우리 쪽 주소(`POST /api/v1/webhooks/toss`)로 직접 알리는 호출 | [01](01-context.md) 2절, [03](03-runtime.md) 2절 |
 | SKU | 구매 단위(상품 + 옵션 조합). 장바구니·주문·재고·가격의 기준입니다 | [01](01-context.md) 3절, [04](04-data.md) 2절 |
 
 ## 3. 쓰는 규칙

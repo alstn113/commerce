@@ -26,7 +26,7 @@ class ApiExceptionHandlerTest :
                 }
                 val request = mockk<HttpServletRequest>()
                 every { request.method } returns "GET"
-                every { request.requestURI } returns "/display/exhibitions/7"
+                every { request.requestURI } returns "/api/v1/display/exhibitions/7"
                 try {
                     val response = ApiExceptionHandler().handle(
                         ExhibitionUnavailableException("db password is secret", IllegalStateException("jdbc detail")),
@@ -38,7 +38,7 @@ class ApiExceptionHandlerTest :
                     events shouldHaveSize 1
                     events.single().throwableProxy shouldBe null
                     events.single().formattedMessage shouldContain "EXHIBITION_UNAVAILABLE"
-                    events.single().formattedMessage shouldContain "GET /display/exhibitions/7"
+                    events.single().formattedMessage shouldContain "GET /api/v1/display/exhibitions/7"
                     events.single().formattedMessage shouldNotContain "secret"
                 } finally {
                     logger.detachAppender(appender)

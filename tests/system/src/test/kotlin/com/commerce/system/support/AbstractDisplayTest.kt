@@ -42,7 +42,7 @@ abstract class AbstractDisplayTest {
 
     fun createDraft(startAt: String = PAGE_START_TEXT, endAt: String = PAGE_END_TEXT): Long {
         val created = adminApi.post(
-            "/display/admin/exhibitions",
+            "/api/v1/display/admin/exhibitions",
             mapOf("title" to "겨울 맞이 기획전", "startAt" to startAt, "endAt" to endAt),
         )
         return (created.map["exhibitionId"] as Number).toLong()
@@ -76,7 +76,7 @@ abstract class AbstractDisplayTest {
         endAt: String = PAGE_END_TEXT,
     ): HttpResult {
         return adminApi.put(
-            "/display/admin/exhibitions/$exhibitionId",
+            "/api/v1/display/admin/exhibitions/$exhibitionId",
             mapOf(
                 "expectedVersion" to expectedVersion,
                 "title" to title,
@@ -89,13 +89,13 @@ abstract class AbstractDisplayTest {
 
     fun publish(exhibitionId: Long, expectedVersion: Long): HttpResult {
         return adminApi.post(
-            "/display/admin/exhibitions/$exhibitionId/publish",
+            "/api/v1/display/admin/exhibitions/$exhibitionId/publish",
             mapOf("expectedVersion" to expectedVersion),
         )
     }
 
     fun withdraw(exhibitionId: Long): HttpResult {
-        return adminApi.post("/display/admin/exhibitions/$exhibitionId/withdraw")
+        return adminApi.post("/api/v1/display/admin/exhibitions/$exhibitionId/withdraw")
     }
 
     fun pageRow(exhibitionId: Long): Map<String, Any> {

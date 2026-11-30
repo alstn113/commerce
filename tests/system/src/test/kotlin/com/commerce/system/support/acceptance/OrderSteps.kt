@@ -7,7 +7,7 @@ import io.kotest.matchers.shouldBe
 
 class OrderSteps(private val acceptanceTest: AbstractAcceptanceTest) {
     fun place(userId: Long): Long {
-        val response = acceptanceTest.orderApi.asUser(userId).post("/orders")
+        val response = acceptanceTest.orderApi.asUser(userId).post("/api/v1/orders")
         response.status shouldBe 200
         return (response.map["orderId"] as Number).toLong()
     }
@@ -22,7 +22,7 @@ class OrderSteps(private val acceptanceTest: AbstractAcceptanceTest) {
 
     fun cancel(orderId: Long, userId: Long, quantities: Map<Long, Int>? = null): Long {
         val response = acceptanceTest.orderApi.asUser(userId).post(
-            path = "/orders/$orderId/cancel",
+            path = "/api/v1/orders/$orderId/cancel",
             body = mapOf("quantities" to quantities),
         )
         response.status shouldBe 200

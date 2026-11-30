@@ -25,7 +25,7 @@ class PopularProductsControllerApiTest : AbstractRankingTest() {
     fun `인증 없이 순위와 이름과 가격을 주고 판매 수량은 주지 않는다`() {
         publish(listOf(101L to 5L, 102L to 3L))
 
-        val response = get("/catalog/popular")
+        val response = get("/api/v1/catalog/popular")
 
         response.status shouldBe 200
         val body = response.json
@@ -47,10 +47,10 @@ class PopularProductsControllerApiTest : AbstractRankingTest() {
     fun `limit을 주지 않으면 20개이고 지정하면 그만큼이며 50이 상한이다`() {
         publish((1L..60L).map { productId -> productId to 100L - productId })
 
-        get("/catalog/popular").json.get("items").size() shouldBe 20
-        get("/catalog/popular?limit=5").json.get("items").size() shouldBe 5
-        get("/catalog/popular?limit=50").json.get("items").size() shouldBe 50
-        get("/catalog/popular?limit=1").json.get("items").get(0).get("productId").asLong() shouldBe 1
+        get("/api/v1/catalog/popular").json.get("items").size() shouldBe 20
+        get("/api/v1/catalog/popular?limit=5").json.get("items").size() shouldBe 5
+        get("/api/v1/catalog/popular?limit=50").json.get("items").size() shouldBe 50
+        get("/api/v1/catalog/popular?limit=1").json.get("items").get(0).get("productId").asLong() shouldBe 1
     }
 
     @Test
@@ -58,7 +58,7 @@ class PopularProductsControllerApiTest : AbstractRankingTest() {
         publish(listOf(101L to 5L))
 
         listOf("0", "51", "-1", "abc", "1.5").forEach { limit ->
-            val response = get("/catalog/popular?limit=$limit")
+            val response = get("/api/v1/catalog/popular?limit=$limit")
             response.status shouldBe 400
             response.json.get("code").asString() shouldBe "BAD_REQUEST"
         }
@@ -73,7 +73,9 @@ class PopularProductsControllerApiTest : AbstractRankingTest() {
         apply(items = listOf(101L to 50L, 102L to 40L, 103L to 30L, 104L to 1L))
         refreshPopularSnapshotService() shouldBe RefreshPopularSnapshotResult.REFRESHED
 
-        get("/catalog/popular").json.get("items").values().map { item -> item.get("productId").asLong() } shouldBe
+        get("/api/v1/catalog/popular").json.get("items").values().map { item ->
+            item.get("productId").asLong()
+        } shouldBe
             listOf(104L)
     }
 
@@ -81,14 +83,14 @@ class PopularProductsControllerApiTest : AbstractRankingTest() {
     fun `응답은 공개 캐시 헤더와 ETag를 싣고 같은 ETag로 다시 부르면 304이다`() {
         publish(listOf(101L to 5L))
 
-        val response = get("/catalog/popular?limit=3")
+        val response = get("/api/v1/catalog/popular?limit=3")
 
         response.status shouldBe 200
         response.header("Cache-Control") shouldBe "max-age=5, public"
         val etag = checkNotNull(response.header("ETag"))
         etag shouldStartWith "\""
-        get("/catalog/popular?limit=3", "If-None-Match" to etag).status shouldBe 304
-        get("/catalog/popular?limit=4", "If-None-Match" to etag).status shouldBe 200
+        get("/api/v1/catalog/popular?limit=3", "If-None-Match" to etag).status shouldBe 304
+        get("/api/v1/catalog/popular?limit=4", "If-None-Match" to etag).status shouldBe 200
     }
 
     @Test
@@ -96,7 +98,7 @@ class PopularProductsControllerApiTest : AbstractRankingTest() {
         publish(listOf(101L to 5L))
         TestClock.advance(Duration.ofSeconds(57))
 
-        val response = get("/catalog/popular")
+        val response = get("/api/v1/catalog/popular")
 
         response.status shouldBe 200
         response.json.get("stale").asBoolean() shouldBe true
@@ -108,7 +110,7 @@ class PopularProductsControllerApiTest : AbstractRankingTest() {
         publish(listOf(101L to 5L))
         TestClock.advance(Duration.ofSeconds(61))
 
-        val response = get("/catalog/popular")
+        val response = get("/api/v1/catalog/popular")
 
         response.status shouldBe 503
         response.json.get("code").asString() shouldBe "POPULAR_UNAVAILABLE"
@@ -118,7 +120,7 @@ class PopularProductsControllerApiTest : AbstractRankingTest() {
     fun `스냅샷이 없으면 기다리거나 다른 곳을 읽지 않고 바로 503이다`() {
         val startedAt = System.nanoTime()
 
-        val response = get("/catalog/popular")
+        val response = get("/api/v1/catalog/popular")
 
         response.status shouldBe 503
         response.json.get("code").asString() shouldBe "POPULAR_UNAVAILABLE"
@@ -128,7 +130,7 @@ class PopularProductsControllerApiTest : AbstractRankingTest() {
 
     @Test
     fun `읽기가 아닌 메서드는 거절한다`() {
-        catalogApi.post("/catalog/popular").status shouldBe 401
+        catalogApi.post("/api/v1/catalog/popular").status shouldBe 401
     }
 
     private fun publish(scores: List<Pair<Long, Long>>) {

@@ -23,7 +23,7 @@ class OrderControllerApiTest : AbstractApiTest() {
 
     @Test
     fun `빈 장바구니로 주문하면 400과 CART_EMPTY를 준다`() {
-        val response = orderApi.asUser(1).post("/orders")
+        val response = orderApi.asUser(1).post("/api/v1/orders")
         response.status shouldBe 400
         response.map["code"] shouldBe "CART_EMPTY"
     }
@@ -31,16 +31,16 @@ class OrderControllerApiTest : AbstractApiTest() {
     @Test
     fun `남의 주문은 결제를 준비할 수 없다`() {
         val orderId = orderOf(1, product(10_000) to 1)
-        val response = orderApi.asUser(2).post("/orders/$orderId/payments/prepare", mapOf<String, Any?>())
+        val response = orderApi.asUser(2).post("/api/v1/orders/$orderId/payments/prepare", mapOf<String, Any?>())
         response.status shouldBe 404
     }
 
     @Test
     fun `결제창이 돌려준 금액이 준비한 금액과 다르면 400과 AMOUNT_TAMPERED를 준다`() {
         val orderId = orderOf(1, product(10_000) to 1)
-        val prepared = orderApi.asUser(1).post("/orders/$orderId/payments/prepare", mapOf<String, Any?>()).map
+        val prepared = orderApi.asUser(1).post("/api/v1/orders/$orderId/payments/prepare", mapOf<String, Any?>()).map
         val response = orderApi.asUser(1).post(
-            "/orders/$orderId/payments/confirm",
+            "/api/v1/orders/$orderId/payments/confirm",
             mapOf("paymentKey" to "pk", "paymentAttemptId" to prepared["attemptId"], "amount" to 100),
         )
         response.status shouldBe 400
@@ -50,7 +50,7 @@ class OrderControllerApiTest : AbstractApiTest() {
 
     @Test
     fun `토큰이 없으면 401과 UNAUTHORIZED를 준다`() {
-        val response = orderApi.post("/orders")
+        val response = orderApi.post("/api/v1/orders")
         response.status shouldBe 401
         response.map["code"] shouldBe "UNAUTHORIZED"
     }
@@ -58,16 +58,16 @@ class OrderControllerApiTest : AbstractApiTest() {
     @Test
     fun `X-User-Id 헤더를 위조해도 토큰의 사용자로만 처리해 남의 주문을 볼 수 없다`() {
         val orderId = orderOf(2, product(10_000) to 1)
-        orderApi.withHeader("X-User-Id", "2").get("/orders/$orderId").status shouldBe 401
-        orderApi.asUser(1).withHeader("X-User-Id", "2").get("/orders/$orderId").status shouldBe 404
-        orderApi.asUser(2).get("/orders/$orderId").status shouldBe 200
+        orderApi.withHeader("X-User-Id", "2").get("/api/v1/orders/$orderId").status shouldBe 401
+        orderApi.asUser(1).withHeader("X-User-Id", "2").get("/api/v1/orders/$orderId").status shouldBe 404
+        orderApi.asUser(2).get("/api/v1/orders/$orderId").status shouldBe 200
     }
 
     @Test
     fun `토큰의 사용자 ID를 바꾸면 서명이 맞지 않아 401을 준다`() {
         val orderId = orderOf(2, product(10_000) to 1)
         val forged = withSubject(accessToken = TestTokens.issue(1), subject = "2")
-        val response = orderApi.withToken(forged).get("/orders/$orderId")
+        val response = orderApi.withToken(forged).get("/api/v1/orders/$orderId")
         response.status shouldBe 401
         response.map["code"] shouldBe "UNAUTHORIZED"
     }
@@ -76,15 +76,15 @@ class OrderControllerApiTest : AbstractApiTest() {
     fun `만료된 토큰은 401을 준다`() {
         val issuedAt = Clock.systemUTC().instant().minus(Duration.ofHours(1))
         val expired = TestTokens.issue(userId = 1, issuedAt = issuedAt)
-        orderApi.withToken(expired).get("/cart").status shouldBe 401
+        orderApi.withToken(expired).get("/api/v1/cart").status shouldBe 401
     }
 
     @Test
     fun `남의 주문은 조회도 취소도 할 수 없다`() {
         val (orderId, _) = paidOrder(null, product(10_000) to 1)
-        orderApi.asUser(1).get("/orders/$orderId").status shouldBe 200
-        orderApi.asUser(2).get("/orders/$orderId").status shouldBe 404
-        orderApi.asUser(2).post("/orders/$orderId/cancel", mapOf<String, Any?>()).status shouldBe 409
+        orderApi.asUser(1).get("/api/v1/orders/$orderId").status shouldBe 200
+        orderApi.asUser(2).get("/api/v1/orders/$orderId").status shouldBe 404
+        orderApi.asUser(2).post("/api/v1/orders/$orderId/cancel", mapOf<String, Any?>()).status shouldBe 409
         orderStatus(orderId) shouldBe "PAID"
     }
 
@@ -96,7 +96,7 @@ class OrderControllerApiTest : AbstractApiTest() {
         )
         val (orderId, _) = paidOrder(userCouponId, product(20_000) to 1)
         TestClock.advance(Duration.ofDays(2))
-        orderApi.asUser(1).post("/orders/$orderId/cancel", mapOf("fault" to "SELLER")).status shouldBe 200
+        orderApi.asUser(1).post("/api/v1/orders/$orderId/cancel", mapOf("fault" to "SELLER")).status shouldBe 200
         relayAll()
         getOrderService(OrderQuery(orderId = orderId)).couponResult shouldBe "NOT_RESTORED"
     }

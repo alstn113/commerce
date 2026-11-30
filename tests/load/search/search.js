@@ -1,4 +1,4 @@
-// 검색 측정: catalog 검색(GET /catalog/search)과 DB 기준선(order 내부 GET /internal/products/search)을 같은 낱말·도착률로 잰다.
+// 검색 측정: catalog 검색(GET /api/v1/catalog/search)과 DB 기준선(order 내부 GET /internal/v1/products/search)을 같은 낱말·도착률로 잰다.
 // 전제: tests/load/search/seed-products.sql로 시드를 넣었고, order·OpenSearch(nori 이미지)·Kafka가 떠 있어야 합니다.
 //   catalog는 java -jar services/catalog/app/build/libs/catalog-service.jar --spring.profiles.active=local --catalog.order.base-url=http://localhost:18080
 //   --catalog.indexing.scheduled-reindex-enabled=true --catalog.indexing.scheduled-reindex-initial-delay=5s 로 띄우면 5초 뒤 전체 재색인을 한 번 돌립니다
@@ -38,7 +38,7 @@ const keyword = encodeURIComponent(WORDS[CLASS]);
 
 export default function () {
   if (TARGET === 'catalog') {
-    const r = http.get(`${CATALOG}/catalog/search?q=${keyword}&size=20`);
+    const r = http.get(`${CATALOG}/api/v1/catalog/search?q=${keyword}&size=20`);
     if (r.status === 503) unavailable.add(1);
     if (r.status === 200) {
       const body = r.json();
@@ -49,7 +49,7 @@ export default function () {
     return;
   }
   const strategy = TARGET === 'db_like' ? 'LIKE' : 'FULLTEXT';
-  const r = http.get(`${ORDER}/internal/products/search?q=${keyword}&size=20&strategy=${strategy}`,
+  const r = http.get(`${ORDER}/internal/v1/products/search?q=${keyword}&size=20&strategy=${strategy}`,
     { headers: { 'X-Internal-Service-Token': TOKEN } });
   if (r.status === 503) unavailable.add(1);
   check(r, { ok: (x) => x.status === 200 });

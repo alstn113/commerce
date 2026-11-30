@@ -25,82 +25,82 @@ groups:
         labels: {slo: order-request}
         expr: |
           sum(
-            increase(http_server_requests_seconds_bucket{application="order",role=~"api|all",uri=~"/(orders|cart).*",uri!="/orders/{orderId}/payments/confirm",status!~"5..|429",le="1.0"}[5m])
+            increase(http_server_requests_seconds_bucket{application="order",role=~"api|all",uri=~"/api/v1/(orders|cart).*",uri!="/api/v1/orders/{orderId}/payments/confirm",status!~"5..|429",le="1.0"}[5m])
             or
-            increase(http_server_requests_seconds_bucket{application="order",role=~"api|all",uri="/orders/{orderId}/payments/confirm",status!~"5..|202|429",le="1.0"}[5m])
+            increase(http_server_requests_seconds_bucket{application="order",role=~"api|all",uri="/api/v1/orders/{orderId}/payments/confirm",status!~"5..|202|429",le="1.0"}[5m])
           )
       - record: slo:valid_events:5m
         labels: {slo: order-request}
         expr: |
-          sum(increase(http_server_requests_seconds_count{application="order",role=~"api|all",uri=~"/(orders|cart).*",status!="429"}[5m]))
+          sum(increase(http_server_requests_seconds_count{application="order",role=~"api|all",uri=~"/api/v1/(orders|cart).*",status!="429"}[5m]))
       - record: slo:good_events:5m
         labels: {slo: coupon-request}
         expr: |
-          sum(increase(http_server_requests_seconds_bucket{application="coupon",role=~"api|all",uri=~"/coupon-templates/[{]templateId[}]/(issue|entries|queue)(/me)?|/users/me/coupons",status!~"5..|429",le="1.0"}[5m]))
+          sum(increase(http_server_requests_seconds_bucket{application="coupon",role=~"api|all",uri=~"/api/v1/coupon-templates/[{]templateId[}]/(issue|entries|queue)(/me)?|/api/v1/users/me/coupons",status!~"5..|429",le="1.0"}[5m]))
       - record: slo:valid_events:5m
         labels: {slo: coupon-request}
         expr: |
-          sum(increase(http_server_requests_seconds_count{application="coupon",role=~"api|all",uri=~"/coupon-templates/[{]templateId[}]/(issue|entries|queue)(/me)?|/users/me/coupons",status!="429"}[5m]))
+          sum(increase(http_server_requests_seconds_count{application="coupon",role=~"api|all",uri=~"/api/v1/coupon-templates/[{]templateId[}]/(issue|entries|queue)(/me)?|/api/v1/users/me/coupons",status!="429"}[5m]))
       - record: slo:good_events:30m
         labels: {slo: order-request}
         expr: |
           sum(
-            increase(http_server_requests_seconds_bucket{application="order",role=~"api|all",uri=~"/(orders|cart).*",uri!="/orders/{orderId}/payments/confirm",status!~"5..|429",le="1.0"}[30m])
+            increase(http_server_requests_seconds_bucket{application="order",role=~"api|all",uri=~"/api/v1/(orders|cart).*",uri!="/api/v1/orders/{orderId}/payments/confirm",status!~"5..|429",le="1.0"}[30m])
             or
-            increase(http_server_requests_seconds_bucket{application="order",role=~"api|all",uri="/orders/{orderId}/payments/confirm",status!~"5..|202|429",le="1.0"}[30m])
+            increase(http_server_requests_seconds_bucket{application="order",role=~"api|all",uri="/api/v1/orders/{orderId}/payments/confirm",status!~"5..|202|429",le="1.0"}[30m])
           )
       - record: slo:valid_events:30m
         labels: {slo: order-request}
         expr: |
-          sum(increase(http_server_requests_seconds_count{application="order",role=~"api|all",uri=~"/(orders|cart).*",status!="429"}[30m]))
+          sum(increase(http_server_requests_seconds_count{application="order",role=~"api|all",uri=~"/api/v1/(orders|cart).*",status!="429"}[30m]))
       - record: slo:good_events:30m
         labels: {slo: coupon-request}
         expr: |
-          sum(increase(http_server_requests_seconds_bucket{application="coupon",role=~"api|all",uri=~"/coupon-templates/[{]templateId[}]/(issue|entries|queue)(/me)?|/users/me/coupons",status!~"5..|429",le="1.0"}[30m]))
+          sum(increase(http_server_requests_seconds_bucket{application="coupon",role=~"api|all",uri=~"/api/v1/coupon-templates/[{]templateId[}]/(issue|entries|queue)(/me)?|/api/v1/users/me/coupons",status!~"5..|429",le="1.0"}[30m]))
       - record: slo:valid_events:30m
         labels: {slo: coupon-request}
         expr: |
-          sum(increase(http_server_requests_seconds_count{application="coupon",role=~"api|all",uri=~"/coupon-templates/[{]templateId[}]/(issue|entries|queue)(/me)?|/users/me/coupons",status!="429"}[30m]))
+          sum(increase(http_server_requests_seconds_count{application="coupon",role=~"api|all",uri=~"/api/v1/coupon-templates/[{]templateId[}]/(issue|entries|queue)(/me)?|/api/v1/users/me/coupons",status!="429"}[30m]))
       - record: slo:good_events:1h
         labels: {slo: order-request}
         expr: |
           sum(
-            increase(http_server_requests_seconds_bucket{application="order",role=~"api|all",uri=~"/(orders|cart).*",uri!="/orders/{orderId}/payments/confirm",status!~"5..|429",le="1.0"}[1h])
+            increase(http_server_requests_seconds_bucket{application="order",role=~"api|all",uri=~"/api/v1/(orders|cart).*",uri!="/api/v1/orders/{orderId}/payments/confirm",status!~"5..|429",le="1.0"}[1h])
             or
-            increase(http_server_requests_seconds_bucket{application="order",role=~"api|all",uri="/orders/{orderId}/payments/confirm",status!~"5..|202|429",le="1.0"}[1h])
+            increase(http_server_requests_seconds_bucket{application="order",role=~"api|all",uri="/api/v1/orders/{orderId}/payments/confirm",status!~"5..|202|429",le="1.0"}[1h])
           )
       - record: slo:valid_events:1h
         labels: {slo: order-request}
         expr: |
-          sum(increase(http_server_requests_seconds_count{application="order",role=~"api|all",uri=~"/(orders|cart).*",status!="429"}[1h]))
+          sum(increase(http_server_requests_seconds_count{application="order",role=~"api|all",uri=~"/api/v1/(orders|cart).*",status!="429"}[1h]))
       - record: slo:good_events:1h
         labels: {slo: coupon-request}
         expr: |
-          sum(increase(http_server_requests_seconds_bucket{application="coupon",role=~"api|all",uri=~"/coupon-templates/[{]templateId[}]/(issue|entries|queue)(/me)?|/users/me/coupons",status!~"5..|429",le="1.0"}[1h]))
+          sum(increase(http_server_requests_seconds_bucket{application="coupon",role=~"api|all",uri=~"/api/v1/coupon-templates/[{]templateId[}]/(issue|entries|queue)(/me)?|/api/v1/users/me/coupons",status!~"5..|429",le="1.0"}[1h]))
       - record: slo:valid_events:1h
         labels: {slo: coupon-request}
         expr: |
-          sum(increase(http_server_requests_seconds_count{application="coupon",role=~"api|all",uri=~"/coupon-templates/[{]templateId[}]/(issue|entries|queue)(/me)?|/users/me/coupons",status!="429"}[1h]))
+          sum(increase(http_server_requests_seconds_count{application="coupon",role=~"api|all",uri=~"/api/v1/coupon-templates/[{]templateId[}]/(issue|entries|queue)(/me)?|/api/v1/users/me/coupons",status!="429"}[1h]))
       - record: slo:good_events:6h
         labels: {slo: order-request}
         expr: |
           sum(
-            increase(http_server_requests_seconds_bucket{application="order",role=~"api|all",uri=~"/(orders|cart).*",uri!="/orders/{orderId}/payments/confirm",status!~"5..|429",le="1.0"}[6h])
+            increase(http_server_requests_seconds_bucket{application="order",role=~"api|all",uri=~"/api/v1/(orders|cart).*",uri!="/api/v1/orders/{orderId}/payments/confirm",status!~"5..|429",le="1.0"}[6h])
             or
-            increase(http_server_requests_seconds_bucket{application="order",role=~"api|all",uri="/orders/{orderId}/payments/confirm",status!~"5..|202|429",le="1.0"}[6h])
+            increase(http_server_requests_seconds_bucket{application="order",role=~"api|all",uri="/api/v1/orders/{orderId}/payments/confirm",status!~"5..|202|429",le="1.0"}[6h])
           )
       - record: slo:valid_events:6h
         labels: {slo: order-request}
         expr: |
-          sum(increase(http_server_requests_seconds_count{application="order",role=~"api|all",uri=~"/(orders|cart).*",status!="429"}[6h]))
+          sum(increase(http_server_requests_seconds_count{application="order",role=~"api|all",uri=~"/api/v1/(orders|cart).*",status!="429"}[6h]))
       - record: slo:good_events:6h
         labels: {slo: coupon-request}
         expr: |
-          sum(increase(http_server_requests_seconds_bucket{application="coupon",role=~"api|all",uri=~"/coupon-templates/[{]templateId[}]/(issue|entries|queue)(/me)?|/users/me/coupons",status!~"5..|429",le="1.0"}[6h]))
+          sum(increase(http_server_requests_seconds_bucket{application="coupon",role=~"api|all",uri=~"/api/v1/coupon-templates/[{]templateId[}]/(issue|entries|queue)(/me)?|/api/v1/users/me/coupons",status!~"5..|429",le="1.0"}[6h]))
       - record: slo:valid_events:6h
         labels: {slo: coupon-request}
         expr: |
-          sum(increase(http_server_requests_seconds_count{application="coupon",role=~"api|all",uri=~"/coupon-templates/[{]templateId[}]/(issue|entries|queue)(/me)?|/users/me/coupons",status!="429"}[6h]))
+          sum(increase(http_server_requests_seconds_count{application="coupon",role=~"api|all",uri=~"/api/v1/coupon-templates/[{]templateId[}]/(issue|entries|queue)(/me)?|/api/v1/users/me/coupons",status!="429"}[6h]))
       - record: slo:error_ratio:5m
         expr: |
           (1 - (slo:good_events:5m or on(slo) (0 * slo:valid_events:5m)) / slo:valid_events:5m)
@@ -146,22 +146,22 @@ groups:
         labels: {slo: order-request}
         expr: |
           sum(
-            increase(http_server_requests_seconds_bucket{application="order",role=~"api|all",uri=~"/(orders|cart).*",uri!="/orders/{orderId}/payments/confirm",status!~"5..|429",le="1.0"}[3d])
+            increase(http_server_requests_seconds_bucket{application="order",role=~"api|all",uri=~"/api/v1/(orders|cart).*",uri!="/api/v1/orders/{orderId}/payments/confirm",status!~"5..|429",le="1.0"}[3d])
             or
-            increase(http_server_requests_seconds_bucket{application="order",role=~"api|all",uri="/orders/{orderId}/payments/confirm",status!~"5..|202|429",le="1.0"}[3d])
+            increase(http_server_requests_seconds_bucket{application="order",role=~"api|all",uri="/api/v1/orders/{orderId}/payments/confirm",status!~"5..|202|429",le="1.0"}[3d])
           )
       - record: slo:valid_events:3d
         labels: {slo: order-request}
         expr: |
-          sum(increase(http_server_requests_seconds_count{application="order",role=~"api|all",uri=~"/(orders|cart).*",status!="429"}[3d]))
+          sum(increase(http_server_requests_seconds_count{application="order",role=~"api|all",uri=~"/api/v1/(orders|cart).*",status!="429"}[3d]))
       - record: slo:good_events:3d
         labels: {slo: coupon-request}
         expr: |
-          sum(increase(http_server_requests_seconds_bucket{application="coupon",role=~"api|all",uri=~"/coupon-templates/[{]templateId[}]/(issue|entries|queue)(/me)?|/users/me/coupons",status!~"5..|429",le="1.0"}[3d]))
+          sum(increase(http_server_requests_seconds_bucket{application="coupon",role=~"api|all",uri=~"/api/v1/coupon-templates/[{]templateId[}]/(issue|entries|queue)(/me)?|/api/v1/users/me/coupons",status!~"5..|429",le="1.0"}[3d]))
       - record: slo:valid_events:3d
         labels: {slo: coupon-request}
         expr: |
-          sum(increase(http_server_requests_seconds_count{application="coupon",role=~"api|all",uri=~"/coupon-templates/[{]templateId[}]/(issue|entries|queue)(/me)?|/users/me/coupons",status!="429"}[3d]))
+          sum(increase(http_server_requests_seconds_count{application="coupon",role=~"api|all",uri=~"/api/v1/coupon-templates/[{]templateId[}]/(issue|entries|queue)(/me)?|/api/v1/users/me/coupons",status!="429"}[3d]))
       - record: slo:error_ratio:3d
         expr: |
           (1 - (slo:good_events:3d or on(slo) (0 * slo:valid_events:3d)) / slo:valid_events:3d)
@@ -174,22 +174,22 @@ groups:
         labels: {slo: order-request}
         expr: |
           sum(
-            increase(http_server_requests_seconds_bucket{application="order",role=~"api|all",uri=~"/(orders|cart).*",uri!="/orders/{orderId}/payments/confirm",status!~"5..|429",le="1.0"}[28d])
+            increase(http_server_requests_seconds_bucket{application="order",role=~"api|all",uri=~"/api/v1/(orders|cart).*",uri!="/api/v1/orders/{orderId}/payments/confirm",status!~"5..|429",le="1.0"}[28d])
             or
-            increase(http_server_requests_seconds_bucket{application="order",role=~"api|all",uri="/orders/{orderId}/payments/confirm",status!~"5..|202|429",le="1.0"}[28d])
+            increase(http_server_requests_seconds_bucket{application="order",role=~"api|all",uri="/api/v1/orders/{orderId}/payments/confirm",status!~"5..|202|429",le="1.0"}[28d])
           )
       - record: slo:valid_events:28d
         labels: {slo: order-request}
         expr: |
-          sum(increase(http_server_requests_seconds_count{application="order",role=~"api|all",uri=~"/(orders|cart).*",status!="429"}[28d]))
+          sum(increase(http_server_requests_seconds_count{application="order",role=~"api|all",uri=~"/api/v1/(orders|cart).*",status!="429"}[28d]))
       - record: slo:good_events:28d
         labels: {slo: coupon-request}
         expr: |
-          sum(increase(http_server_requests_seconds_bucket{application="coupon",role=~"api|all",uri=~"/coupon-templates/[{]templateId[}]/(issue|entries|queue)(/me)?|/users/me/coupons",status!~"5..|429",le="1.0"}[28d]))
+          sum(increase(http_server_requests_seconds_bucket{application="coupon",role=~"api|all",uri=~"/api/v1/coupon-templates/[{]templateId[}]/(issue|entries|queue)(/me)?|/api/v1/users/me/coupons",status!~"5..|429",le="1.0"}[28d]))
       - record: slo:valid_events:28d
         labels: {slo: coupon-request}
         expr: |
-          sum(increase(http_server_requests_seconds_count{application="coupon",role=~"api|all",uri=~"/coupon-templates/[{]templateId[}]/(issue|entries|queue)(/me)?|/users/me/coupons",status!="429"}[28d]))
+          sum(increase(http_server_requests_seconds_count{application="coupon",role=~"api|all",uri=~"/api/v1/coupon-templates/[{]templateId[}]/(issue|entries|queue)(/me)?|/api/v1/users/me/coupons",status!="429"}[28d]))
       - record: slo:error_ratio:28d
         expr: |
           (1 - (slo:good_events:28d or on(slo) (0 * slo:valid_events:28d)) / slo:valid_events:28d)

@@ -22,15 +22,15 @@ class DisplayRedisOutageIT : AbstractDisplayTest() {
         orderStub.product(1)
         val warm = insertExhibition(listOf(SectionFixture(listOf(1))))
         val cold = insertExhibition(listOf(SectionFixture(listOf(1))))
-        displayApi.get("/display/exhibitions/$warm").status shouldBe 200
+        displayApi.get("/api/v1/display/exhibitions/$warm").status shouldBe 200
         val statistics = bean(ViewingStatistics::class.java)
         val errorsBefore = statistics.countOf(ViewingMetric.CACHE_REQUESTS, "redis", "error")
         orderStub.lookupRequests.clear()
 
         DisplayFaultEnv.pauseRedis(DisplayEnv.redis)
 
-        displayApi.get("/display/exhibitions/$warm").status shouldBe 200
-        val direct = displayApi.get("/display/exhibitions/$cold")
+        displayApi.get("/api/v1/display/exhibitions/$warm").status shouldBe 200
+        val direct = displayApi.get("/api/v1/display/exhibitions/$cold")
         direct.status shouldBe 200
         orderStub.lookupRequests.size shouldBe 1
         (statistics.countOf(ViewingMetric.CACHE_REQUESTS, "redis", "error") > errorsBefore) shouldBe true
@@ -39,7 +39,7 @@ class DisplayRedisOutageIT : AbstractDisplayTest() {
         awaitElapsed(Duration.ofMillis(500))
 
         orderStub.lookupRequests.size shouldBe 1
-        displayApi.get("/display/exhibitions/$cold").status shouldBe 200
+        displayApi.get("/api/v1/display/exhibitions/$cold").status shouldBe 200
         orderStub.lookupRequests.size shouldBe 1
     }
 }

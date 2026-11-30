@@ -49,11 +49,11 @@ up)
     --spring.datasource.url="$(printf "$URL" notification_db)" --server.port=$NP --management.server.port=$NM > $OUT/notification.log 2>&1 &
   echo $! > $OUT/notification.pid
   # 보안 설정까지 올라왔는지 보려고 토큰 없는 요청이 401인지 확인합니다.
-  until [ "$(curl -s -o /dev/null -w '%{http_code}' localhost:$OP/cart)" = 401 ] \
-     && [ "$(curl -s -o /dev/null -w '%{http_code}' localhost:$CP/users/me/coupons)" = 401 ] \
-     && [ "$(curl -s -o /dev/null -w '%{http_code}' localhost:$NP/users/me/notifications)" = 401 ]; do sleep 1; done
+  until [ "$(curl -s -o /dev/null -w '%{http_code}' localhost:$OP/api/v1/cart)" = 401 ] \
+     && [ "$(curl -s -o /dev/null -w '%{http_code}' localhost:$CP/api/v1/users/me/coupons)" = 401 ] \
+     && [ "$(curl -s -o /dev/null -w '%{http_code}' localhost:$NP/api/v1/users/me/notifications)" = 401 ]; do sleep 1; done
   # 관리자는 API 없이 DB에서 만듭니다(이미 있으면 409).
-  curl -s -o /dev/null -X POST localhost:$UP/users -H 'Content-Type: application/json' \
+  curl -s -o /dev/null -X POST localhost:$UP/api/v1/users -H 'Content-Type: application/json' \
     -d "{\"email\":\"$ADMIN_EMAIL\",\"password\":\"$PASSWORD\",\"name\":\"admin\"}"
   docker exec commerce-k6-mysql mysql -uroot -proot -e "UPDATE user_db.users SET role = 'ADMIN' WHERE email = '$ADMIN_EMAIL'" 2>/dev/null
   echo up ;;

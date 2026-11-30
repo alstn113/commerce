@@ -20,7 +20,7 @@ class DisplayOrderOutageIT : AbstractDisplayTest() {
     fun `order가 느려 읽기 기한을 넘기면 TIMEOUT으로 세고 만든 카드가 있으면 낡은 카드를 준다`() {
         orderStub.product(1)
         val id = insertExhibition(listOf(SectionFixture(listOf(1))))
-        displayApi.get("/display/exhibitions/$id").status shouldBe 200
+        displayApi.get("/api/v1/display/exhibitions/$id").status shouldBe 200
         val statistics = bean(ViewingStatistics::class.java)
         val before = statistics.countOf(ViewingMetric.ORDER_LOOKUPS, "timeout")
         orderStub.delayMillis = SLOW_MILLIS
@@ -28,7 +28,7 @@ class DisplayOrderOutageIT : AbstractDisplayTest() {
         TestClockAdvance.pastSoft()
 
         eventually {
-            displayApi.get("/display/exhibitions/$id").status shouldBe 200
+            displayApi.get("/api/v1/display/exhibitions/$id").status shouldBe 200
             (statistics.countOf(ViewingMetric.ORDER_LOOKUPS, "timeout") > before) shouldBe true
         }
     }
@@ -48,14 +48,14 @@ class DisplayOrderOutageIT : AbstractDisplayTest() {
             orderStub.holdFirstLookup = CountDownLatch(1)
 
             val startedAt = System.nanoTime()
-            val slow = api.get("/display/exhibitions/$id")
+            val slow = api.get("/api/v1/display/exhibitions/$id")
             val elapsed = Duration.ofNanos(System.nanoTime() - startedAt)
             orderStub.holdFirstLookup?.countDown()
 
             slow.status shouldBe 503
             slow.map["code"] shouldBe "EXHIBITION_UNAVAILABLE"
             elapsed.toMillis() shouldBeInRange 1_400L..3_000L
-            eventually { api.get("/display/exhibitions/$id").status shouldBe 200 }
+            eventually { api.get("/api/v1/display/exhibitions/$id").status shouldBe 200 }
         } finally {
             DisplayEnv.stopApp(context)
         }
@@ -76,7 +76,7 @@ class DisplayOrderOutageIT : AbstractDisplayTest() {
             val id = insertExhibition(listOf(SectionFixture((1L..TWO_CHUNK_PRODUCTS).toList())))
             orderStub.holdFirstLookup = CountDownLatch(1)
 
-            val response = inBackground { api.get("/display/exhibitions/$id") }
+            val response = inBackground { api.get("/api/v1/display/exhibitions/$id") }
             eventually { orderStub.lookupRequests.size shouldBe 1 }
             response.get().status shouldBe 503
             orderStub.holdFirstLookup?.countDown()
@@ -99,16 +99,16 @@ class DisplayOrderOutageIT : AbstractDisplayTest() {
             val ids = (1..CIRCUIT_CALLS).map { insertExhibition(listOf(SectionFixture(listOf(1)))) }
             val api = Http { DisplayEnv.urlOf(context) }
 
-            ids.forEach { id -> api.get("/display/exhibitions/$id").status shouldBe 503 }
+            ids.forEach { id -> api.get("/api/v1/display/exhibitions/$id").status shouldBe 503 }
             val sentWhenOpen = orderStub.lookupRequests.size
             val extra = insertExhibition(listOf(SectionFixture(listOf(1))))
-            api.get("/display/exhibitions/$extra").status shouldBe 503
+            api.get("/api/v1/display/exhibitions/$extra").status shouldBe 503
 
             orderStub.lookupRequests.size shouldBe sentWhenOpen
             (statistics.countOf(ViewingMetric.ORDER_LOOKUPS, "circuit_open") >= 1) shouldBe true
             (statistics.countOf(ViewingMetric.ORDER_LOOKUPS, "busy") >= 1) shouldBe true
             orderStub.status = 200
-            eventually { api.get("/display/exhibitions/$extra").status shouldBe 200 }
+            eventually { api.get("/api/v1/display/exhibitions/$extra").status shouldBe 200 }
         } finally {
             DisplayEnv.stopApp(context)
         }

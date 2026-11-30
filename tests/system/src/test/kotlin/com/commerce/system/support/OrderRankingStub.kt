@@ -55,8 +55,8 @@ class OrderRankingStub : AutoCloseable {
         server.executor = Executors.newFixedThreadPool(HANDLER_THREADS) { task ->
             Thread(task, "order-ranking-stub").apply { isDaemon = true }
         }
-        server.createContext("/internal/products") { exchange -> handle(exchange) { respondLookup(exchange) } }
-        server.createContext("/internal/product-sales") { exchange -> handle(exchange) { respondSales(exchange) } }
+        server.createContext("/internal/v1/products") { exchange -> handle(exchange) { respondLookup(exchange) } }
+        server.createContext("/internal/v1/product-sales") { exchange -> handle(exchange) { respondSales(exchange) } }
         server.start()
         url = "http://localhost:${server.address.port}"
     }

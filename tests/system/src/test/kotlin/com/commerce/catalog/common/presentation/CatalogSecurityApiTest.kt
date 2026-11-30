@@ -29,19 +29,19 @@ class CatalogSecurityApiTest : AbstractCatalogIntegrationTest() {
 
     @Test
     fun `검색과 인기 경로는 인증 없이 보안 검사를 통과한다`() {
-        catalogApi.get("/catalog/search").status shouldNotBe 401
-        catalogApi.get("/catalog/popular").status shouldNotBe 401
+        catalogApi.get("/api/v1/catalog/search").status shouldNotBe 401
+        catalogApi.get("/api/v1/catalog/popular").status shouldNotBe 401
     }
 
     @Test
     fun `공개 경로라도 읽기가 아닌 메서드는 거절한다`() {
-        catalogApi.post("/catalog/search").status shouldBe 401
+        catalogApi.post("/api/v1/catalog/search").status shouldBe 401
     }
 
     @Test
     fun `열어 둔 경로 밖은 인증이 없으면 401이다`() {
-        catalogApi.get("/products").status shouldBe 401
-        catalogApi.get("/catalog/other").status shouldBe 401
+        catalogApi.get("/api/v1/products").status shouldBe 401
+        catalogApi.get("/api/v1/catalog/other").status shouldBe 401
     }
 
     @Test

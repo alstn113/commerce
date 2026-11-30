@@ -20,7 +20,7 @@ while time.time() - started < seconds:
     tick = time.time()
     status, version, age, sold_out_null = 0, None, None, False
     try:
-        with urllib.request.urlopen(f"{url}/display/exhibitions/{exhibition_id}", timeout=3) as response:
+        with urllib.request.urlopen(f"{url}/api/v1/display/exhibitions/{exhibition_id}", timeout=3) as response:
             status = response.status
             body = json.loads(response.read())
             version = body["version"]

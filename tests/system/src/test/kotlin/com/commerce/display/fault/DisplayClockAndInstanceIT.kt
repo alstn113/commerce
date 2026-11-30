@@ -39,8 +39,8 @@ class DisplayClockAndInstanceIT : AbstractDisplayTest() {
             CLOCK_CHECK,
         )
         try {
-            val skewedResponse = Http { DisplayEnv.urlOf(skewed) }.get("/display/exhibitions/$id")
-            val alignedResponse = Http { DisplayEnv.urlOf(aligned) }.get("/display/exhibitions/$id")
+            val skewedResponse = Http { DisplayEnv.urlOf(skewed) }.get("/api/v1/display/exhibitions/$id")
+            val alignedResponse = Http { DisplayEnv.urlOf(aligned) }.get("/api/v1/display/exhibitions/$id")
 
             skewedResponse.status shouldBe 503
             skewedResponse.map["code"] shouldBe "EXHIBITION_UNAVAILABLE"
@@ -63,7 +63,7 @@ class DisplayClockAndInstanceIT : AbstractDisplayTest() {
             endAt = end,
         )
         DisplayEnv.secondApp
-        val path = "/display/exhibitions/$id"
+        val path = "/api/v1/display/exhibitions/$id"
 
         displayApi.get(path).status shouldBe 404
         secondDisplayApi.get(path).status shouldBe 200
@@ -82,13 +82,13 @@ class DisplayClockAndInstanceIT : AbstractDisplayTest() {
         orderStub.product(1)
         val id = insertExhibition(listOf(SectionFixture(listOf(1))))
         val leaving = DisplayEnv.startApp(TestClock)
-        displayApi.get("/display/exhibitions/$id").status shouldBe 200
-        Http { DisplayEnv.urlOf(leaving) }.get("/display/exhibitions/$id").status shouldBe 200
+        displayApi.get("/api/v1/display/exhibitions/$id").status shouldBe 200
+        Http { DisplayEnv.urlOf(leaving) }.get("/api/v1/display/exhibitions/$id").status shouldBe 200
         val lookups = orderStub.lookupRequests.size
 
         DisplayEnv.stopApp(leaving)
 
-        displayApi.get("/display/exhibitions/$id").status shouldBe 200
+        displayApi.get("/api/v1/display/exhibitions/$id").status shouldBe 200
         orderStub.lookupRequests.size shouldBe lookups
     }
 

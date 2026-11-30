@@ -29,7 +29,7 @@ class OrderClient(orderClientProperties: OrderClientProperties) {
     ): OrderProductSalesResponse {
         return http.get(OrderProductSalesResponse::class.java) { builder ->
             builder
-                .path("/internal/product-sales")
+                .path("/internal/v1/product-sales")
                 .queryParam("from", from.toString())
                 .queryParam("to", to.toString())
                 .queryParamIfPresent("cursor", Optional.ofNullable(cursor))
@@ -41,7 +41,7 @@ class OrderClient(orderClientProperties: OrderClientProperties) {
     fun getProducts(productIds: List<Long>): OrderProductsResponse {
         return http.get(OrderProductsResponse::class.java) { builder ->
             builder
-                .path("/internal/products")
+                .path("/internal/v1/products")
                 .queryParam("ids", productIds.joinToString(","))
                 .build()
         }

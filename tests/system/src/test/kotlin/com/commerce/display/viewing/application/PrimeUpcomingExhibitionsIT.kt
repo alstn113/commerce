@@ -34,9 +34,9 @@ class PrimeUpcomingExhibitionsIT : AbstractDisplayTest() {
         primeUpcomingExhibitionsService() shouldBe 1
         eventually { orderStub.lookupRequests.size shouldBe 1 }
         eventually { primeUpcomingExhibitionsService() shouldBe 0 }
-        displayApi.get("/display/exhibitions/$soon").status shouldBe 404
+        displayApi.get("/api/v1/display/exhibitions/$soon").status shouldBe 404
         TestClock.advance(Duration.ofSeconds(30))
-        val opened = displayApi.get("/display/exhibitions/$soon")
+        val opened = displayApi.get("/api/v1/display/exhibitions/$soon")
 
         opened.status shouldBe 200
         orderStub.lookupRequests.size shouldBe 1

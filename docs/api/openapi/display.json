@@ -334,6 +334,14 @@
         "required": [ "endAt", "productIds", "selectionType", "sortOrder", "startAt", "status", "title", "type" ],
         "type": "object"
       }
+    },
+    "securitySchemes": {
+      "userJwt": {
+        "bearerFormat": "JWT",
+        "description": "user 서비스가 POST /api/v1/auth/tokens로 발급한 액세스 토큰(RS256)입니다. 관리자 경로는 roles에 ADMIN이 있어야 합니다.",
+        "scheme": "bearer",
+        "type": "http"
+      }
     }
   },
   "info": {
@@ -342,7 +350,7 @@
   },
   "openapi": "3.1.0",
   "paths": {
-    "/display/admin/exhibitions": {
+    "/api/v1/display/admin/exhibitions": {
       "get": {
         "operationId": "list",
         "parameters": [ {
@@ -377,6 +385,10 @@
             "description": "OK"
           }
         },
+        "security": [ {
+          "userJwt": [ "ADMIN" ]
+        } ],
+        "summary": "기획전 목록",
         "tags": [ "admin-exhibition-controller" ]
       },
       "post": {
@@ -403,10 +415,14 @@
             "description": "Created"
           }
         },
+        "security": [ {
+          "userJwt": [ "ADMIN" ]
+        } ],
+        "summary": "기획전 만들기",
         "tags": [ "admin-exhibition-controller" ]
       }
     },
-    "/display/admin/exhibitions/{exhibitionId}": {
+    "/api/v1/display/admin/exhibitions/{exhibitionId}": {
       "delete": {
         "operationId": "delete",
         "parameters": [ {
@@ -431,6 +447,10 @@
             "description": "No Content"
           }
         },
+        "security": [ {
+          "userJwt": [ "ADMIN" ]
+        } ],
+        "summary": "기획전 삭제",
         "tags": [ "admin-exhibition-edit-controller" ]
       },
       "get": {
@@ -456,6 +476,10 @@
             "description": "OK"
           }
         },
+        "security": [ {
+          "userJwt": [ "ADMIN" ]
+        } ],
+        "summary": "기획전 조회(편집용)",
         "tags": [ "admin-exhibition-controller" ]
       },
       "put": {
@@ -491,10 +515,14 @@
             "description": "OK"
           }
         },
+        "security": [ {
+          "userJwt": [ "ADMIN" ]
+        } ],
+        "summary": "기획전 편집",
         "tags": [ "admin-exhibition-edit-controller" ]
       }
     },
-    "/display/admin/exhibitions/{exhibitionId}/publish": {
+    "/api/v1/display/admin/exhibitions/{exhibitionId}/publish": {
       "post": {
         "operationId": "publish",
         "parameters": [ {
@@ -528,10 +556,14 @@
             "description": "OK"
           }
         },
+        "security": [ {
+          "userJwt": [ "ADMIN" ]
+        } ],
+        "summary": "기획전 공개",
         "tags": [ "admin-exhibition-edit-controller" ]
       }
     },
-    "/display/admin/exhibitions/{exhibitionId}/withdraw": {
+    "/api/v1/display/admin/exhibitions/{exhibitionId}/withdraw": {
       "post": {
         "operationId": "withdraw",
         "parameters": [ {
@@ -555,10 +587,14 @@
             "description": "OK"
           }
         },
+        "security": [ {
+          "userJwt": [ "ADMIN" ]
+        } ],
+        "summary": "기획전 철회",
         "tags": [ "admin-exhibition-edit-controller" ]
       }
     },
-    "/display/exhibitions/{exhibitionId}": {
+    "/api/v1/display/exhibitions/{exhibitionId}": {
       "get": {
         "operationId": "get_1",
         "parameters": [ {
@@ -582,6 +618,7 @@
             "description": "OK"
           }
         },
+        "summary": "전시 지면 조회",
         "tags": [ "exhibition-controller" ]
       }
     }

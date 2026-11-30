@@ -37,22 +37,25 @@ class DisplayDatabaseOutageIT {
     @Test
     fun `DB가 멈추면 철회 직후라도 머리 확인이 lease를 넘은 뒤에는 200이 없고 복구되면 404다`() {
         val id = insertPublished()
-        api.get("/display/exhibitions/$id").status shouldBe 200
-        api.asAdmin().post("/display/admin/exhibitions/$id/withdraw").status shouldBe 200
+        api.get("/api/v1/display/exhibitions/$id").status shouldBe 200
+        api.asAdmin().post("/api/v1/display/admin/exhibitions/$id/withdraw").status shouldBe 200
 
         DisplayFaultEnv.pauseDatabase()
         val pausedAt = System.nanoTime()
-        val firstFailure = firstNon200("/display/exhibitions/$id", LEASE_WITH_MARGIN)
+        val firstFailure = firstNon200("/api/v1/display/exhibitions/$id", LEASE_WITH_MARGIN)
         val elapsed = Duration.ofNanos(System.nanoTime() - pausedAt)
 
         firstFailure.status shouldBe 503
         firstFailure.map["code"] shouldBe "EXHIBITION_UNAVAILABLE"
         (elapsed <= LEASE_WITH_MARGIN) shouldBe true
-        repeat(AFTER_LEASE_POLLS) { api.get("/display/exhibitions/$id").status shouldBe 503 }
+        repeat(AFTER_LEASE_POLLS) { api.get("/api/v1/display/exhibitions/$id").status shouldBe 503 }
 
         DisplayFaultEnv.resumeDatabase()
 
-        pollAssertion(Duration.ofSeconds(EVENTUAL_SECONDS)) { api.get("/display/exhibitions/$id").status shouldBe 404 }
+        pollAssertion(Duration.ofSeconds(EVENTUAL_SECONDS)) {
+            api.get("/api/v1/display/exhibitions/$id").status shouldBe
+                404
+        }
     }
 
     @Test
@@ -62,35 +65,35 @@ class DisplayDatabaseOutageIT {
             listOf(SectionFixture(listOf(1))),
             status = "DRAFT",
         )
-        api.get("/display/exhibitions/$draft").status shouldBe 404
+        api.get("/api/v1/display/exhibitions/$draft").status shouldBe 404
 
         DisplayFaultEnv.pauseDatabase()
         pollAssertion(Duration.ofSeconds(EVENTUAL_SECONDS)) {
-            api.get("/display/exhibitions/$draft").status shouldBe 503
+            api.get("/api/v1/display/exhibitions/$draft").status shouldBe 503
         }
         DisplayFaultEnv.resumeDatabase()
 
         pollAssertion(Duration.ofSeconds(EVENTUAL_SECONDS)) {
-            api.get("/display/exhibitions/$draft").status shouldBe 404
+            api.get("/api/v1/display/exhibitions/$draft").status shouldBe 404
         }
     }
 
     @Test
     fun `머리 확인이 lease 안이면 DB가 멈춰도 로컬 카드로 200을 주고 편집과 철회는 503이라 성공으로 오인하지 않는다`() {
         val id = insertPublished()
-        api.get("/display/exhibitions/$id").status shouldBe 200
+        api.get("/api/v1/display/exhibitions/$id").status shouldBe 200
 
         DisplayFaultEnv.pauseDatabase()
 
-        api.get("/display/exhibitions/$id").status shouldBe 200
-        val withdraw = api.asAdmin().post("/display/admin/exhibitions/$id/withdraw")
-        val edit = api.asAdmin().put("/display/admin/exhibitions/$id", editBody())
+        api.get("/api/v1/display/exhibitions/$id").status shouldBe 200
+        val withdraw = api.asAdmin().post("/api/v1/display/admin/exhibitions/$id/withdraw")
+        val edit = api.asAdmin().put("/api/v1/display/admin/exhibitions/$id", editBody())
         listOf(withdraw, edit).forEach { response ->
             response.status shouldBe 503
             response.map["code"] shouldBe "EXHIBITION_STORE_UNAVAILABLE"
         }
         DisplayFaultEnv.resumeDatabase()
-        api.asAdmin().post("/display/admin/exhibitions/$id/withdraw").status shouldBe 200
+        api.asAdmin().post("/api/v1/display/admin/exhibitions/$id/withdraw").status shouldBe 200
     }
 
     private fun insertPublished(): Long {

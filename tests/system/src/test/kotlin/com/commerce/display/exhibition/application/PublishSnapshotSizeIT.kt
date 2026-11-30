@@ -25,7 +25,7 @@ class PublishSnapshotSizeIT : AbstractDisplayTest() {
         try {
             val tooLarge = Http { DisplayEnv.urlOf(smallLimitServer) }
                 .asAdmin()
-                .post("/display/admin/exhibitions/$id/publish", mapOf("expectedVersion" to 2))
+                .post("/api/v1/display/admin/exhibitions/$id/publish", mapOf("expectedVersion" to 2))
 
             tooLarge.status shouldBe 409
             tooLarge.map["code"] shouldBe "EXHIBITION_NOT_PUBLISHABLE"

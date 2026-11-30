@@ -29,14 +29,14 @@ for round in A1 B1 A2 B2; do
     K6ENV="-e USER=http://localhost:18083 -e ADMIN_EMAIL=$ADMIN_EMAIL"
     $JDK/bin/java -Xms256m -Xmx256m -jar $B/services/user/app/build/libs/user-service.jar $COMMON --spring.datasource.url="$(printf "$URL" user_db)" --server.port=18083 > $OUT/$round-user.log 2>&1 & up=$!
     until curl -sf -o /dev/null localhost:18083/.well-known/jwks.json; do sleep 1; done
-    curl -s -o /dev/null -X POST localhost:18083/users -H 'Content-Type: application/json' -d "{\"email\":\"$ADMIN_EMAIL\",\"password\":\"$PASSWORD\",\"name\":\"admin\"}"
+    curl -s -o /dev/null -X POST localhost:18083/api/v1/users -H 'Content-Type: application/json' -d "{\"email\":\"$ADMIN_EMAIL\",\"password\":\"$PASSWORD\",\"name\":\"admin\"}"
     docker exec commerce-k6-mysql mysql -uroot -proot -e "UPDATE user_db.users SET role = 'ADMIN' WHERE email = '$ADMIN_EMAIL'" 2>/dev/null
   fi
   $JDK/bin/java -Xms512m -Xmx512m -jar $cj $COMMON $JWKS --spring.datasource.url="$(printf "$URL" coupon_db)" --server.port=18081 > $OUT/$round-coupon.log 2>&1 & cp=$!
   $JDK/bin/java -Xms512m -Xmx512m -jar $oj $COMMON $JWKS $DEV --spring.datasource.url="$(printf "$URL" order_db)" --server.port=18080 --commerce.coupon-base-url=http://localhost:18081 \
     --commerce.fake-pg-latency=300ms --commerce.relay-workers=4 > $OUT/$round-order.log 2>&1 & op=$!
   $JDK/bin/java -Xms256m -Xmx256m -jar $nj $COMMON $JWKS --spring.datasource.url="$(printf "$URL" notification_db)" --server.port=18082 > $OUT/$round-notification.log 2>&1 & np=$!
-  until curl -sf -o /dev/null -X POST localhost:18080/webhooks/toss -H 'Content-Type: application/json' -d '{}' \
+  until curl -sf -o /dev/null -X POST localhost:18080/api/v1/webhooks/toss -H 'Content-Type: application/json' -d '{}' \
      && [ "$(curl -s -o /dev/null -w '%{http_code}' localhost:18081/actuator/health)" != 000 ]; do sleep 1; done
   sleep 3
   if [ $v = B ] && ! k6 run -q -e ORDER=http://localhost:18080 -e COUPON=http://localhost:18081 $K6ENV -e SMOKE=1 -e TEMPLATES=1 -e SALT=$RANDOM $FLOW > $OUT/$round-smoke.txt 2>&1; then

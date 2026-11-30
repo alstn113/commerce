@@ -1,5 +1,7 @@
 package com.commerce.display.exhibition.presentation.api
 
+import com.commerce.display.config.OpenApiConfig
+import com.commerce.display.config.SecurityConfig
 import com.commerce.display.exhibition.application.DeleteExhibitionService
 import com.commerce.display.exhibition.application.PublishExhibitionService
 import com.commerce.display.exhibition.application.ReplaceExhibitionService
@@ -9,6 +11,8 @@ import com.commerce.display.exhibition.application.dto.WithdrawExhibitionCommand
 import com.commerce.display.exhibition.presentation.api.dto.ExhibitionVersionResponse
 import com.commerce.display.exhibition.presentation.api.dto.PublishExhibitionRequest
 import com.commerce.display.exhibition.presentation.api.dto.ReplaceExhibitionRequest
+import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.security.SecurityRequirement
 import jakarta.validation.Valid
 import org.springframework.http.HttpStatus
 import org.springframework.web.bind.annotation.DeleteMapping
@@ -21,13 +25,15 @@ import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 
 @RestController
+@SecurityRequirement(name = OpenApiConfig.USER_JWT, scopes = [SecurityConfig.ADMIN_ROLE])
 class AdminExhibitionEditController(
     private val replaceExhibitionService: ReplaceExhibitionService,
     private val publishExhibitionService: PublishExhibitionService,
     private val withdrawExhibitionService: WithdrawExhibitionService,
     private val deleteExhibitionService: DeleteExhibitionService,
 ) {
-    @PutMapping("/display/admin/exhibitions/{exhibitionId}")
+    @Operation(summary = "기획전 편집")
+    @PutMapping("/api/v1/display/admin/exhibitions/{exhibitionId}")
     fun replace(
         @PathVariable exhibitionId: Long,
         @RequestBody @Valid request: ReplaceExhibitionRequest,
@@ -37,7 +43,8 @@ class AdminExhibitionEditController(
         return ExhibitionVersionResponse.from(result)
     }
 
-    @PostMapping("/display/admin/exhibitions/{exhibitionId}/publish")
+    @Operation(summary = "기획전 공개")
+    @PostMapping("/api/v1/display/admin/exhibitions/{exhibitionId}/publish")
     fun publish(
         @PathVariable exhibitionId: Long,
         @RequestBody @Valid request: PublishExhibitionRequest,
@@ -47,14 +54,16 @@ class AdminExhibitionEditController(
         return ExhibitionVersionResponse.from(result)
     }
 
-    @PostMapping("/display/admin/exhibitions/{exhibitionId}/withdraw")
+    @Operation(summary = "기획전 철회")
+    @PostMapping("/api/v1/display/admin/exhibitions/{exhibitionId}/withdraw")
     fun withdraw(@PathVariable exhibitionId: Long): ExhibitionVersionResponse {
         val command = WithdrawExhibitionCommand(exhibitionId)
         val result = withdrawExhibitionService(command)
         return ExhibitionVersionResponse.from(result)
     }
 
-    @DeleteMapping("/display/admin/exhibitions/{exhibitionId}")
+    @Operation(summary = "기획전 삭제")
+    @DeleteMapping("/api/v1/display/admin/exhibitions/{exhibitionId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     fun delete(@PathVariable exhibitionId: Long, @RequestParam expectedVersion: Long) {
         val command = DeleteExhibitionCommand(exhibitionId, expectedVersion)

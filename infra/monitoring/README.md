@@ -85,7 +85,7 @@ SLO·알림은 아직 없고(새 SLO는 운영 목표가 생길 때 `display-req
 | `display_clock_offset_seconds` | — | 인스턴스 시계 - DB `NOW(6)`(±1초 검사) |
 | `display_assembly_queue` | — | 조립 대기열 길이(상한 32) |
 
-order 쪽 포화는 `http_server_requests_seconds_count{uri="/internal/display/products",status="503"}`이고, 조립이 연달아 실패하거나 값이 128KB를 넘으면 `ALERT` 로그가 남습니다. `display.edit.visible.lag`과 `display.response.bytes`는 만들지 않았습니다(편집 반영 지연은 M4가 두 인스턴스를 직접 폴링해서 재고, 응답 크기는 값 크기 검사가 막습니다).
+order 쪽 포화는 `http_server_requests_seconds_count{uri="/internal/v1/display/products",status="503"}`이고, 조립이 연달아 실패하거나 값이 128KB를 넘으면 `ALERT` 로그가 남습니다. `display.edit.visible.lag`과 `display.response.bytes`는 만들지 않았습니다(편집 반영 지연은 M4가 두 인스턴스를 직접 폴링해서 재고, 응답 크기는 값 크기 검사가 막습니다).
 
 ## 규칙 검증
 

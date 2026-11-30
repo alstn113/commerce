@@ -46,7 +46,7 @@ class OrderDisplayStub : AutoCloseable {
         server.executor = Executors.newFixedThreadPool(HANDLER_THREADS) { task ->
             Thread(task, "order-display-stub").apply { isDaemon = true }
         }
-        server.createContext("/internal/display/products") { exchange -> handle(exchange) }
+        server.createContext("/internal/v1/display/products") { exchange -> handle(exchange) }
         server.start()
         url = "http://localhost:${server.address.port}"
     }

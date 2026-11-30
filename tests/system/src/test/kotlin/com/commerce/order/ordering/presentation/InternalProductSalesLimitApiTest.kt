@@ -15,7 +15,7 @@ class InternalProductSalesLimitApiTest : AbstractApiTest() {
     @Test
     fun `같은 종류의 집계가 상한만큼 돌고 있으면 새 요청은 바로 503이고 오래 걸린 요청은 기한에 503으로 끝난다`() {
         val from = TestClock.instant()
-        val path = "/internal/product-sales/top?from=$from&to=${from.plusSeconds(1)}&limit=10"
+        val path = "/internal/v1/product-sales/top?from=$from&to=${from.plusSeconds(1)}&limit=10"
         val internalApi = orderApi.withHeader(INTERNAL_SERVICE_TOKEN_HEADER, Env.internalServiceToken)
         val pool = Executors.newSingleThreadExecutor()
 

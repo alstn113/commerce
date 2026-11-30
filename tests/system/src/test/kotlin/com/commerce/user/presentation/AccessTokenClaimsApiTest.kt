@@ -36,10 +36,10 @@ class AccessTokenClaimsApiTest : AbstractApiTest() {
 
     private fun protectedEndpoints(): Map<String, Pair<Http, String>> {
         return mapOf(
-            "user" to (userApi to "/users/me"),
-            "order" to (orderApi to "/cart"),
-            "coupon" to (couponApi to "/users/me/coupons"),
-            "notification" to (notificationApi to "/users/me/notifications"),
+            "user" to (userApi to "/api/v1/users/me"),
+            "order" to (orderApi to "/api/v1/cart"),
+            "coupon" to (couponApi to "/api/v1/users/me/coupons"),
+            "notification" to (notificationApi to "/api/v1/users/me/notifications"),
         )
     }
 

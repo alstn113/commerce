@@ -22,7 +22,7 @@ export const options = {
 };
 
 export function setup() {
-  const login = http.post(`${__ENV.USER}/auth/tokens`, JSON.stringify({ email: __ENV.ADMIN_EMAIL, password: __ENV.ADMIN_PASSWORD }), { headers: { 'Content-Type': 'application/json' } });
+  const login = http.post(`${__ENV.USER}/api/v1/auth/tokens`, JSON.stringify({ email: __ENV.ADMIN_EMAIL, password: __ENV.ADMIN_PASSWORD }), { headers: { 'Content-Type': 'application/json' } });
   if (login.status !== 200) throw new Error(`관리자 로그인 실패: ${login.status}`);
   return { token: login.json('accessToken') };
 }
@@ -41,7 +41,7 @@ function sectionsOf(page, productIds) {
 function waitFor(predicate, limitMs) {
   const startedAt = Date.now();
   while (Date.now() - startedAt < limitMs) {
-    if (DISPLAYS.every((base) => predicate(http.get(`${base}/display/exhibitions/${ID}`)))) {
+    if (DISPLAYS.every((base) => predicate(http.get(`${base}/api/v1/display/exhibitions/${ID}`)))) {
       return Date.now() - startedAt;
     }
     sleep(0.02);
@@ -54,7 +54,7 @@ export default function (data) {
   const options = admin(data.token);
   let removed = null;
   for (let round = 0; round < ROUNDS; round++) {
-    const page = http.get(`${ADMIN}/display/admin/exhibitions/${ID}`, options).json();
+    const page = http.get(`${ADMIN}/api/v1/display/admin/exhibitions/${ID}`, options).json();
     const ids = page.sections[0].productIds;
     let changed;
     if (removed === null) {
@@ -65,26 +65,26 @@ export default function (data) {
       removed = null;
     }
     const body = { expectedVersion: page.version, title: page.title, startAt: page.startAt, endAt: page.endAt, sections: sectionsOf(page, changed) };
-    const replaced = http.put(`${ADMIN}/display/admin/exhibitions/${ID}`, JSON.stringify(body), options);
+    const replaced = http.put(`${ADMIN}/api/v1/display/admin/exhibitions/${ID}`, JSON.stringify(body), options);
     if (replaced.status === 200) {
       const version = replaced.json('version');
       editVisible.add(waitFor((response) => response.status === 200 && response.json('version') >= version, 15000));
     }
   }
   for (let round = 0; round < ROUNDS; round++) {
-    const withdrawn = http.post(`${ADMIN}/display/admin/exhibitions/${ID}/withdraw`, null, options);
+    const withdrawn = http.post(`${ADMIN}/api/v1/display/admin/exhibitions/${ID}/withdraw`, null, options);
     if (withdrawn.status === 200) {
       withdrawVisible.add(waitFor((response) => response.status === 404, 15000));
       for (let probe = 0; probe < 10; probe++) {
         DISPLAYS.forEach((base) => {
-          if (http.get(`${base}/display/exhibitions/${ID}`).status === 200) {
+          if (http.get(`${base}/api/v1/display/exhibitions/${ID}`).status === 200) {
             postWithdraw200.add(1);
           }
         });
       }
     }
-    const current = http.get(`${ADMIN}/display/admin/exhibitions/${ID}`, options).json();
-    http.post(`${ADMIN}/display/admin/exhibitions/${ID}/publish`, JSON.stringify({ expectedVersion: current.version }), options);
+    const current = http.get(`${ADMIN}/api/v1/display/admin/exhibitions/${ID}`, options).json();
+    http.post(`${ADMIN}/api/v1/display/admin/exhibitions/${ID}/publish`, JSON.stringify({ expectedVersion: current.version }), options);
     waitFor((response) => response.status === 200, 15000);
   }
 }

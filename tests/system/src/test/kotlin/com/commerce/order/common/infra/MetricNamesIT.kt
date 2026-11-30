@@ -12,7 +12,7 @@ class MetricNamesIT : AbstractApiTest() {
 
     @Test
     fun `요청 지연은 경계 네 개와 무한대 버킷으로만 나온다`() {
-        orderApi.asUser(1).get("/cart")
+        orderApi.asUser(1).get("/api/v1/cart")
 
         val scraped = prometheusMeterRegistry.scrape()
 
@@ -50,7 +50,7 @@ class MetricNamesIT : AbstractApiTest() {
 
     @Test
     fun `토큰 없는 요청의 401은 uri가 UNKNOWN으로 기록된다`() {
-        orderApi.get("/cart")
+        orderApi.get("/api/v1/cart")
 
         prometheusMeterRegistry.scrape() shouldContain
             """http_server_requests_seconds_count{error="none",exception="none",method="GET",outcome="CLIENT_ERROR",status="401",uri="UNKNOWN"}"""

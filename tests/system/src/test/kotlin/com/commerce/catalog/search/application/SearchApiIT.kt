@@ -152,7 +152,7 @@ class SearchApiIT : AbstractCatalogIntegrationTest() {
         }
 
         listOf("*:*", "삼성전자 OR 모니터", "name:*", "_exists_:name").forEach { injected ->
-            val response = catalogApi.get("/catalog/search?q=$injected")
+            val response = catalogApi.get("/api/v1/catalog/search?q=$injected")
 
             response.status shouldBe 200
             response.map.items().shouldBeEmpty()
@@ -186,7 +186,7 @@ class SearchApiIT : AbstractCatalogIntegrationTest() {
         openSearch.dockerClient.pauseContainerCmd(openSearch.containerId).exec()
         try {
             val degraded = search("q=삼성전자&size=2")
-            val rejected = catalogApi.get("/catalog/search?q=삼성전자&size=2&cursor=$searchCursor")
+            val rejected = catalogApi.get("/api/v1/catalog/search?q=삼성전자&size=2&cursor=$searchCursor")
             val tooShort = search("q=삼")
 
             degraded["source"] shouldBe "DATABASE"
@@ -227,7 +227,7 @@ class SearchApiIT : AbstractCatalogIntegrationTest() {
             .encodeToString(payload.replaceFirst("SEARCH", "DATABASE").toByteArray(Charsets.UTF_8))
 
         listOf(forgedPayload, "$forgedPayload.${issued.substringAfter('.')}").forEach { forged ->
-            val response = catalogApi.get("/catalog/search?q=삼성전자&size=2&cursor=$forged")
+            val response = catalogApi.get("/api/v1/catalog/search?q=삼성전자&size=2&cursor=$forged")
 
             response.status shouldBe 400
             response.map["code"] shouldBe "INVALID_CURSOR"
@@ -242,7 +242,7 @@ class SearchApiIT : AbstractCatalogIntegrationTest() {
         val openSearch = CatalogEnv.opensearch
         openSearch.dockerClient.pauseContainerCmd(openSearch.containerId).exec()
         try {
-            val response = catalogApi.get("/catalog/search?q=삼성전자")
+            val response = catalogApi.get("/api/v1/catalog/search?q=삼성전자")
 
             response.status shouldBe 503
             response.map["code"] shouldBe "SEARCH_UNAVAILABLE"
@@ -252,7 +252,7 @@ class SearchApiIT : AbstractCatalogIntegrationTest() {
     }
 
     private fun search(query: String): Map<String, Any?> {
-        val response = catalogApi.get("/catalog/search?$query")
+        val response = catalogApi.get("/api/v1/catalog/search?$query")
         response.status shouldBe 200
         return response.map
     }

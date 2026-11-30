@@ -27,7 +27,7 @@ flowchart TB
 
     client --> gw
     gw --> user & order & coupon & notif & catalog & display
-    order -->|"POST /internal/coupons/<br/>{id}/reserve"| coupon
+    order -->|"POST /internal/v1/coupons/<br/>{id}/reserve"| coupon
     catalog -->|"/internal 읽기"| order
     display -->|"/internal 읽기"| order
     order <-->|"승인·조회 / 웹훅"| pg
@@ -77,11 +77,11 @@ flowchart LR
 |---|---|---|
 | gateway | 서비스 6개(`lb://`) | 클라이언트 |
 | user | – | 클라이언트, 다른 서비스의 JWKS 조회 |
-| order | coupon `POST /internal/coupons/{id}/reserve`(3초 기한, [서킷](README.md#2-용어--이-문서들에-자주-나오는-말) `coupon`), 결제 PG(서킷 `tosspayments`) | 클라이언트, PG [웹훅](README.md#2-용어--이-문서들에-자주-나오는-말), catalog·display의 `/internal/**`(서비스 토큰) |
+| order | coupon `POST /internal/v1/coupons/{id}/reserve`(3초 기한, [서킷](README.md#2-용어--이-문서들에-자주-나오는-말) `coupon`), 결제 PG(서킷 `tosspayments`) | 클라이언트, PG [웹훅](README.md#2-용어--이-문서들에-자주-나오는-말), catalog·display의 `/internal/**`(서비스 토큰) |
 | coupon | – | 클라이언트, order의 `/internal/**`(서비스 토큰) |
 | notification | 업체(서킷 `message-vendor`) | 클라이언트 |
-| catalog | order `/internal/products`·`/products/scan`·`/products/search`·`/product-sales`(서킷 `order-confirm`·`order-ranking`), OpenSearch | 클라이언트 |
-| display | order `/internal/display/products`(서킷 `order-display`) | 클라이언트 |
+| catalog | order `/internal/v1/products`·`/internal/v1/products/scan`·`/internal/v1/products/search`·`/internal/v1/product-sales`(서킷 `order-confirm`·`order-ranking`), OpenSearch | 클라이언트 |
+| display | order `/internal/v1/display/products`(서킷 `order-display`) | 클라이언트 |
 
 ## 4. 토픽 — 5개, 소유는 발행하는 쪽
 

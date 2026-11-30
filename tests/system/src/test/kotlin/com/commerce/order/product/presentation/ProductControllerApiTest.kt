@@ -13,10 +13,10 @@ class ProductControllerApiTest : AbstractApiTest() {
     @Test
     fun `상품은 관리자만 만들고 일반 사용자는 403과 FORBIDDEN을 받는다`() {
         val body = mapOf("name" to "상품", "price" to 10_000, "stock" to 5)
-        val byUser = orderApi.asUser(1).post(path = "/products", body = body)
+        val byUser = orderApi.asUser(1).post(path = "/api/v1/products", body = body)
         byUser.status shouldBe 403
         byUser.map["code"] shouldBe "FORBIDDEN"
-        val byAdmin = orderApi.asAdmin().post(path = "/products", body = body)
+        val byAdmin = orderApi.asAdmin().post(path = "/api/v1/products", body = body)
         byAdmin.status shouldBe 200
         stock((byAdmin.map["productId"] as Number).toLong()) shouldBe 5
     }
@@ -25,11 +25,11 @@ class ProductControllerApiTest : AbstractApiTest() {
     fun `category 없이 등록해도 되고 기본 카테고리와 version 1 사건이 남는다`() {
         val withoutCategory = orderApi
             .asAdmin()
-            .post(path = "/products", body = mapOf("name" to "상품", "price" to 10_000, "stock" to 5))
+            .post(path = "/api/v1/products", body = mapOf("name" to "상품", "price" to 10_000, "stock" to 5))
         val withCategory = orderApi
             .asAdmin()
             .post(
-                path = "/products",
+                path = "/api/v1/products",
                 body = mapOf("name" to "상품", "price" to 10_000, "stock" to 5, "category" to "cat-001"),
             )
 
@@ -45,11 +45,11 @@ class ProductControllerApiTest : AbstractApiTest() {
     fun `이름이 비었거나 가격이 0 이하이거나 재고가 음수이면 400이고 상품이 생기지 않는다`() {
         val admin = orderApi.asAdmin()
 
-        admin.post("/products", mapOf("name" to " ", "price" to 1_000, "stock" to 1)).status shouldBe 400
-        admin.post("/products", mapOf("name" to "상품", "price" to 0, "stock" to 1)).status shouldBe 400
-        admin.post("/products", mapOf("name" to "상품", "price" to 1_000, "stock" to -1)).status shouldBe 400
+        admin.post("/api/v1/products", mapOf("name" to " ", "price" to 1_000, "stock" to 1)).status shouldBe 400
+        admin.post("/api/v1/products", mapOf("name" to "상품", "price" to 0, "stock" to 1)).status shouldBe 400
+        admin.post("/api/v1/products", mapOf("name" to "상품", "price" to 1_000, "stock" to -1)).status shouldBe 400
         val longName = "가".repeat(101)
-        admin.post("/products", mapOf("name" to longName, "price" to 1_000, "stock" to 1)).status shouldBe 400
+        admin.post("/api/v1/products", mapOf("name" to longName, "price" to 1_000, "stock" to 1)).status shouldBe 400
 
         productCount() shouldBe 0
     }
@@ -61,20 +61,23 @@ class ProductControllerApiTest : AbstractApiTest() {
         val controlNames = listOf("a\u0000b", "줄\n바꿈", "탭\t", "\u0001", "\u007f삭제", "\u0085다음줄")
 
         controlNames.forEach { name ->
-            admin.post("/products", mapOf("name" to name, "price" to 1_000, "stock" to 1)).status shouldBe 400
-            admin.patch("/products/$productId", mapOf("name" to name)).status shouldBe 400
+            admin.post("/api/v1/products", mapOf("name" to name, "price" to 1_000, "stock" to 1)).status shouldBe 400
+            admin.patch("/api/v1/products/$productId", mapOf("name" to name)).status shouldBe 400
         }
 
         productCount() shouldBe 1
         productVersion(productId) shouldBe 1
-        admin.post("/products", mapOf("name" to "공백 있는 이름 (GPS)", "price" to 1_000, "stock" to 1)).status shouldBe
+        admin.post(
+            "/api/v1/products",
+            mapOf("name" to "공백 있는 이름 (GPS)", "price" to 1_000, "stock" to 1),
+        ).status shouldBe
             200
     }
 
     @Test
     fun `관리자만 상품을 바꾸고 지울 수 있다`() {
         val productId = product(10_000)
-        val path = "/products/$productId"
+        val path = "/api/v1/products/$productId"
         val body = mapOf("name" to "새 이름")
 
         orderApi.patch(path, body).status shouldBe 401
@@ -99,32 +102,32 @@ class ProductControllerApiTest : AbstractApiTest() {
         val productId = product(10_000)
         val admin = orderApi.asAdmin()
 
-        val conflict = admin.patch("/products/$productId", mapOf("expectedVersion" to 9, "name" to "새 이름"))
+        val conflict = admin.patch("/api/v1/products/$productId", mapOf("expectedVersion" to 9, "name" to "새 이름"))
         conflict.status shouldBe 409
         conflict.map["code"] shouldBe "PRODUCT_VERSION_CONFLICT"
         productVersion(productId) shouldBe 1
 
-        admin.patch("/products/$productId", mapOf("expectedVersion" to 1, "name" to "새 이름")).status shouldBe 200
+        admin.patch("/api/v1/products/$productId", mapOf("expectedVersion" to 1, "name" to "새 이름")).status shouldBe 200
     }
 
     @Test
     fun `없는 상품과 삭제된 상품은 바꾸거나 지울 수 없고 404와 PRODUCT_NOT_FOUND다`() {
         val productId = product(10_000)
         val admin = orderApi.asAdmin()
-        admin.delete("/products/$productId").status shouldBe 204
+        admin.delete("/api/v1/products/$productId").status shouldBe 204
 
-        val changeDeleted = admin.patch("/products/$productId", mapOf("name" to "새 이름"))
+        val changeDeleted = admin.patch("/api/v1/products/$productId", mapOf("name" to "새 이름"))
         changeDeleted.status shouldBe 404
         changeDeleted.map["code"] shouldBe "PRODUCT_NOT_FOUND"
-        admin.delete("/products/$productId").status shouldBe 404
-        admin.patch("/products/987654", mapOf("name" to "새 이름")).status shouldBe 404
+        admin.delete("/api/v1/products/$productId").status shouldBe 404
+        admin.patch("/api/v1/products/987654", mapOf("name" to "새 이름")).status shouldBe 404
     }
 
     @Test
     fun `바꿀 값이 규칙을 어기면 400이고 상품은 그대로다`() {
         val productId = product(10_000)
         val admin = orderApi.asAdmin()
-        val path = "/products/$productId"
+        val path = "/api/v1/products/$productId"
 
         admin.patch(path, mapOf("price" to 12_000)).status shouldBe 400
         admin.patch(path, mapOf("price" to 0)).status shouldBe 400
@@ -142,10 +145,10 @@ class ProductControllerApiTest : AbstractApiTest() {
         val suspendedId = product(30_000)
         val deletedId = product(40_000)
         val admin = orderApi.asAdmin()
-        admin.patch("/products/$suspendedId", mapOf("status" to "SUSPENDED"))
-        admin.delete("/products/$deletedId")
+        admin.patch("/api/v1/products/$suspendedId", mapOf("status" to "SUSPENDED"))
+        admin.delete("/api/v1/products/$deletedId")
 
-        val onSale = orderApi.get("/products/$onSaleId")
+        val onSale = orderApi.get("/api/v1/products/$onSaleId")
         onSale.status shouldBe 200
         onSale.map shouldBe mapOf(
             "productId" to onSaleId.toInt(),
@@ -164,10 +167,10 @@ class ProductControllerApiTest : AbstractApiTest() {
                 ),
             ),
         )
-        orderApi.get("/products/$soldOutId").map["soldOut"] shouldBe true
-        orderApi.get("/products/$suspendedId").status shouldBe 404
-        orderApi.get("/products/$deletedId").status shouldBe 404
-        val missing = orderApi.get("/products/987654")
+        orderApi.get("/api/v1/products/$soldOutId").map["soldOut"] shouldBe true
+        orderApi.get("/api/v1/products/$suspendedId").status shouldBe 404
+        orderApi.get("/api/v1/products/$deletedId").status shouldBe 404
+        val missing = orderApi.get("/api/v1/products/987654")
         missing.status shouldBe 404
         missing.map["code"] shouldBe "PRODUCT_NOT_FOUND"
     }
@@ -175,11 +178,11 @@ class ProductControllerApiTest : AbstractApiTest() {
     @Test
     fun `목록은 판매중인 상품만 최신순 키 기반으로 인증 없이 준다`() {
         val ids = (1..5).map { index -> product(1_000L * index) }
-        orderApi.asAdmin().patch("/products/${ids[2]}", mapOf("status" to "SUSPENDED"))
-        orderApi.asAdmin().delete("/products/${ids[4]}")
+        orderApi.asAdmin().patch("/api/v1/products/${ids[2]}", mapOf("status" to "SUSPENDED"))
+        orderApi.asAdmin().delete("/api/v1/products/${ids[4]}")
 
-        val first = orderApi.get("/products?size=2")
-        val second = orderApi.get("/products?size=2&before=${first.map["nextBefore"]}")
+        val first = orderApi.get("/api/v1/products?size=2")
+        val second = orderApi.get("/api/v1/products?size=2&before=${first.map["nextBefore"]}")
 
         first.status shouldBe 200
         productIdsOf(first) shouldBe listOf(ids[3], ids[1])
@@ -191,19 +194,27 @@ class ProductControllerApiTest : AbstractApiTest() {
     @Test
     fun `목록은 카테고리로 거를 수 있다`() {
         val admin = orderApi.asAdmin()
-        val first = admin.post("/products", mapOf("name" to "a", "price" to 1_000, "stock" to 1, "category" to "cat-1"))
-        admin.post("/products", mapOf("name" to "b", "price" to 1_000, "stock" to 1, "category" to "cat-2"))
+        val first = admin.post(
+            "/api/v1/products",
+            mapOf(
+                "name" to "a",
+                "price" to 1_000,
+                "stock" to 1,
+                "category" to "cat-1",
+            ),
+        )
+        admin.post("/api/v1/products", mapOf("name" to "b", "price" to 1_000, "stock" to 1, "category" to "cat-2"))
 
-        val response = orderApi.get("/products?category=cat-1")
+        val response = orderApi.get("/api/v1/products?category=cat-1")
 
         productIdsOf(response) shouldBe listOf((first.map["productId"] as Number).toLong())
     }
 
     @Test
     fun `size가 상한을 넘거나 0 이하이면 400이다`() {
-        orderApi.get("/products?size=51").status shouldBe 400
-        orderApi.get("/products?size=0").status shouldBe 400
-        orderApi.get("/products?size=50").status shouldBe 200
+        orderApi.get("/api/v1/products?size=51").status shouldBe 400
+        orderApi.get("/api/v1/products?size=0").status shouldBe 400
+        orderApi.get("/api/v1/products?size=50").status shouldBe 200
     }
 
     private fun productIdsOf(response: HttpResult): List<Long> {
@@ -236,7 +247,7 @@ class ProductControllerApiTest : AbstractApiTest() {
         changeSkuService(ChangeSkuCommand(productId = created.productId, skuId = green, status = SkuStatus.SUSPENDED))
         deleteSkuService(DeleteSkuCommand(productId = created.productId, skuId = yellow))
 
-        val detail = orderApi.get("/products/${created.productId}")
+        val detail = orderApi.get("/api/v1/products/${created.productId}")
 
         detail.status shouldBe 200
         detail.map["price"] shouldBe 10_000
