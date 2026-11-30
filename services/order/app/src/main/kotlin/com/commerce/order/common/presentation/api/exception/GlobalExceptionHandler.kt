@@ -1,7 +1,7 @@
-package com.commerce.user.presentation.api.exception
+package com.commerce.order.common.presentation.api.exception
 
-import com.commerce.user.application.exception.BaseException
-import com.commerce.user.presentation.api.dto.ErrorResponse
+import com.commerce.order.common.application.exception.BaseException
+import com.commerce.order.common.presentation.api.dto.ErrorResponse
 import org.slf4j.LoggerFactory
 import org.springframework.dao.DataAccessResourceFailureException
 import org.springframework.dao.TransientDataAccessException
@@ -19,17 +19,17 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 import org.springframework.web.util.DisconnectedClientHelper
 
 @RestControllerAdvice
-class ApiExceptionHandler : ResponseEntityExceptionHandler() {
+class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
     private val log = LoggerFactory.getLogger(javaClass)
 
     @ExceptionHandler(BaseException::class)
     fun handleBaseException(exception: BaseException): ResponseEntity<ErrorResponse> {
         val errorType = errorTypeOf(exception)
         val exceptionName = exception.javaClass.simpleName
-        when {
-            errorType == ErrorType.INTERNAL_SERVER_ERROR -> log.error("unmapped {}", exceptionName, exception)
-            errorType.status.is5xxServerError -> log.warn("{} -> {}", exceptionName, errorType.code, exception)
-            else -> log.info("{} -> {}", exceptionName, errorType.code)
+        if (errorType.status.is5xxServerError) {
+            log.warn("{} -> {}", exceptionName, errorType.code, exception)
+        } else {
+            log.info("{} -> {}", exceptionName, errorType.code)
         }
         return ResponseEntity.status(errorType.status).body(ErrorResponse(errorType.code))
     }
@@ -39,7 +39,7 @@ class ApiExceptionHandler : ResponseEntityExceptionHandler() {
         DataAccessResourceFailureException::class,
         CannotCreateTransactionException::class,
     )
-    fun databaseUnavailable(exception: Exception): ResponseEntity<ErrorResponse> {
+    fun handleDatabaseUnavailable(exception: Exception): ResponseEntity<ErrorResponse> {
         val errorType = ErrorType.SERVICE_UNAVAILABLE
         log.warn("{} -> {}", exception.javaClass.simpleName, errorType.code)
         return ResponseEntity.status(errorType.status).body(ErrorResponse(errorType.code))

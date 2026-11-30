@@ -1,10 +1,8 @@
-package com.commerce.display.common.presentation.api.exception
+package com.commerce.catalog.common.presentation.api.exception
 
-import com.commerce.display.common.application.exception.BaseException
-import com.commerce.display.common.presentation.api.dto.ErrorResponse
-import jakarta.servlet.http.HttpServletRequest
+import com.commerce.catalog.common.application.exception.BaseException
+import com.commerce.catalog.common.presentation.api.dto.ErrorResponse
 import org.slf4j.LoggerFactory
-import org.springframework.http.CacheControl
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.http.HttpStatusCode
@@ -18,32 +16,33 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 import org.springframework.web.util.DisconnectedClientHelper
 
 @RestControllerAdvice
-class ApiExceptionHandler : ResponseEntityExceptionHandler() {
+class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
     private val log = LoggerFactory.getLogger(javaClass)
 
     @ExceptionHandler(BaseException::class)
-    fun handleBaseException(exception: BaseException, request: HttpServletRequest): ResponseEntity<ErrorResponse> {
+    fun handleBaseException(exception: BaseException): ResponseEntity<ErrorResponse> {
         val errorType = errorTypeOf(exception)
         val exceptionName = exception.javaClass.simpleName
-        when {
-            errorType == ErrorType.INTERNAL_SERVER_ERROR ->
-                log.error("unmapped {} {} {}", exceptionName, request.method, request.requestURI, exception)
-
-            errorType.status.is5xxServerError ->
-                log.warn("{} -> {} {} {}", exceptionName, errorType.code, request.method, request.requestURI)
-
-            else -> log.info("{} -> {} {} {}", exceptionName, errorType.code, request.method, request.requestURI)
+        if (errorType.status.is5xxServerError) {
+            log.warn("{} -> {}", exceptionName, errorType.code, exception)
+        } else {
+            log.info("{} -> {}", exceptionName, errorType.code)
         }
-        return respond(errorType)
+        val response = ResponseEntity.status(errorType.status)
+        if (errorType == ErrorType.SEARCH_UNAVAILABLE) {
+            response.header(HttpHeaders.RETRY_AFTER, RETRY_AFTER_SECONDS)
+        }
+        return response.body(ErrorResponse(errorType.code))
     }
 
     @ExceptionHandler(Exception::class)
-    fun handleException(exception: Exception, request: HttpServletRequest): ResponseEntity<ErrorResponse>? {
+    fun handleException(exception: Exception): ResponseEntity<ErrorResponse>? {
         if (DisconnectedClientHelper.isClientDisconnectedException(exception)) {
             return null
         }
-        log.error("unexpected {} {} {}", exception.javaClass.simpleName, request.method, request.requestURI, exception)
-        return respond(ErrorType.INTERNAL_SERVER_ERROR)
+        val errorType = ErrorType.INTERNAL_SERVER_ERROR
+        log.error("unexpected {}", exception.javaClass.simpleName, exception)
+        return ResponseEntity.status(errorType.status).body(ErrorResponse(errorType.code))
     }
 
     override fun handleExceptionInternal(
@@ -64,7 +63,6 @@ class ApiExceptionHandler : ResponseEntityExceptionHandler() {
         jsonHeaders.addAll(headers)
         // 왜: Accept를 못 맞춘 406도 본문을 쓰려면 Content-Type을 미리 정해야 함
         jsonHeaders.contentType = MediaType.APPLICATION_JSON
-        jsonHeaders.cacheControl = CacheControl.noStore().headerValue
         return super.handleExceptionInternal(
             exception,
             ErrorResponse(code = errorType.code, field = field),
@@ -80,15 +78,12 @@ class ApiExceptionHandler : ResponseEntityExceptionHandler() {
             statusCode.isSameCodeAs(HttpStatus.METHOD_NOT_ALLOWED) -> ErrorType.METHOD_NOT_ALLOWED
             statusCode.isSameCodeAs(HttpStatus.NOT_ACCEPTABLE) -> ErrorType.NOT_ACCEPTABLE
             statusCode.isSameCodeAs(HttpStatus.UNSUPPORTED_MEDIA_TYPE) -> ErrorType.UNSUPPORTED_MEDIA_TYPE
-            statusCode.is4xxClientError -> ErrorType.INVALID_EXHIBITION
+            statusCode.is4xxClientError -> ErrorType.BAD_REQUEST
             else -> ErrorType.INTERNAL_SERVER_ERROR
         }
     }
 
-    private fun respond(errorType: ErrorType): ResponseEntity<ErrorResponse> {
-        return ResponseEntity
-            .status(errorType.status)
-            .cacheControl(CacheControl.noStore())
-            .body(ErrorResponse(errorType.code))
+    companion object {
+        private const val RETRY_AFTER_SECONDS = "1"
     }
 }

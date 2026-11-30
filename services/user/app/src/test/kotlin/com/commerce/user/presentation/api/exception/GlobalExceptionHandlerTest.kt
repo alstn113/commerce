@@ -1,10 +1,10 @@
-package com.commerce.catalog.common.presentation.api.exception
+package com.commerce.user.presentation.api.exception
 
 import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
-import com.commerce.catalog.search.presentation.api.dto.SearchParams
+import com.commerce.user.presentation.api.dto.RegisterUserRequest
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldHaveSize
@@ -12,6 +12,7 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldNotContain
 import jakarta.validation.Valid
 import org.slf4j.LoggerFactory
+import org.springframework.dao.CannotAcquireLockException
 import org.springframework.http.MediaType
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.RequestBuilder
@@ -26,7 +27,7 @@ import org.springframework.web.bind.annotation.ResponseBody
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping
 import java.io.IOException
 
-class ApiExceptionHandlerTest :
+class GlobalExceptionHandlerTest :
     DescribeSpec({
         class Probe {
             @GetMapping("/probe/boom")
@@ -41,6 +42,12 @@ class ApiExceptionHandlerTest :
                 throw IOException("Broken pipe")
             }
 
+            @GetMapping("/probe/db-down")
+            @ResponseBody
+            fun databaseDown(): String {
+                throw CannotAcquireLockException("lock wait timeout")
+            }
+
             @GetMapping("/probe/size")
             @ResponseBody
             fun size(@RequestParam size: Int): Map<String, Int> {
@@ -53,10 +60,10 @@ class ApiExceptionHandlerTest :
                 return body
             }
 
-            @GetMapping("/probe/validate")
+            @PostMapping("/probe/validate")
             @ResponseBody
-            fun validate(@Valid params: SearchParams): Map<String, Int?> {
-                return mapOf("size" to params.size)
+            fun validate(@RequestBody @Valid request: RegisterUserRequest): Map<String, String> {
+                return mapOf("email" to request.email)
             }
         }
 
@@ -69,7 +76,7 @@ class ApiExceptionHandlerTest :
                         return beanType == Probe::class.java
                     }
                 }
-            }.setControllerAdvice(ApiExceptionHandler())
+            }.setControllerAdvice(GlobalExceptionHandler())
             .build()
 
         fun responseOf(request: RequestBuilder): Pair<Int, String> {
@@ -78,7 +85,7 @@ class ApiExceptionHandlerTest :
         }
 
         fun errorEventsWhile(block: () -> Unit): List<ILoggingEvent> {
-            val logger = LoggerFactory.getLogger(ApiExceptionHandler::class.java) as Logger
+            val logger = LoggerFactory.getLogger(GlobalExceptionHandler::class.java) as Logger
             val appender = ListAppender<ILoggingEvent>().also { listAppender ->
                 listAppender.start()
                 logger.addAppender(listAppender)
@@ -106,10 +113,11 @@ class ApiExceptionHandlerTest :
                 val request = post("/probe/echo").contentType(MediaType.APPLICATION_JSON).content("{")
                 responseOf(request) shouldBe (400 to """{"code":"BAD_REQUEST"}""")
             }
-            it("검색 조건 검증에 실패하면 400과 틀린 필드 이름만 준다") {
-                responseOf(get("/probe/validate?size=0")) shouldBe (400 to """{"code":"BAD_REQUEST","field":"size"}""")
-                responseOf(get("/probe/validate?size=abc")) shouldBe
-                    (400 to """{"code":"BAD_REQUEST","field":"size"}""")
+            it("검증에 실패하면 400과 틀린 필드 이름만 준다") {
+                val request = post("/probe/validate")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""{"email":"not-an-email","password":"password-1234","name":"구매자"}""")
+                responseOf(request) shouldBe (400 to """{"code":"BAD_REQUEST","field":"email"}""")
             }
             it("빠진 쿼리 파라미터와 타입이 틀린 쿼리 파라미터는 400이다") {
                 responseOf(get("/probe/size")) shouldBe (400 to """{"code":"BAD_REQUEST"}""")
@@ -133,6 +141,9 @@ class ApiExceptionHandlerTest :
             }
             it("클라이언트가 연결을 끊은 오류는 ERROR로 남기지 않는다") {
                 errorEventsWhile { responseOf(get("/probe/disconnect")) }.shouldBeEmpty()
+            }
+            it("DB가 일시적으로 안 되면 503과 SERVICE_UNAVAILABLE을 준다") {
+                responseOf(get("/probe/db-down")) shouldBe (503 to """{"code":"SERVICE_UNAVAILABLE"}""")
             }
         }
     })

@@ -1,13 +1,16 @@
-package com.commerce.catalog.common.presentation.api.exception
+package com.commerce.user.presentation.api.exception
 
-import com.commerce.catalog.common.application.exception.BaseException
-import com.commerce.catalog.common.presentation.api.dto.ErrorResponse
+import com.commerce.user.application.exception.BaseException
+import com.commerce.user.presentation.api.dto.ErrorResponse
 import org.slf4j.LoggerFactory
+import org.springframework.dao.DataAccessResourceFailureException
+import org.springframework.dao.TransientDataAccessException
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.http.HttpStatusCode
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
+import org.springframework.transaction.CannotCreateTransactionException
 import org.springframework.validation.BindException
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
@@ -16,24 +19,30 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 import org.springframework.web.util.DisconnectedClientHelper
 
 @RestControllerAdvice
-class ApiExceptionHandler : ResponseEntityExceptionHandler() {
+class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
     private val log = LoggerFactory.getLogger(javaClass)
 
     @ExceptionHandler(BaseException::class)
     fun handleBaseException(exception: BaseException): ResponseEntity<ErrorResponse> {
         val errorType = errorTypeOf(exception)
-        if (errorType == ErrorType.INTERNAL_SERVER_ERROR) {
-            log.error("unmapped {}", exception.javaClass.simpleName, exception)
-        } else if (errorType.status.is5xxServerError) {
-            log.warn("{}: {}", errorType.code, exception.message)
+        val exceptionName = exception.javaClass.simpleName
+        if (errorType.status.is5xxServerError) {
+            log.warn("{} -> {}", exceptionName, errorType.code, exception)
         } else {
-            log.info("{}: {}", errorType.code, exception.message)
+            log.info("{} -> {}", exceptionName, errorType.code)
         }
-        val response = ResponseEntity.status(errorType.status)
-        if (errorType == ErrorType.SEARCH_UNAVAILABLE) {
-            response.header(HttpHeaders.RETRY_AFTER, RETRY_AFTER_SECONDS)
-        }
-        return response.body(ErrorResponse(errorType.code))
+        return ResponseEntity.status(errorType.status).body(ErrorResponse(errorType.code))
+    }
+
+    @ExceptionHandler(
+        TransientDataAccessException::class,
+        DataAccessResourceFailureException::class,
+        CannotCreateTransactionException::class,
+    )
+    fun handleDatabaseUnavailable(exception: Exception): ResponseEntity<ErrorResponse> {
+        val errorType = ErrorType.SERVICE_UNAVAILABLE
+        log.warn("{} -> {}", exception.javaClass.simpleName, errorType.code)
+        return ResponseEntity.status(errorType.status).body(ErrorResponse(errorType.code))
     }
 
     @ExceptionHandler(Exception::class)
@@ -82,9 +91,5 @@ class ApiExceptionHandler : ResponseEntityExceptionHandler() {
             statusCode.is4xxClientError -> ErrorType.BAD_REQUEST
             else -> ErrorType.INTERNAL_SERVER_ERROR
         }
-    }
-
-    companion object {
-        private const val RETRY_AFTER_SECONDS = "1"
     }
 }

@@ -1,6 +1,8 @@
-package com.commerce.notification.presentation.api.exception
+package com.commerce.coupon.common.presentation.api.exception
 
-import com.commerce.notification.presentation.api.dto.ErrorResponse
+import com.commerce.coupon.common.application.exception.BaseException
+import com.commerce.coupon.common.presentation.api.dto.ErrorResponse
+import com.commerce.coupon.issue.application.exception.CouponAlreadyIssuedException
 import org.slf4j.LoggerFactory
 import org.springframework.dao.DataAccessResourceFailureException
 import org.springframework.dao.TransientDataAccessException
@@ -18,15 +20,29 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 import org.springframework.web.util.DisconnectedClientHelper
 
 @RestControllerAdvice
-class ApiExceptionHandler : ResponseEntityExceptionHandler() {
+class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
     private val log = LoggerFactory.getLogger(javaClass)
+
+    @ExceptionHandler(BaseException::class)
+    fun handleBaseException(exception: BaseException): ResponseEntity<ErrorResponse> {
+        val errorType = errorTypeOf(exception)
+        val exceptionName = exception.javaClass.simpleName
+        if (errorType.status.is5xxServerError) {
+            log.warn("{} -> {}", exceptionName, errorType.code, exception)
+        } else {
+            log.info("{} -> {}", exceptionName, errorType.code)
+        }
+        val userCouponId = (exception as? CouponAlreadyIssuedException)?.userCouponId
+        val body = ErrorResponse(code = errorType.code, userCouponId = userCouponId)
+        return ResponseEntity.status(errorType.status).body(body)
+    }
 
     @ExceptionHandler(
         TransientDataAccessException::class,
         DataAccessResourceFailureException::class,
         CannotCreateTransactionException::class,
     )
-    fun databaseUnavailable(exception: Exception): ResponseEntity<ErrorResponse> {
+    fun handleDatabaseUnavailable(exception: Exception): ResponseEntity<ErrorResponse> {
         val errorType = ErrorType.SERVICE_UNAVAILABLE
         log.warn("{} -> {}", exception.javaClass.simpleName, errorType.code)
         return ResponseEntity.status(errorType.status).body(ErrorResponse(errorType.code))

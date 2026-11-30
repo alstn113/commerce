@@ -1,17 +1,14 @@
-package com.commerce.coupon.common.presentation.api.exception
+package com.commerce.display.common.presentation.api.exception
 
-import com.commerce.coupon.common.application.exception.BaseException
-import com.commerce.coupon.common.presentation.api.dto.ErrorResponse
-import com.commerce.coupon.issue.application.exception.CouponAlreadyIssuedException
+import com.commerce.display.common.application.exception.BaseException
+import com.commerce.display.common.presentation.api.dto.ErrorResponse
 import org.slf4j.LoggerFactory
-import org.springframework.dao.DataAccessResourceFailureException
-import org.springframework.dao.TransientDataAccessException
+import org.springframework.http.CacheControl
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.http.HttpStatusCode
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
-import org.springframework.transaction.CannotCreateTransactionException
 import org.springframework.validation.BindException
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
@@ -20,33 +17,19 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 import org.springframework.web.util.DisconnectedClientHelper
 
 @RestControllerAdvice
-class ApiExceptionHandler : ResponseEntityExceptionHandler() {
+class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
     private val log = LoggerFactory.getLogger(javaClass)
 
     @ExceptionHandler(BaseException::class)
     fun handleBaseException(exception: BaseException): ResponseEntity<ErrorResponse> {
         val errorType = errorTypeOf(exception)
-        if (errorType == ErrorType.INTERNAL_SERVER_ERROR) {
-            log.error("unmapped {}", exception.javaClass.simpleName, exception)
-        } else if (errorType.status.is5xxServerError) {
-            log.warn("{}: {}", errorType.code, exception.message)
+        val exceptionName = exception.javaClass.simpleName
+        if (errorType.status.is5xxServerError) {
+            log.warn("{} -> {}", exceptionName, errorType.code, exception)
         } else {
-            log.info("{}: {}", errorType.code, exception.message)
+            log.info("{} -> {}", exceptionName, errorType.code)
         }
-        val userCouponId = (exception as? CouponAlreadyIssuedException)?.userCouponId
-        val body = ErrorResponse(code = errorType.code, userCouponId = userCouponId)
-        return ResponseEntity.status(errorType.status).body(body)
-    }
-
-    @ExceptionHandler(
-        TransientDataAccessException::class,
-        DataAccessResourceFailureException::class,
-        CannotCreateTransactionException::class,
-    )
-    fun databaseUnavailable(exception: Exception): ResponseEntity<ErrorResponse> {
-        val errorType = ErrorType.SERVICE_UNAVAILABLE
-        log.warn("{} -> {}", exception.javaClass.simpleName, errorType.code)
-        return ResponseEntity.status(errorType.status).body(ErrorResponse(errorType.code))
+        return respond(errorType)
     }
 
     @ExceptionHandler(Exception::class)
@@ -54,9 +37,8 @@ class ApiExceptionHandler : ResponseEntityExceptionHandler() {
         if (DisconnectedClientHelper.isClientDisconnectedException(exception)) {
             return null
         }
-        val errorType = ErrorType.INTERNAL_SERVER_ERROR
         log.error("unexpected {}", exception.javaClass.simpleName, exception)
-        return ResponseEntity.status(errorType.status).body(ErrorResponse(errorType.code))
+        return respond(ErrorType.INTERNAL_SERVER_ERROR)
     }
 
     override fun handleExceptionInternal(
@@ -77,6 +59,7 @@ class ApiExceptionHandler : ResponseEntityExceptionHandler() {
         jsonHeaders.addAll(headers)
         // 왜: Accept를 못 맞춘 406도 본문을 쓰려면 Content-Type을 미리 정해야 함
         jsonHeaders.contentType = MediaType.APPLICATION_JSON
+        jsonHeaders.cacheControl = CacheControl.noStore().headerValue
         return super.handleExceptionInternal(
             exception,
             ErrorResponse(code = errorType.code, field = field),
@@ -92,8 +75,15 @@ class ApiExceptionHandler : ResponseEntityExceptionHandler() {
             statusCode.isSameCodeAs(HttpStatus.METHOD_NOT_ALLOWED) -> ErrorType.METHOD_NOT_ALLOWED
             statusCode.isSameCodeAs(HttpStatus.NOT_ACCEPTABLE) -> ErrorType.NOT_ACCEPTABLE
             statusCode.isSameCodeAs(HttpStatus.UNSUPPORTED_MEDIA_TYPE) -> ErrorType.UNSUPPORTED_MEDIA_TYPE
-            statusCode.is4xxClientError -> ErrorType.BAD_REQUEST
+            statusCode.is4xxClientError -> ErrorType.INVALID_EXHIBITION
             else -> ErrorType.INTERNAL_SERVER_ERROR
         }
+    }
+
+    private fun respond(errorType: ErrorType): ResponseEntity<ErrorResponse> {
+        return ResponseEntity
+            .status(errorType.status)
+            .cacheControl(CacheControl.noStore())
+            .body(ErrorResponse(errorType.code))
     }
 }

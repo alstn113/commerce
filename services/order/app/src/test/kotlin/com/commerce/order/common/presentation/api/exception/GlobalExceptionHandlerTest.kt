@@ -1,14 +1,16 @@
-package com.commerce.notification.presentation.api.exception
+package com.commerce.order.common.presentation.api.exception
 
 import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
+import com.commerce.order.product.presentation.api.dto.CreateProductRequest
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldNotContain
+import jakarta.validation.Valid
 import org.slf4j.LoggerFactory
 import org.springframework.dao.CannotAcquireLockException
 import org.springframework.http.MediaType
@@ -25,7 +27,7 @@ import org.springframework.web.bind.annotation.ResponseBody
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping
 import java.io.IOException
 
-class ApiExceptionHandlerTest :
+class GlobalExceptionHandlerTest :
     DescribeSpec({
         class Probe {
             @GetMapping("/probe/boom")
@@ -57,6 +59,12 @@ class ApiExceptionHandlerTest :
             fun echo(@RequestBody body: Map<String, Any>): Map<String, Any> {
                 return body
             }
+
+            @PostMapping("/probe/validate")
+            @ResponseBody
+            fun validate(@RequestBody @Valid request: CreateProductRequest): Map<String, String> {
+                return mapOf("name" to request.name)
+            }
         }
 
         val mockMvc: MockMvc = MockMvcBuilders
@@ -68,7 +76,7 @@ class ApiExceptionHandlerTest :
                         return beanType == Probe::class.java
                     }
                 }
-            }.setControllerAdvice(ApiExceptionHandler())
+            }.setControllerAdvice(GlobalExceptionHandler())
             .build()
 
         fun responseOf(request: RequestBuilder): Pair<Int, String> {
@@ -77,7 +85,7 @@ class ApiExceptionHandlerTest :
         }
 
         fun errorEventsWhile(block: () -> Unit): List<ILoggingEvent> {
-            val logger = LoggerFactory.getLogger(ApiExceptionHandler::class.java) as Logger
+            val logger = LoggerFactory.getLogger(GlobalExceptionHandler::class.java) as Logger
             val appender = ListAppender<ILoggingEvent>().also { listAppender ->
                 listAppender.start()
                 logger.addAppender(listAppender)
@@ -104,6 +112,12 @@ class ApiExceptionHandlerTest :
             it("깨진 JSON은 400을 주고 파서의 메시지를 싣지 않는다") {
                 val request = post("/probe/echo").contentType(MediaType.APPLICATION_JSON).content("{")
                 responseOf(request) shouldBe (400 to """{"code":"BAD_REQUEST"}""")
+            }
+            it("검증에 실패하면 400과 틀린 필드 이름만 준다") {
+                val request = post("/probe/validate")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""{"name":" ","price":1000,"stock":1}""")
+                responseOf(request) shouldBe (400 to """{"code":"BAD_REQUEST","field":"name"}""")
             }
             it("빠진 쿼리 파라미터와 타입이 틀린 쿼리 파라미터는 400이다") {
                 responseOf(get("/probe/size")) shouldBe (400 to """{"code":"BAD_REQUEST"}""")

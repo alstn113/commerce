@@ -1,22 +1,18 @@
-package com.commerce.display.common.presentation.api.exception
+package com.commerce.coupon.common.presentation.api.exception
 
 import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
-import com.commerce.display.exhibition.presentation.api.dto.CreateExhibitionRequest
-import com.commerce.display.viewing.application.exception.ExhibitionUnavailableException
+import com.commerce.coupon.issue.presentation.api.dto.CreateTemplateRequest
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
-import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
-import io.mockk.every
-import io.mockk.mockk
-import jakarta.servlet.http.HttpServletRequest
 import jakarta.validation.Valid
 import org.slf4j.LoggerFactory
+import org.springframework.dao.CannotAcquireLockException
 import org.springframework.http.MediaType
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.RequestBuilder
@@ -31,7 +27,7 @@ import org.springframework.web.bind.annotation.ResponseBody
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping
 import java.io.IOException
 
-class ApiExceptionHandlerTest :
+class GlobalExceptionHandlerTest :
     DescribeSpec({
         class Probe {
             @GetMapping("/probe/boom")
@@ -44,6 +40,12 @@ class ApiExceptionHandlerTest :
             @ResponseBody
             fun disconnect(): String {
                 throw IOException("Broken pipe")
+            }
+
+            @GetMapping("/probe/db-down")
+            @ResponseBody
+            fun databaseDown(): String {
+                throw CannotAcquireLockException("lock wait timeout")
             }
 
             @GetMapping("/probe/size")
@@ -60,8 +62,8 @@ class ApiExceptionHandlerTest :
 
             @PostMapping("/probe/validate")
             @ResponseBody
-            fun validate(@RequestBody @Valid request: CreateExhibitionRequest): Map<String, String> {
-                return mapOf("title" to request.title)
+            fun validate(@RequestBody @Valid request: CreateTemplateRequest): Map<String, String> {
+                return mapOf("name" to request.name)
             }
         }
 
@@ -74,7 +76,7 @@ class ApiExceptionHandlerTest :
                         return beanType == Probe::class.java
                     }
                 }
-            }.setControllerAdvice(ApiExceptionHandler())
+            }.setControllerAdvice(GlobalExceptionHandler())
             .build()
 
         fun responseOf(request: RequestBuilder): Pair<Int, String> {
@@ -83,7 +85,7 @@ class ApiExceptionHandlerTest :
         }
 
         fun errorEventsWhile(block: () -> Unit): List<ILoggingEvent> {
-            val logger = LoggerFactory.getLogger(ApiExceptionHandler::class.java) as Logger
+            val logger = LoggerFactory.getLogger(GlobalExceptionHandler::class.java) as Logger
             val appender = ListAppender<ILoggingEvent>().also { listAppender ->
                 listAppender.start()
                 logger.addAppender(listAppender)
@@ -109,54 +111,23 @@ class ApiExceptionHandlerTest :
             }
             it("깨진 JSON은 400을 주고 파서의 메시지를 싣지 않는다") {
                 val request = post("/probe/echo").contentType(MediaType.APPLICATION_JSON).content("{")
-                responseOf(request) shouldBe (400 to """{"code":"INVALID_EXHIBITION"}""")
+                responseOf(request) shouldBe (400 to """{"code":"BAD_REQUEST"}""")
             }
-            it("검증에 실패하면 400과 INVALID_EXHIBITION과 틀린 필드 이름만 주고 캐시하지 않는다") {
+            it("검증에 실패하면 400과 틀린 필드 이름만 준다") {
                 val request = post("/probe/validate")
                     .contentType(MediaType.APPLICATION_JSON)
-                    .content("""{"title":" ","startAt":"2026-01-01T00:00:00Z","endAt":"2026-01-02T00:00:00Z"}""")
-                val response = mockMvc.perform(request).andReturn().response
-
-                response.status shouldBe 400
-                response.contentAsString shouldBe """{"code":"INVALID_EXHIBITION","field":"title"}"""
-                response.getHeader("Cache-Control") shouldBe "no-store"
+                    .content(
+                        """{"name":"t","discountType":"RATE","discountValue":101,"minOrderAmount":0,"maxIssueCount":1,"validDays":1}""",
+                    )
+                responseOf(request) shouldBe (400 to """{"code":"BAD_REQUEST","field":"discountValueWithinLimit"}""")
             }
             it("빠진 쿼리 파라미터와 타입이 틀린 쿼리 파라미터는 400이다") {
-                responseOf(get("/probe/size")) shouldBe (400 to """{"code":"INVALID_EXHIBITION"}""")
-                responseOf(get("/probe/size?size=abc")) shouldBe (400 to """{"code":"INVALID_EXHIBITION"}""")
+                responseOf(get("/probe/size")) shouldBe (400 to """{"code":"BAD_REQUEST"}""")
+                responseOf(get("/probe/size?size=abc")) shouldBe (400 to """{"code":"BAD_REQUEST"}""")
             }
             it("받을 수 없는 Accept여도 406과 NOT_ACCEPTABLE 본문을 준다") {
                 val request = get("/probe/size?size=1").accept(MediaType.APPLICATION_XML)
                 responseOf(request) shouldBe (406 to """{"code":"NOT_ACCEPTABLE"}""")
-            }
-        }
-
-        describe("503 로그") {
-            it("작업명·공개 오류 코드·경로의 ID만 남기고 원인 예외의 스택과 메시지는 남기지 않는다") {
-                val logger = LoggerFactory.getLogger(ApiExceptionHandler::class.java) as Logger
-                val appender = ListAppender<ILoggingEvent>().also { listAppender ->
-                    listAppender.start()
-                    logger.addAppender(listAppender)
-                }
-                val request = mockk<HttpServletRequest>()
-                every { request.method } returns "GET"
-                every { request.requestURI } returns "/api/v1/display/exhibitions/7"
-                try {
-                    val response = ApiExceptionHandler().handleBaseException(
-                        ExhibitionUnavailableException("db password is secret", IllegalStateException("jdbc detail")),
-                        request,
-                    )
-
-                    response.statusCode.value() shouldBe 503
-                    val events = appender.list.filter { event -> event.level == Level.WARN }
-                    events shouldHaveSize 1
-                    events.single().throwableProxy shouldBe null
-                    events.single().formattedMessage shouldContain "EXHIBITION_UNAVAILABLE"
-                    events.single().formattedMessage shouldContain "GET /api/v1/display/exhibitions/7"
-                    events.single().formattedMessage shouldNotContain "secret"
-                } finally {
-                    logger.detachAppender(appender)
-                }
             }
         }
 
@@ -172,6 +143,9 @@ class ApiExceptionHandlerTest :
             }
             it("클라이언트가 연결을 끊은 오류는 ERROR로 남기지 않는다") {
                 errorEventsWhile { responseOf(get("/probe/disconnect")) }.shouldBeEmpty()
+            }
+            it("DB가 일시적으로 안 되면 503과 SERVICE_UNAVAILABLE을 준다") {
+                responseOf(get("/probe/db-down")) shouldBe (503 to """{"code":"SERVICE_UNAVAILABLE"}""")
             }
         }
     })
