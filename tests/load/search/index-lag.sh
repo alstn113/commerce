@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 대량 갱신 색인 지연 측정: 서명한 product-events(PRODUCT_UPDATED, version VERSION, 같은 상품에 다시 쏠 때는 더 큰 값)를 Kafka에 초당 RATE건씩 SECONDS초 동안 쏘고,
 # 끝난 뒤 인덱스 문서의 indexedAt - occurredAt(밀리초) 분포를 OpenSearch 집계로 읽는다. occurredAt은 보내는 순간의 시각입니다.
-# 사용: tests/load/index-lag.sh KAFKA_CONTAINER MYSQL_CONTAINER OPENSEARCH_URL [RATE=500] [SECONDS=30] [SECRET=local-internal-service-token] [VERSION=2]
+# 사용: tests/load/search/index-lag.sh KAFKA_CONTAINER MYSQL_CONTAINER OPENSEARCH_URL [RATE=500] [SECONDS=30] [SECRET=local-internal-service-token] [VERSION=2]
 # 전제: seed-products.sql로 시드를 넣고 catalog 전체 재색인을 끝냈으며(문서 version 1), catalog가 role all(또는 worker)로 떠 있어야 합니다.
 #       이름은 ASCII로 보냅니다(콘솔 프로듀서의 표준입력 인코딩 때문). 이 측정은 문서 이름·가격을 바꾸므로 검색 측정 뒤에 하세요.
 set -euo pipefail

@@ -3,6 +3,69 @@
 > **노트북에서 잰 값이고 운영 처리량이 아닙니다.** k6, 앱 두 개, MySQL이 CPU를 나눠 씁니다. 숫자는 "어디가 먼저 막히나"를 가리는 데만 씁니다.
 > **가짜 토스 승인 지연 300ms는 가정한 값입니다.** 토스 문서에 지연 값은 없습니다.
 
+## 파일 지도
+
+모든 명령은 저장소 루트에서 실행합니다. 공통으로 Docker, k6, JDK 25(macOS `/usr/libexec/java_home -v 25`), python3가 필요합니다. 아래 「결과를 쓰는 곳」이 「아직 없음」이면 스크립트만 있고 결과는 저장소 어디에도 없습니다.
+
+### `checkout/` 결제 흐름 (쿠폰 발급 → 장바구니 → 주문 → 쿠폰 예약 → 승인)
+
+전제: `run.sh up`이 MySQL(3307)·Kafka(9092)와 order(18080)·coupon(18081)·notification(18082)·user(18083)를 띄우고 관리자 계정을 만듭니다(끝나면 `down`). 앱은 `./gradlew -q bootJar`로 먼저 빌드합니다.
+
+| 파일 | 무엇을 재나 | 실행 예 | 결과를 쓰는 곳 |
+|---|---|---|---|
+| `run.sh` | 결제 한 바퀴를 초당 N회 30초 돌려 단계별(주문·예약·승인) p99와 정합성(재고·쿠폰·outbox)을 봅니다 | `tests/load/checkout/run.sh up` 뒤 `tests/load/checkout/run.sh k6 200 0` | 이 README 「결과」·「읽은 것」(`docs/adr/0001`·`0005`가 원천으로 인용) |
+| `flow.js` | `run.sh`·`ab.sh`·`checks/`가 부르는 k6 시나리오(직접 실행하지 않음) | `run.sh k6 ...`가 부름 | 위와 같음 |
+| `ab.sh` | 전환 전(A)·뒤(B) jar를 A1·B1·A2·B2로 번갈아 초당 200회 30초(판마다 DB를 새로 만듦). A 쪽은 옛 구조의 `load-test/flow.js`를 그대로 씁니다 | `tests/load/checkout/ab.sh` (A는 옛 커밋 worktree가 먼저 필요, 만드는 명령은 파일 안 `A 준비:` 주석) | 이 README 「결과」의 「전환 전(A)·뒤(B) 번갈아 비교」 |
+
+### `checks/` 가벼운 확인 여섯 가지 (옛 `e-checks/`, E1~E6)
+
+전제: 앱 jar를 `SRC` worktree에서 미리 빌드해 둡니다(`lib.sh` 머리 주석의 `git worktree add --detach $SRC <커밋>` 뒤 `./gradlew bootJar`, 기본 `SRC`는 `$TMPDIR/commerce-load-checks-src`). 판마다 컨테이너 `load-checks-mysql`·`load-checks-kafka`·`load-checks-redis`를 새로 띄우고 3307·9092·6379를 쓰므로 `checkout/run.sh up`과 동시에 돌리지 않습니다. 원자료는 `tests/load/out/checks/<태그>/`에 쌓입니다.
+
+| 파일 | 무엇을 재나 | 실행 예 | 결과를 쓰는 곳 |
+|---|---|---|---|
+| `flow-rounds.sh` (옛 E1·E2) | `flow.js`를 한 판 돌리며 연결 풀·스레드·CPU를 1초마다 기록해, 풀 크기 같은 설정을 바꿔 비교합니다 | `tests/load/checks/flow-rounds.sh pool10-rate400 400 0 --spring.datasource.hikari.maximum-pool-size=10` | 아직 없음(`docs/adr/0001`이 스크립트만 가리킴) |
+| `hot-product-lock.sh` (옛 E3) | 상품 하나에 몰릴 때 상품 행 잠금 보유 시간을 MySQL `performance_schema`로 잽니다 | `tests/load/checks/hot-product-lock.sh` | 아직 없음(이 README 「다음에 바꿀 것」의 「잠금 시간 실측」이 기다림) |
+| `first-come-coupon.sh`, `first-come-coupon.js`, `first-come-coupon-summary.py` (옛 E4) | 선착순 쿠폰 응모를 초당 500회 20초 보내 소비자의 발급 속도 상한을 잽니다 | `tests/load/checks/first-come-coupon.sh` | `docs/adr/0003`(결과 없음. 마지막 집계가 스키마에 없는 `issued_count`를 읽어 끝까지 못 돎) |
+| `old-claim-query.sh` (옛 E5) | outbox 집기 쿼리의 옛 모양·새 모양을 쌓인 행 1만·10만 뒤에서 `EXPLAIN ANALYZE`로 비교합니다(MySQL만 씀) | `tests/load/checks/old-claim-query.sh` | `docs/adr/0005`(결과 없음) |
+| `reconcile-unknown.sh`, `reconcile-unknown.js`, `reconcile-unknown-summary.py` (옛 E6) | 결과 불명(PAYING) 200건을 대사가 한 회차에 처리하는 시간을 잽니다 | `tests/load/checks/reconcile-unknown.sh reconcile-unknown 200` | `docs/adr/0002`(결과 없음) |
+| `lib.sh`, `summarize.py` | 공용: 컨테이너·앱 기동과 정리, 1초 표본 수집(`lib.sh`), 표본에서 부하 구간 평균·흐름당 증분 계산(`summarize.py`) | 각 스크립트가 부름(직접 실행하지 않음) | – |
+
+### `search/` 상품 검색 (OpenSearch와 DB 기준선)
+
+전제: `checkout/run.sh up`의 MySQL 컨테이너(`commerce-k6-mysql`)에 `seed-products.sql`로 50만 건을 넣고, order(18080)·OpenSearch(nori 이미지)·Kafka·catalog(8084)를 띄운 뒤 catalog 전체 재색인을 끝냅니다(띄우는 방법은 `search.js` 머리 주석). `search.js`의 order 기본 주소는 8080이라 `run.sh up`의 order를 쓰려면 `-e ORDER=http://localhost:18080`을 줍니다.
+
+| 파일 | 무엇을 재나 | 실행 예 | 결과를 쓰는 곳 |
+|---|---|---|---|
+| `seed-products.sql` | (준비물) 상품 50만 건과 SKU 시드. 건수는 `@seed_rows`로 줄입니다 | `docker exec -i commerce-k6-mysql mysql -uroot -proot order_db < tests/load/search/seed-products.sql` | – |
+| `search.js` | catalog 검색과 DB 기준선(LIKE·FULLTEXT)을 같은 낱말·도착률로 잽니다 | `k6 run -e TARGET=catalog -e CLASS=common -e RATE=100 tests/load/search/search.js` | 아직 없음(이 README에 검색 결과 절이 없음) |
+| `opensearch-direct.js` | catalog와 같은 질의를 OpenSearch에 직접 보내 서버 `took`과 왕복 시간을 잽니다 | `k6 run -e OPENSEARCH=http://localhost:9210 -e CLASS=common tests/load/search/opensearch-direct.js` | 아직 없음 |
+| `db-baseline.sql` | 검색 쿼리를 MySQL 안에서 반복 실행한 시간(네트워크·앱 제외) | `docker exec -i commerce-k6-mysql mysql -uroot -proot --default-character-set=utf8mb4 order_db < tests/load/search/db-baseline.sql` | 아직 없음 |
+| `db-parallel.sh` | 같은 DB 질의를 여러 세션에서 동시에 돌려 병렬로 늘어나는지(서로 기다리는지) 봅니다 | `tests/load/search/db-parallel.sh commerce-k6-mysql fulltext 4` | 아직 없음 |
+| `index-lag.sh` | 상품 변경 사건을 Kafka로 쏜 뒤 색인까지의 지연(`indexedAt - occurredAt`)을 잽니다 | `tests/load/search/index-lag.sh KAFKA_CONTAINER commerce-k6-mysql http://localhost:9200 500 30` | 아직 없음 |
+
+### `popular/` 인기 상품 조회
+
+전제: catalog(8084, role `all` 또는 `api`+`worker`), 랭킹 전용 Redis(6380)·Kafka·order가 떠 있고 첫 재구축으로 스냅샷이 만들어져 있어야 합니다(`popular.js` 머리 주석).
+
+| 파일 | 무엇을 재나 | 실행 예 | 결과를 쓰는 곳 |
+|---|---|---|---|
+| `popular.js` | `GET /catalog/popular`를 초당 1,000회 30초 읽어 p99(합격선 50ms)와 오류율을 잽니다 | `k6 run -e CATALOG=http://localhost:8084 tests/load/popular/popular.js` | `docs/adr/0004`(결과 없음) |
+| `popular-snapshot.sh` | (준비물) 측정용 스냅샷을 랭킹 Redis에 직접 써서 신선·만료 경계를 만듭니다 | `tests/load/popular/popular-snapshot.sh RANKING_REDIS_CONTAINER commerce-k6-mysql 0` | `docs/adr/0004` |
+
+### `display/` 전시 조회 (M1~M6)
+
+전제: 먼저 `tests/load/checkout/run.sh up`, 그리고 `jq`. `display.sh up`이 display 전용 MySQL(3308)·Redis(16381)와 display 두 대(8085·8185)를 띄웁니다(끝나면 `down`).
+
+| 파일 | 무엇을 재나 | 실행 예 | 결과를 쓰는 곳 |
+|---|---|---|---|
+| `display.sh` | M1~M6: 단계·행사 도착률, 콜드 복구, 반영 지연, 장애 주입(Redis·order·DB), 주문 흐름과 자원 공유 | `tests/load/display/display.sh up`, `seed`, `m1` 순서로 | 이 README 「전시(display) 측정 M1~M6」 |
+| `display.js` | 전시 조회를 초당 N회 읽는 k6 시나리오(`display.sh`가 부름) | `k6 run -e RATE=500 -e DUR=60s -e PATTERN=uniform tests/load/display/display.js` | 위와 같음 |
+| `display-lag.js` | M4: 편집·철회가 두 display 인스턴스에 보일 때까지의 시간 | `tests/load/display/display.sh m4`가 부름 | 위와 같음 |
+| `display-probe.py` | M5: 한 지면을 1초마다 읽어 상태 전이(카드 나이, 503 시점)를 출력합니다 | `python3 tests/load/display/display-probe.py http://localhost:8085 1 60` | 위와 같음 |
+| `display-report.py` | k6 요약 JSON을 한 줄로 줄입니다(`display.sh`가 `out/display-results.txt`에 덧붙임) | `display.sh`가 부름 | 위와 같음 |
+
+결과 원자료는 `tests/load/out/`에 쌓이고 git에 들어가지 않습니다(`.gitignore`). 이 README의 표는 그중 남길 값만 옮긴 것입니다.
+
 ## 환경 (2026-11-26)
 
 | 항목 | 값 |
@@ -16,15 +79,15 @@
 ## 실행
 
 ```bash
-tests/load/run.sh up                    # MySQL·Kafka + 앱 네 개(local 프로필: dev 엔드포인트, 서명 키 생성, 내부 토큰), 관리자 계정을 DB에서 만듦
-tests/load/run.sh smoke                 # 정상 결제 1회만. k6 명령도 측정 전에 이것부터 돌리고 실패하면 멈춤
-tests/load/run.sh k6 200 0              # 초당 200회 흐름, 상품 20개에 분산
-tests/load/run.sh k6 400 1              # 초당 400회, 상품 하나에 집중(선착순 핫로우)
-RELAY_WORKERS=4 tests/load/run.sh restart
-tests/load/run.sh down
+tests/load/checkout/run.sh up       # MySQL·Kafka + 앱 네 개(local 프로필: dev 엔드포인트, 서명 키 생성, 내부 토큰), 관리자 계정을 DB에서 만듦
+tests/load/checkout/run.sh smoke    # 정상 결제 1회만. k6 명령도 측정 전에 이것부터 돌리고 실패하면 멈춤
+tests/load/checkout/run.sh k6 200 0 # 초당 200회 흐름, 상품 20개에 분산
+tests/load/checkout/run.sh k6 400 1 # 초당 400회, 상품 하나에 집중(선착순 핫로우)
+RELAY_WORKERS=4 tests/load/checkout/run.sh restart
+tests/load/checkout/run.sh down
 ```
 
-이전 Flyway 이력이 있으면 폐기 가능한 부하 실험 전용 DB에 한해 `tests/load/run.sh down` 후 `tests/load/run.sh up`으로 초기화합니다.
+이전 Flyway 이력이 있으면 폐기 가능한 부하 실험 전용 DB에 한해 `tests/load/checkout/run.sh down` 후 `tests/load/checkout/run.sh up`으로 초기화합니다.
 
 한 회 = (VU마다 처음 한 번 가입·로그인) 쿠폰 발급 → 장바구니 → 주문 → `prepare`(쿠폰 예약) → 결제창 인증(가짜) → `confirm`(승인). 회마다 HTTP를 6번 호출합니다.
 setup()에서 관리자로 로그인해 상품·템플릿을 만듭니다. VU마다 가입·로그인한 사용자 토큰을 재사용합니다(템플릿 수 `TEMPLATES`만큼 돌면 새 사용자). 앱은 JDK 25로 실행하고 루프백(127.0.0.1)에만 바인딩합니다.
@@ -83,7 +146,7 @@ setup()에서 관리자로 로그인해 상품·템플릿을 만듭니다. VU마
 | 300 | v5 전환 전 | 기록 안 함 | 287 | 247ms | 622ms | 5,072 / 3,215 | 5.4s | ✅ |
 | 300 | v7 전환 뒤 | 7.7 | 265 | 643ms | 1.07s | 9,293 / 4,965 | 5.6s | ✅ |
 
-**전환 전(A)·뒤(B) 번갈아 비교** (`tests/load/ab.sh`, 초당 200회 30초, 판마다 DB 새로 만듦, 같은 시간대)
+**전환 전(A)·뒤(B) 번갈아 비교** (`tests/load/checkout/ab.sh`, 초당 200회 30초, 판마다 DB 새로 만듦, 같은 시간대)
 
 | 판 | 코드 | 시작 부하 | 실제 회/초 | 주문 p99 | 승인 p99 | 끝난 뒤 확정 대기 | 정합성 |
 |---|---|---|---|---|---|---|---|
@@ -198,16 +261,16 @@ setup()에서 관리자로 로그인해 상품·템플릿을 만듭니다. VU마
 | 지면 | 1~20번 30장(구좌 3 × 10), 21~40번 200장(구좌 4 × 50). `display.js`는 `constant-arrival-rate`, `discardResponseBodies` |
 
 ```bash
-tests/load/run.sh up                    # order·user·coupon·notification, MySQL·Kafka
-tests/load/display.sh up                # display 전용 MySQL·Redis, display 두 대
-tests/load/display.sh seed              # 상품 200개와 지면 40개
-tests/load/display.sh m1                # 단계 50/100/200/500/s × {20 균등, 1개} 각 60초
-tests/load/display.sh m2                # 행사 1,000/2,000/5,000/s × {1개 90%, 20 균등} × {30장, 200장} 각 30초
-tests/load/display.sh m3 empty|filled   # 두 대 재시작 뒤 콜드 복구(5,000/s, Redis 비움·채움) + 한 대 롤링(2,000/s)
-tests/load/display.sh m4                # 편집·철회 반영 지연 각 100회(display-lag.js)
-tests/load/display.sh m5 redis|order|db # Redis 정지 60초 / order SIGSTOP 150초 / display_db 정지 30초
-tests/load/display.sh m6                # 주문 흐름 30/s 기준값 3회 + display 5,000/s 추가
-tests/load/display.sh down
+tests/load/checkout/run.sh up                   # order·user·coupon·notification, MySQL·Kafka
+tests/load/display/display.sh up                # display 전용 MySQL·Redis, display 두 대
+tests/load/display/display.sh seed              # 상품 200개와 지면 40개
+tests/load/display/display.sh m1                # 단계 50/100/200/500/s × {20 균등, 1개} 각 60초
+tests/load/display/display.sh m2                # 행사 1,000/2,000/5,000/s × {1개 90%, 20 균등} × {30장, 200장} 각 30초
+tests/load/display/display.sh m3 empty|filled   # 두 대 재시작 뒤 콜드 복구(5,000/s, Redis 비움·채움) + 한 대 롤링(2,000/s)
+tests/load/display/display.sh m4                # 편집·철회 반영 지연 각 100회(display-lag.js)
+tests/load/display/display.sh m5 redis|order|db # Redis 정지 60초 / order SIGSTOP 150초 / display_db 정지 30초
+tests/load/display/display.sh m6                # 주문 흐름 30/s 기준값 3회 + display 5,000/s 추가
+tests/load/display/display.sh down
 ```
 
 결과 줄은 `tests/load/out/display-results.txt`(git 제외)에 남고, 아래는 같은 값을 옮긴 것입니다. order 조회는 두 인스턴스의 `display_order_lookups_total` 증가분 ÷ 시간입니다.
@@ -229,7 +292,7 @@ tests/load/display.sh down
 
 ## display 전용 Redis·`display_db` 기동과 연결
 
-display는 order의 MySQL·Redis와 따로 MySQL `display_db`와 전시 전용 Redis(`allkeys-lru`, 카드 캐시라 잃어도 무해)를 씁니다. `infra/monitoring/docker-compose.yml`은 관측 도구용이라 이 둘을 띄우지 않고, 지금까지는 `tests/load/display.sh up`과 시험(Testcontainers)에만 들어 있었습니다. 스크립트 없이 한 대를 직접 띄울 때의 명령입니다(스키마는 기동 때 Flyway가 `classpath:db/display`로 만듭니다).
+display는 order의 MySQL·Redis와 따로 MySQL `display_db`와 전시 전용 Redis(`allkeys-lru`, 카드 캐시라 잃어도 무해)를 씁니다. `infra/monitoring/docker-compose.yml`은 관측 도구용이라 이 둘을 띄우지 않고, 지금까지는 `tests/load/display/display.sh up`과 시험(Testcontainers)에만 들어 있었습니다. 스크립트 없이 한 대를 직접 띄울 때의 명령입니다(스키마는 기동 때 Flyway가 `classpath:db/display`로 만듭니다).
 
 ```bash
 docker run -d --name display-mysql -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=display_db \

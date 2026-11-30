@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""e4.sh 출력 폴더를 읽어 응모 구간·소비(발급) 속도·소비자 지연·건당 시간을 냅니다."""
+"""first-come-coupon.sh 출력 폴더를 읽어 응모 구간·소비(발급) 속도·소비자 지연·건당 시간을 냅니다."""
 import json, re, sys, os
 d = sys.argv[1]
 k = json.load(open(f'{d}/k6.json'))['metrics']

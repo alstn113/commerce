@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# E4: 선착순 쿠폰 소비 상한. 응모 초당 500 요청 20초(대기열 끔) → 응모는 Redis 판정 + 응모 기록 + Kafka 발행, 발급은 소비자(한 템플릿 = 한 파티션 = 소비자 한 개)가 건당 SQL 6회·커밋.
+# 선착순 쿠폰 소비 상한(옛 E4). 응모 초당 500 요청 20초(대기열 끔) → 응모는 Redis 판정 + 응모 기록 + Kafka 발행, 발급은 소비자(한 템플릿 = 한 파티션 = 소비자 한 개)가 건당 SQL 6회·커밋.
 # 사용자 USERS명을 미리 가입·로그인해 토큰 파일을 만들고(xargs 병렬), k6가 사용자마다 한 번씩 응모. 응모 끝난 뒤에도 소비자가 비울 때까지 1초마다 상태를 기록.
 source "$(dirname "$0")/lib.sh"
-TAG=${1:-e4-entries-rate500}; RATE=${2:-500}; DUR=${3:-20s}; USERS=${4:-10000}
+TAG=${1:-first-come-coupon-rate500}; RATE=${2:-500}; DUR=${3:-20s}; USERS=${4:-10000}
 D=$OUT/$TAG; mkdir -p $D
 trap all_down EXIT
 infra_up
@@ -47,7 +47,7 @@ uptime > $D/load-start.txt
   done >> $D/monitor.txt ) &
 echo $! > $RUN/sampler.pid
 date +%s > $D/main-start
-k6 run -q -e TOKENS=$D/tokens.txt -e TEMPLATE=$TEMPLATE -e RATE=$RATE -e DUR=$DUR --summary-export $D/k6.json $HERE/e4.js > $D/k6.txt 2>&1
+k6 run -q -e TOKENS=$D/tokens.txt -e TEMPLATE=$TEMPLATE -e RATE=$RATE -e DUR=$DUR --summary-export $D/k6.json $HERE/first-come-coupon.js > $D/k6.txt 2>&1
 date +%s > $D/main-end
 # 소비자가 비울 때까지(최대 180초) 기다림
 for i in $(seq 1 180); do
@@ -59,5 +59,5 @@ kill $(cat $RUN/sampler.pid) 2>/dev/null
 q -e "SELECT status, COUNT(*), MIN(accepted_at), MAX(accepted_at), MIN(decided_at), MAX(decided_at) FROM coupon_db.first_come_entries WHERE template_id = $TEMPLATE GROUP BY status" > $D/entries-status.txt
 q -e "SELECT FLOOR(UNIX_TIMESTAMP(decided_at)) s, COUNT(*) FROM coupon_db.first_come_entries WHERE template_id = $TEMPLATE AND status = 'ISSUED' GROUP BY s ORDER BY s" > $D/issued-per-second.txt
 q -e "SELECT issued_count, max_issue_count FROM coupon_db.coupon_templates WHERE id = $TEMPLATE" > $D/template-count.txt
-python3 $HERE/e4-summary.py $D > $D/summary.txt
+python3 $HERE/first-come-coupon-summary.py $D > $D/summary.txt
 cat $D/summary.txt $D/k6.txt | head -60

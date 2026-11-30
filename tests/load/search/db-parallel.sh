@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # DB 검색 질의 하나를 PARALLEL개 세션에서 동시에 REPEATS번씩 돌려 질의당 평균 시간(ms)을 본다. 병렬 수를 늘려도 시간이 그대로면 병렬로 확장되고,
 # 병렬 수에 비례해 늘면 서로를 기다리는(직렬화되는) 질의입니다.
-# 사용: tests/load/db-parallel.sh MYSQL_CONTAINER KIND PARALLEL [REPEATS=10]
+# 사용: tests/load/search/db-parallel.sh MYSQL_CONTAINER KIND PARALLEL [REPEATS=10]
 #   KIND: fulltext(가장 흔한 낱말 노트북, FULLTEXT) | like_absent(없는 낱말 LIKE, 판매 중 전체 스캔)
 # 전제: seed-products.sql로 50만 건 시드가 들어 있어야 합니다. 시작 부하(uptime)를 함께 적어 두세요.
 set -euo pipefail

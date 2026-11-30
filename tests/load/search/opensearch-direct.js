@@ -1,6 +1,6 @@
 // OpenSearch 직접 질의 측정: catalog 검색 어댑터가 보내는 것과 같은 질의(multi_match name^3·name.keyword^5, AND, 정렬 _score·productId,
 // 인덱스 별칭 products-visible, size 20, 요청 캐시 끔)를 보내 서버 측 took과 클라이언트 측 왕복 시간을 함께 잰다.
-// 실행: k6 run -e OPENSEARCH=http://localhost:9210 -e CLASS=common [-e ITER=250 | -e RATE=100 -e DUR=30s] tests/load/opensearch-direct.js
+// 실행: k6 run -e OPENSEARCH=http://localhost:9210 -e CLASS=common [-e ITER=250 | -e RATE=100 -e DUR=30s] tests/load/search/opensearch-direct.js
 //   CLASS: common | mid | rare | absent | all(전부 섞음)   ITER: 한 VU가 순서대로 보내는 횟수(기본 250, RATE가 없을 때)
 // RATE를 주면 초당 RATE번 도착률로 DUR 동안 보낸다. 노트북 값이라 자릿수만 봅니다.
 import http from 'k6/http';

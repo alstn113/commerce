@@ -24,7 +24,7 @@ docker compose down         # 데이터는 이름 있는 볼륨에 남습니다.
 
 서비스를 띄우는 셸에서는 `MANAGEMENT_SERVER_PORT`·`MANAGEMENT_SERVER_ADDRESS` 환경변수를 지우고(`unset`) 인수로만 줍니다. 다른 값이 남아 있으면 엉뚱한 포트가 열릴 수 있습니다(알려진 한계 참고).
 
-`tests/load/run.sh up`은 서비스 네 개를 위 관리 포트(9080~9083)로 띄웁니다. catalog·gateway를 띄우지 않아 발생하는 알림은 알려진 한계에 적었습니다.
+`tests/load/checkout/run.sh up`은 서비스 네 개를 위 관리 포트(9080~9083)로 띄웁니다. catalog·gateway를 띄우지 않아 발생하는 알림은 알려진 한계에 적었습니다.
 
 Docker Desktop 컨테이너에서 `host.docker.internal`로 호스트의 루프백 포트에 접속할 수 있음을 확인했습니다. 안 닿는 환경이면 **주소를 풀지 말고** Prometheus·Grafana를 호스트 프로세스로 실행하고 `prometheus.yml`의 `host.docker.internal`을 `127.0.0.1`로 바꿉니다. gateway에는 보안 계층이 없어 루프백 바인딩이 유일한 보호입니다.
 
@@ -72,7 +72,7 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:9080/actuator/env   # 
 
 ## display 지표
 
-SLO·알림은 아직 없고(새 SLO는 운영 목표가 생길 때 `display-request`로 추가) 합격선은 `tests/load/display.js`의 임계값과 `tests/load/README.md`에서 봅니다. 기본 대상은 한 대(`9085`)뿐입니다. 두 번째 display를 띄우면 `prometheus/prometheus.yml`의 display 대상 아래에 `- targets: ["host.docker.internal:9185"]`와 `labels: {application: display, role: all, instance_name: display-2}`를 추가합니다(안 그러면 두 번째 인스턴스는 긁히지 않고, 반대로 대상만 넣고 띄우지 않으면 `TargetDown`이 울립니다).
+SLO·알림은 아직 없고(새 SLO는 운영 목표가 생길 때 `display-request`로 추가) 합격선은 `tests/load/display/display.js`의 임계값과 `tests/load/README.md`에서 봅니다. 기본 대상은 한 대(`9085`)뿐입니다. 두 번째 display를 띄우면 `prometheus/prometheus.yml`의 display 대상 아래에 `- targets: ["host.docker.internal:9185"]`와 `labels: {application: display, role: all, instance_name: display-2}`를 추가합니다(안 그러면 두 번째 인스턴스는 긁히지 않고, 반대로 대상만 넣고 띄우지 않으면 `TargetDown`이 울립니다).
 
 | 지표 | 라벨 | 볼 때 |
 |---|---|---|
@@ -100,7 +100,7 @@ docker run --rm --entrypoint promtool -v "$PWD":/w -w /w prom/prometheus:v3.16.0
 
 ## 부하 대조 (2026-11-28, 노트북 한 번씩, 방향·단위 확인용)
 
-`tests/load/run.sh up` 뒤 compose의 Prometheus가 서비스 네 개를 긁은 상태에서 k6 30초를 두 판 돌렸습니다. 값은 5분 창의 `slo:good_events:5m ÷ slo:valid_events:5m`(S1)이고 정확한 일치는 주장하지 않습니다(k6 요약은 단계별 p99이고 S1은 여섯 경로의 합산).
+`tests/load/checkout/run.sh up` 뒤 compose의 Prometheus가 서비스 네 개를 긁은 상태에서 k6 30초를 두 판 돌렸습니다. 값은 5분 창의 `slo:good_events:5m ÷ slo:valid_events:5m`(S1)이고 정확한 일치는 주장하지 않습니다(k6 요약은 단계별 p99이고 S1은 여섯 경로의 합산).
 
 | 판 | 시작 부하(1분) | 실제 회/초 | k6 단계 p99(주문·예약·승인) | 5xx·202 | S1 5분 달성 | `coupon-command` 나이 |
 |---|---|---|---|---|---|---|
@@ -148,6 +148,6 @@ process_start_time_seconds
 - `ErrorLogs`는 거칠어서 이름만으로 조치할 수 없습니다. 라이브러리 ERROR와 매핑 누락 500도 같이 세므로 서비스 로그의 ERROR 원문을 읽고 판단합니다. 한 주에 조치 없이 닫은 ticket이 3번 넘으면 알림을 빼고 패널로만 둡니다.
 - 대사 불일치 로그에는 이제 불일치 종류와 시도 ID만 남깁니다. 다만 `reconciliation_items`의 스냅샷 열에는 PG 결제 객체 문자열이 그대로 저장돼 있어 결제 키를 DB 접근 권한으로만 보호합니다.
 - 관리 포트 환경변수: `MANAGEMENT_SERVER_PORT`가 있는 셸에서 gateway에 다른 양수 포트를 인수로 줬을 때 환경변수 포트가 열린 일이 있었지만, Boot의 일반 우선순위(실행 인수가 환경변수보다 위)와 달라 원인을 확정하지 못했습니다. e2e는 양수 관리 포트 시험에서만 이 변수를 지웁니다. 서비스를 띄우는 셸에서 변수를 지우는 것이 대처입니다.
-- 서비스 4개만 띄우는 부하 시험(`tests/load/run.sh up`)에서도 Prometheus는 여섯 대상을 긁으므로 catalog·gateway의 `TargetDown`(3분 뒤)과 catalog 미기동으로 나빠지는 `ranking-fresh`가 울립니다. 이 시험 중에는 두 알림을 소음으로 보거나, 띄운 네 대상만 넣은 `prometheus.yml`로 Prometheus를 따로 띄웁니다.
+- 서비스 4개만 띄우는 부하 시험(`tests/load/checkout/run.sh up`)에서도 Prometheus는 여섯 대상을 긁으므로 catalog·gateway의 `TargetDown`(3분 뒤)과 catalog 미기동으로 나빠지는 `ranking-fresh`가 울립니다. 이 시험 중에는 두 알림을 소음으로 보거나, 띄운 네 대상만 넣은 `prometheus.yml`로 Prometheus를 따로 띄웁니다.
 - 요청형 SLO의 분자·분모는 `uri`와 `status`만 보고 HTTP 메서드를 나누지 않습니다. Spring MVC는 GET 매핑으로 HEAD도 처리하므로 설계에 없는 HEAD·OPTIONS 요청이 많아지면 좋은 사건·유효 사건 수가 설계보다 늘 수 있습니다. 그런 트래픽이 보이면 여섯 창의 selector에 `method`를 더합니다.
 - 관리 포트 시험은 익명 요청의 401·403·404를 모두 「열리지 않음」으로 받아들이고(인증 거절과 엔드포인트 부재를 구분하지 않음), 노출 목록을 와일드카드로 넓히는 시험은 user만 부팅해 확인합니다. 나머지 서비스·gateway는 같은 yml 설정을 쓰고 gateway의 비정상 주소 설정은 e2e가 기동 실패로 확인합니다.

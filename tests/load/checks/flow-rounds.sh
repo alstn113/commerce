@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# E1·E2: flow.js를 초당 RATE로 30초 한 판. 판마다 새 인프라·앱. 사용: e12.sh 태그 RATE HOT [order 추가 실행 인수...]
-# 예) e12.sh e1-rate200 200 0 / e12.sh e2-pool10-rate400 400 0 --spring.datasource.hikari.maximum-pool-size=10
+# 결제 흐름 한 판 시험(옛 E1·E2): checkout/flow.js를 초당 RATE로 30초 한 판. 판마다 새 인프라·앱. 사용: flow-rounds.sh 태그 RATE HOT [order 추가 실행 인수...]
+# 예) flow-rounds.sh rate200 200 0 / flow-rounds.sh pool10-rate400 400 0 --spring.datasource.hikari.maximum-pool-size=10
 source "$(dirname "$0")/lib.sh"
 TAG=$1; RATE=$2; HOT=$3; shift 3
 D=$OUT/$TAG; mkdir -p $D; : > $D/samples.txt

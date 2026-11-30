@@ -1,5 +1,5 @@
 // 반영 지연(M4): 운영자 편집·철회가 커밋된 뒤 두 display 인스턴스가 새 값을 낼 때까지의 시간을 잽니다(직접 폴링, 20ms 간격).
-// 실행: k6 run -e USER=http://localhost:18083 -e ADMIN_EMAIL=admin@load.test -e ADMIN_PASSWORD=load-test-1234 -e ADMIN=http://localhost:8085 -e ID=1 [-e ROUNDS=100] tests/load/display-lag.js
+// 실행: k6 run -e USER=http://localhost:18083 -e ADMIN_EMAIL=admin@load.test -e ADMIN_PASSWORD=load-test-1234 -e ADMIN=http://localhost:8085 -e ID=1 [-e ROUNDS=100] tests/load/display/display-lag.js
 // edit_visible_ms: PUT 응답 뒤 두 인스턴스가 모두 새 version을 200으로 낼 때까지, withdraw_visible_ms: withdraw 응답 뒤 두 인스턴스가 모두 404가 될 때까지
 // post_withdraw_200: 두 인스턴스가 404를 낸 뒤 다시 200을 낸 횟수(0이어야 합니다). 한 VU가 순서대로 돌립니다.
 import http from 'k6/http';

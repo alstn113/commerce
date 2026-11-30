@@ -1,11 +1,11 @@
 // 검색 측정: catalog 검색(GET /catalog/search)과 DB 기준선(order 내부 GET /internal/products/search)을 같은 낱말·도착률로 잰다.
-// 전제: tests/load/seed-products.sql로 시드를 넣었고, order·OpenSearch(nori 이미지)·Kafka가 떠 있어야 합니다.
+// 전제: tests/load/search/seed-products.sql로 시드를 넣었고, order·OpenSearch(nori 이미지)·Kafka가 떠 있어야 합니다.
 //   catalog는 java -jar services/catalog/app/build/libs/catalog-service.jar --spring.profiles.active=local --catalog.order.base-url=http://localhost:18080
 //   --catalog.indexing.scheduled-reindex-enabled=true --catalog.indexing.scheduled-reindex-initial-delay=5s 로 띄우면 5초 뒤 전체 재색인을 한 번 돌립니다
 //   (끝나면 --catalog.indexing.scheduled-reindex-enabled 없이 다시 띄우세요. 색인 건수는 `curl -s localhost:9200/_cat/count/products`로 확인).
 // 실행 예:
-//   k6 run -e TARGET=catalog -e CLASS=common -e RATE=100 tests/load/search.js
-//   k6 run -e TARGET=db_like -e CLASS=absent -e RATE=20 -e TOKEN=local-internal-service-token tests/load/search.js
+//   k6 run -e TARGET=catalog -e CLASS=common -e RATE=100 tests/load/search/search.js
+//   k6 run -e TARGET=db_like -e CLASS=absent -e RATE=20 -e TOKEN=local-internal-service-token tests/load/search/search.js
 //   TARGET: catalog | db_like | db_fulltext   CLASS: common(노트북) | mid(우산) | rare(칼림바) | absent(없는 낱말)
 //   RATE(초당 요청, 기본 50) DUR(기본 60s) CATALOG(기본 http://localhost:8084) ORDER(기본 http://localhost:8080) TOKEN(order 내부 토큰)
 // 같은 설정끼리도 두 배 흔들리므로 같은 시간대에 번갈아 3번 재고 시작 부하를 기록합니다. 노트북 값은 자릿수만 봅니다(측정은 S4).

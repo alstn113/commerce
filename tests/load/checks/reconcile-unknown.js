@@ -1,5 +1,5 @@
-// E6 시드: 사용자 N명을 가입·로그인해 주문 → 결제 준비(prepare) → 가짜 PG 인증(authenticate)까지 해 두고, 본 시나리오에서 N건 승인(confirm)을 한꺼번에 보낸다.
-// 가짜 PG 지연을 길게(3초) 준 앱에 보내면 승인 시작(PAYING)이 커밋된 채 PG 응답을 기다리는 상태가 N건 생긴다(e6.sh가 이때 앱을 강제 종료).
+// 결과 불명 대사 시험(옛 E6)의 시드: 사용자 N명을 가입·로그인해 주문 → 결제 준비(prepare) → 가짜 PG 인증(authenticate)까지 해 두고, 본 시나리오에서 N건 승인(confirm)을 한꺼번에 보낸다.
+// 가짜 PG 지연을 길게(3초) 준 앱에 보내면 승인 시작(PAYING)이 커밋된 채 PG 응답을 기다리는 상태가 N건 생긴다(reconcile-unknown.sh가 이때 앱을 강제 종료).
 import http from 'k6/http';
 import { sleep } from 'k6';
 

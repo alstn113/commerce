@@ -48,7 +48,7 @@ function login(email) {
 
 export function setup() {
   const admin = login(__ENV.ADMIN_EMAIL || 'admin@load.test');
-  if (!admin) abort('관리자 로그인 실패: run.sh up이 관리자 계정을 만들었는지 확인하세요');
+  if (!admin) abort('관리자 로그인 실패: checkout/run.sh up이 관리자 계정을 만들었는지 확인하세요');
   const A = auth(admin);
   const skus = [], templates = [];
   for (let i = 0; i < 20; i++) {

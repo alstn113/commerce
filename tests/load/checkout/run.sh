@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# 사용: tests/load/run.sh up            # MySQL·Kafka + 앱 네 개(local 프로필) 기동, 관리자 계정 준비
-#       tests/load/run.sh smoke         # 정상 결제 1회. 실패하면 측정하지 않음
-#       tests/load/run.sh k6 RATE [HOT]  # 결제 1회 확인 → 30초 측정 + 정합성 조회
-#       tests/load/run.sh down
+# 사용: tests/load/checkout/run.sh up            # MySQL·Kafka + 앱 네 개(local 프로필) 기동, 관리자 계정 준비
+#       tests/load/checkout/run.sh smoke         # 정상 결제 1회. 실패하면 측정하지 않음
+#       tests/load/checkout/run.sh k6 RATE [HOT]  # 결제 1회 확인 → 30초 측정 + 정합성 조회
+#       tests/load/checkout/run.sh down
 set -euo pipefail
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../../.."
 OUT=tests/load/out; mkdir -p $OUT
 JDK=${JDK:-$(/usr/libexec/java_home -v 25)} # 빌드 대상이 JDK 25
 URL="jdbc:mysql://localhost:3307/%s?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true"
@@ -20,7 +20,7 @@ ADMIN_EMAIL=admin@load.test; PASSWORD=load-test-1234
 K6ENV="-e ORDER=http://localhost:$OP -e COUPON=http://localhost:$CP -e USER=http://localhost:$UP -e ADMIN_EMAIL=$ADMIN_EMAIL"
 
 smoke() {
-  k6 run -q $K6ENV -e SMOKE=1 -e SALT=$RANDOM -e TEMPLATES=1 tests/load/flow.js > $OUT/smoke.txt 2>&1 \
+  k6 run -q $K6ENV -e SMOKE=1 -e SALT=$RANDOM -e TEMPLATES=1 tests/load/checkout/flow.js > $OUT/smoke.txt 2>&1 \
     || { echo "결제 1회 확인 실패: $OUT/smoke.txt"; exit 1; }
   echo smoke ok
 }
@@ -62,7 +62,7 @@ k6)
   RATE=$2; HOT=${3:-0}; TAG="rate${RATE}-hot${HOT}"
   smoke
   uptime > $OUT/$TAG-load.txt # 측정 시작 시점의 기계 부하(다른 작업과 CPU를 나눠 썼는지 확인용)
-  k6 run -q $K6ENV -e RATE=$RATE -e HOT=$HOT -e SALT=$RANDOM --summary-export $OUT/$TAG.json tests/load/flow.js > $OUT/$TAG.txt 2>&1 || true
+  k6 run -q $K6ENV -e RATE=$RATE -e HOT=$HOT -e SALT=$RANDOM --summary-export $OUT/$TAG.json tests/load/checkout/flow.js > $OUT/$TAG.txt 2>&1 || true
   sleep 5 # 릴레이가 outbox를 비울 시간
   curl -s localhost:$OP/dev/consistency > $OUT/$TAG-consistency.json
   docker exec commerce-k6-mysql mysql -uroot -proot -N coupon_db -e "

@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 # 전시(display) 측정 M1~M6(121의 10절). 노트북 한 대 값이라 자릿수와 방향만 봅니다.
-# 전제: tests/load/run.sh up 으로 order(18080)·user(18083)·coupon·notification과 MySQL(3307)·Kafka가 떠 있어야 합니다.
-# 사용: tests/load/display.sh up                 display 전용 MySQL(3308)·Redis(16381)와 display 두 대(8085·8185, 관리 9085·9185)
-#       tests/load/display.sh seed               상품 200개와 지면 40개(1~20번 30장, 21~40번 200장)
-#       tests/load/display.sh m1 | m2             단계(≤500/s)·행사(≤5,000/s)
-#       tests/load/display.sh m3 [empty|filled]   두 대 재시작 뒤 콜드 복구(Redis 비움·채움), 그리고 한 대 롤링
-#       tests/load/display.sh m4                  편집·철회 반영 지연 각 100회(두 인스턴스 직접 폴링)
-#       tests/load/display.sh m5 redis|order|db   장애 주입
-#       tests/load/display.sh m6                  주문 흐름 기준값 3회 + display 5,000/s 추가(catalog 검색·인기는 제외)
-#       tests/load/display.sh down
+# 전제: tests/load/checkout/run.sh up 으로 order(18080)·user(18083)·coupon·notification과 MySQL(3307)·Kafka가 떠 있어야 합니다.
+# 사용: tests/load/display/display.sh up                 display 전용 MySQL(3308)·Redis(16381)와 display 두 대(8085·8185, 관리 9085·9185)
+#       tests/load/display/display.sh seed               상품 200개와 지면 40개(1~20번 30장, 21~40번 200장)
+#       tests/load/display/display.sh m1 | m2             단계(≤500/s)·행사(≤5,000/s)
+#       tests/load/display/display.sh m3 [empty|filled]   두 대 재시작 뒤 콜드 복구(Redis 비움·채움), 그리고 한 대 롤링
+#       tests/load/display/display.sh m4                  편집·철회 반영 지연 각 100회(두 인스턴스 직접 폴링)
+#       tests/load/display/display.sh m5 redis|order|db   장애 주입
+#       tests/load/display/display.sh m6                  주문 흐름 기준값 3회 + display 5,000/s 추가(catalog 검색·인기는 제외)
+#       tests/load/display/display.sh down
 set -euo pipefail
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../../.."
 OUT=tests/load/out; mkdir -p $OUT
 JDK=${JDK:-$(/usr/libexec/java_home -v 25)}
 OP=18080; UP=18083
@@ -58,12 +58,12 @@ run_k6() {
   l0=$(lookups_total); c0=$(( $(cpu_seconds $(cat $OUT/display0.pid) | cut -d. -f1) + $(cpu_seconds $(cat $OUT/display1.pid) | cut -d. -f1) ))
   started=$(date +%s)
   /usr/bin/time -p -o $OUT/$label.time k6 run -q -e DISPLAYS=$DISPLAYS -e RATE=$rate -e DUR=${seconds}s -e PATTERN=$pattern "$@" \
-    --summary-export $OUT/$label.json tests/load/display.js > $OUT/$label.txt 2>&1 || true
+    --summary-export $OUT/$label.json tests/load/display/display.js > $OUT/$label.txt 2>&1 || true
   ended=$(date +%s); elapsed=$((ended - started))
   l1=$(lookups_total); c1=$(( $(cpu_seconds $(cat $OUT/display0.pid) | cut -d. -f1) + $(cpu_seconds $(cat $OUT/display1.pid) | cut -d. -f1) ))
   local k6cpu; k6cpu=$(awk '/user|sys/ {s += $2} /real/ {r = $2} END {if (r > 0) printf "%.0f", s / r * 100}' $OUT/$label.time)
   local text="cpu(display 합/k6)=$(( (c1 - c0) * 100 / (elapsed > 0 ? elapsed : 1) ))%/${k6cpu}% 시작 부하=$(cat $OUT/$label.load)"
-  python3 tests/load/display-report.py "$label" $OUT/$label.json $rate $seconds $l0 $l1 "$text" | tee -a $OUT/display-results.txt
+  python3 tests/load/display/display-report.py "$label" $OUT/$label.json $rate $seconds $l0 $l1 "$text" | tee -a $OUT/display-results.txt
 }
 
 case "$1" in
@@ -78,7 +78,7 @@ up)
   for i in 0 1; do wait_display $i; done
   echo up ;;
 seed)
-  # 상품 200개(order 관리자 API)와 지면 40개(SQL). 관리자는 run.sh up이 만든 계정입니다.
+  # 상품 200개(order 관리자 API)와 지면 40개(SQL). 관리자는 checkout/run.sh up이 만든 계정입니다.
   TOKEN=$(curl -s -X POST localhost:$UP/auth/tokens -H 'Content-Type: application/json' \
     -d "{\"email\":\"$ADMIN_EMAIL\",\"password\":\"$PASSWORD\"}" | jq -r .accessToken)
   EXISTING=$(docker exec $MYSQL mysql -uroot -proot -N -B --default-character-set=utf8mb4 order_db -e "SELECT COUNT(*) FROM products WHERE name LIKE '전시용 상품 %'" 2>/dev/null)
@@ -157,7 +157,7 @@ import json;m=json.load(open('$OUT/m3-$MODE-rolling.json'))['metrics']
 print(' '.join(str(int(m.get(f'fail_s{s}',{}).get('count',0))) for s in range(15)))")" | tee -a $OUT/display-results.txt ;;
 m4)
   k6 run -q -e DISPLAYS=$DISPLAYS -e USER=http://localhost:$UP -e ADMIN_EMAIL=$ADMIN_EMAIL -e ADMIN_PASSWORD=$PASSWORD -e ADMIN=http://localhost:${DP[0]} \
-    -e ID=1 -e ROUNDS=${M4_ROUNDS:-100} --summary-export $OUT/m4.json tests/load/display-lag.js > $OUT/m4.txt 2>&1 || true
+    -e ID=1 -e ROUNDS=${M4_ROUNDS:-100} --summary-export $OUT/m4.json tests/load/display/display-lag.js > $OUT/m4.txt 2>&1 || true
   python3 - <<PY | tee -a $OUT/display-results.txt
 import json
 m = json.load(open('$OUT/m4.json'))['metrics']
@@ -174,7 +174,7 @@ m5)
     INJECT=$!
     run_k6 m5-redis 1000 100 uniform -e P99=150 -e ERR=0.005 ; wait $INJECT ;;
   order)
-    python3 tests/load/display-probe.py http://localhost:${DP[0]} 1 190 > $OUT/m5-order-probe.txt &
+    python3 tests/load/display/display-probe.py http://localhost:${DP[0]} 1 190 > $OUT/m5-order-probe.txt &
     PROBE=$!
     ( sleep 10; kill -STOP $(cat $OUT/order.pid); sleep 150; kill -CONT $(cat $OUT/order.pid) ) &
     INJECT=$!
@@ -182,9 +182,9 @@ m5)
     echo "== m5-order probe(첫 줄부터 상태가 바뀔 때만)"; cat $OUT/m5-order-probe.txt | tee -a $OUT/display-results.txt ;;
   db)
     mysql_display display_db -e "UPDATE display_pages SET status='SUSPENDED', content_version = content_version + 1 WHERE id = 2"
-    python3 tests/load/display-probe.py http://localhost:${DP[0]} 2 70 > $OUT/m5-db-probe-withdrawn.txt &
+    python3 tests/load/display/display-probe.py http://localhost:${DP[0]} 2 70 > $OUT/m5-db-probe-withdrawn.txt &
     PROBE1=$!
-    python3 tests/load/display-probe.py http://localhost:${DP[1]} 3 70 > $OUT/m5-db-probe-live.txt &
+    python3 tests/load/display/display-probe.py http://localhost:${DP[1]} 3 70 > $OUT/m5-db-probe-live.txt &
     PROBE2=$!
     ( sleep 5; docker pause $DISPLAY_MYSQL >/dev/null; sleep 30; docker unpause $DISPLAY_MYSQL >/dev/null ) &
     INJECT=$!
@@ -194,13 +194,13 @@ m5)
   esac ;;
 m6)
   for n in 1 2 3; do
-    tests/load/run.sh k6 30 > /dev/null; cp $OUT/rate30-hot0.json $OUT/m6-base$n.json
+    tests/load/checkout/run.sh k6 30 > /dev/null; cp $OUT/rate30-hot0.json $OUT/m6-base$n.json
   done
   for i in 0 1; do stop_display $i; done; docker exec $REDIS redis-cli FLUSHALL >/dev/null
   for i in 0 1; do start_display $i; done; for i in 0 1; do wait_display $i; done
   ( run_k6 m6-display 5000 40 uniform -e P99=150 -e ERR=0.005 -e MAXVUS=4000 ) &
   STORM=$!
-  tests/load/run.sh k6 30 > /dev/null; cp $OUT/rate30-hot0.json $OUT/m6-with-display.json; wait $STORM
+  tests/load/checkout/run.sh k6 30 > /dev/null; cp $OUT/rate30-hot0.json $OUT/m6-with-display.json; wait $STORM
   python3 - <<PY | tee -a $OUT/display-results.txt
 import json
 def p99(path):

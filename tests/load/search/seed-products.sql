@@ -1,6 +1,6 @@
 -- 검색 측정용 상품 시드(order_db.products + 상품마다 기본 SKU 하나 order_db.skus). 기본 500,000건, 한글 상품명 {브랜드} {명사} {수식어} {순번}.
--- 실행: docker exec -i commerce-k6-mysql mysql -uroot -proot order_db < tests/load/seed-products.sql
---       건수 조절: (echo "SET @seed_rows = 2000;"; cat tests/load/seed-products.sql) | docker exec -i commerce-k6-mysql mysql -uroot -proot order_db
+-- 실행: docker exec -i commerce-k6-mysql mysql -uroot -proot order_db < tests/load/search/seed-products.sql
+--       건수 조절: (echo "SET @seed_rows = 2000;"; cat tests/load/search/seed-products.sql) | docker exec -i commerce-k6-mysql mysql -uroot -proot order_db
 -- 분포 [가정]: 판매중 60%(그중 재고 0이 10%)·판매중지 30%·삭제 10%, 카테고리 cat-001~cat-200, 가격은 1천원~약 3천만원 로그 분포.
 --   명사는 POW(RAND(), 2)로 쏠리게 뽑아 흔한 낱말(노트북 약 16%)·중간(우산 약 1%)·드문 낱말(아래 5개, 각 약 0.004%)·없는 낱말 네 부류를 만듭니다.
 -- 시드는 사건을 만들지 않으므로 끝난 뒤 catalog 전체 재색인이 필요합니다(catalog.indexing.scheduled-reindex-enabled=true).

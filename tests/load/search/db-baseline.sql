@@ -1,6 +1,6 @@
 -- DB 기준선 검색 측정(50만 건 시드). 쿼리를 서버 안에서 반복 실행해 실행 시간(마이크로초)을 모읍니다. 네트워크·앱 구간은 빠집니다.
--- 실행: docker exec -i <mysql 컨테이너> mysql -uroot -proot --default-character-set=utf8mb4 order_db < tests/load/db-baseline.sql
---       반복 수 조절: (echo "SET @repetitions = 100;"; cat tests/load/db-baseline.sql) | docker exec -i ... mysql ...
+-- 실행: docker exec -i <mysql 컨테이너> mysql -uroot -proot --default-character-set=utf8mb4 order_db < tests/load/search/db-baseline.sql
+--       반복 수 조절: (echo "SET @repetitions = 100;"; cat tests/load/search/db-baseline.sql) | docker exec -i ... mysql ...
 -- 쿼리 모양은 order의 ProductQueryRepository(LIKE·FULLTEXT·카테고리 필터)와 같고, 행을 클라이언트로 보내지 않고 세기만 합니다.
 -- 재고 조건은 판매중 SKU의 최대 재고가 0보다 큰지(상품마다 SKU의 UK 앞 컬럼으로 찾는 집계 스칼라 비교, EXISTS는 SKU를 바깥으로 도는 세미조인으로 풀림)이고, 가격은 대표가(representative_amount)입니다.
 -- 낱말 부류: common=상위 낱말(합쳐 약 35%), mid=약 1.3%, rare=약 0.004%, absent=0건.

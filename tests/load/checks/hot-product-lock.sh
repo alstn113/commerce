@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# E3: 상품 1개(HOT=1)에 초당 300 요청 30초. 주문 트랜잭션에서 상품 행 FOR UPDATE 가 끝난 시점 → 커밋 끝까지(= 상품 행 잠금 보유 시간)를
+# 핫 상품 행 잠금 시간(옛 E3): 상품 1개(HOT=1)에 초당 300 요청 30초. 주문 트랜잭션에서 상품 행 FOR UPDATE 가 끝난 시점 → 커밋 끝까지(= 상품 행 잠금 보유 시간)를
 # MySQL performance_schema(트랜잭션·문장 이력)로 잰다. 앱 코드·로그는 건드리지 않음. 이력은 부하 중 6초만 켜서 링이 넘치지 않게 함.
 source "$(dirname "$0")/lib.sh"
-TAG=${1:-e3-hot-rate150}; RATE=${2:-150}
+TAG=${1:-hot-product-lock-rate150}; RATE=${2:-150}
 D=$OUT/$TAG; mkdir -p $D; : > $D/samples.txt
 trap all_down EXIT
 infra_up --performance-schema-events-statements-history-long-size=300000 --performance-schema-events-transactions-history-long-size=100000

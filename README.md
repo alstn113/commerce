@@ -80,7 +80,7 @@ services/display/ core(exhibition·viewing) · infra(JPA·Redis·Caffeine·order
 services/gateway/ app(Spring Cloud Gateway WebFlux: 바깥 API 라우팅·Redis 요청 제한, gateway-service.jar, 포트 8000)
 tests/system/  통합·API·인수 테스트, LayerRuleTest
 infra/monitoring/   Prometheus 규칙(SLO·알림)·Grafana 대시보드·compose, 실행과 화면 읽는 법은 infra/monitoring/README.md
-tests/load/    k6 결제 흐름 측정(run.sh)과 검색·인기 측정 스크립트(search.js·popular.js·opensearch-direct.js·index-lag.sh), 전시 측정(display.sh·display.js·display-lag.js), 결과는 tests/load/README.md
+tests/load/    k6 측정 스크립트, 폴더별: checkout/(결제 흐름 run.sh·ab.sh) checks/(가벼운 확인 여섯 가지) search/(검색) popular/(인기) display/(전시 display.sh). 파일 지도와 결과는 tests/load/README.md
 ```
 
 루트 패키지는 `com.commerce`이고 서비스 코드는 `com.commerce.<서비스>.<도메인>.<계층>`(`domain`·`application`·`infra`·`presentation`)입니다.

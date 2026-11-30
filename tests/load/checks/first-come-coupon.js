@@ -1,4 +1,4 @@
-// E4: 선착순 쿠폰 응모. 사용자 한 명이 한 번씩 초당 RATE로 DUR 동안 응모(대기열 끔). 토큰은 e4.sh가 미리 만들어 파일로 줌.
+// 선착순 쿠폰 응모(옛 E4). 사용자 한 명이 한 번씩 초당 RATE로 DUR 동안 응모(대기열 끔). 토큰은 first-come-coupon.sh가 미리 만들어 파일로 줌.
 import http from 'k6/http';
 import exec from 'k6/execution';
 import { SharedArray } from 'k6/data';
