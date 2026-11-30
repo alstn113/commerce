@@ -2,7 +2,7 @@
 
 [← 아키텍처 안내](README.md) · [이전: 04 데이터](04-data.md) · [다음: 06 횡단 관심사 →](06-crosscutting.md)
 
-> **결론:** **AWS에 배포한 적이 없고, 이 문서는 「놓는다면」의 설계 초안입니다.** 기본값은 실행 단위 10개를 모두 ECS on Fargate의 프라이빗 서브넷에 두고(ALB → gateway가 유일한 입구), 데이터는 Aurora MySQL·MSK·ElastiCache·OpenSearch Service 관리형으로 두는 것입니다([ADR 0006](../adr/0006-aws-compute-ecs-fargate.md), `proposed`). 시험의 엔진 버전은 AWS 지원 범위에 맞춰 두었고(Valkey 9.0·OpenSearch 3.9·MySQL 8.4·Kafka 4.1, 3절 표의 「지원 확인」), 가장 큰 모호함은 실제 PG 연결 코드가 없다는 것, 헬스 체크·지표 수집 경로가 아직 없다는 것, AWS에 올려 보지 않아 TLS·권한·nori 패키지 연결을 모른다는 것입니다.
+> **결론:** **AWS에 배포한 적이 없고, 이 문서는 「놓는다면」의 설계 초안입니다.** 기본값은 실행 단위 10개를 모두 ECS on Fargate의 프라이빗 서브넷에 두고(ALB → gateway가 유일한 입구, 서비스 사이 호출은 서비스별 내부 LB 없이 ECS Service Connect 이름으로, [ADR 0009](../adr/0009-ecs-service-connect-for-internal-calls.md)), 데이터는 Aurora MySQL·MSK·ElastiCache·OpenSearch Service 관리형으로 두는 것입니다([ADR 0006](../adr/0006-aws-compute-ecs-fargate.md), `proposed`). 시험의 엔진 버전은 AWS 지원 범위에 맞춰 두었고(Valkey 9.0·OpenSearch 3.9·MySQL 8.4·Kafka 4.1, 3절 표의 「지원 확인」), 가장 큰 모호함은 실제 PG 연결 코드가 없다는 것, 헬스 체크·지표 수집 경로가 아직 없다는 것, AWS에 올려 보지 않아 TLS·권한·nori 패키지 연결을 모른다는 것입니다.
 
 **이 문서가 답하는 질문:** 서비스와 저장소를 AWS의 무엇에 어떻게 놓나, 로컬과 무엇이 다르며 무엇을 아직 모르나.
 
@@ -37,7 +37,7 @@ flowchart TB
     end
 
     alb --> gw
-    gw -->|"내부 주소"| apps
+    gw -->|"Service Connect 이름"| apps
     ecs --> data
     ecs -->|"PG 호출(NAT 경유)"| pgx
     ecs -.->|"이미지·비밀·지표·로그"| mgd
@@ -50,7 +50,7 @@ flowchart TB
 | 서브넷 | 퍼블릭 2 + 프라이빗 2, AZ 2개 | EKS 문서가 최소 요건(AZ 2개의 서브넷 2개)과 권장 구성으로 적은 것을 VPC 배치의 참고로 씀(출처 2) |
 | 데이터 노드 위치 | 프라이빗 서브넷(앱과 같은 서브넷) `[판단]` | 데이터 전용 서브넷 2개를 더 두는 안은 모호함으로 둠 |
 | NAT | AZ마다 1개 | AZ 독립과 AZ 간 비용 절감을 권함(출처 2). 비용은 3절 표 「환경·비용」 |
-| 보안 그룹 | ALB → gateway → 서비스 → 데이터 저장소 순으로만 허용 `[판단]` | 서비스 포트를 바깥에 열면 gateway의 요청 제한·경로 차단을 건너뜀([알려진 한계](../../.claude/rules/architecture-edge.md#알려진-한계)) |
+| 보안 그룹 | ALB → gateway, 부르는 서비스 → 받는 서비스의 컨테이너 포트(Service Connect 프록시가 그 포트로 받음, 출처 15), 서비스 → 데이터 저장소 순으로만 허용 `[판단]` | 서비스 포트를 바깥에 열면 gateway의 요청 제한·경로 차단을 건너뜀([알려진 한계](../../.claude/rules/architecture-edge.md#알려진-한계)) |
 
 ## 2. 매핑 — 로컬의 각 부분이 AWS의 무엇이 되나 `[판단]`
 
@@ -61,7 +61,7 @@ ECS on Fargate를 고른 이유와 EKS 등과의 비교는 [ADR 0006](../adr/000
 | 앱 jar 7개 / 실행 단위 10개 | ECS 서비스(Fargate 태스크), 프라이빗 서브넷 2개에 분산 | 실행 단위마다 ECS 서비스 하나. order·coupon·catalog는 api·worker 둘(아래 표) | 크기는 측정하지 않았음. 이미지는 서비스(jar)당 하나이고 api·worker는 같은 이미지에 역할 인수만 다름 |
 | gateway :8000 | ALB(퍼블릭) → gateway 태스크 | 외부에는 ALB만 열고 서비스 포트는 사설 | 바깥은 gateway만 열라는 규칙([서버 분리](../../.claude/rules/architecture-edge.md#서버-분리와-내부-호출)) |
 | 없음(평문 `localhost`) | Route 53 → ALB, ACM 인증서, (선택) WAF | ALB에 인증서를 붙이고 도메인을 ALB로 향하게 함 `[판단]` | 「미확인」: 레코드·인증서·WAF 연결을 공식 문서로 확인하지 않았음 |
-| 서비스 사이 주소 | 서비스별 내부 로드밸런서 주소를 gateway의 업스트림에 적음 | 대안은 ECS Service Connect(서비스 디스커버리 제공, 출처 1) | 먼저 내부 LB로, 서비스가 늘면 재검토 `[판단]`. 지금 업스트림이 정적 목록이고 헬스 체크가 없음(3절 표) |
+| 서비스 사이 주소 | ECS Service Connect: 네임스페이스 하나, 받는 서비스가 엔드포인트(`http://order:8080` 등)를 만들고 부르는 쪽 앱 설정에 그 이름을 적음 | 서비스별 내부 LB를 두지 않고, 공개 ALB는 gateway 앞 하나뿐. 역할·설정 키는 아래 「서비스 사이 호출」 | [ADR 0009](../adr/0009-ecs-service-connect-for-internal-calls.md)(`proposed`) `[판단]`. 태스크마다 프록시 사이드카가 붙어 자원이 더 듭니다(출처 14·15) |
 | 이미지 | ECR, 서비스당 리포지토리 | 태그 = 커밋 | Dockerfile·CI가 아직 없음(3절 표) |
 | MySQL 5개 | Aurora MySQL(8.4 호환) 클러스터 하나에 스키마 5개 | 서비스마다 DB 계정을 두고 자기 스키마 권한만 줌. 쓰기는 Writer 엔드포인트 | database-per-service의 가장 느슨한 형태(출처 11). 클러스터가 하나라 장애·부하가 같이 감 |
 | Kafka | MSK Provisioned(Kafka 4.1.x) | AZ당 브로커 1대 이상, AZ 2개면 2대 이상(출처 3·4) | 토픽 복제 수는 3절 표 「Kafka(MSK)」 |
@@ -83,6 +83,38 @@ ECS on Fargate를 고른 이유와 EKS 등과의 비교는 [ADR 0006](../adr/000
 | display | 나누지 않음 | – | 상시 2, 롤링 때 추가 태스크 없이, 오토스케일 상한 2 | order의 display 몫이 2칸이라 3대 이상이면 503 `PRODUCT_READ_BUSY`([전시 읽기 장애 대응](../../.claude/rules/architecture-messaging.md#전시-읽기의-장애-대응)) |
 | user·gateway | 나누지 않음 | – | 각 2(AZ마다 1) | user는 모든 서비스의 [JWKS](README.md#2-용어--이-문서들에-자주-나오는-말) 원천 |
 
+**서비스 사이 호출: ECS Service Connect `[판단]`.** 근거와 대안 비교는 [ADR 0009](../adr/0009-ecs-service-connect-for-internal-calls.md)입니다. Cloud Map 네임스페이스 하나(예: `commerce`)에 아래 ECS 서비스를 모두 넣습니다. 서비스는 네임스페이스 하나에만 속하고, 부르는 서비스의 네임스페이스에는 그가 부를 서버가 모두 들어 있어야 합니다(출처 14·16). 앱 코드와 모양은 그대로이고 **설정 주소만** 바뀝니다.
+
+| ECS 서비스 | 유형(출처 14) | 받는 이름(엔드포인트) | 이 서비스가 부르는 곳 |
+|---|---|---|---|
+| gateway | client(ALB가 받음) | 없음 | user·order·coupon·notification·catalog·display |
+| user | client-server | `http://user:8083` | – |
+| order-api | client-server | `http://order:8080` | coupon(reserve), user(JWKS) |
+| coupon-api | client-server | `http://coupon:8081` | user(JWKS) |
+| notification | client-server | `http://notification:8082` | user(JWKS) |
+| catalog-api | client-server | `http://catalog:8084` | order(`/internal/**`) |
+| display | client-server | `http://display:8085` | order(`/internal/**`), user(JWKS) |
+| catalog-worker | client | 없음 | order(재색인·랭킹 재구축) |
+| order-worker · coupon-worker | 가입하지 않음 `[판단]` | 없음 | 내부 HTTP 호출 없음(코드 호출 경로로 봄, 실행해 보지 않음) |
+
+엔드포인트 포트는 컨테이너 포트와 같게 두어 로컬 기본 포트와 맞춥니다 `[판단]`. 앱 설정 키는 아래와 같고 값만 바꿉니다(환경변수 이름은 Spring 규칙대로 키에서 만듭니다).
+
+| 호출 | 설정 키 | 로컬 기본 | ECS 값 예 |
+|---|---|---|---|
+| gateway → 서비스 6개 | `gateway.upstream.<서비스>`(`GATEWAY_UPSTREAM_<서비스>`) | `http://localhost:<포트>` | `http://order:8080` |
+| order → coupon | `commerce.coupon-base-url` | `http://localhost:8081` | `http://coupon:8081` |
+| catalog → order | `catalog.order.base-url`, `catalog.ranking.order.base-url` | `http://localhost:8080` | `http://order:8080` |
+| display → order | `display.order.base-url` | `http://localhost:8080` | `http://order:8080` |
+| order·coupon·notification·display → user | `spring.security.oauth2.resourceserver.jwt.jwk-set-uri` | `http://localhost:8083/.well-known/jwks.json` | `http://user:8083/.well-known/jwks.json` |
+
+- **프록시가 하는 일(문서):** 호출하는 태스크 안의 프록시가 받는 서비스의 태스크를 라운드 로빈으로 고르고, 최근 연결이 실패한 태스크는 피하고(30초 안에 5회 이상 실패하면 30~300초), 실패한 연결을 다른 태스크로 2회 다시 시도합니다(출처 15). 앱은 서비스마다 주소 하나만 알면 됩니다.
+- **사이드카 자원:** 프록시 컨테이너는 태스크 정의에 없고 ECS가 태스크마다 붙입니다. 태스크 CPU·메모리에 256 CPU 단위와 64 MiB 이상을 더하라는 권장이고, 태스크당 초당 500건을 넘기면 512 CPU 단위, 네임스페이스에 서비스 100개·태스크 2,000개를 넘기면 128 MiB를 더합니다(출처 15). 추가 요금은 없지만 프록시가 쓰는 vCPU·메모리는 태스크 크기에 얹어 냅니다(출처 14). 이 문서의 시작 개수로는 프록시가 붙는 태스크가 15개(gateway·user·order-api·coupon-api·notification·catalog-api·display 각 2 + catalog-worker 1)라 최소 3.75 vCPU·960 MiB가 더 필요합니다 `[판단]`(계산일 뿐 측정하지 않음).
+- **부르는 쪽은 모두 같은 네임스페이스에 가입해야 합니다.** 다른 네임스페이스·Service Connect 없는 태스크·ECS 밖 앱·단독 태스크는 이름을 풀지 못하므로(출처 14·15) 운영 스크립트나 부하 도구는 이름으로 서비스를 직접 부르지 못하고 gateway(ALB)를 거쳐야 합니다 `[판단]`.
+- **배포 순서:** 엔드포인트를 새로 만들거나 바꾸면 기존 태스크는 새 이름을 풀지 못하고 부르는 서비스를 다시 배포해야 합니다(출처 15). 받는 서비스를 먼저, gateway를 마지막에 올립니다 `[판단]`. 새 태스크는 essential 컨테이너의 헬스 체크가 정의돼 있어야 바로 트래픽을 받고, 없으면(`UNKNOWN`) 최대 8분 뒤에 받습니다(출처 16).
+- **타임아웃:** 프록시의 요청당 타임아웃 기본값은 15초입니다(출처 15). gateway의 `response-timeout`(30초)을 살리려면 받는 서비스의 Service Connect 설정에서 `perRequestTimeout`을 30초 이상으로 줍니다 `[판단]`. gateway의 `connect-timeout`(2초)은 같은 태스크 안의 프록시까지의 연결에만 걸립니다 `[판단]`.
+- **재시도:** 문서는 실패한 「연결」을 재시도한다고만 적었고 응답(5xx) 단위 재시도인지는 확인하지 못했습니다(출처 15). 결제 승인 POST 때문에 gateway에 `Retry` 필터를 두지 않았으므로(규칙 [서버 분리](../../.claude/rules/architecture-edge.md#서버-분리와-내부-호출)) 올려서 확인할 항목입니다.
+- **같은 AZ 우선 라우팅**은 기본으로 켜져 있지만 받는 서비스의 엔드포인트가 AZ 수의 2배 이상일 때만 동작한다고 합니다(3 AZ에서 6개, 출처 17). 서비스마다 태스크 2개인 이 배치에서는 꺼지고 라운드 로빈이 됩니다 `[판단]`.
+
 ## 3. 로컬과 다른 점·모호함 — 막는 곳은 PG·헬스 체크·MSK·이미지·비밀·Aurora
 
 상태는 AWS 쪽 이야기입니다. 「지원 확인」은 공식 문서에서 지원을 확인한 것(출처 N)이고, 「미확인」은 AWS에 올려 보지 않았거나 문서를 열지 않아 TLS·권한·연결·동작을 모르는 것입니다. 마지막 열은 [ADR 0006](../adr/0006-aws-compute-ecs-fargate.md)을 `accepted`로 올리는 조건(order api 하나를 Fargate에 올려 Aurora·MSK에 붙이고 응답함)을 하려면 먼저 풀어야 하는가입니다.
@@ -90,14 +122,14 @@ ECS on Fargate를 고른 이유와 EKS 등과의 비교는 [ADR 0006](../adr/000
 | 무엇 | 지금(로컬) | AWS에서 | 상태 | ADR 0006 `accepted`를 막나 |
 |---|---|---|---|---|
 | 결제 PG | `FakeTossPayments`는 `local`·`test` 프로필에서만 빈이 만들어지고 실제 `TossPaymentsClient` 구현이 없습니다. | 다른 프로필이면 order가 기동하지 않을 것으로 보입니다 `[판단]`(기동해 보지 않음). 가짜 PG를 AWS에서도 쓸지 별도 프로필을 둘지 정하고 `OrderConfig`를 고칩니다. | 미확인 | 예 |
-| 헬스 체크·지표 | `/actuator/health`가 노출 목록(`include: prometheus`)에 없고 접근 기본값이 `none`, 관리 포트 기본값이 `-1`이라 ALB·ECS 헬스 체크 경로가 없어 보입니다(보안 설정은 `/actuator/health/**`를 열어 둠, 기동 안 해 봄). 지표는 인수(`--management.server.port`)로 켠 관리 포트에만 열리고(바인딩 주소는 local 프로필만 루프백) Alertmanager가 없습니다. | 헬스 경로와 수집 방식을 정합니다([모니터링](../../infra/monitoring/README.md)). **운영에서는 관리 포트가 수집기의 보안 그룹에서만 닿아야 합니다.** 앱에는 주소 검사가 없고 `prometheus` 하나만 노출하는 접근 설정만 남아 있어서, 보안 그룹이 열리면 지표가 그대로 보입니다. 수집기를 사이드카로 둘지 별도 수집기로 둘지, 알림 경로는 미정입니다. | AMP·AMG 서울 지원 확인(출처 12·13), 헬스 경로·수집 방식 미확인 | 예 |
+| 헬스 체크·지표 | `/actuator/health`가 노출 목록(`include: prometheus`)에 없고 접근 기본값이 `none`, 관리 포트 기본값이 `-1`이라 ALB·ECS 헬스 체크 경로가 없어 보입니다(보안 설정은 `/actuator/health/**`를 열어 둠, 기동 안 해 봄). 지표는 인수(`--management.server.port`)로 켠 관리 포트에만 열리고(바인딩 주소는 local 프로필만 루프백) Alertmanager가 없습니다. | 헬스 경로와 수집 방식을 정합니다([모니터링](../../infra/monitoring/README.md)). **운영에서는 관리 포트가 수집기의 보안 그룹에서만 닿아야 합니다.** 앱에는 주소 검사가 없고 `prometheus` 하나만 노출하는 접근 설정만 남아 있어서, 보안 그룹이 열리면 지표가 그대로 보입니다. 수집기를 사이드카로 둘지 별도 수집기로 둘지, 알림 경로는 미정입니다. Service Connect도 essential 컨테이너의 헬스 체크가 있어야 새 태스크가 바로 트래픽을 받습니다(출처 16). | AMP·AMG 서울 지원 확인(출처 12·13), 헬스 경로·수집 방식 미확인 | 예 |
 | Kafka(MSK) | `localhost:9092`, 인증·TLS 설정이 없고 토픽은 `local`·`test` 프로필의 `KafkaTopicConfig`가 파티션 3·복제 수 1로 만들어 브로커 2대여도 복제본이 없습니다(`acks=all`은 그대로). | MSK Provisioned(Kafka 4.1.x)가 기본값 `[판단]`이고 접속 주소·TLS·IAM 접근 제어([ADR 0008](../adr/0008-broker-auth-instead-of-message-signing.md): 서비스 역할마다 토픽 권한)를 더합니다. 토픽은 앱이 아니라 IaC가 만들고 복제 수·보존은 아래 3.1 표를 따릅니다. Serverless에서 멱등 프로듀서·소비 그룹이 되는지와 접속 인증 방식은 확인 못 했고 소비 시험(`ProductIndexingIT` 등)으로 확인합니다. | 지원 확인(출처 3·4), 동작 미확인 | 예 |
 | 이미지·배포 정의 | 컨테이너 이미지 정의(Dockerfile)·CI·배포 정의가 없고 `./gradlew`·jar를 직접 실행합니다. | 이미지를 만들어 ECR에 올리고 ECS 서비스로 정의합니다(Dockerfile·CI 신설). | 미확인 | 예 |
 | 비밀·로그 | `local` 프로필 yml에만 DB `root`/`root`(환경변수 `<서비스>_DB_USERNAME`·`_PASSWORD`의 기본값)와 고정 서비스 토큰(`local-internal-service-token`)이 있고, 기본 설정은 DB 계정을 환경변수(`SPRING_DATASOURCE_USERNAME`·`_PASSWORD`)로 받으며, 앱은 환경변수·콘솔 로그만 씁니다. | Secrets Manager 값으로 덮어쓰고 콘솔 로그를 CloudWatch Logs로 보냅니다. ECS에서 비밀·로그를 어떻게 연결하는지 공식 문서를 열지 않았습니다. | 미확인 | 예 |
 | Aurora MySQL·스키마 변경 | 시험은 `mysql:8.4.13.1`이고 ngram FULLTEXT(`products.name`, `V1__init.sql`에 있어 Flyway가 기동 때 만남)·`REPEATABLE READ` 읽기 스냅샷에 기댑니다. 배치 잠금은 세션 잠금(`GET_LOCK`)이 아니라 ShedLock의 `shedlock` 테이블이라 RDS Proxy의 세션 고정을 일으키지 않습니다. 배포 전이라 `V1__init.sql`을 직접 고칩니다. | Aurora MySQL 8.4 호환 버전이 있고 클러스터 하나에 스키마 5개를 둡니다(격리가 약함). 두 기능이 Aurora에서 같은지는 확인 못 했고(`ProductReadSnapshotIT` 등을 Aurora에서 실행), 한 번 배포하면 Flyway 체크섬 때문에 `V2` 이상을 추가해야 합니다([규칙](../../.claude/rules/architecture.md#트랜잭션과-영속성)). | 지원 확인(출처 10), 동작 호환 미확인 | 예 |
 | Redis(ElastiCache) | 랭킹 Lua가 임시 키를 스크립트 안에서 만들어 클러스터 슬롯을 보장하지 못해 단일 노드를 전제하고(`apply.lua` 머리 주석), 대기열 Lua는 `HPEXPIREAT ... FIELDS`(해시 필드 만료)를 씁니다(`RedisWaitingRoom.kt`). 접속 설정은 host·port·타임아웃뿐(비밀번호·TLS 항목 없음)이고 시험은 Valkey 9.0.8로 통과했으며 `WaitingRoomIT`는 필드가 실제로 사라지는 것까지 봅니다. | 노드 기반·클러스터 모드 끔 ElastiCache Valkey 9.0 셋으로 둡니다(해시 필드 만료는 Valkey 9.0부터라 Redis OSS는 못 쓰고, Serverless는 클러스터 모드 전용이라 랭킹의 단일 노드 전제와 충돌하며 `RankingRedisGuard`가 클러스터·센티넬을 거절). 접속 TLS·권한과 실제 ElastiCache에서의 동작은 확인 못 했습니다. | 지원 확인(출처 5~7), TLS·권한·동작 미확인 | 아니오 |
 | OpenSearch·nori | 시험 서버를 3.9.0으로 맞췄고 클라이언트 `opensearch-java` 3.10.0은 그대로 둡니다. 3.9.0 nori 이미지로 `OpenSearchNoriImageIT`·`OpenSearchClientSmokeIT`를 통과했습니다(AWS 도메인에서는 안 돌려 봄). | 지원 목록에 3.9가 있고 Nori Analysis는 최소 1.3부터 지원하는 선택 플러그인입니다. 도메인에 nori 패키지를 연결하는 방법과 그 뒤 분석기 동작은 확인 못 했고, 안 되면 직접 운영(ECS·EC2)을 봅니다. | 지원 확인(출처 8·9), 연결·동작 미확인 | 아니오 |
-| gateway·서비스 사이 주소 | gateway가 정적 목록(`simple` 디스커버리)으로 업스트림을 찾고 `jwk-set-uri`·`coupon-base-url`도 로컬 주소입니다. 요청 제한 키는 기본이 접속 주소이고 `commerce.rate-limit.trusted-proxy-hops`를 주면 `X-Forwarded-For`에서 센 주소입니다(`KeyResolver`). | 내부 로드밸런서 주소로 바꾸고 JWKS는 TLS 위에서만 받습니다. gateway 앞이 ALB 한 대면 `trusted-proxy-hops=1`로 줍니다(안 주면 모든 클라이언트가 ALB 주소 한 키로 뭉침, [알려진 한계](../../.claude/rules/architecture-edge.md#알려진-한계)). 주소 단위의 거친 제한은 ALB에 붙인 AWS WAF 속도 기반 규칙이 맡습니다(WAF가 전달 IP 헤더 기준으로도 집계하는지는 확인 못 했고 ALB 연결 뒤 동작도 미확인). | Service Connect 지원 확인(출처 1), 내부 LB와 무엇이 맞는지 미확인 | 아니오 |
+| gateway·서비스 사이 주소 | gateway는 서비스마다 주소 하나(`gateway.upstream.<서비스>`, 기본 `http://localhost:포트`)로 보내고 `jwk-set-uri`·`coupon-base-url`·`display.order.base-url`·`catalog.order.base-url`도 로컬 주소입니다. 앱에 디스커버리·`lb://`는 없습니다. 요청 제한 키는 기본이 접속 주소이고 `commerce.rate-limit.trusted-proxy-hops`를 주면 `X-Forwarded-For`에서 센 주소입니다(`KeyResolver`). | 이 주소들을 Service Connect 이름으로 바꿉니다(2절 「서비스 사이 호출」). 서비스 사이 호출과 JWKS를 TLS 위에서만 받으려면 Service Connect TLS(AWS Private CA, 프록시 사이만 암호화, 출처 18)를 켭니다 `[판단]`. gateway 앞이 ALB 한 대면 `trusted-proxy-hops=1`로 줍니다(안 주면 모든 클라이언트가 ALB 주소 한 키로 뭉침, [알려진 한계](../../.claude/rules/architecture-edge.md#알려진-한계)). 주소 단위의 거친 제한은 ALB에 붙인 AWS WAF 속도 기반 규칙이 맡습니다(WAF가 전달 IP 헤더 기준으로도 집계하는지는 확인 못 했고 ALB 연결 뒤 동작도 미확인). | Service Connect 구성·동작 방식 지원 확인(출처 14~16), 이름 해석·타임아웃·재시도·TLS 동작은 올려 보지 않아 미확인 | 아니오 |
 | 인스턴스 시계(display) | 인스턴스 시계가 DB `NOW(6)`와 1초 넘게 어긋나면 503이던 검사를 걷었습니다. 어긋남은 `display_clock_offset_seconds` 게이지로만 봅니다. | 시계 동기화는 인프라 몫입니다. EC2는 Amazon Time Sync Service(링크 로컬 NTP)에 접근할 수 있지만 Fargate에서의 동작은 확인하지 못했습니다. 알림은 `abs(display_clock_offset_seconds)`가 기준을 넘는 상태가 이어지면 울리게 합니다(규칙은 아직 없음). 예약 공개 경계는 서버마다 시계 오차만큼 갈립니다. | 미확인 | 아니오 |
 | 환경·비용 | 프로필은 `local`·`test`뿐이라 dev·prod 분리 단위(계정·VPC·네임스페이스)가 없고, 요금표를 열지 않았습니다. | 환경은 하나만 두고 올렸다 내리는 안부터 갑니다. 시간당 과금 항목은 Fargate vCPU·메모리, MSK 브로커, NAT, Aurora, OpenSearch, ElastiCache 3개이고 견적은 AWS 요금 계산기로 냅니다. | 미확인 | 아니오 |
 
@@ -139,3 +171,11 @@ ECS on Fargate를 고른 이유와 EKS 등과의 비교는 [ADR 0006](../adr/000
 | 11 | [AWS 권고 가이드: database-per-service](https://docs.aws.amazon.com/prescriptive-guidance/latest/modernization-data-persistence/database-per-service.html) | 서비스마다 자기 데이터 저장소를 갖고 다른 서비스는 API로만 접근한다 | 2절 MySQL |
 | 12 | [AMP 엔드포인트](https://docs.aws.amazon.com/general/latest/gr/prometheus-service.html) | 서울 리전이 포함된다 | 2절 지표, 3절 |
 | 13 | [AMG 지원 리전](https://docs.aws.amazon.com/grafana/latest/userguide/what-is-Amazon-Managed-Service-Grafana.html) | 서울 리전이 포함된다 | 2절 지표, 3절 |
+| 14 | [Service Connect](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/service-connect.html) | 네임스페이스·client·client-server 개념, 서비스는 네임스페이스 하나에만 속함, 같은 네임스페이스 밖 앱은 이름을 풀지 못함, 추가 요금 없이 태스크 자원을 나눠 씀 | 2절 서비스 사이 호출, 3절 |
+| 15 | [Service Connect 구성요소](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/service-connect-concepts-deploy.html) | 프록시 사이드카 자원 권장, 라운드 로빈·outlier detection·연결 재시도 2회·요청 타임아웃 기본 15초, 기존 태스크는 새 엔드포인트를 못 풂(재배포 필요), 프록시가 컨테이너 포트로 받음 | 1절 보안 그룹, 2절 서비스 사이 호출 |
+| 16 | [Service Connect 구성 개요](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/service-connect-concepts.html) | client는 서버가 모두 든 네임스페이스에 가입, 서버는 포트에 이름을 붙임, 초기 헬스 체크(`UNKNOWN`은 최대 8분 뒤 트래픽) | 2절 서비스 사이 호출, 3절 |
+| 17 | [Service Connect 같은 AZ 라우팅](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/service-connect-zone-aware-routing.html) | 기본으로 켜져 있고 엔드포인트가 AZ 수의 2배 미만이면 라운드 로빈으로 돌아감 | 2절 서비스 사이 호출 |
+| 18 | [Service Connect TLS](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/service-connect-tls.html) | AWS Private CA 인증서로 Service Connect 서비스 사이를 TLS 1.3으로 암호화하고 프록시를 지나는 트래픽만 암호화한다. `awsvpc`만 지원 | 3절 |
+| 19 | [ECS 서비스 상호 연결](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/interconnecting-services.html) | 로드밸런서 없이 서비스끼리 잇는 방법으로 Service Connect(권장)·서비스 디스커버리(Cloud Map DNS)·VPC Lattice가 있고, DNS 방식은 재시도·장애 처리를 앱이 해야 한다 | [ADR 0009](../adr/0009-ecs-service-connect-for-internal-calls.md) |
+| 20 | [ECS 서비스 디스커버리](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/service-discovery.html) | Cloud Map DNS 기반, 요금은 Route 53·Cloud Map 쪽, 헬스 체크가 안 통과한 태스크는 DNS에서 빠짐 | [ADR 0009](../adr/0009-ecs-service-connect-for-internal-calls.md) |
+| 21 | [ECS와 VPC Lattice](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ecs-vpc-lattice.html) | 태스크를 VPC Lattice 대상 그룹에 등록해 클러스터·VPC·계정을 넘는 연결, IAM 인증 정책, 경로·헤더 기반 라우팅을 얻는다 | [ADR 0009](../adr/0009-ecs-service-connect-for-internal-calls.md) |

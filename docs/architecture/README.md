@@ -17,7 +17,7 @@
 | 배포 단위·저장소·토픽은 무엇이고 누가 소유하나 | [02-containers](02-containers.md) | flowchart 2개(동기 HTTP·Kafka 토픽) |
 | 한 요청이 시간 순으로 어디를 지나나 | [03-runtime](03-runtime.md) | sequenceDiagram 4개 |
 | 데이터는 누가 갖고, 서비스 사이는 무엇으로 참조하나 | [04-data](04-data.md) | erDiagram(서비스별) |
-| AWS에 놓으면 어디에 어떻게 놓나, 무엇이 모호한가 | [05-deployment-aws](05-deployment-aws.md), [ADR 0006](../adr/0006-aws-compute-ecs-fargate.md) | flowchart(VPC·AZ·서브넷) |
+| AWS에 놓으면 어디에 어떻게 놓나, 무엇이 모호한가 | [05-deployment-aws](05-deployment-aws.md), [ADR 0006](../adr/0006-aws-compute-ecs-fargate.md), [ADR 0009](../adr/0009-ecs-service-connect-for-internal-calls.md) | flowchart(VPC·AZ·서브넷) |
 | 모든 서비스에 공통인 규칙은 | [06-crosscutting](06-crosscutting.md) | 없음 |
 | 왜 그렇게 정했나 | [ADR 목록](../adr/) | – |
 | 엔드포인트·메시지 계약은 | [API 계약](../api/README.md) | Redoc(OpenAPI·AsyncAPI) |
