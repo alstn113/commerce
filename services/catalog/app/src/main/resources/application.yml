@@ -95,8 +95,6 @@ catalog:
       max-concurrent-lookups: 8
       max-concurrent-sales-pages: 1
     redis:
-      coupon-host: localhost
-      coupon-port: 6379
       require-noeviction: true
 resilience4j:
   circuitbreaker:

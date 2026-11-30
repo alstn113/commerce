@@ -262,4 +262,4 @@ ERD의 `외부` 컬럼이 무엇을 가리키는지는 이 표가 유일한 정�
 | OpenSearch 9200 | catalog | 상품 색인: `productId`·`name`(nori)·`category`·`price`·`status`·`version`·`occurredAt`·`indexedAt` | 인덱스 `products-v<N>`, 별칭 `products`(쓰기)·`products-visible`(판매중만) | 전체 재색인으로 order DB에서 복구 |
 | Kafka | 전부 | 토픽 5개와 DLT | [02-containers](02-containers.md) 4절 | outbox 행이 남아 있어 order·coupon이 재발행 |
 
-랭킹 Redis는 쿠폰 Redis와 접속 대상이 같거나 `noeviction`이 아니면 catalog가 기동을 거절합니다(`RankingRedisGuard`). 캐시(직렬화한 값)의 키에만 `v1` 세그먼트를 두고 상태 키(`fc:…`·버킷·`applied`·`meta`)에는 두지 않습니다([ADR 0007](../adr/0007-versioning.md)). 키·매핑의 정본은 `services/*/infra`의 `RankingKeys.kt`·`FirstComeRedisKeys.kt`·`ExhibitionRedisKeys.kt`·`products-mappings.json`입니다.
+랭킹 Redis가 클러스터·센티넬 접속이거나 `noeviction`이 아니면 catalog가 기동을 거절합니다(`RankingRedisGuard`). 쿠폰 Redis와 인스턴스를 나누는 일은 앱이 검사하지 않고 배포 설정(용도별 ElastiCache 3개, [05](05-deployment-aws.md))이 지킵니다. 캐시(직렬화한 값)의 키에만 `v1` 세그먼트를 두고 상태 키(`fc:…`·버킷·`applied`·`meta`)에는 두지 않습니다([ADR 0007](../adr/0007-versioning.md)). 키·매핑의 정본은 `services/*/infra`의 `RankingKeys.kt`·`FirstComeRedisKeys.kt`·`ExhibitionRedisKeys.kt`·`products-mappings.json`입니다.

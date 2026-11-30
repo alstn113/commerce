@@ -15,47 +15,6 @@ import java.util.UUID
 
 class RankingRedisGuardStartupTest {
     @Test
-    fun `랭킹 Redis 설정이 쿠폰 Redis와 같은 인스턴스를 가리키면 기동을 거절한다`() {
-        val failure = shouldThrow<Exception> {
-            startCatalog(
-                "--spring.data.redis.host=redis.internal",
-                "--spring.data.redis.port=6390",
-                "--catalog.ranking.redis.coupon-host=REDIS.internal",
-                "--catalog.ranking.redis.coupon-port=6390",
-            )
-        }
-
-        failure.causes().any { cause -> cause.message?.contains("같은 인스턴스") == true } shouldBe true
-    }
-
-    @Test
-    fun `같은 주소를 localhost와 127_0_0_1로 다르게 써도 같은 인스턴스로 보고 거절한다`() {
-        val failure = shouldThrow<Exception> {
-            startCatalog(
-                "--spring.data.redis.host=127.0.0.1",
-                "--spring.data.redis.port=6390",
-                "--catalog.ranking.redis.coupon-host=localhost",
-                "--catalog.ranking.redis.coupon-port=6390",
-            )
-        }
-
-        failure.causes().any { cause -> cause.message?.contains("같은 인스턴스") == true } shouldBe true
-    }
-
-    @Test
-    fun `접속을 URL로 지정해도 실제 접속 대상이 쿠폰 Redis와 같으면 기동을 거절한다`() {
-        val failure = shouldThrow<Exception> {
-            startCatalog(
-                "--spring.data.redis.url=redis://127.0.0.1:6390",
-                "--catalog.ranking.redis.coupon-host=localhost",
-                "--catalog.ranking.redis.coupon-port=6390",
-            )
-        }
-
-        failure.causes().any { cause -> cause.message?.contains("같은 인스턴스") == true } shouldBe true
-    }
-
-    @Test
     fun `퇴출 정책이 noeviction이 아닌 Redis에는 시작하지 않는다`() {
         GenericContainer(Images.valkey)
             .withExposedPorts(Containers.VALKEY_PORT)
@@ -105,12 +64,10 @@ class RankingRedisGuardStartupTest {
     }
 
     @Test
-    fun `다른 인스턴스이고 noeviction이면 정상으로 시작한다`() {
+    fun `noeviction이면 정상으로 시작한다`() {
         startCatalog(
             "--spring.data.redis.host=${CatalogIntegrationTest.rankingRedis.host}",
             "--spring.data.redis.port=${CatalogIntegrationTest.rankingRedis.getMappedPort(Containers.VALKEY_PORT)}",
-            "--catalog.ranking.redis.coupon-host=${Containers.valkey.host}",
-            "--catalog.ranking.redis.coupon-port=${Containers.valkey.getMappedPort(Containers.VALKEY_PORT)}",
         ).use { context -> context.isRunning shouldBe true }
     }
 

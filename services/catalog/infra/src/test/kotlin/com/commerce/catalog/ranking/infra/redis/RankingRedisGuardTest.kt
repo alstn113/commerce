@@ -22,19 +22,13 @@ class RankingRedisGuardTest :
             connectionFactory: LettuceConnectionFactory,
             memoryInfo: () -> Properties?,
             requireNoeviction: Boolean = true,
-            couponHost: String = "localhost",
-            couponPort: Int = 6379,
         ): RankingRedisGuard {
             val stringRedisTemplate = mockk<StringRedisTemplate>()
             every { stringRedisTemplate.execute(any<RedisCallback<Properties?>>()) } answers { memoryInfo() }
             return RankingRedisGuard(
                 lettuceConnectionFactory = connectionFactory,
                 stringRedisTemplate = stringRedisTemplate,
-                rankingRedisProperties = RankingRedisProperties(
-                    couponHost = couponHost,
-                    couponPort = couponPort,
-                    requireNoeviction = requireNoeviction,
-                ),
+                rankingRedisProperties = RankingRedisProperties(requireNoeviction = requireNoeviction),
             )
         }
 
@@ -43,35 +37,7 @@ class RankingRedisGuardTest :
         }
 
         describe("랭킹 Redis 기동 검사") {
-            it("실제 연결 설정의 호스트와 포트가 쿠폰 Redis와 같으면 호스트 이름의 대소문자가 달라도 거절한다") {
-                val connectionFactory = LettuceConnectionFactory(RedisStandaloneConfiguration("redis.internal", 6390))
-                val guard = guard(
-                    connectionFactory = connectionFactory,
-                    memoryInfo = ::noeviction,
-                    couponHost = "REDIS.internal",
-                    couponPort = 6390,
-                )
-
-                shouldThrow<IllegalStateException> { guard.afterPropertiesSet() }
-                    .message
-                    .shouldContain("같은 인스턴스")
-            }
-
-            it("URL로 지정한 접속 대상도 실제 연결 설정으로 비교해 쿠폰 Redis와 같으면 거절한다") {
-                val configuration = LettuceConnectionFactory.createRedisConfiguration("redis://127.0.0.1:6390/2")
-                val guard = guard(
-                    connectionFactory = LettuceConnectionFactory(configuration),
-                    memoryInfo = ::noeviction,
-                    couponHost = "localhost",
-                    couponPort = 6390,
-                )
-
-                shouldThrow<IllegalStateException> { guard.afterPropertiesSet() }
-                    .message
-                    .shouldContain("127.0.0.1:6390/2")
-            }
-
-            it("센티널 접속은 호스트를 비교할 수 없어 거절한다") {
+            it("센티널 접속은 단일 노드가 아니라서 거절한다") {
                 val connectionFactory = LettuceConnectionFactory(
                     RedisSentinelConfiguration("master", setOf("sentinel.internal:26379")),
                 )
@@ -103,7 +69,7 @@ class RankingRedisGuardTest :
                     .shouldContain("noeviction")
             }
 
-            it("noeviction을 요구하지 않으면 정책을 확인하지 않고 다른 인스턴스는 통과한다") {
+            it("noeviction을 요구하지 않으면 정책을 확인하지 않고 통과한다") {
                 val connectionFactory = LettuceConnectionFactory(RedisStandaloneConfiguration("ranking.internal", 6380))
                 val guard = guard(
                     connectionFactory = connectionFactory,
@@ -114,7 +80,7 @@ class RankingRedisGuardTest :
                 shouldNotThrowAny { guard.afterPropertiesSet() }
             }
 
-            it("다른 인스턴스이고 noeviction이면 통과한다") {
+            it("noeviction이면 통과한다") {
                 val connectionFactory = LettuceConnectionFactory(RedisStandaloneConfiguration("ranking.internal", 6380))
                 val guard = guard(connectionFactory = connectionFactory, memoryInfo = ::noeviction)
 

@@ -54,4 +54,4 @@ paths:
 | 역할 테스트는 빈 정의만 만들고(`DefinitionOnlyContext`) E2E는 `all`로만 뜹니다 | worker 빈을 api 빈이 주입하는 오류와 api·worker를 따로 띄운 흐름은 자동 검증하지 않습니다 |
 | 서비스 토큰 하나를 서비스들이 공유하고 catalog 검색 커서 서명도 같은 토큰에서 파생한 키입니다 | 토큰이 새면 `/internal/**`과 커서 서명이 모두 뚫리고 서비스별 구분·키 회전이 없습니다 |
 | 서비스 전용 설정 키가 `commerce.` 접두사를 공유하고 스케줄러 스위치 `jobs-enabled`는 `commerce.`·`coupon.`·`notification.`로 갈립니다 | 키가 yml·테스트·로드테스트 스크립트에 흩어져 있어 옮길 때는 `order.*`·`gateway.*`로 나누고 키마다 바인딩을 테스트로 확인합니다 |
-| 랭킹 Redis와 쿠폰 Redis가 같은 인스턴스인지는 접속 대상(host·port)만 비교해 같은 IP의 다른 호스트명은 못 잡습니다 | 배포 설정 리뷰에서 봅니다 |
+| 랭킹 Redis와 쿠폰 Redis가 같은 인스턴스인지는 앱이 검사하지 않습니다 | 용도별 인스턴스 분리와 `maxmemory-policy`는 배포 설정(ElastiCache 파라미터 그룹)과 메모리·퇴출 알림이 지킵니다 |

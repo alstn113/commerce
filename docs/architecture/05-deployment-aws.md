@@ -65,7 +65,7 @@ ECS on Fargate를 고른 이유와 EKS 등과의 비교는 [ADR 0006](../adr/000
 | 이미지 | ECR, 서비스당 리포지토리 | 태그 = 커밋 | Dockerfile·CI가 아직 없음(3절 표) |
 | MySQL 5개 | Aurora MySQL(8.4 호환) 클러스터 하나에 스키마 5개 | 서비스마다 DB 계정을 두고 자기 스키마 권한만 줌. 쓰기는 Writer 엔드포인트 | database-per-service의 가장 느슨한 형태(출처 11). 클러스터가 하나라 장애·부하가 같이 감 |
 | Kafka | MSK Provisioned(Kafka 4.1.x) | AZ당 브로커 1대 이상, AZ 2개면 2대 이상(출처 3·4) | 토픽 복제 수는 3절 표 「Kafka(MSK)」 |
-| Redis 3 용도 | ElastiCache(Valkey 9.0, 노드 기반·클러스터 모드 끔) 용도별 3개: 쿠폰·요청 제한 / 랭킹(`noeviction`) / 전시(`allkeys-lru`) | 퇴출 정책은 파라미터 그룹으로 정함(출처 7). Serverless를 안 쓰는 이유는 3절 표 「Redis(ElastiCache)」 `[판단]` | 랭킹 Redis는 쿠폰 Redis와 접속 대상이 달라야 기동함 |
+| Redis 3 용도 | ElastiCache(Valkey 9.0, 노드 기반·클러스터 모드 끔) 용도별 3개: 쿠폰·요청 제한 / 랭킹(`noeviction`) / 전시(`allkeys-lru`) | 퇴출 정책은 파라미터 그룹으로 정함(출처 7). Serverless를 안 쓰는 이유는 3절 표 「Redis(ElastiCache)」 `[판단]` | 랭킹 Redis를 쿠폰 Redis와 나누는 것은 IaC가 지킴(앱은 검사하지 않음). 퇴출·메모리 알림은 CloudWatch로 `[판단]` |
 | OpenSearch | OpenSearch Service 도메인 1개(3.9), 2 AZ | nori 포함 | 버전·nori는 3절 표 |
 | 비밀 | Secrets Manager | `INTERNAL_SERVICE_TOKEN`, `USER_SIGNING_KEY`(PKCS#8 PEM), DB 비밀번호를 태스크에 주입 | 앞 둘은 비면 기동에 실패하는 값 |
 | 없음 | 서비스(또는 공통)마다 태스크 IAM 역할(실행 역할) `[판단]` | ECR 이미지 받기·Secrets Manager 읽기·CloudWatch Logs 쓰기에 필요하다고 봄. 앱 코드는 AWS API를 부르지 않음 | 「미확인」: 역할 구분과 정책을 공식 문서로 확인하지 않았음 |
