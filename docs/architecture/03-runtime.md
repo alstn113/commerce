@@ -6,7 +6,7 @@
 
 **이 문서가 답하는 질문:** 한 요청이 시간 순으로 어느 서비스·저장소를 지나고, 중간에 끊기면 누가 어떻게 맞추나.
 
-모든 클라이언트 요청은 gateway를 지나지만 라우팅만 하므로 그림에서는 생략합니다(요청 제한이 의미 있는 선착순 쿠폰 흐름에만 넣었습니다). `:id`는 경로 변수이고, 그림의 구현 세부(잠금 순서·주기·서명)는 각 그림 아래 목록에 있습니다.
+모든 클라이언트 요청은 gateway를 지나지만 라우팅만 하므로 그림에서는 생략합니다(요청 제한이 의미 있는 선착순 쿠폰 흐름에만 넣었습니다). `:id`는 경로 변수이고, 그림의 구현 세부(잠금 순서·주기)는 각 그림 아래 목록에 있습니다.
 
 **상태 흐름** — 주문 `PENDING` → `PAYING` → `PAID`(그 밖에 `HOLD`·`CANCELED`·`EXPIRED`), 결제 시도 `RESERVING` → `READY` → `PAYING` → `APPROVED`(그 밖에 `UNKNOWN`·`RELEASING`·`CLOSED`·`CANCELED`·`MANUAL_REVIEW`).
 
@@ -48,7 +48,7 @@ sequenceDiagram
 
 - 주문은 쿠폰 결과를 기다리지 않습니다. `PAID` 전이와 outbox 기록이 한 트랜잭션입니다.
 - 쿠폰 `reserve`만 동기인 이유는 사용자가 결과를 기다려야 하기 때문입니다. 서킷이 열리면 보내지 않고 503입니다.
-- 구현 세부: 주문 생성은 `carts` 행 → SKU를 PK 오름차순으로 잠그고 재고를 조건부 차감합니다. tx1은 주문·시도를 잠가 금액을 대조한 뒤 `PAYING`을 커밋하고, 승인 요청의 멱등키는 `attemptId`입니다. tx2는 `coupon_commands(CONFIRM)`·`order_events` 기록과 장바구니 줄 차감을 같이 커밋합니다. 릴레이 주기는 쿠폰 명령 1초(`orderId` 키, HMAC 서명)·주문 사건 0.5초이고, 로컬의 카드 인증은 `/dev/toss/authenticate`가 대신합니다.
+- 구현 세부: 주문 생성은 `carts` 행 → SKU를 PK 오름차순으로 잠그고 재고를 조건부 차감합니다. tx1은 주문·시도를 잠가 금액을 대조한 뒤 `PAYING`을 커밋하고, 승인 요청의 멱등키는 `attemptId`입니다. tx2는 `coupon_commands(CONFIRM)`·`order_events` 기록과 장바구니 줄 차감을 같이 커밋합니다. 릴레이 주기는 쿠폰 명령 1초(`orderId` 키)·주문 사건 0.5초이고, 로컬의 카드 인증은 `/dev/toss/authenticate`가 대신합니다.
 - 근거: [잠금 순서](../../.claude/rules/architecture.md#도메인-이벤트와-잠금-순서), [쿠폰 명령의 Kafka 전환](../../.claude/rules/architecture-messaging.md#쿠폰-명령의-kafka-전환), [ADR 0001](../adr/0001-outbox-relay-bottleneck.md)·[0005](../adr/0005-outbox-claim-query.md).
 
 ## 2. 결제 결과 불명 — 실패로 보지 않고 대사가 맞춘다
@@ -145,7 +145,7 @@ sequenceDiagram
     O-->>A: 200
     O-)K: product-events
     K-)CT: 소비<br/>(catalog-indexer)
-    Note over CT: 서명 검증<br/>상품별 최신 version만 반영
+    Note over CT: 상품별 최신 version만 반영
     CT->>OS: 색인
     C->>CT: GET /api/v1/catalog/search
     CT->>OS: 후보 조회 (판매중만, 250ms)
@@ -160,7 +160,7 @@ sequenceDiagram
 
 - 재고 변화는 사건이 없습니다. 검색 가격·정렬은 색인 반영 전까지 지연되고, 구매 가능 여부는 order가 읽을 때 계산합니다.
 - OpenSearch 장애는 타임아웃·오류·서킷이 열림·별칭 없음 중 하나입니다. 전체 재색인은 worker 한 대가 소비를 멈추고 새 인덱스를 채운 뒤 별칭을 한 번에 바꿉니다. 별칭이 없는 첫 배포에는 기동 뒤 한 번 만듭니다.
-- 구현 세부: 변경은 상품 행 → 모든 SKU를 PK 오름차순으로 잠근 트랜잭션이고, 릴레이는 0.5초 주기·`productId` 키·HMAC 서명입니다. 색인은 상품별 `version`을 OpenSearch의 external version으로 써서 늦게 온 옛 사건을 버립니다. 쓰기 별칭은 `products`, 검색 별칭은 판매중만 보이는 `products-visible`이고 분석기는 nori입니다.
+- 구현 세부: 변경은 상품 행 → 모든 SKU를 PK 오름차순으로 잠근 트랜잭션이고, 릴레이는 0.5초 주기·`productId` 키입니다. 색인은 상품별 `version`을 OpenSearch의 external version으로 써서 늦게 온 옛 사건을 버립니다. 쓰기 별칭은 `products`, 검색 별칭은 판매중만 보이는 `products-visible`이고 분석기는 nori입니다.
 - 근거: [검색·랭킹의 장애 대응](../../.claude/rules/architecture-messaging.md#검색랭킹의-장애-대응), 검색 설정은 `services/catalog/app/src/main/resources/application.yml`.
 
 ## 5. 한눈에 — 네 흐름의 누가·언제·어디·왜

@@ -1,7 +1,6 @@
 package com.commerce.coupon.usage.presentation.consumer
 
 import com.commerce.coupon.usage.application.ConfirmUsageService
-import com.commerce.coupon.usage.application.MessageSigner
 import com.commerce.coupon.usage.application.ReleaseUsageService
 import com.commerce.coupon.usage.application.RestoreUsageService
 import com.commerce.coupon.usage.application.UsageResultPublisher
@@ -34,7 +33,6 @@ class UsageCommandListenerTest :
         val releaseUsageService = mockk<ReleaseUsageService>()
         val restoreUsageService = mockk<RestoreUsageService>()
         val usageResultPublisher = mockk<UsageResultPublisher>(relaxed = true)
-        val messageSigner = mockk<MessageSigner>()
         val acknowledgment = mockk<Acknowledgment>(relaxed = true)
         val listener =
             UsageCommandListener(
@@ -42,7 +40,6 @@ class UsageCommandListenerTest :
                 releaseUsageService = releaseUsageService,
                 restoreUsageService = restoreUsageService,
                 usageResultPublisher = usageResultPublisher,
-                messageSigner = messageSigner,
                 objectMapper = jacksonObjectMapper(),
             )
 
@@ -51,25 +48,12 @@ class UsageCommandListenerTest :
         val releaseBody =
             """{"schemaVersion":1,"commandId":102,"type":"RELEASE","orderId":55,"usageId":"a1_7","data":{"reason":"PAYMENT_FAILED"}}"""
 
-        val signature = "signed-by-test"
-
         beforeTest {
             clearAllMocks()
-            every {
-                messageSigner.sign(topic = "coupon-usage-commands", key = "55", value = any())
-            } returns signature
         }
 
-        fun recordOf(
-            value: String,
-            presentedSignature: String? = signature,
-            key: String? = "55",
-        ): ConsumerRecord<String, String> {
-            val record = ConsumerRecord<String, String>("coupon-usage-commands", 0, 0L, key, value)
-            if (presentedSignature != null) {
-                record.headers().add(MessageSigner.SIGNATURE_HEADER, presentedSignature.toByteArray(Charsets.UTF_8))
-            }
-            return record
+        fun recordOf(value: String): ConsumerRecord<String, String> {
+            return ConsumerRecord("coupon-usage-commands", 0, 0L, "55", value)
         }
 
         describe("명령 소비") {
@@ -150,38 +134,6 @@ class UsageCommandListenerTest :
                 shouldThrow<IllegalStateException> { listener.on(recordOf(body), acknowledgment) }
 
                 verify(exactly = 0) { acknowledgment.acknowledge() }
-            }
-        }
-
-        describe("서명이 맞지 않는 명령") {
-            it("서명 헤더가 없으면 IllegalArgumentException을 던지고 서비스도 발행도 ack도 없다") {
-                shouldThrow<IllegalArgumentException> {
-                    listener.on(recordOf(confirmBody, presentedSignature = null), acknowledgment)
-                }
-
-                verify(exactly = 0) {
-                    confirmUsageService(any())
-                    usageResultPublisher.publish(any())
-                    acknowledgment.acknowledge()
-                }
-            }
-
-            it("서명이 다르면 IllegalArgumentException을 던지고 서비스도 발행도 ack도 없다") {
-                shouldThrow<IllegalArgumentException> {
-                    listener.on(recordOf(confirmBody, presentedSignature = "forged"), acknowledgment)
-                }
-
-                verify(exactly = 0) {
-                    confirmUsageService(any())
-                    usageResultPublisher.publish(any())
-                    acknowledgment.acknowledge()
-                }
-            }
-
-            it("키가 없으면 NullPointerException이 아니라 IllegalArgumentException을 던진다") {
-                shouldThrow<IllegalArgumentException> {
-                    listener.on(recordOf(confirmBody, key = null), acknowledgment)
-                }
             }
         }
 

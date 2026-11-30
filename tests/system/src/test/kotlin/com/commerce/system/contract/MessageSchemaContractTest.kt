@@ -12,7 +12,6 @@ import com.commerce.coupon.usage.infra.kafka.USAGE_RESULTS_TOPIC
 import com.commerce.coupon.usage.infra.kafka.dto.UsageResultMessage
 import com.commerce.notification.config.KafkaConsumerConfig
 import com.commerce.order.config.UsageKafkaConfig
-import com.commerce.order.outbox.application.MessageSigner
 import com.commerce.order.outbox.infra.kafka.ORDER_EVENTS_TOPIC
 import com.commerce.order.outbox.infra.kafka.USAGE_COMMANDS_TOPIC
 import com.commerce.order.product.infra.kafka.PRODUCT_EVENTS_TOPIC
@@ -124,7 +123,7 @@ class MessageSchemaContractTest {
     }
 
     @Test
-    fun `AsyncAPI 채널 주소와 서명 헤더는 코드의 상수와 같다`() {
+    fun `AsyncAPI 채널 주소는 코드의 상수와 같다`() {
         val asyncApi = asyncApi()
         val channels = asyncApi["channels"]
         val addresses = channels.propertyNames().map { name -> channels[name]["address"].asString() }
@@ -142,8 +141,6 @@ class MessageSchemaContractTest {
             ISSUE_REQUESTS_TOPIC,
             "$ISSUE_REQUESTS_TOPIC${IssueRequestKafkaConfig.DEAD_LETTER_SUFFIX}",
         ).sorted()
-        val signatureHeaders = asyncApi["components"]["messageTraits"]["SignedMessage"]["headers"]["properties"]
-        signatureHeaders.propertyNames().toList() shouldBe listOf(MessageSigner.SIGNATURE_HEADER)
     }
 
     @Test

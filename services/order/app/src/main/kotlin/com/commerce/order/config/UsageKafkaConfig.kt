@@ -1,7 +1,5 @@
 package com.commerce.order.config
 
-import com.commerce.order.outbox.application.MessageSigner
-import com.commerce.order.outbox.infra.kafka.HmacMessageSigner
 import com.commerce.order.outbox.infra.kafka.USAGE_COMMANDS_TOPIC
 import org.apache.kafka.clients.admin.NewTopic
 import org.apache.kafka.common.TopicPartition
@@ -62,11 +60,6 @@ class UsageKafkaConfig {
             DateTimeParseException::class.java,
         )
         return errorHandler
-    }
-
-    @Bean
-    fun messageSigner(commerceProperties: CommerceProperties): MessageSigner {
-        return HmacMessageSigner(commerceProperties.internalServiceToken)
     }
 
     companion object {

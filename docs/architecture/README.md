@@ -36,7 +36,6 @@
 | inbox | 받은 사건의 ID를 기록해 같은 사건을 두 번 반영하지 않게 하는 표(notification) | [04](04-data.md) 4절 |
 | DLT | Dead Letter Topic. 처리할 수 없는 Kafka 메시지를 재시도 없이 옮겨 두는 `<토픽>.DLT` | [02](02-containers.md) 4절, [API 계약](../api/README.md) |
 | JWKS | user가 공개하는 JWT 검증용 공개 키 목록(`/.well-known/jwks.json`) | [06](06-crosscutting.md) 1.2, [인증](../../.claude/rules/architecture-edge.md#인증) |
-| HMAC 서명 | 서비스 토큰으로 토픽·메시지 키·본문에 서명해 헤더 `x-internal-signature`에 싣고, 받는 쪽이 다시 계산해 비교하는 위조 방지 | [쿠폰 명령의 Kafka 전환](../../.claude/rules/architecture-messaging.md#쿠폰-명령의-kafka-전환) |
 | 서킷 브레이커 | 외부 호출이 계속 실패하면 일정 시간 호출 자체를 막는 장치(Resilience4j) | [외부 호출 장애 처리](../../.claude/rules/architecture.md#외부-호출-장애-처리) |
 | 웹훅 | PG가 결제 결과를 우리 쪽 주소(`POST /api/v1/webhooks/toss`)로 직접 알리는 호출 | [01](01-context.md) 2절, [03](03-runtime.md) 2절 |
 | SKU | 구매 단위(상품 + 옵션 조합). 장바구니·주문·재고·가격의 기준입니다 | [01](01-context.md) 3절, [04](04-data.md) 2절 |
@@ -58,7 +57,7 @@
 | Business | 무엇을 팔고 어떤 업무 흐름·규칙이 있나 | TOGAF 4도메인 | [01](01-context.md) 「사업 관점」, [03](03-runtime.md)(업무 흐름), [트래픽 가정](../traffic-assumptions.md) |
 | Information (Data) | 데이터가 무엇이고 누가 소유하며 서비스 사이를 어떻게 잇나 | TOGAF 4도메인 | [04](04-data.md) |
 | Application | 서비스(배포 단위)와 책임, 서로의 관계 | TOGAF 4도메인, C4 Container, arc42 빌딩 블록 | [02](02-containers.md) |
-| Integration | 서비스 사이를 어떤 방식·계약으로 잇나(동기 호출, 토픽, 서명) | C4 관계, arc42 런타임 | [02](02-containers.md)의 토픽 표, [03](03-runtime.md), [전송 계약](../../.claude/rules/architecture-messaging.md#현재-전송-계약) |
+| Integration | 서비스 사이를 어떤 방식·계약으로 잇나(동기 호출, 토픽) | C4 관계, arc42 런타임 | [02](02-containers.md)의 토픽 표, [03](03-runtime.md), [전송 계약](../../.claude/rules/architecture-messaging.md#현재-전송-계약) |
 | System (Technology) | 어떤 소프트웨어·플랫폼 위에서 도나 | TOGAF 4도메인 | [02](02-containers.md) 저장소 표, 버전은 `gradle/libs.versions.toml`, [빌드 구성](../../.claude/rules/architecture-build.md#빌드-구성-convention-plugin) |
 | Deployment | 배포 단위가 어떤 노드·환경에 놓이나 | C4 Deployment, arc42 배포 뷰 | 로컬은 루트 README 「실행」, AWS는 [05](05-deployment-aws.md) |
 | Cloud (AWS) | 클라우드 서비스·VPC·AZ·서브넷 배치 | AWS 아키텍처 다이어그램(VPC 상자 모양) | [05](05-deployment-aws.md), [ADR 0006](../adr/0006-aws-compute-ecs-fargate.md) |

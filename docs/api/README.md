@@ -14,7 +14,7 @@ python3 -m http.server 4001 -d docs
 | 계약 | 원본 | 지키는 시험 |
 |---|---|---|
 | 동기 HTTP API | **서비스 코드**(Controller·DTO). `openapi/<서비스>.json`은 코드에서 뽑아 커밋한 스냅샷입니다 | `<서비스>/app`의 `OpenApiSnapshotIT`: 서비스 앱을 띄워 `/v3/api-docs`를 받아 스냅샷과 비교하고, 다르면 실패합니다 |
-| Kafka 메시지 | **손으로 쓴** `asyncapi.yaml`(토픽·키·서명·발행/소비 서비스와 그룹)과 `schemas/<토픽>/v1/*.schema.json`(JSON Schema draft-07) | `MessageSchemaContractTest`: fixture(`tests/support/src/main/resources/contracts/<토픽>/v1/`, `legacy/` 포함)를 스키마로 검증하고 토픽 주소·서명 헤더 이름을 코드 상수와 대조합니다. 소비자 서비스(`order`·`coupon`·`notification`·`catalog`)의 `ConsumerOpenModelIT`: 소비자가 모르는 필드를 무시하는지 확인합니다 |
+| Kafka 메시지 | **손으로 쓴** `asyncapi.yaml`(토픽·키·발행/소비 서비스와 그룹)과 `schemas/<토픽>/v1/*.schema.json`(JSON Schema draft-07) | `MessageSchemaContractTest`: fixture(`tests/support/src/main/resources/contracts/<토픽>/v1/`, `legacy/` 포함)를 스키마로 검증하고 토픽 주소를 코드 상수와 대조합니다. 소비자 서비스(`order`·`coupon`·`notification`·`catalog`)의 `ConsumerOpenModelIT`: 소비자가 모르는 필드를 무시하는지 확인합니다 |
 
 스냅샷에는 서비스 이름(`info.title`)과 버전(`info.version`)만 넣고 서버 주소는 넣지 않습니다(환경마다 다르기 때문). 상태 코드·오류 응답은 코드에서 읽히는 만큼만 적히므로 부족하면 컨트롤러에 `@ApiResponse`를 더합니다.
 
@@ -55,7 +55,7 @@ OpenAPI 스냅샷의 서비스 6개가 어떻게 열려 있는지입니다(gatew
 
 - 선택 필드를 더하는 것은 괜찮습니다. 소비자는 모르는 필드를 무시하므로 스키마는 열린 모델입니다.
 - 삭제, 이름·타입·의미 변경, 필수 필드 추가, enum 값 삭제는 같은 버전에서 하지 않습니다. 필요하면 `schemaVersion`을 올리고 `v2` 폴더를 새로 만들며 소비자 전환 순서를 먼저 정합니다.
-- 모든 메시지 본문의 `schemaVersion`(지금 1, 스키마에서 `const: 1`·필수)이 계약 버전이고 폴더(`v1`)와 짝입니다. 헤더가 아니라 본문이라 서명 범위에 들어가고, 소비자는 지원하지 않거나 없는 값이면 DLT로 보냅니다. 상품 사건의 `version`은 색인 순서용이라 별개입니다. 토픽 이름에는 버전을 붙이지 않습니다([ADR 0007](../adr/0007-versioning.md)).
+- 모든 메시지 본문의 `schemaVersion`(지금 1, 스키마에서 `const: 1`·필수)이 계약 버전이고 폴더(`v1`)와 짝입니다. 헤더가 아니라 본문이라 DLT·outbox 행·로그에 남은 메시지도 스스로 버전을 말하고, 소비자는 지원하지 않거나 없는 값이면 DLT로 보냅니다. 상품 사건의 `version`은 색인 순서용이라 별개입니다. 토픽 이름에는 버전을 붙이지 않습니다([ADR 0007](../adr/0007-versioning.md)).
 
 ## `/v3/api-docs` 노출
 

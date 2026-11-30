@@ -18,16 +18,16 @@ Kafka 전달 순서에 의존하지 않습니다. 수신 쪽에서 멱등 처리
 
 # 메시징과 전송 계약
 
-계약 원본은 [docs/api](../../docs/api/README.md)입니다(토픽·키·서명 헤더는 `asyncapi.yaml`, 본문은 `schemas/`, 동기 API는 `openapi/`). 이 문서는 전달·복구 규칙을 다룹니다.
+계약 원본은 [docs/api](../../docs/api/README.md)입니다(토픽·키는 `asyncapi.yaml`, 본문은 `schemas/`, 동기 API는 `openapi/`). 이 문서는 전달·복구 규칙을 다룹니다.
 
 ## 현재 전송 계약
 
 | 흐름 | 전달과 복구 | 검사 방법 |
 |---|---|---|
-| 쿠폰 사용 | `reserve`는 동기 HTTP입니다. `confirm`·`release`·`restore`는 주문 상태 변경과 같은 트랜잭션에서 outbox에 기록하고, 릴레이가 `orderId`를 키로 `coupon-usage-commands`에 서명해 발행합니다. 쿠폰은 멱등으로 처리해 `coupon-usage-results`로 결과를 돌려주고, 주문은 결과를 outbox 행에 조건부로 반영합니다. 결과가 없으면 기한 뒤 같은 `commandId`로 재발행합니다. 확정이 최종 거절(422급)되면 주문을 보류하고 승인 취소로 넘깁니다. 절차는 [쿠폰 명령의 Kafka 전환](#쿠폰-명령의-kafka-전환)입니다. | `RelayCouponCommandsServiceIT`, `CouponCommandDeliveryIT`, `CouponReplyListenerIT`, `UsageCommandListenerIT`, `CancelHeldOrdersServiceIT` |
+| 쿠폰 사용 | `reserve`는 동기 HTTP입니다. `confirm`·`release`·`restore`는 주문 상태 변경과 같은 트랜잭션에서 outbox에 기록하고, 릴레이가 `orderId`를 키로 `coupon-usage-commands`에 발행합니다. 쿠폰은 멱등으로 처리해 `coupon-usage-results`로 결과를 돌려주고, 주문은 결과를 outbox 행에 조건부로 반영합니다. 결과가 없으면 기한 뒤 같은 `commandId`로 재발행합니다. 확정이 최종 거절(422급)되면 주문을 보류하고 승인 취소로 넘깁니다. 절차는 [쿠폰 명령의 Kafka 전환](#쿠폰-명령의-kafka-전환)입니다. | `RelayCouponCommandsServiceIT`, `CouponCommandDeliveryIT`, `CouponReplyListenerIT`, `UsageCommandListenerIT`, `CancelHeldOrdersServiceIT` |
 | 주문 사건 | 주문 상태와 직렬화한 사건을 함께 커밋합니다. 릴레이는 주문별 앞 사건이 발행된 뒤 `orderId`를 키로 `order-events`에 발행하고, 새 전송은 5초 전송 기한 안에서만 시작하고(`send()`가 `max.block.ms` 3초까지 막히므로 기한이 지나면 배치 나머지는 건너뛰어 재시도로 돌립니다), ACK는 전송이 끝난 뒤 배치 전체에 하나의 5초 기한으로 기다립니다(전송 5초 + 마지막 호출 3초 + ACK 5초가 임대 30초보다 짧음). 확인된 것만 임대 안에 완료로 기록합니다(`RelayOrderEventsServiceIT`의 느린 ACK·느린 publish 시험). 알림은 `eventId`로 중복을 제거하고(ID 36자·종류 40자 초과는 DLT) inbox와 알림을 함께 커밋한 뒤 ack합니다. 발행 뒤 완료 기록에 실패하면 같은 사건을 재발행합니다. | `RelayOrderEventsServiceIT`, `OrderEventListenerIT` |
 | 선착순 발급 | 202는 DB 접수 완료입니다. 접수 뒤 `templateId`를 키로 `coupon-issue-requests`에 발행하고, 실패하거나 결과가 없으면 배치가 다시 발행합니다. Redis 당첨 뒤 DB 기록에 실패하면 같은 사용자의 재요청이 접수를 이어받습니다. 소비자는 템플릿·사용자 조합으로 중복 발급을 막고 커밋 뒤 ack합니다. | `EnterFirstComeServiceTest`, `FirstComeCouponIT` |
-| 상품 변경 | order가 상품·SKU 변경과 `product_events` 행을 한 트랜잭션에 기록하고(실제로 바뀐 요청만 상품 `version` + 1과 사건 한 건, 대표가가 그대로여도 마찬가지이며 재고 변화는 사건이 없음), 릴레이가 `productId`를 키로 `product-events`에 서명해 발행하며 전송 시작과 ACK 대기는 주문 사건과 같이 각각 5초 기한 안에서만 하고 확인된 것만 임대 안에 완료로 기록합니다(ACK 뒤 기록이 실패하면 같은 `eventId`로 재전송). `data`는 `name`·`category`·`price`(대표가)·`status`에 선택 필드 `optionNames`·`skus[{skuId, firstOptionValue, secondOptionValue, price, status}]`(삭제 안 된 SKU 전부, id 순, 재고 없음)를 더한 v1입니다. catalog(`catalog-indexer`)는 서명을 항상 검증하고 상품별 최신 `version`을 `external` 버전으로 색인합니다. 삭제·판매중지는 문서를 남기는 상태 사건이고 별칭 `products-visible`만 `ON_SALE`을 보입니다. 서명·범위가 틀린 사건은 `product-events.DLT`로 보내고 같은 배치의 나머지는 색인합니다. 계약은 `contracts/product-events/v1/`이고 `optionNames`·`skus`가 없는 구 생산자 사건은 `v1/legacy/`로 둡니다. | `RelayProductEventsServiceIT`, `ProductEventContractIT`, `ProductEventSizeIT`(최악 사건이 `TEXT`에 들어감), `ProductIndexingIT`(신형·늦게 온 구형 사건), catalog `ProductEventMessageTest`(구·신 fixture) |
+| 상품 변경 | order가 상품·SKU 변경과 `product_events` 행을 한 트랜잭션에 기록하고(실제로 바뀐 요청만 상품 `version` + 1과 사건 한 건, 대표가가 그대로여도 마찬가지이며 재고 변화는 사건이 없음), 릴레이가 `productId`를 키로 `product-events`에 발행하며 전송 시작과 ACK 대기는 주문 사건과 같이 각각 5초 기한 안에서만 하고 확인된 것만 임대 안에 완료로 기록합니다(ACK 뒤 기록이 실패하면 같은 `eventId`로 재전송). `data`는 `name`·`category`·`price`(대표가)·`status`에 선택 필드 `optionNames`·`skus[{skuId, firstOptionValue, secondOptionValue, price, status}]`(삭제 안 된 SKU 전부, id 순, 재고 없음)를 더한 v1입니다. catalog(`catalog-indexer`)는 상품별 최신 `version`을 `external` 버전으로 색인합니다. 삭제·판매중지는 문서를 남기는 상태 사건이고 별칭 `products-visible`만 `ON_SALE`을 보입니다. 키·본문이 없거나 범위가 틀린 사건은 `product-events.DLT`로 보내고 같은 배치의 나머지는 색인합니다. 계약은 `contracts/product-events/v1/`이고 `optionNames`·`skus`가 없는 구 생산자 사건은 `v1/legacy/`로 둡니다. | `RelayProductEventsServiceIT`, `ProductEventContractIT`, `ProductEventSizeIT`(최악 사건이 `TEXT`에 들어감), `ProductIndexingIT`(신형·늦게 온 구형 사건), catalog `ProductEventMessageTest`(구·신 fixture) |
 | 인기 순위 | catalog 소비자가 `order-events`를 별도 그룹 `catalog-ranking`으로 읽어 `ORDER_PAID`는 더하고 `ORDER_PARTIALLY_CANCELED`·`ORDER_CANCELED`는 뺍니다. 랭킹 전용 Redis의 1시간 버킷 24개에 사건 ID를 중복 제거 키로 Lua 한 번에 반영합니다. 창 밖 사건은 건너뛰고 5분 넘게 미래인 `paidAt`은 `order-events.catalog-ranking.DLT`로 보냅니다. 스냅샷은 5초마다 만들고, 재구축은 1시간마다 order의 판매 집계 내부 API로 새 세대를 채워 Lua 한 번으로 교체합니다(그동안의 사건은 두 곳에 기록). | `RankingLuaIT`, `RankingConsumerIT`, `RankingRebuildIT`, `CatalogRankingEndToEndTest` |
 | Kafka 소비 실패 | 모든 토픽에서 일시 장애는 재시도하고, 읽을 수 없는 메시지는 각 토픽의 DLT로 보냅니다. 소비 서비스가 원인을 확인하고 재처리합니다. 재처리 식별자와 호환성은 [메시지 계약](dto.md#메시지-계약)을 따릅니다. | 소비자 통합 테스트, 리뷰 |
 
@@ -44,13 +44,13 @@ Kafka 전달 순서에 의존하지 않습니다. 수신 쪽에서 멱등 처리
 | 명령 메시지 | `schemaVersion`, `commandId`, `type`(`CONFIRM`·`RELEASE`·`RESTORE`), `orderId`, `usageId`, `data`(확정 `{discountAmount}`, 해제 `{reason}`, 복원 `{cancelCompletedAt, fault}`). 순번은 `type`이 정합니다. 재발행해도 `commandId`가 같고 outbox 저장 본문의 형식은 바꾸지 않습니다 |
 | 결과 메시지 | `schemaVersion`, `commandId`, `orderId`, `usageId`, `type`, `kind`, `outcome`, `compensationCouponId`·`expiresAt`(복원 보상일 때만). `kind`는 주문의 다음 행동입니다: `DONE`, `RETRY`(선행 상태 없음), 최종 거절 `BAD_REQUEST`·`NOT_FOUND`·`CONFLICT`·`UNPROCESSABLE`(HTTP 400·404·409·422와 같은 뜻). `UsageOutcome`→`kind` 표가 `httpStatusOf`와 어긋나지 않는지 모든 값으로 테스트합니다 |
 | 결과 검증 | 주문은 소비 경계에서 `kind`·`type`이 알려진 값인지, `RESTORE`의 `DONE`은 `outcome`이 허용 값인지, `COMPENSATED`는 보상 쿠폰 id와 읽을 수 있는 만료 시각이 있는지 확인합니다. 어기면 행을 닫지 않고 DLT로 보내고, 행의 `command`와 결과의 `type`이 다르면 버립니다 |
-| 버전 | 모든 토픽의 본문에 `schemaVersion`(정수, 지금 1)이 있고 fixture 디렉터리(`contracts/<토픽>/v1/`)와 짝을 이룹니다. 헤더가 아니라 본문이라 서명 범위(`토픽\n키\n본문`)에 들어갑니다. 소비자는 지원하지 않거나 없는 값이면 재시도 없이 DLT로 보냅니다. 선택 필드 추가는 같은 버전의 호환 변경이고, 필수 필드 추가·삭제·의미 변경은 `schemaVersion`을 올린 새 버전과 소비자 전환 순서를 먼저 정합니다. 받는 쪽은 모르는 필드를 무시합니다. 토픽 이름에는 버전을 붙이지 않습니다([ADR 0007](../../docs/adr/0007-versioning.md)) |
-| 서명 | 발행하는 쪽이 `토픽\n키\n본문`의 HMAC-SHA256(키는 `commerce.internal-service-token`)을 헤더 `x-internal-signature`에 16진수로 싣고, 받는 쪽이 다시 구해 `MessageDigest.isEqual`로 비교합니다. 헤더가 없거나 틀리면 재시도 없이 DLT로 보내고 업무 상태를 바꾸지 않습니다. 토큰이 비면 기동에 실패합니다 |
+| 버전 | 모든 토픽의 본문에 `schemaVersion`(정수, 지금 1)이 있고 fixture 디렉터리(`contracts/<토픽>/v1/`)와 짝을 이룹니다. 헤더가 아니라 본문이라 DLT·outbox 행·로그에 남은 메시지도 스스로 버전을 말합니다. 소비자는 지원하지 않거나 없는 값이면 재시도 없이 DLT로 보냅니다. 선택 필드 추가는 같은 버전의 호환 변경이고, 필수 필드 추가·삭제·의미 변경은 `schemaVersion`을 올린 새 버전과 소비자 전환 순서를 먼저 정합니다. 받는 쪽은 모르는 필드를 무시합니다. 토픽 이름에는 버전을 붙이지 않습니다([ADR 0007](../../docs/adr/0007-versioning.md)) |
+| 위조 방지 | 메시지에는 서명을 싣지 않습니다. 쓰기·읽기 권한은 브로커 인증·인가가 맡습니다(로컬·시험 Kafka는 평문·무인증, 운영은 TLS + MSK IAM 접근 제어, [ADR 0008](../../docs/adr/0008-broker-auth-instead-of-message-signing.md)) |
 | 주문 쪽 행 전이 | 릴레이는 `PENDING` → `SENDING`(임대 30초, 새 토큰) → 발행 성공하면 같은 토큰으로 임대를 결과 기한(`max(30초, 백오프)`, 백오프 1·2·4…최대 60초)으로 늘리고 시도 +1, 실패하면 `PENDING`(시도 +1, 백오프)입니다. 최종 결과(`DONE`·최종 거절)는 행이 `SENDING`·`PENDING`이면 토큰과 무관하게 조건부로 닫고 닫힌 행(`DONE`·`FAILED`)은 다시 열지 않으며, `RETRY`는 `SENDING`일 때만 `PENDING`으로 돌립니다. 행을 닫는 갱신에 성공한 트랜잭션만 후속 처리를 하고 커밋 뒤 ack합니다 |
 | 후속 처리 | 해제 완료 → 시도 `CLOSED`. 복원 완료 → 주문 쿠폰 결과와 `COUPON_COMPENSATED` 사건(보상일 때). 확정 `UNPROCESSABLE` → 주문 보류 후 승인 취소. 해제 최종 거절 → 시도 `MANUAL_REVIEW`. 그 밖의 최종 거절 → 행 `FAILED`와 `ALERT` 로그 |
 | 주문 상태 | 주문은 쿠폰 결과를 기다리지 않습니다. 결제 승인(`PAID`)·취소는 outbox 기록과 같은 트랜잭션에서 끝나고, 결과 사건은 `coupon_commands` 행과 후속 처리만 바꿉니다 |
 | 커밋·ack 순서 | 쿠폰: DB 커밋 → 결과 발행 확인 → 명령 ack. 결과 발행이 실패하면 ack하지 않고 같은 명령을 다시 받아 저장된 결과를 재생합니다. 주문: DB 커밋 → 결과 ack. DLT 발행이 실패하면 원본 offset을 넘기지 않습니다 |
-| 실패·DLT | 일시 장애는 0.5초 시작·2배·최대 30초 간격으로 횟수 상한 없이 재시도하므로 계속 실패하는 레코드는 그 파티션을 막습니다. 읽을 수 없는 메시지·알 수 없는 `type`·필수 필드 누락·서명 오류·결과 검증 실패는 재시도 없이 DLT로 갑니다. 쿠폰 서비스가 죽었거나 명령이 DLT로 가면 결과가 없으므로 주문 행이 기한마다 같은 명령을 재발행하고(복구되면 첫 건이 상태를 바꾸고 나머지는 저장된 결과를 재생) 시도 10번째부터 `ALERT` 로그를 남깁니다. 맞는 행이 없거나 이미 닫힌 결과는 로그만 남기고 ack하며, 재처리는 사람이 원인을 확인한 뒤 합니다 |
+| 실패·DLT | 일시 장애는 0.5초 시작·2배·최대 30초 간격으로 횟수 상한 없이 재시도하므로 계속 실패하는 레코드는 그 파티션을 막습니다. 읽을 수 없는 메시지·알 수 없는 `type`·필수 필드 누락·결과 검증 실패는 재시도 없이 DLT로 갑니다. 쿠폰 서비스가 죽었거나 명령이 DLT로 가면 결과가 없으므로 주문 행이 기한마다 같은 명령을 재발행하고(복구되면 첫 건이 상태를 바꾸고 나머지는 저장된 결과를 재생) 시도 10번째부터 `ALERT` 로그를 남깁니다. 맞는 행이 없거나 이미 닫힌 결과는 로그만 남기고 ack하며, 재처리는 사람이 원인을 확인한 뒤 합니다 |
 | 기존 HTTP 엔드포인트와 배포 순서 | 쿠폰의 `/internal/v1/usages/*/confirm`·`release`·`restore`는 롤링 배포와 롤백을 위해 남깁니다. 배포는 쿠폰(소비자 추가) → 주문 순서이고 롤백은 주문을 이전 버전으로 돌리면 됩니다. 세 엔드포인트는 모든 주문 인스턴스가 새 버전이 된 뒤 지웁니다 |
 | 정리 | 종료(`DONE`·`FAILED`)한 `coupon_commands` 행은 30일 뒤 매시간 1,000건씩 지웁니다(쿠폰 명령 기록과 같은 기간). 지운 행에 늦게 온 결과는 맞는 행이 없는 결과라 로그만 남기고 ack합니다 |
 | 실행 역할 | 쿠폰의 명령 소비자와 주문의 결과 소비자는 `@WorkerOnly`입니다 |
@@ -62,7 +62,7 @@ Kafka 전달 순서에 의존하지 않습니다. 수신 쪽에서 멱등 처리
 | 쿠폰 명령 기록은 종료 30일 뒤 정리돼 그 뒤의 옛 명령은 저장된 결과를 재생하지 못합니다 | 주문이 30일 안에 결과를 반영한다고 봅니다. 쿠폰이 30일 넘게 죽어 있으면 사람이 대조합니다 |
 | 확정 명령이 계속 DLT로 가면 주문은 `PAID`·쿠폰은 `RESERVED`에 남고 취소의 복원이 `CONFIRM_PENDING`을 반복하며, 영구 오류 명령은 기한마다 DLT 기록을 새로 만듭니다. 결과 토픽 발행이 영구히 실패하면 쿠폰 명령 소비 파티션도 멈춥니다(재시도 상한을 두지 않은 결정의 결과) | 10회째부터 `ALERT` 로그, 소비 지연으로 감지하고 오래된 `PENDING`·`SENDING` `coupon_commands` 행을 대조합니다. 자동 대조 작업과 재발행 상한은 없습니다 |
 | 릴레이가 한 번에 20건에 같은 30초 임대를 줘서 배치 뒤쪽 행은 같은 `commandId`가 중복 발행될 수 있습니다. `commandId`는 DB 자동 증가 값이라 DB 스냅샷을 되돌리면 재사용될 수 있습니다 | 쿠폰이 멱등 처리하고, 결과는 `usageId`·`orderId`·`type`도 같아야 반영합니다 |
-| 서명된 결과의 `kind`·`outcome` 모순, 메시지 키와 본문 `orderId` 불일치, API·워커 한쪽만 다른 토큰으로 배포한 경우는 기동에서 못 잡습니다 | 생산자는 우리 코드뿐이고 정확성은 쿠폰 쪽 멱등·선행 상태 검사가 지킵니다. 토큰 불일치는 서명 오류 DLT 증가와 미결 `coupon_commands` 행으로 감지합니다 |
+| 결과의 `kind`·`outcome` 모순, 메시지 키와 본문 `orderId` 불일치는 기동에서 못 잡습니다 | 생산자는 우리 코드뿐이고 정확성은 쿠폰 쪽 멱등·선행 상태 검사가 지킵니다 |
 | 시험이 보지 않는 것: 주문 서버 여러 대의 결과 파티션 배정, 쿠폰 DB 지연 중 중복 처리 동시성, 구·신 바이너리 혼합 롤백 | 결과 반영은 DB 조건부 갱신이라 서버가 달라도 같고, 동시성은 쿠폰 쪽 잠금·명령 기록이 맡습니다 |
 
 ## 검색·랭킹의 장애 대응
@@ -76,10 +76,10 @@ Kafka 전달 순서에 의존하지 않습니다. 수신 쪽에서 멱등 처리
 알려진 한계:
 
 - 재구축은 DB를 읽는 시점에 걸친 사건을 중복하거나 빠뜨릴 수 있어 다음 재구축에서 수렴합니다. 유실이 한 상품에 몰리면 오차 상한이 없고 주기 대사 없이 재구축이 유일한 보정입니다.
-- 배포 순서: 품목·`paidAt`을 싣는 order를 먼저, 랭킹은 재구축이 끝난 뒤 공개합니다. `order-events`에는 서명이 없어 위조 사건을 가리지 못합니다(Kafka 쓰기 통제는 인프라 몫).
+- 배포 순서: 품목·`paidAt`을 싣는 order를 먼저, 랭킹은 재구축이 끝난 뒤 공개합니다. 메시지에 서명이 없어 위조 사건은 브로커 인가가 막습니다([ADR 0008](../../docs/adr/0008-broker-auth-instead-of-message-signing.md)).
 - 재색인 중에는 색인이 늦어지고(검색은 옛 별칭으로 정상) 오프셋 재생이 없습니다. 기존 상품은 첫 배포 뒤 부트스트랩 재색인이 필요하고, 별칭이 있는데 어긋난 인덱스는 자동 대사하지 않습니다(주기 재색인은 `catalog.indexing.scheduled-reindex-enabled`).
 - 검색 가격 범위·정렬은 대표가(판매중 SKU 최저가, 품절 SKU 포함) 기준이라 색인 반영 전에는 지연이 있고, 「15,000원 이하」에 1만 원 SKU가 품절인 상품이 걸릴 수 있습니다. 구매 가능은 order가 읽을 때 계산하는 판매중 SKU 재고 합(`stock`)이며 catalog는 SKU 목록을 읽지 않습니다.
-- DLT 원문 재투입은 원인 해소 뒤 원 토픽·키·본문·유효 서명 그대로 하고, 상품 내용 정정은 order에서 상위 `version`으로 발행합니다. 빈 DB로 ID와 `version`을 다시 시작하는 환경은 이전 Kafka 레코드와 OpenSearch 색인도 비웁니다.
+- DLT 원문 재투입은 원인 해소 뒤 원 토픽·키·본문 그대로 하고, 상품 내용 정정은 order에서 상위 `version`으로 발행합니다. 빈 DB로 ID와 `version`을 다시 시작하는 환경은 이전 Kafka 레코드와 OpenSearch 색인도 비웁니다.
 - 재확인이 불가하면 색인 값 그대로(`verified=false`)라 가격순이 어긋날 수 있고, 이미 예약된 주문의 승인 시점 판매 상태는 다시 확인하지 않습니다.
 
 ## 전시 읽기의 장애 대응

@@ -15,7 +15,7 @@ OP=18080; CP=18081; NP=18082; UP=18083
 # 관리 포트(Prometheus가 긁는 /actuator/prometheus)는 infra/monitoring/prometheus/prometheus.yml의 대상 포트와 맞춥니다. 루프백에만 열립니다.
 OM=9080; CM=9081; NM=9082; UM=9083
 JWKS="--spring.security.oauth2.resourceserver.jwt.jwk-set-uri=http://localhost:$UP/.well-known/jwks.json"
-# local 프로필: /dev 엔드포인트, 서명 키 자동 생성, 로컬 내부 서비스 토큰. 루프백에만 바인딩합니다.
+# local 프로필: /dev 엔드포인트, JWT 서명 키 자동 생성, 로컬 내부 서비스 토큰. 루프백에만 바인딩합니다.
 COMMON="--spring.profiles.active=local --server.address=127.0.0.1"
 ADMIN_EMAIL=admin@load.test; PASSWORD=load-test-1234
 K6ENV="-e ORDER=http://localhost:$OP -e COUPON=http://localhost:$CP -e USER=http://localhost:$UP -e ADMIN_EMAIL=$ADMIN_EMAIL"

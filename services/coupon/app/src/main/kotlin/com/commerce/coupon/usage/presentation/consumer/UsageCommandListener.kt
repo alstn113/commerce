@@ -3,7 +3,6 @@ package com.commerce.coupon.usage.presentation.consumer
 import com.commerce.coupon.config.UsageKafkaConfig
 import com.commerce.coupon.config.WorkerOnly
 import com.commerce.coupon.usage.application.ConfirmUsageService
-import com.commerce.coupon.usage.application.MessageSigner
 import com.commerce.coupon.usage.application.ReleaseUsageService
 import com.commerce.coupon.usage.application.RestoreUsageService
 import com.commerce.coupon.usage.application.UsageResultPublisher
@@ -14,7 +13,6 @@ import org.springframework.kafka.annotation.KafkaListener
 import org.springframework.kafka.support.Acknowledgment
 import org.springframework.stereotype.Component
 import tools.jackson.databind.ObjectMapper
-import java.security.MessageDigest
 
 @Component
 @WorkerOnly
@@ -23,7 +21,6 @@ class UsageCommandListener(
     private val releaseUsageService: ReleaseUsageService,
     private val restoreUsageService: RestoreUsageService,
     private val usageResultPublisher: UsageResultPublisher,
-    private val messageSigner: MessageSigner,
     private val objectMapper: ObjectMapper,
 ) {
     @KafkaListener(
@@ -32,7 +29,6 @@ class UsageCommandListener(
         concurrency = "3",
     )
     fun on(record: ConsumerRecord<String, String>, acknowledgment: Acknowledgment) {
-        verifySignature(record)
         val message = objectMapper.readValue(record.value(), UsageCommandMessage::class.java)
         val result =
             when (message.type) {
@@ -42,15 +38,5 @@ class UsageCommandListener(
             }
         usageResultPublisher.publish(message.toPublishResultCommand(result))
         acknowledgment.acknowledge()
-    }
-
-    private fun verifySignature(record: ConsumerRecord<String, String>) {
-        val key = requireNotNull(record.key()) { "usage command has no key" }
-        val body = requireNotNull(record.value()) { "usage command has no body" }
-        val presented = record.headers().lastHeader(MessageSigner.SIGNATURE_HEADER)?.value()
-        val expected = messageSigner.sign(topic = record.topic(), key = key, value = body)
-        require(presented != null && MessageDigest.isEqual(expected.toByteArray(Charsets.UTF_8), presented)) {
-            "usage command signature is missing or wrong"
-        }
     }
 }

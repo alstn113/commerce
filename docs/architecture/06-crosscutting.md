@@ -23,7 +23,7 @@
 | 주제 | 규칙 한 줄 | 어기면 | 적용 범위 | 정본 |
 |---|---|---|---|---|
 | 인증 | user가 RS256 JWT를 발급하고 서비스마다 JWKS로 검증한다 | `빌드 실패` | user(발급), order·coupon·notification·display(검증). catalog·gateway는 검증 안 함 | [인증](../../.claude/rules/architecture-edge.md#인증) |
-| 서비스 토큰 | `/internal/**`와 Kafka 서명이 같은 서비스 토큰을 쓴다 | `기동 실패` | order·coupon·catalog(검증), display(order 호출에 사용) | [인증](../../.claude/rules/architecture-edge.md#인증), [알려진 한계](../../.claude/rules/architecture-edge.md#알려진-한계) |
+| 서비스 토큰 | `/internal/**`와 catalog 검색 커서 서명이 같은 서비스 토큰을 쓴다 | `기동 실패` | order·coupon·catalog(검증), display(order 호출에 사용) | [인증](../../.claude/rules/architecture-edge.md#인증), [알려진 한계](../../.claude/rules/architecture-edge.md#알려진-한계) |
 | 경계 | 바깥은 gateway만 열고 `/internal`·`/dev`·`/actuator`는 막는다 | `빌드 실패` | gateway | [서버 분리와 내부 호출](../../.claude/rules/architecture-edge.md#서버-분리와-내부-호출) |
 
 ### 1.3 안정성 — 밖이 느리거나 틀려도 버티기

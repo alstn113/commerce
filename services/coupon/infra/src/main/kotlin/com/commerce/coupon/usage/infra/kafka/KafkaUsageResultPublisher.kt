@@ -1,10 +1,8 @@
 package com.commerce.coupon.usage.infra.kafka
 
-import com.commerce.coupon.usage.application.MessageSigner
 import com.commerce.coupon.usage.application.UsageResultPublisher
 import com.commerce.coupon.usage.application.dto.PublishUsageResultCommand
 import com.commerce.coupon.usage.infra.kafka.dto.UsageResultMessage
-import org.apache.kafka.clients.producer.ProducerRecord
 import org.springframework.kafka.core.KafkaTemplate
 import org.springframework.stereotype.Component
 import tools.jackson.databind.ObjectMapper
@@ -16,15 +14,11 @@ const val USAGE_RESULTS_TOPIC = "coupon-usage-results"
 class KafkaUsageResultPublisher(
     private val kafkaTemplate: KafkaTemplate<String, String>,
     private val objectMapper: ObjectMapper,
-    private val messageSigner: MessageSigner,
 ) : UsageResultPublisher {
     override fun publish(command: PublishUsageResultCommand) {
         val key = command.orderId.toString()
         val body = objectMapper.writeValueAsString(UsageResultMessage.from(command))
-        val signature = messageSigner.sign(topic = USAGE_RESULTS_TOPIC, key = key, value = body)
-        val record = ProducerRecord(USAGE_RESULTS_TOPIC, key, body)
-        record.headers().add(MessageSigner.SIGNATURE_HEADER, signature.toByteArray(Charsets.UTF_8))
-        kafkaTemplate.send(record).get(BROKER_ACK_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        kafkaTemplate.send(USAGE_RESULTS_TOPIC, key, body).get(BROKER_ACK_TIMEOUT_SECONDS, TimeUnit.SECONDS)
     }
 
     companion object {

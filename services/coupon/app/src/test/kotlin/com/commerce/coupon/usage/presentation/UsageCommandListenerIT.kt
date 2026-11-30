@@ -4,9 +4,7 @@ import com.commerce.coupon.CouponIntegrationTest
 import com.commerce.coupon.usage.domain.CommandSequence
 import com.commerce.support.Containers
 import com.commerce.support.Contracts
-import com.commerce.support.InternalService
 import com.commerce.support.KafkaSupport
-import com.commerce.support.MessageSignature
 import com.commerce.support.TestClock
 import com.commerce.support.eventually
 import io.kotest.matchers.ints.shouldBeGreaterThanOrEqual
@@ -231,62 +229,6 @@ class UsageCommandListenerIT : CouponIntegrationTest() {
     }
 
     @Test
-    fun `서명 헤더가 없는 명령은 재시도 없이 DLT로 가고 결과도 상태 변경도 없다`() {
-        val orderId = nextOrderId()
-        val reserved = reserve(orderId)
-
-        assertRejected(orderId, reserved, commandOf("CONFIRM", orderId, reserved), signature = null)
-    }
-
-    @Test
-    fun `본문을 바꾼 명령에 옛 서명을 붙이면 재시도 없이 DLT로 가고 결과도 상태 변경도 없다`() {
-        val orderId = nextOrderId()
-        val reserved = reserve(orderId)
-        val signedBody = commandOf("CONFIRM", orderId, reserved)
-        val tamperedBody = commandOf("RELEASE", orderId, reserved)
-
-        assertRejected(orderId, reserved, tamperedBody, signature = signatureOf(orderId, signedBody))
-    }
-
-    @Test
-    fun `다른 토큰으로 만든 서명은 재시도 없이 DLT로 가고 결과도 상태 변경도 없다`() {
-        val orderId = nextOrderId()
-        val reserved = reserve(orderId)
-        val body = commandOf("CONFIRM", orderId, reserved)
-
-        assertRejected(orderId, reserved, body, signature = signatureOf(orderId, body, secret = "other-token"))
-    }
-
-    @Test
-    fun `다른 키로 서명한 명령은 같은 본문이어도 재시도 없이 DLT로 가고 결과도 상태 변경도 없다`() {
-        val orderId = nextOrderId()
-        val reserved = reserve(orderId)
-        val body = commandOf("CONFIRM", orderId, reserved)
-
-        assertRejected(orderId, reserved, body, signature = signatureOf(orderId + 1, body))
-    }
-
-    @Test
-    fun `결과 메시지는 토픽과 키와 본문에 대한 서명 헤더를 싣는다`() {
-        val orderId = nextOrderId()
-        val reserved = reserve(orderId)
-        topicReader(RESULTS_TOPIC).use { results ->
-            send(orderId, commandOf("CONFIRM", orderId, reserved))
-
-            val record = results.recordsOf(orderId.toString(), count = 1).single()
-
-            val signature = checkNotNull(record.headers().lastHeader(MessageSignature.HEADER)).value()
-            String(signature, Charsets.UTF_8) shouldBe
-                MessageSignature.of(
-                    secret = InternalService.TOKEN,
-                    topic = RESULTS_TOPIC,
-                    key = record.key(),
-                    value = record.value(),
-                )
-        }
-    }
-
-    @Test
     fun `쿠폰 DB가 잠깐 안 되면 결과 없이 재시도하고 복구되면 처리해 발행한다`() {
         val orderId = nextOrderId()
         val reserved = reserve(orderId)
@@ -341,33 +283,8 @@ class UsageCommandListenerIT : CouponIntegrationTest() {
         return Reserved(userCouponId = userCouponId, usageId = response.map["usageId"] as String)
     }
 
-    private fun send(orderId: Long, body: String, signature: String? = signatureOf(orderId, body)) {
-        val headers = if (signature == null) emptyMap() else mapOf(MessageSignature.HEADER to signature)
-        KafkaSupport.send(topic = COMMANDS_TOPIC, key = orderId.toString(), value = body, headers = headers)
-    }
-
-    private fun signatureOf(orderId: Long, body: String, secret: String = InternalService.TOKEN): String {
-        return MessageSignature.of(secret = secret, topic = COMMANDS_TOPIC, key = orderId.toString(), value = body)
-    }
-
-    private fun assertRejected(
-        orderId: Long,
-        reserved: Reserved,
-        body: String,
-        signature: String?,
-    ) {
-        topicReader(DEAD_LETTER_TOPIC).use { deadLetters ->
-            topicReader(RESULTS_TOPIC).use { results ->
-                send(orderId, body, signature)
-
-                deadLetters.valuesOf(orderId.toString(), count = 1) shouldBe listOf(body)
-                results.valuesWithin(orderId.toString(), Duration.ofSeconds(1)) shouldBe emptyList()
-            }
-        }
-        couponStatus(reserved.userCouponId) shouldBe "RESERVED"
-        usageStatus(reserved.usageId) shouldBe "RESERVED"
-        commandLogCount(reserved.usageId, CommandSequence.CONFIRM) shouldBe 0
-        commandLogCount(reserved.usageId, CommandSequence.FINISH) shouldBe 0
+    private fun send(orderId: Long, body: String) {
+        KafkaSupport.send(topic = COMMANDS_TOPIC, key = orderId.toString(), value = body)
     }
 
     private fun commandOf(fixture: String, orderId: Long, reserved: Reserved): String {

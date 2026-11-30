@@ -79,7 +79,7 @@
 ## 실행
 
 ```bash
-tests/load/checkout/run.sh up       # MySQL·Kafka + 앱 네 개(local 프로필: dev 엔드포인트, 서명 키 생성, 내부 토큰), 관리자 계정을 DB에서 만듦
+tests/load/checkout/run.sh up       # MySQL·Kafka + 앱 네 개(local 프로필: dev 엔드포인트, JWT 서명 키 생성, 내부 토큰), 관리자 계정을 DB에서 만듦
 tests/load/checkout/run.sh smoke    # 정상 결제 1회만. k6 명령도 측정 전에 이것부터 돌리고 실패하면 멈춤
 tests/load/checkout/run.sh k6 200 0 # 초당 200회 흐름, 상품 20개에 분산
 tests/load/checkout/run.sh k6 400 1 # 초당 400회, 상품 하나에 집중(선착순 핫로우)

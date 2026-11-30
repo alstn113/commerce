@@ -21,9 +21,6 @@ class KafkaProductEventDeadLetterPublisher(private val kafkaTemplate: KafkaTempl
         val origin = rejected.origin
         val record =
             ProducerRecord<String, String>(ProductEventTopics.PRODUCT_EVENTS_DEAD_LETTER, origin.key, origin.value)
-        origin.signature?.let { signature ->
-            record.headers().add(ProductEventTopics.SIGNATURE_HEADER, signature.toByteArray(Charsets.UTF_8))
-        }
         record.headers().add(ProductEventTopics.ORIGIN_PARTITION_HEADER, origin.partition.toString().toByteArray())
         record.headers().add(ProductEventTopics.ORIGIN_OFFSET_HEADER, origin.offset.toString().toByteArray())
         record.headers().add(ProductEventTopics.REASON_HEADER, rejected.reason.toByteArray(Charsets.UTF_8))

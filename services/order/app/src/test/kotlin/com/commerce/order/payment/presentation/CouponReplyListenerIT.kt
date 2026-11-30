@@ -224,34 +224,11 @@ class CouponReplyListenerIT : OrderIntegrationTest() {
         expectDeadLetter(ORDER_ID, "{깨진 JSON")
     }
 
-    @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = ["서명 헤더 없음", "본문을 바꾼 결과에 옛 서명", "다른 토큰으로 만든 서명", "다른 키로 만든 서명"])
-    fun `서명이 없거나 틀린 결과는 재시도 없이 DLT로 가고 행은 그대로다`(case: String) {
-        val id = sendingRow()
-        val before = rowOf(id)
-        val body = result(id, "CONFIRM", "DONE", "CONFIRMED")
-        val signature = when (case) {
-            "서명 헤더 없음" -> null
-            "본문을 바꾼 결과에 옛 서명" -> usageResultSignature(ORDER_ID, result(id, "CONFIRM", "DONE", "CONFIRMED_"))
-            "다른 토큰으로 만든 서명" -> usageResultSignature(ORDER_ID, body, secret = "other-token")
-            else -> usageResultSignature(ORDER_ID + 1, body)
-        }
-
-        expectDeadLetter(ORDER_ID, body, signature = signature)
-
-        rowOf(id) shouldBe before
-    }
-
-    private fun expectDeadLetter(
-        orderId: Long,
-        body: String,
-        signature: String? = usageResultSignature(orderId, body),
-    ) {
+    private fun expectDeadLetter(orderId: Long, body: String) {
         TopicReader(Containers.kafka.bootstrapServers, DEAD_LETTER_TOPIC).use { deadLetters ->
             sendUsageResult(
                 orderId = orderId,
                 body = body,
-                signature = signature,
             )
 
             deadLetters.valuesOf(orderId.toString(), count = 1) shouldBe listOf(body)

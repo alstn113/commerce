@@ -3,7 +3,6 @@ package com.commerce.catalog.indexing.presentation.consumer
 import com.commerce.catalog.config.IndexingKafkaConfig
 import com.commerce.catalog.config.WorkerOnly
 import com.commerce.catalog.indexing.application.IndexProductEventsService
-import com.commerce.catalog.indexing.application.MessageSigner
 import com.commerce.catalog.indexing.application.dto.IndexProductEventsCommand
 import com.commerce.catalog.indexing.application.exception.InvalidProductEventException
 import com.commerce.catalog.indexing.domain.ProductEventOrigin
@@ -17,13 +16,11 @@ import org.springframework.kafka.support.Acknowledgment
 import org.springframework.stereotype.Component
 import tools.jackson.core.JacksonException
 import tools.jackson.databind.ObjectMapper
-import java.security.MessageDigest
 
 @Component
 @WorkerOnly
 class ProductEventListener(
     private val indexProductEventsService: IndexProductEventsService,
-    private val messageSigner: MessageSigner,
     private val objectMapper: ObjectMapper,
 ) {
     @KafkaListener(
@@ -39,7 +36,7 @@ class ProductEventListener(
         records.forEach { record ->
             val origin = originOf(record)
             try {
-                verifySignature(record)
+                requireKeyAndBody(record)
                 val message = objectMapper.readValue(record.value(), ProductEventMessage::class.java)
                 accepted += message.toRecord(origin)
             } catch (exception: InvalidProductEventException) {
@@ -52,14 +49,10 @@ class ProductEventListener(
         acknowledgment.acknowledge()
     }
 
-    private fun verifySignature(record: ConsumerRecord<String, String>) {
-        val key = record.key() ?: throw InvalidProductEventException("event has no key")
-        val body = record.value() ?: throw InvalidProductEventException("event has no body")
-        val presented = record.headers().lastHeader(ProductEventTopics.SIGNATURE_HEADER)?.value()
-        val expected = messageSigner.sign(topic = record.topic(), key = key, value = body)
-        if (presented == null || !MessageDigest.isEqual(expected.toByteArray(Charsets.UTF_8), presented)) {
-            throw InvalidProductEventException("event signature is missing or wrong")
-        }
+    // 왜: 키나 본문이 없는 레코드는 재시도해도 안 읽히므로 무한 재시도에 묶이지 않게 DLT로 보냄
+    private fun requireKeyAndBody(record: ConsumerRecord<String, String>) {
+        if (record.key() == null) throw InvalidProductEventException("event has no key")
+        if (record.value() == null) throw InvalidProductEventException("event has no body")
     }
 
     private fun originOf(record: ConsumerRecord<String, String>): ProductEventOrigin {
@@ -69,9 +62,6 @@ class ProductEventListener(
             offset = record.offset(),
             key = record.key(),
             value = record.value(),
-            signature = record.headers().lastHeader(ProductEventTopics.SIGNATURE_HEADER)?.value()?.let { bytes ->
-                String(bytes, Charsets.UTF_8)
-            },
         )
     }
 

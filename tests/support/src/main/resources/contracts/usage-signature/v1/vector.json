@@ -1,1 +1,0 @@
-{"secret":"signature-vector-secret","topic":"coupon-usage-commands","key":"55","value":"{\"schemaVersion\":1,\"commandId\":101,\"type\":\"CONFIRM\",\"orderId\":55,\"usageId\":\"c4b1e1b0-7c53-4a3a-8d0e-0f6f4a5b2c11_9\",\"data\":{\"discountAmount\":3000}}","signature":"94d74f30970023051395ce712862037154bfb03519a30cb8790981418ffdc844"}

@@ -1,8 +1,6 @@
 package com.commerce.order
 
 import com.commerce.support.Containers
-import com.commerce.support.InternalService
-import com.commerce.support.MessageSignature
 import com.commerce.support.StubHttpServer
 import com.commerce.support.TestClock
 import com.commerce.support.eventually
@@ -536,19 +534,13 @@ object CouponSimulator {
 
     private fun answer(record: ConsumerRecord<String, String>, producer: KafkaProducer<String, String>) {
         try {
-            val signature = record.headers().lastHeader(MessageSignature.HEADER)?.value()?.toString(Charsets.UTF_8)
-            val expected = MessageSignature.of(InternalService.TOKEN, record.topic(), record.key(), record.value())
-            check(signature == expected) { "서명이 없거나 틀린 쿠폰 명령 key=${record.key()}" }
             val command = objectMapper.readTree(record.value())
             val reply = handle(command)
             if (consumeLostResult()) {
                 return
             }
             val body = resultOf(command, reply)
-            val result = ProducerRecord(RESULTS_TOPIC, record.key(), body)
-            val resultSignature = MessageSignature.of(InternalService.TOKEN, RESULTS_TOPIC, record.key(), body)
-            result.headers().add(MessageSignature.HEADER, resultSignature.toByteArray(Charsets.UTF_8))
-            producer.send(result).get(SEND_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            producer.send(ProducerRecord(RESULTS_TOPIC, record.key(), body)).get(SEND_TIMEOUT_SECONDS, TimeUnit.SECONDS)
         } catch (exception: Exception) {
             log.error("쿠폰 시뮬레이터가 명령을 처리하지 못함 key={}", record.key(), exception)
         }

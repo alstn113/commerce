@@ -7,8 +7,6 @@ import com.commerce.order.outbox.domain.CouponCommand
 import com.commerce.order.outbox.domain.ReleaseReason
 import com.commerce.support.Containers
 import com.commerce.support.Contracts
-import com.commerce.support.InternalService
-import com.commerce.support.MessageSignature
 import com.commerce.support.TestClock
 import com.commerce.support.TopicReader
 import io.kotest.matchers.shouldBe
@@ -24,7 +22,7 @@ class CouponCommandContractIT : OrderIntegrationTest() {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("commands")
-    fun `주문이 발행하는 명령은 v1 fixture와 같은 JSON이고 토픽과 키와 본문에 대한 서명 헤더를 싣는다`(fixture: String, command: CouponCommand) {
+    fun `주문이 발행하는 명령은 v1 fixture와 같은 JSON이고 주문 ID를 키로 싣는다`(fixture: String, command: CouponCommand) {
         val objectMapper = jacksonObjectMapper()
         val expected = Contracts.fixture("coupon-usage-commands/v1/$fixture.json")
         val commandId = objectMapper.readTree(expected)["commandId"].asLong()
@@ -43,13 +41,6 @@ class CouponCommandContractIT : OrderIntegrationTest() {
 
             objectMapper.readTree(record.value()) shouldBe objectMapper.readTree(expected)
             record.key() shouldBe FIXTURE_ORDER_ID.toString()
-            String(checkNotNull(record.headers().lastHeader(MessageSignature.HEADER)).value(), Charsets.UTF_8) shouldBe
-                MessageSignature.of(
-                    secret = InternalService.TOKEN,
-                    topic = COMMANDS_TOPIC,
-                    key = record.key(),
-                    value = record.value(),
-                )
         }
     }
 

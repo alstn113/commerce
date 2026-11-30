@@ -35,7 +35,6 @@ class IndexProductEventsServiceTest :
                     offset = offset,
                     key = productId.toString(),
                     value = "{}",
-                    signature = "signature",
                 ),
             )
         }

@@ -48,7 +48,6 @@ import com.commerce.support.Http
 import com.commerce.support.InternalService
 import com.commerce.support.JwksStub
 import com.commerce.support.KafkaSupport
-import com.commerce.support.MessageSignature
 import com.commerce.support.TestClock
 import com.commerce.support.eventually
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
@@ -391,19 +390,8 @@ abstract class OrderIntegrationTest {
         )
     }
 
-    fun sendUsageResult(orderId: Long, body: String, signature: String? = usageResultSignature(orderId, body)) {
-        val headers = if (signature == null) emptyMap() else mapOf(MessageSignature.HEADER to signature)
+    fun sendUsageResult(orderId: Long, body: String) {
         KafkaSupport.send(
-            topic = UsageKafkaConfig.USAGE_RESULTS_TOPIC,
-            key = orderId.toString(),
-            value = body,
-            headers = headers,
-        )
-    }
-
-    fun usageResultSignature(orderId: Long, body: String, secret: String = InternalService.TOKEN): String {
-        return MessageSignature.of(
-            secret = secret,
             topic = UsageKafkaConfig.USAGE_RESULTS_TOPIC,
             key = orderId.toString(),
             value = body,

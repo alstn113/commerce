@@ -1,7 +1,5 @@
 package com.commerce.coupon.config
 
-import com.commerce.coupon.usage.application.MessageSigner
-import com.commerce.coupon.usage.infra.kafka.HmacMessageSigner
 import com.commerce.coupon.usage.infra.kafka.USAGE_RESULTS_TOPIC
 import org.apache.kafka.clients.admin.NewTopic
 import org.springframework.context.annotation.Bean
@@ -27,11 +25,6 @@ class UsageKafkaConfig {
     @Bean
     fun usageResultsTopic(): NewTopic {
         return TopicBuilder.name(USAGE_RESULTS_TOPIC).partitions(PARTITIONS).replicas(1).build()
-    }
-
-    @Bean
-    fun messageSigner(internalServiceProperties: InternalServiceProperties): MessageSigner {
-        return HmacMessageSigner(internalServiceProperties.internalServiceToken)
     }
 
     companion object {

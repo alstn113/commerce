@@ -2,16 +2,13 @@ package com.commerce.order.outbox.infra
 
 import com.commerce.coupon.usage.presentation.consumer.UsageCommandListener
 import com.commerce.order.payment.presentation.consumer.CouponReplyListener
-import com.commerce.support.MessageSignature
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import org.springframework.kafka.annotation.KafkaListener
 import com.commerce.coupon.config.IssueRequestKafkaConfig as CouponKafkaConfig
 import com.commerce.coupon.config.UsageKafkaConfig as CouponUsageKafkaConfig
-import com.commerce.coupon.usage.application.MessageSigner as CouponMessageSigner
 import com.commerce.coupon.usage.infra.kafka.USAGE_RESULTS_TOPIC as COUPON_RESULTS_TOPIC
 import com.commerce.order.config.UsageKafkaConfig as OrderUsageKafkaConfig
-import com.commerce.order.outbox.application.MessageSigner as OrderMessageSigner
 import com.commerce.order.outbox.infra.kafka.USAGE_COMMANDS_TOPIC as ORDER_COMMANDS_TOPIC
 
 class UsageTopicContractTest :
@@ -52,11 +49,6 @@ class UsageTopicContractTest :
                 orderConfig.usageResultsDeadLetterTopic().name() shouldBe "$COUPON_RESULTS_TOPIC.DLT"
                 orderConfig.usageResultsDeadLetterTopic().numPartitions() shouldBe
                     couponConfig.usageResultsTopic().numPartitions()
-            }
-
-            it("서명 헤더 이름은 양쪽과 테스트 도구가 같다") {
-                OrderMessageSigner.SIGNATURE_HEADER shouldBe CouponMessageSigner.SIGNATURE_HEADER
-                MessageSignature.HEADER shouldBe CouponMessageSigner.SIGNATURE_HEADER
             }
         }
     })

@@ -1,10 +1,8 @@
 package com.commerce.order.outbox.infra.kafka
 
 import com.commerce.order.outbox.application.CouponCommandPublisher
-import com.commerce.order.outbox.application.MessageSigner
 import com.commerce.order.outbox.domain.CouponCommand
 import com.commerce.order.outbox.infra.kafka.dto.UsageCommandMessage
-import org.apache.kafka.clients.producer.ProducerRecord
 import org.springframework.kafka.core.KafkaTemplate
 import org.springframework.stereotype.Component
 import tools.jackson.databind.ObjectMapper
@@ -16,7 +14,6 @@ const val USAGE_COMMANDS_TOPIC = "coupon-usage-commands"
 class KafkaCouponCommandPublisher(
     private val kafkaTemplate: KafkaTemplate<String, String>,
     private val objectMapper: ObjectMapper,
-    private val messageSigner: MessageSigner,
 ) : CouponCommandPublisher {
     override fun publish(
         commandId: Long,
@@ -33,10 +30,7 @@ class KafkaCouponCommandPublisher(
                 command = command,
             ),
         )
-        val signature = messageSigner.sign(topic = USAGE_COMMANDS_TOPIC, key = key, value = body)
-        val record = ProducerRecord(USAGE_COMMANDS_TOPIC, key, body)
-        record.headers().add(MessageSigner.SIGNATURE_HEADER, signature.toByteArray(Charsets.UTF_8))
-        kafkaTemplate.send(record).get(BROKER_ACK_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        kafkaTemplate.send(USAGE_COMMANDS_TOPIC, key, body).get(BROKER_ACK_TIMEOUT_SECONDS, TimeUnit.SECONDS)
     }
 
     companion object {

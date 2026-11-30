@@ -5,8 +5,6 @@ import com.commerce.order.outbox.application.LEASE
 import com.commerce.order.product.infra.kafka.PRODUCT_EVENTS_TOPIC
 import com.commerce.order.toTimestamp
 import com.commerce.support.Containers
-import com.commerce.support.InternalService
-import com.commerce.support.MessageSignature
 import com.commerce.support.TestClock
 import com.commerce.support.TopicReader
 import io.kotest.matchers.collections.shouldContainExactly
@@ -24,7 +22,7 @@ class RelayProductEventsServiceIT : OrderIntegrationTest() {
     @Autowired lateinit var productEventRepository: ProductEventRepository
 
     @Test
-    fun `상품 사건은 서명 헤더와 함께 상품 ID를 키로 product-events 토픽에 실린다`() {
+    fun `상품 사건은 상품 ID를 키로 product-events 토픽에 실린다`() {
         TopicReader(Containers.kafka.bootstrapServers, PRODUCT_EVENTS_TOPIC).use { reader ->
             val productId = product(10_000)
             changePrice(
@@ -41,15 +39,6 @@ class RelayProductEventsServiceIT : OrderIntegrationTest() {
             records.map { record -> jacksonObjectMapper().readTree(record.value())["version"].asLong() }
                 .shouldContainExactly(1L, 2L)
             records.map { record -> record.partition() }.distinct().size shouldBe 1
-            records.forEach { record ->
-                val signature = String(record.headers().lastHeader(MessageSignature.HEADER).value(), Charsets.UTF_8)
-                signature shouldBe MessageSignature.of(
-                    secret = InternalService.TOKEN,
-                    topic = PRODUCT_EVENTS_TOPIC,
-                    key = key,
-                    value = record.value(),
-                )
-            }
             statuses(productId) shouldBe listOf("PUBLISHED", "PUBLISHED")
         }
     }

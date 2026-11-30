@@ -4,9 +4,7 @@ import com.commerce.catalog.indexing.domain.ProductDocument
 import com.commerce.catalog.indexing.domain.ProductEventOrigin
 import com.commerce.catalog.indexing.domain.ProductEventRecord
 import com.commerce.catalog.indexing.domain.ProductEventTopics
-import com.commerce.support.InternalService
 import com.commerce.support.KafkaSupport
-import com.commerce.support.MessageSignature
 import com.commerce.support.TestClock
 import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.time.Instant
@@ -40,7 +38,6 @@ object ProductEvents {
                 offset = 0,
                 key = productId.toString(),
                 value = null,
-                signature = null,
             ),
         )
     }
@@ -71,18 +68,8 @@ object ProductEvents {
         return node.toString()
     }
 
-    fun send(
-        key: String,
-        value: String,
-        signature: String? = MessageSignature.of(
-            secret = InternalService.TOKEN,
-            topic = ProductEventTopics.PRODUCT_EVENTS,
-            key = key,
-            value = value,
-        ),
-    ) {
-        val headers = signature?.let { signed -> mapOf(MessageSignature.HEADER to signed) }.orEmpty()
-        KafkaSupport.send(topic = ProductEventTopics.PRODUCT_EVENTS, key = key, value = value, headers = headers)
+    fun send(key: String, value: String) {
+        KafkaSupport.send(topic = ProductEventTopics.PRODUCT_EVENTS, key = key, value = value)
     }
 
     fun sendEvent(

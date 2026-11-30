@@ -3,7 +3,7 @@ info:
   title: commerce 메시지 계약
   version: 1.0.0
   description: |
-    commerce 서비스 사이를 Kafka로 오가는 메시지의 계약입니다. 토픽 5개와 DLT 6개의 메시지 키·발행/소비 서비스(그룹)·서명 여부를 적었고, 서명하는 토픽은 `product-events`·`coupon-usage-commands`·`coupon-usage-results` 셋입니다.
+    commerce 서비스 사이를 Kafka로 오가는 메시지의 계약입니다. 토픽 5개와 DLT 6개의 메시지 키·발행/소비 서비스(그룹)를 적었습니다. 메시지에는 서명을 싣지 않고, 위조 방지는 브로커의 인증·인가가 맡습니다([ADR 0008](../adr/0008-broker-auth-instead-of-message-signing.md)).
 
     본문 모양은 `schemas/<토픽>/v1/*.schema.json`이 정하고(본문의 `schemaVersion`과 폴더 `v1`이 버전, 선택 필드 추가만 호환 변경, 모르는 버전은 DLT), 전달 순서에 기대지 않고 받는 쪽의 멱등 처리가 정확성을 지킵니다. 규칙의 원문은 `.claude/rules/architecture-messaging.md`입니다.
 defaultContentType: application/json
@@ -16,7 +16,6 @@ channels:
     description: |
       주문 상태가 바뀔 때 order가 상태와 같은 트랜잭션에 outbox로 기록하고, 릴레이가 주문별 앞 사건이 발행된 뒤 발행합니다. 발행 뒤 완료 기록에 실패하면 같은 사건을 다시 발행하므로 `eventId`로 중복을 제거해야 합니다.
 
-      **서명 헤더가 없습니다.** 위조 사건을 가리지 못하고 Kafka 쓰기 통제는 인프라 몫입니다.
     messages:
       orderPaid:
         $ref: '#/components/messages/OrderPaid'
@@ -56,7 +55,7 @@ channels:
     title: product-events · 상품 사건
     summary: order → catalog(색인)
     description: |
-      order가 상품·SKU 변경과 `product_events` 행을 한 트랜잭션에 기록하고(실제로 바뀐 요청만, 재고 변화는 사건이 없음), 릴레이가 서명해 발행합니다. ACK 뒤 완료 기록에 실패하면 같은 `eventId`로 다시 보냅니다. 상품별 순서에 기대지 않고 `version`이 큰 사건이 이깁니다.
+      order가 상품·SKU 변경과 `product_events` 행을 한 트랜잭션에 기록하고(실제로 바뀐 요청만, 재고 변화는 사건이 없음), 릴레이가 발행합니다. ACK 뒤 완료 기록에 실패하면 같은 `eventId`로 다시 보냅니다. 상품별 순서에 기대지 않고 `version`이 큰 사건이 이깁니다.
     messages:
       productCreated:
         $ref: '#/components/messages/ProductCreated'
@@ -70,7 +69,7 @@ channels:
     title: product-events.DLT · 실패 보관
     summary: catalog가 색인하지 못한 상품 사건
     description: |
-      서명이 없거나 틀렸거나 범위를 벗어난 사건을 catalog가 보냅니다. 같은 배치의 나머지는 색인합니다. 키·본문·원본 서명은 그대로이고 원인은 헤더에 남습니다. 원인을 해소한 뒤 원 토픽·키·본문·유효 서명 그대로 다시 넣고, 상품 내용 정정은 order에서 더 큰 `version`으로 발행합니다.
+      키나 본문이 없거나 범위를 벗어난 사건을 catalog가 보냅니다. 같은 배치의 나머지는 색인합니다. 키·본문은 그대로이고 원인은 헤더에 남습니다. 원인을 해소한 뒤 원 토픽·키·본문 그대로 다시 넣고, 상품 내용 정정은 order에서 더 큰 `version`으로 발행합니다.
     messages:
       deadLetterProductEvent:
         $ref: '#/components/messages/DeadLetterProductEvent'
@@ -96,7 +95,7 @@ channels:
     title: coupon-usage-commands.DLT · 실패 보관
     summary: coupon이 처리하지 못한 명령
     description: |
-      읽을 수 없는 메시지, 알 수 없는 `type`, 필수 필드 누락, 서명 오류를 coupon이 재시도 없이 보냅니다. 결과가 없으므로 order가 기한마다 같은 명령을 다시 발행하고 시도 10번째부터 `ALERT` 로그를 남깁니다. 재처리는 사람이 원인을 확인한 뒤 합니다.
+      읽을 수 없는 메시지, 알 수 없는 `type`, 필수 필드 누락을 coupon이 재시도 없이 보냅니다. 결과가 없으므로 order가 기한마다 같은 명령을 다시 발행하고 시도 10번째부터 `ALERT` 로그를 남깁니다. 재처리는 사람이 원인을 확인한 뒤 합니다.
     messages:
       deadLetterRecord:
         $ref: '#/components/messages/DeadLetterRecord'
@@ -116,7 +115,7 @@ channels:
     title: coupon-usage-results.DLT · 실패 보관
     summary: order가 반영하지 못한 결과
     description: |
-      `kind`·`type`이 알려지지 않은 값이거나, `RESTORE`의 `DONE`인데 `outcome`이 허용 값이 아니거나, 보상인데 보상 쿠폰 ID·만료 시각이 없거나, 서명이 틀린 결과를 order가 보냅니다. 맞는 행이 없거나 이미 닫힌 결과는 DLT가 아니라 로그만 남기고 ack합니다.
+      `kind`·`type`이 알려지지 않은 값이거나, `RESTORE`의 `DONE`인데 `outcome`이 허용 값이 아니거나, 보상인데 보상 쿠폰 ID·만료 시각이 없는 결과를 order가 보냅니다. 맞는 행이 없거나 이미 닫힌 결과는 DLT가 아니라 로그만 남기고 ack합니다.
     messages:
       deadLetterRecord:
         $ref: '#/components/messages/DeadLetterRecord'
@@ -126,7 +125,7 @@ channels:
     title: coupon-issue-requests · 선착순 발급 접수
     summary: coupon → coupon
     description: |
-      HTTP 202는 DB 접수 완료입니다. 접수한 뒤 `templateId` 키로 발행하고, 발행이 실패하거나 결과가 없으면 배치가 다시 발행합니다. 발행과 소비가 모두 coupon이고 **서명하지 않습니다**.
+      HTTP 202는 DB 접수 완료입니다. 접수한 뒤 `templateId` 키로 발행하고, 발행이 실패하거나 결과가 없으면 배치가 다시 발행합니다. 발행과 소비가 모두 coupon입니다.
     messages:
       issueRequest:
         $ref: '#/components/messages/IssueRequest'
@@ -204,7 +203,7 @@ operations:
     action: send
     channel:
       $ref: '#/channels/productEvents'
-    title: order가 상품 사건을 서명해 발행
+    title: order가 상품 사건을 발행
     tags:
       - name: order
   consumeProductEvents:
@@ -213,7 +212,7 @@ operations:
       $ref: '#/channels/productEvents'
     title: catalog가 상품 사건을 색인
     description: |
-      서명을 항상 검증하고, 상품별 최신 `version`을 `external` 버전으로 색인합니다. 삭제·판매중지는 문서를 남기는 상태 사건이고 별칭 `products-visible`만 `ON_SALE`을 보입니다. 서명·범위가 틀린 사건은 DLT로 보내고 같은 배치의 나머지는 색인한 뒤 ack합니다. `optionNames`·`skus`는 색인하지 않고 읽지도 않습니다.
+      상품별 최신 `version`을 `external` 버전으로 색인합니다. 삭제·판매중지는 문서를 남기는 상태 사건이고 별칭 `products-visible`만 `ON_SALE`을 보입니다. 키·본문이 없거나 범위가 틀린 사건은 DLT로 보내고 같은 배치의 나머지는 색인한 뒤 ack합니다. `optionNames`·`skus`는 색인하지 않고 읽지도 않습니다.
     tags:
       - name: catalog
     bindings:
@@ -235,7 +234,7 @@ operations:
     action: send
     channel:
       $ref: '#/channels/couponUsageCommands'
-    title: order가 쿠폰 사용 명령을 서명해 발행
+    title: order가 쿠폰 사용 명령을 발행
     tags:
       - name: order
   consumeUsageCommands:
@@ -244,7 +243,7 @@ operations:
       $ref: '#/channels/couponUsageCommands'
     title: coupon이 쿠폰 사용 명령을 처리
     description: |
-      서명을 검증하고(없거나 틀리면 재시도 없이 DLT) 기존 명령 기록의 (`usageId`, 순번)과 요청 해시로 멱등 처리합니다. 같은 순번에 다른 본문이면 `IDEMPOTENCY_MISMATCH`입니다. DB 커밋 → 결과 발행 확인 → 명령 ack 순서이고, 결과 발행이 실패하면 ack하지 않고 같은 명령을 다시 받아 저장된 결과를 재생합니다.
+      기존 명령 기록의 (`usageId`, 순번)과 요청 해시로 멱등 처리합니다. 같은 순번에 다른 본문이면 `IDEMPOTENCY_MISMATCH`입니다. DB 커밋 → 결과 발행 확인 → 명령 ack 순서이고, 결과 발행이 실패하면 ack하지 않고 같은 명령을 다시 받아 저장된 결과를 재생합니다.
     tags:
       - name: coupon
     bindings:
@@ -266,7 +265,7 @@ operations:
     action: send
     channel:
       $ref: '#/channels/couponUsageResults'
-    title: coupon이 쿠폰 사용 결과를 서명해 발행
+    title: coupon이 쿠폰 사용 결과를 발행
     tags:
       - name: coupon
   consumeUsageResults:
@@ -275,7 +274,7 @@ operations:
       $ref: '#/channels/couponUsageResults'
     title: order가 쿠폰 사용 결과를 주문 쪽 행에 반영
     description: |
-      서명을 검증한 뒤 소비 경계에서 `kind`·`type`이 알려진 값인지, `RESTORE`의 `DONE`은 `outcome`이 허용 값인지, `COMPENSATED`는 보상 쿠폰 ID와 읽을 수 있는 만료 시각이 있는지 확인합니다. 최종 결과(`DONE`·최종 거절)는 행이 `SENDING`·`PENDING`이면 조건부로 닫고, `RETRY`는 `SENDING`일 때만 `PENDING`으로 돌립니다. 행을 닫는 갱신에 성공한 트랜잭션만 후속 처리를 하고 커밋 뒤 ack합니다.
+      소비 경계에서 `kind`·`type`이 알려진 값인지, `RESTORE`의 `DONE`은 `outcome`이 허용 값인지, `COMPENSATED`는 보상 쿠폰 ID와 읽을 수 있는 만료 시각이 있는지 확인합니다. 최종 결과(`DONE`·최종 거절)는 행이 `SENDING`·`PENDING`이면 조건부로 닫고, `RETRY`는 `SENDING`일 때만 `PENDING`으로 돌립니다. 행을 닫는 갱신에 성공한 트랜잭션만 후속 처리를 하고 커밋 뒤 ack합니다.
     tags:
       - name: order
     bindings:
@@ -389,7 +388,6 @@ components:
         schema:
           $ref: ./schemas/product-events/v1/PRODUCT_EVENT.schema.json
       traits:
-        - $ref: '#/components/messageTraits/SignedMessage'
         - $ref: '#/components/messageTraits/KeyedByProductId'
     ProductUpdated:
       name: PRODUCT_UPDATED
@@ -399,7 +397,6 @@ components:
         schema:
           $ref: ./schemas/product-events/v1/PRODUCT_EVENT.schema.json
       traits:
-        - $ref: '#/components/messageTraits/SignedMessage'
         - $ref: '#/components/messageTraits/KeyedByProductId'
     ProductDeleted:
       name: PRODUCT_DELETED
@@ -409,7 +406,6 @@ components:
         schema:
           $ref: ./schemas/product-events/v1/PRODUCT_EVENT.schema.json
       traits:
-        - $ref: '#/components/messageTraits/SignedMessage'
         - $ref: '#/components/messageTraits/KeyedByProductId'
 
     UsageConfirm:
@@ -420,7 +416,6 @@ components:
         schema:
           $ref: ./schemas/coupon-usage-commands/v1/CONFIRM.schema.json
       traits:
-        - $ref: '#/components/messageTraits/SignedMessage'
         - $ref: '#/components/messageTraits/KeyedByOrderId'
     UsageRelease:
       name: RELEASE
@@ -430,7 +425,6 @@ components:
         schema:
           $ref: ./schemas/coupon-usage-commands/v1/RELEASE.schema.json
       traits:
-        - $ref: '#/components/messageTraits/SignedMessage'
         - $ref: '#/components/messageTraits/KeyedByOrderId'
     UsageRestore:
       name: RESTORE
@@ -440,7 +434,6 @@ components:
         schema:
           $ref: ./schemas/coupon-usage-commands/v1/RESTORE.schema.json
       traits:
-        - $ref: '#/components/messageTraits/SignedMessage'
         - $ref: '#/components/messageTraits/KeyedByOrderId'
 
     UsageResult:
@@ -451,7 +444,6 @@ components:
         schema:
           $ref: ./schemas/coupon-usage-results/v1/USAGE_RESULT.schema.json
       traits:
-        - $ref: '#/components/messageTraits/SignedMessage'
         - $ref: '#/components/messageTraits/KeyedByOrderId'
 
     IssueRequest:
@@ -476,18 +468,15 @@ components:
     DeadLetterProductEvent:
       name: DEAD_LETTER_PRODUCT_EVENT
       title: 상품 사건 DLT 레코드
-      summary: 원본 키·본문·서명과 거절 원인 헤더
+      summary: 원본 키·본문과 거절 원인 헤더
       description: |
-        catalog가 거절한 사건을 키·본문 그대로 보내고, 원본 서명(`x-internal-signature`)이 있으면 같이 싣습니다. 원인은 `x-original-partition`·`x-original-offset`·`x-dead-letter-reason` 헤더에 남습니다.
+        catalog가 거절한 사건을 키·본문 그대로 보냅니다. 원인은 `x-original-partition`·`x-original-offset`·`x-dead-letter-reason` 헤더에 남습니다.
       contentType: application/octet-stream
       payload:
         description: product-events 메시지의 본문 그대로입니다. 읽을 수 있었다면 PRODUCT_EVENT 스키마와 같습니다.
       headers:
         type: object
         properties:
-          x-internal-signature:
-            type: string
-            description: 원본 서명입니다. 서명이 없어서 거절된 경우에는 없습니다.
           x-original-partition:
             type: string
             description: 원 토픽의 파티션 번호입니다(10진 문자열).
@@ -499,18 +488,6 @@ components:
             description: 거절 이유입니다(UTF-8).
 
   messageTraits:
-    SignedMessage:
-      description: |
-        서명하는 메시지입니다. 헤더 `x-internal-signature`에 HMAC-SHA256을 소문자 16진수로 싣습니다. 키는 `commerce.internal-service-token`이고 서명 대상은 `토픽\n메시지 키\n본문`(UTF-8)입니다. 받는 쪽이 같은 값을 다시 구해 `MessageDigest.isEqual`로 비교하고, 헤더가 없거나 틀리면 재시도 없이 DLT로 보내며 업무 상태를 바꾸지 않습니다. 토큰이 비면 기동에 실패합니다. 공용 벡터는 `contracts/usage-signature/v1/vector.json`·`contracts/product-events/v1/signature-vector.json`입니다.
-      headers:
-        type: object
-        required:
-          - x-internal-signature
-        properties:
-          x-internal-signature:
-            type: string
-            pattern: '^[0-9a-f]{64}$'
-            description: HMAC-SHA256 서명(소문자 16진수 64자)입니다.
     KeyedByOrderId:
       bindings:
         kafka:

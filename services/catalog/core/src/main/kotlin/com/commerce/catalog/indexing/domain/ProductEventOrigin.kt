@@ -6,5 +6,4 @@ data class ProductEventOrigin(
     val offset: Long,
     val key: String?,
     val value: String?,
-    val signature: String?,
 )

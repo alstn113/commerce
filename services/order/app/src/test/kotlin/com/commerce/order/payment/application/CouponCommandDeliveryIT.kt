@@ -8,7 +8,6 @@ import com.commerce.order.ordering.application.dto.OrderQuery
 import com.commerce.order.outbox.domain.CouponCommandType
 import com.commerce.support.Containers
 import com.commerce.support.KafkaSupport
-import com.commerce.support.MessageSignature
 import com.commerce.support.TestClock
 import com.commerce.support.TopicReader
 import com.commerce.support.eventually
@@ -86,11 +85,6 @@ class CouponCommandDeliveryIT : OrderIntegrationTest() {
                     topic = COMMANDS_TOPIC,
                     key = published.key(),
                     value = published.value(),
-                    headers = mapOf(
-                        MessageSignature.HEADER to String(
-                            checkNotNull(published.headers().lastHeader(MessageSignature.HEADER)).value(),
-                        ),
-                    ),
                 )
                 commandIdsOf(results.valuesOf(orderId.toString(), count = 2)) shouldBe listOf(commandId, commandId)
                 awaitResultsProcessed(orderId)

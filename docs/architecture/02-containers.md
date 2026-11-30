@@ -36,7 +36,7 @@ flowchart TB
     classDef ext stroke-dasharray: 4 3
 ```
 
-**(나) Kafka 토픽: 누가 누구에게 발행하나.** 점선은 Kafka입니다. C4 권고에 따라 브로커를 상자 하나로 그리지 않고 화살표에 `via 토픽명`을 적었습니다([C4: 큐와 토픽](https://c4model.com/abstractions/queues-and-topics)은 토픽을 컨테이너로 그리는 방법과 `via` 표기를 둘 다 인정합니다). 소비 그룹·서명·계약 파일은 4절 표입니다.
+**(나) Kafka 토픽: 누가 누구에게 발행하나.** 점선은 Kafka입니다. C4 권고에 따라 브로커를 상자 하나로 그리지 않고 화살표에 `via 토픽명`을 적었습니다([C4: 큐와 토픽](https://c4model.com/abstractions/queues-and-topics)은 토픽을 컨테이너로 그리는 방법과 `via` 표기를 둘 다 인정합니다). 소비 그룹·계약 파일은 4절 표입니다.
 
 ```mermaid
 flowchart LR
@@ -85,15 +85,15 @@ flowchart LR
 
 ## 4. 토픽 — 5개, 소유는 발행하는 쪽
 
-토픽 소유 = 메시지 형식과 운영을 책임지는 쪽(발행하는 서비스)입니다. 모두 파티션 3(코드의 `NewTopic` 선언)이고 복제 수는 [05](05-deployment-aws.md)의 「로컬과 다른 점」에 있으며, 실패한 소비는 [DLT](README.md#2-용어--이-문서들에-자주-나오는-말) `<토픽>.DLT`로 갑니다(catalog 랭킹은 `order-events.catalog-ranking.DLT`). 키·소비 그룹·서명의 정본 표는 루트 [README](../../README.md#서비스포트토픽)이고, 아래 표는 거기에 계약 파일 위치를 더한 것입니다.
+토픽 소유 = 메시지 형식과 운영을 책임지는 쪽(발행하는 서비스)입니다. 모두 파티션 3(코드의 `NewTopic` 선언)이고 복제 수는 [05](05-deployment-aws.md)의 「로컬과 다른 점」에 있으며, 실패한 소비는 [DLT](README.md#2-용어--이-문서들에-자주-나오는-말) `<토픽>.DLT`로 갑니다(catalog 랭킹은 `order-events.catalog-ranking.DLT`). 키·소비 그룹의 정본 표는 루트 [README](../../README.md#서비스포트토픽)이고, 아래 표는 거기에 계약 파일 위치를 더한 것입니다.
 
-| 토픽 | 키 | 소유 → 소비(그룹) | 서명 | 계약 fixture · 스키마 |
-|---|---|---|---|---|
-| `order-events` | `orderId` | order → notification(`notification`), catalog 랭킹(`catalog-ranking`) | 없음 | [fixture](../../tests/support/src/main/resources/contracts/order-events/v1/) · [스키마](../api/schemas/order-events/v1/) |
-| `coupon-usage-commands` | `orderId` | order → coupon(`coupon-usage`) | [HMAC](README.md#2-용어--이-문서들에-자주-나오는-말) | [fixture](../../tests/support/src/main/resources/contracts/coupon-usage-commands/v1/) · [스키마](../api/schemas/coupon-usage-commands/v1/) |
-| `coupon-usage-results` | `orderId` | coupon → order(`order-coupon-results`) | HMAC | [fixture](../../tests/support/src/main/resources/contracts/coupon-usage-results/v1/) · [스키마](../api/schemas/coupon-usage-results/v1/) |
-| `coupon-issue-requests` | `templateId` | coupon → coupon(`coupon-issuer`) | 없음 | [fixture](../../tests/support/src/main/resources/contracts/coupon-issue-requests/v1/ISSUE_REQUEST.json) · [스키마](../api/schemas/coupon-issue-requests/v1/ISSUE_REQUEST.schema.json) |
-| `product-events` | `productId` | order → catalog 색인(`catalog-indexer`) | HMAC | [fixture](../../tests/support/src/main/resources/contracts/product-events/v1/) · [스키마](../api/schemas/product-events/v1/) |
+| 토픽 | 키 | 소유 → 소비(그룹) | 계약 fixture · 스키마 |
+|---|---|---|---|
+| `order-events` | `orderId` | order → notification(`notification`), catalog 랭킹(`catalog-ranking`) | [fixture](../../tests/support/src/main/resources/contracts/order-events/v1/) · [스키마](../api/schemas/order-events/v1/) |
+| `coupon-usage-commands` | `orderId` | order → coupon(`coupon-usage`) | [fixture](../../tests/support/src/main/resources/contracts/coupon-usage-commands/v1/) · [스키마](../api/schemas/coupon-usage-commands/v1/) |
+| `coupon-usage-results` | `orderId` | coupon → order(`order-coupon-results`) | [fixture](../../tests/support/src/main/resources/contracts/coupon-usage-results/v1/) · [스키마](../api/schemas/coupon-usage-results/v1/) |
+| `coupon-issue-requests` | `templateId` | coupon → coupon(`coupon-issuer`) | [fixture](../../tests/support/src/main/resources/contracts/coupon-issue-requests/v1/ISSUE_REQUEST.json) · [스키마](../api/schemas/coupon-issue-requests/v1/ISSUE_REQUEST.schema.json) |
+| `product-events` | `productId` | order → catalog 색인(`catalog-indexer`) | [fixture](../../tests/support/src/main/resources/contracts/product-events/v1/) · [스키마](../api/schemas/product-events/v1/) |
 
 토픽마다 왜 있고 어떤 순서로 오가는지는 [03-runtime](03-runtime.md)의 흐름 4개와 5절 「한눈에」 표입니다. 전달·복구 규칙은 [전송 계약](../../.claude/rules/architecture-messaging.md#현재-전송-계약), 병목·유실 판단은 [ADR 0001](../adr/0001-outbox-relay-bottleneck.md)·[0003](../adr/0003-first-come-coupon-loss.md)입니다.
 

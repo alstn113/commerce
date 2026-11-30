@@ -1,8 +1,6 @@
 package com.commerce.catalog.config
 
-import com.commerce.catalog.indexing.application.MessageSigner
 import com.commerce.catalog.indexing.domain.ProductEventTopics
-import com.commerce.catalog.indexing.infra.kafka.HmacMessageSigner
 import org.apache.kafka.clients.admin.NewTopic
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -22,11 +20,6 @@ class IndexingKafkaConfig {
             .partitions(DEAD_LETTER_PARTITIONS)
             .replicas(1)
             .build()
-    }
-
-    @Bean
-    fun messageSigner(internalServiceProperties: InternalServiceProperties): MessageSigner {
-        return HmacMessageSigner(internalServiceProperties.internalServiceToken)
     }
 
     @Bean

@@ -81,13 +81,13 @@ scripts/demo-seed.sh        # 끝에 찍힌 주소를 엽니다. 예: http://loc
 
 관리 포트는 실행 인수 `--management.server.port`로 켤 때만 열립니다.
 
-| 토픽(키) | 발행 → 소비(그룹) | 서명 |
-|---|---|---|
-| `order-events`(`orderId`) | order → notification(`notification`), catalog 랭킹(`catalog-ranking`) | 없음 |
-| `coupon-usage-commands`(`orderId`) | order → coupon(`coupon-usage`) | HMAC |
-| `coupon-usage-results`(`orderId`) | coupon → order(`order-coupon-results`) | HMAC |
-| `coupon-issue-requests`(`templateId`) | coupon → coupon(`coupon-issuer`) | 없음 |
-| `product-events`(`productId`) | order → catalog 색인(`catalog-indexer`) | HMAC, 소비 쪽이 항상 검증 |
+| 토픽(키) | 발행 → 소비(그룹) |
+|---|---|
+| `order-events`(`orderId`) | order → notification(`notification`), catalog 랭킹(`catalog-ranking`) |
+| `coupon-usage-commands`(`orderId`) | order → coupon(`coupon-usage`) |
+| `coupon-usage-results`(`orderId`) | coupon → order(`order-coupon-results`) |
+| `coupon-issue-requests`(`templateId`) | coupon → coupon(`coupon-issuer`) |
+| `product-events`(`productId`) | order → catalog 색인(`catalog-indexer`) |
 
 실패한 소비는 각 토픽의 `.DLT`로 갑니다(catalog 랭킹은 그룹 전용 `order-events.catalog-ranking.DLT`).
 
@@ -156,7 +156,7 @@ java -jar gateway-service.jar   # 업스트림은 spring.cloud.discovery.client.
 | `services/order/core/.../payment/application/ReceiveCouponReplyService.kt`, `services/order/app/.../payment/presentation/consumer/CouponReplyListener.kt` | 쿠폰 결과를 `coupon_commands` 행에 조건부로 반영하고 후속 처리(해제 완료·보상 사건·보류) |
 | `services/order/core/.../product/application/ProductChangeHandler.kt`, `AddSkuService.kt`·`ChangeSkuService.kt`·`DeleteSkuService.kt`, `RelayProductEventsService.kt` | 상품·SKU 변경(상품 행 → 모든 SKU 행 PK 순 잠금, 상태 복제·대표가·한도·버전)과 같은 트랜잭션의 `product_events` 기록, `product-events` 발행 |
 | `services/order/app/.../product/presentation/api/InternalProductController.kt`, `services/order/app/.../ordering/presentation/api/InternalProductSalesController.kt` | catalog가 부르는 내부 읽기 API(서비스 토큰, 종류별 동시 실행 상한·쿼리 기한) |
-| `services/coupon/app/.../usage/presentation/consumer/UsageCommandListener.kt` | 서명 검증 → 확정·해제·복원 Service → 결과 발행 → ack |
+| `services/coupon/app/.../usage/presentation/consumer/UsageCommandListener.kt` | 확정·해제·복원 Service → 결과 발행 → ack |
 | `services/coupon/core/.../usage/application/ReserveCouponService.kt` 외 `*UsageService.kt` | reserve·confirm·release·restore, 명령 기록, 묘비 |
 | `services/coupon/core/.../usage/domain/CouponUsage.kt`, `UsageStatus.kt` | 사용 기록과 상태 값. 확정·해제·복원 판단은 위 `*UsageService.kt`가 직접 합니다 |
 | `services/coupon/core/.../firstcome/application/EnterFirstComeService.kt`, `IssueFirstComeService.kt` | 선착순 접수와 최종 발급(한도 조건부 증가, 1인 1장) |

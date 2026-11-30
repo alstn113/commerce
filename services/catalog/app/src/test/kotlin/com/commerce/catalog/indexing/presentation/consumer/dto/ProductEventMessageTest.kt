@@ -32,7 +32,6 @@ class ProductEventMessageTest :
                 offset = 1,
                 key = key,
                 value = value,
-                signature = null,
             )
         }
 

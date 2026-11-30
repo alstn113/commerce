@@ -6,7 +6,6 @@ import com.commerce.catalog.indexing.domain.ProductEventTopics
 import com.commerce.support.Containers
 import com.commerce.support.Contracts
 import com.commerce.support.KafkaSupport
-import com.commerce.support.MessageSignature
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.longs.shouldBeGreaterThan
@@ -101,7 +100,7 @@ class ProductIndexingIT : CatalogIntegrationTest() {
     }
 
     @Test
-    fun `옵션 SKU 목록이 실린 서명된 신형 사건은 대표가로 색인되고 늦게 온 구형 사건은 낮은 버전이라 덮지 못한다`() {
+    fun `옵션 SKU 목록이 실린 신형 사건은 대표가로 색인되고 늦게 온 구형 사건은 낮은 버전이라 덮지 못한다`() {
         val current = fixture("PRODUCT_UPDATED")
         ProductEvents.send(key = "42", value = current)
         eventually {
@@ -126,22 +125,16 @@ class ProductIndexingIT : CatalogIntegrationTest() {
     }
 
     @Test
-    fun `서명이 틀리거나 범위를 벗어나거나 읽을 수 없거나 지원하지 않는 버전인 사건은 DLT로 가고 같은 배치의 정상 사건은 색인된다`() {
+    fun `범위를 벗어나거나 읽을 수 없거나 지원하지 않는 버전인 사건은 DLT로 가고 같은 배치의 정상 사건은 색인된다`() {
         topicReader(ProductEventTopics.PRODUCT_EVENTS_DEAD_LETTER).use { deadLetters ->
             val tooHigh = 9_007_199_254_740_992L
-            ProductEvents.send(
-                key = "31",
-                value = ProductEvents.json(productId = 31),
-                signature = MessageSignature.of("wrong-secret", ProductEventTopics.PRODUCT_EVENTS, "31", "x"),
-            )
             ProductEvents.sendEvent(productId = 32, version = tooHigh)
             ProductEvents.send(key = "33", value = "{not-json")
-            ProductEvents.send(key = "34", value = ProductEvents.json(productId = 34), signature = null)
             ProductEvents.send(key = "99", value = ProductEvents.json(productId = 35))
             ProductEvents.send(key = "37", value = ProductEvents.json(productId = 37, schemaVersion = 2))
             ProductEvents.sendEvent(productId = 36, version = 1)
 
-            listOf("31", "32", "33", "34", "99", "37").forEach { key ->
+            listOf("32", "33", "99", "37").forEach { key ->
                 deadLetters.recordsOf(key, 1) shouldHaveSize 1
             }
             eventually {
