@@ -14,6 +14,8 @@ class JwksController(private val jwkSet: JWKSet) {
     )
     @GetMapping("/.well-known/jwks.json", produces = [MediaType.APPLICATION_JSON_VALUE])
     fun keys(): String {
-        return jwkSet.toPublicJWKSet().toString()
+        return jwkSet
+            .toPublicJWKSet()
+            .toString()
     }
 }

@@ -40,8 +40,7 @@ class SchedulerLockAnnotationTest {
             scheduled
                 .filter { method ->
                     method.getAnnotation(Scheduled::class.java).fixedDelay in 1L..SHORT_INTERVAL_MILLIS
-                }
-                .forEach { method ->
+                }.forEach { method ->
                     val lock = method.getAnnotation(SchedulerLock::class.java)
                     (Duration.parse(lock.lockAtMostFor) <= SHORT_INTERVAL_MAXIMUM) shouldBe true
                 }

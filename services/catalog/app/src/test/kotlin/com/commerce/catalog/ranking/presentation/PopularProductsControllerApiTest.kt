@@ -39,7 +39,11 @@ class PopularProductsControllerApiTest : CatalogIntegrationTest() {
         first.get("price").asLong() shouldBe 10_000
         objectMapper.readValue(first.toString(), Map::class.java).keys shouldBe
             setOf("rank", "productId", "name", "price")
-        body.get("items").get(1).get("productId").asLong() shouldBe 102
+        body
+            .get("items")
+            .get(1)
+            .get("productId")
+            .asLong() shouldBe 102
     }
 
     @Test
@@ -49,7 +53,12 @@ class PopularProductsControllerApiTest : CatalogIntegrationTest() {
         get("/api/v1/catalog/popular").json.get("items").size() shouldBe 20
         get("/api/v1/catalog/popular?limit=5").json.get("items").size() shouldBe 5
         get("/api/v1/catalog/popular?limit=50").json.get("items").size() shouldBe 50
-        get("/api/v1/catalog/popular?limit=1").json.get("items").get(0).get("productId").asLong() shouldBe 1
+        get("/api/v1/catalog/popular?limit=1")
+            .json
+            .get("items")
+            .get(0)
+            .get("productId")
+            .asLong() shouldBe 1
     }
 
     @Test

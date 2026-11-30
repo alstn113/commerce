@@ -15,17 +15,29 @@ import org.springframework.kafka.config.TopicBuilder
 class KafkaTopicConfig {
     @Bean
     fun orderEventsTopic(): NewTopic {
-        return TopicBuilder.name(ORDER_EVENTS_TOPIC).partitions(PARTITIONS).replicas(1).build()
+        return TopicBuilder
+            .name(ORDER_EVENTS_TOPIC)
+            .partitions(PARTITIONS)
+            .replicas(1)
+            .build()
     }
 
     @Bean
     fun productEventsTopic(): NewTopic {
-        return TopicBuilder.name(PRODUCT_EVENTS_TOPIC).partitions(PARTITIONS).replicas(1).build()
+        return TopicBuilder
+            .name(PRODUCT_EVENTS_TOPIC)
+            .partitions(PARTITIONS)
+            .replicas(1)
+            .build()
     }
 
     @Bean
     fun usageCommandsTopic(): NewTopic {
-        return TopicBuilder.name(USAGE_COMMANDS_TOPIC).partitions(PARTITIONS).replicas(1).build()
+        return TopicBuilder
+            .name(USAGE_COMMANDS_TOPIC)
+            .partitions(PARTITIONS)
+            .replicas(1)
+            .build()
     }
 
     @Bean

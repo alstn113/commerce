@@ -3,7 +3,6 @@ package com.commerce.coupon.firstcome.application
 import com.commerce.coupon.CouponIntegrationTest
 import com.commerce.coupon.common.application.TemplateRepository
 import com.commerce.coupon.common.application.dto.FirstComeEvent
-import com.commerce.support.Containers
 import com.commerce.support.TestClock
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe

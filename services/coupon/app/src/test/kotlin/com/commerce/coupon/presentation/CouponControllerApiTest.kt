@@ -19,7 +19,11 @@ class CouponControllerApiTest : CouponIntegrationTest() {
     @Test
     fun `쿠폰은 토큰의 사용자에게 발급하고 내 쿠폰 목록에는 그 사용자 것만 보인다`() {
         val userCouponId = issued(template(), 1)
-        val mine = couponApi.asUser(1).withHeader("X-User-Id", "2").get("/api/v1/users/me/coupons").body as List<*>
+        val mine = couponApi
+            .asUser(1)
+            .withHeader("X-User-Id", "2")
+            .get("/api/v1/users/me/coupons")
+            .body as List<*>
         mine.map { coupon -> ((coupon as Map<*, *>)["userCouponId"] as Number).toLong() } shouldBe listOf(userCouponId)
         (couponApi.asUser(2).get("/api/v1/users/me/coupons").body as List<*>).size shouldBe 0
     }

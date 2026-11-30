@@ -4,22 +4,16 @@ import com.commerce.catalog.CatalogIntegrationTest
 import com.commerce.catalog.OrderStub.StubProduct
 import com.commerce.catalog.ProductEvents
 import com.commerce.support.Containers
-import com.commerce.support.TestClock
-import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
-import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import org.springframework.beans.factory.annotation.Autowired
 import java.time.Duration
-import java.time.Instant
 import java.util.Base64
 
 class SearchApiIT : CatalogIntegrationTest() {
-
     @Test
     fun `색인이 늦어도 DB에서 품절·판매중지·삭제이거나 없는 상품은 검색 응답에서 빠진다`() {
         val names = (1L..5L).associateWith { id -> "삼성전자 노트북 $id" }

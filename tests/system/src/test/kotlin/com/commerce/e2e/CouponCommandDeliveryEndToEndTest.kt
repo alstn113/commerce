@@ -79,12 +79,13 @@ class CouponCommandDeliveryEndToEndTest {
     }
 
     private fun confirm(reserved: Reserved) {
-        paymentSteps.confirm(
-            account = reserved.account,
-            orderId = reserved.orderId,
-            preparation = reserved.preparation,
-            paymentKey = paymentSteps.authenticateAtCheckout(reserved.preparation),
-        ).status shouldBe 200
+        paymentSteps
+            .confirm(
+                account = reserved.account,
+                orderId = reserved.orderId,
+                preparation = reserved.preparation,
+                paymentKey = paymentSteps.authenticateAtCheckout(reserved.preparation),
+            ).status shouldBe 200
     }
 
     private fun commandAttempts(orderIds: List<Long>): List<Int> {

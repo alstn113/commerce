@@ -22,9 +22,7 @@ import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
-import java.time.Clock
 import java.time.Instant
-import java.time.ZoneOffset
 
 class SearchProductsServiceTest :
     DescribeSpec({

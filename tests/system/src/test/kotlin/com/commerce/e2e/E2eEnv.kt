@@ -174,7 +174,8 @@ object E2eEnv {
             arguments = listOf(
                 "--spring.profiles.active=$profiles",
                 "--spring.config.additional-location=optional:file:$config",
-            ) + arguments,
+            ) +
+                arguments,
         ).start()
     }
 

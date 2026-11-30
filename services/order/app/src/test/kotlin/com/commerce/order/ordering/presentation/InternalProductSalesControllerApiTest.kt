@@ -147,9 +147,10 @@ class InternalProductSalesControllerApiTest : OrderIntegrationTest() {
         internalApi.get("/internal/v1/product-sales?to=2026-11-26T03:00:00Z").status shouldBe 400
         internalApi.get("/internal/v1/product-sales?from=2026-11-26T03:00:00Z").status shouldBe 400
         internalApi.get("/internal/v1/product-sales?from=yesterday&to=today").status shouldBe 400
-        internalApi.get(
-            "/internal/v1/product-sales/top?from=2026-11-26T03:00:00Z&to=2026-11-26T04:00:00Z",
-        ).status shouldBe
+        internalApi
+            .get(
+                "/internal/v1/product-sales/top?from=2026-11-26T03:00:00Z&to=2026-11-26T04:00:00Z",
+            ).status shouldBe
             400
     }
 

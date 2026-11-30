@@ -8,7 +8,6 @@ import org.junit.jupiter.api.Test
 import java.time.Duration
 
 class DispatchNotificationsServiceIT : NotificationIntegrationTest() {
-
     @Test
     fun `업체 장애 중에도 받기는 계속하고 한도를 넘긴 알림은 DEAD로 옮긴다`() {
         val orderId = 1L

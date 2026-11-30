@@ -29,8 +29,7 @@ class CouponOutboxPersistenceAdapterIT : OrderIntegrationTest() {
         orderDatabase
             .sql(
                 "UPDATE coupon_commands SET status = 'SENDING', lease_token = 'dead', lease_until = ? WHERE usage_id = ?",
-            )
-            .param(now.minus(Duration.ofSeconds(1)))
+            ).param(now.minus(Duration.ofSeconds(1)))
             .param("usage-expired")
             .update()
 

@@ -1,6 +1,5 @@
 package com.commerce.order.reconciliation.application
 
-import com.commerce.order.FaultyTossPayments.Fault
 import com.commerce.order.OrderIntegrationTest
 import com.commerce.order.cancel.application.dto.CancelOrderCommand
 import com.commerce.order.common.domain.CancelFault
@@ -16,8 +15,6 @@ import io.kotest.matchers.string.shouldNotContain
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import java.time.Duration
-import java.time.LocalDate
-import java.time.ZoneId
 
 class ReconcileTransactionsServiceIT : OrderIntegrationTest() {
     @Autowired lateinit var reconcileTransactionsService: ReconcileTransactionsService
@@ -197,8 +194,7 @@ class ReconcileTransactionsServiceIT : OrderIntegrationTest() {
                 stale.toTimestamp(),
                 stale.toTimestamp(),
                 stale.toTimestamp(),
-            )
-            .update()
+            ).update()
         reconcileTransactionsService()
         orderDatabase
             .sql("SELECT window_from FROM reconciliation_runs ORDER BY id DESC LIMIT 1")

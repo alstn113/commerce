@@ -13,7 +13,11 @@ import org.springframework.kafka.config.TopicBuilder
 class KafkaTopicConfig {
     @Bean
     fun usageCommandsTopic(): NewTopic {
-        return TopicBuilder.name(UsageKafkaConfig.USAGE_COMMANDS_TOPIC).partitions(PARTITIONS).replicas(1).build()
+        return TopicBuilder
+            .name(UsageKafkaConfig.USAGE_COMMANDS_TOPIC)
+            .partitions(PARTITIONS)
+            .replicas(1)
+            .build()
     }
 
     @Bean
@@ -27,14 +31,21 @@ class KafkaTopicConfig {
 
     @Bean
     fun usageResultsTopic(): NewTopic {
-        return TopicBuilder.name(USAGE_RESULTS_TOPIC).partitions(PARTITIONS).replicas(1).build()
+        return TopicBuilder
+            .name(USAGE_RESULTS_TOPIC)
+            .partitions(PARTITIONS)
+            .replicas(1)
+            .build()
     }
 
     @Bean
     fun issueRequestsTopic(): NewTopic {
-        return TopicBuilder.name(
-            IssueRequestKafkaConfig.ISSUE_REQUESTS_TOPIC,
-        ).partitions(PARTITIONS).replicas(1).build()
+        return TopicBuilder
+            .name(
+                IssueRequestKafkaConfig.ISSUE_REQUESTS_TOPIC,
+            ).partitions(PARTITIONS)
+            .replicas(1)
+            .build()
     }
 
     @Bean

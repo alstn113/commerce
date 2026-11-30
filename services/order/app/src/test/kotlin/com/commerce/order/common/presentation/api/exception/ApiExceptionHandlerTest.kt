@@ -76,8 +76,7 @@ class ApiExceptionHandlerTest :
                         return beanType == Probe::class.java
                     }
                 }
-            }
-            .setControllerAdvice(ApiExceptionHandler())
+            }.setControllerAdvice(ApiExceptionHandler())
             .build()
 
         fun responseOf(request: RequestBuilder): Pair<Int, String> {

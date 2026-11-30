@@ -245,16 +245,17 @@ class ListOrdersServiceIT : OrderIntegrationTest() {
         }
         val pool = Executors.newSingleThreadExecutor()
         SqlInterceptor.beforeNext(Regex(" in \\(")) {
-            pool.submit {
-                cancelOrderService(
-                    CancelOrderCommand(
-                        orderId = paidOrderIds[2],
-                        userId = 1,
-                        quantities = null,
-                        fault = CancelFault.CUSTOMER,
-                    ),
-                )
-            }.get(30, TimeUnit.SECONDS)
+            pool
+                .submit {
+                    cancelOrderService(
+                        CancelOrderCommand(
+                            orderId = paidOrderIds[2],
+                            userId = 1,
+                            quantities = null,
+                            fault = CancelFault.CUSTOMER,
+                        ),
+                    )
+                }.get(30, TimeUnit.SECONDS)
         }
 
         val page = orderPage(

@@ -29,12 +29,13 @@ class OrderDisplayClientTest :
 
         describe("order 전시 상품 조회") {
             it("서비스 토큰과 ids를 실어 보내고 응답을 카드로 바꾼다") {
-                order.body = """
+                order.body =
+                    """
                     {"items":[
                       {"productId":42,"name":"애플워치","price":299000,"status":"ON_SALE","purchasable":true,"version":8},
                       {"productId":43,"name":"충전 패드","price":9900,"status":"SUSPENDED","purchasable":false,"version":3,"extra":1}
                     ]}
-                """.trimIndent()
+                    """.trimIndent()
 
                 val cards = client.getProducts(listOf(42, 43, 99)).items.map { item -> item.toCard() }
 

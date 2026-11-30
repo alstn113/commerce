@@ -20,11 +20,9 @@ class OpenSearchClientConfig {
                 builder
                     .setConnectTimeout(Timeout.of(openSearchProperties.connectTimeout))
                     .setSocketTimeout(Timeout.of(openSearchProperties.responseTimeout))
-            }
-            .setRequestConfigCallback { builder ->
+            }.setRequestConfigCallback { builder ->
                 builder.setResponseTimeout(Timeout.of(openSearchProperties.responseTimeout))
-            }
-            .build()
+            }.build()
     }
 
     @Bean

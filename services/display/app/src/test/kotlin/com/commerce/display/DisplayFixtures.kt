@@ -21,9 +21,10 @@ object DisplayFixtures {
     ): Long {
         val pageId = insertReturningId(
             database = database,
-            sql = """
-                INSERT INTO display_pages(title, status, start_at, end_at, content_version, min_serve_version)
-                VALUES ('겨울 맞이 기획전', ?, ?, ?, ?, ?)
+            sql =
+            """
+            INSERT INTO display_pages(title, status, start_at, end_at, content_version, min_serve_version)
+            VALUES ('겨울 맞이 기획전', ?, ?, ?, ?, ?)
             """.trimIndent(),
             parameters = listOf(status, utc(startAt), utc(endAt), version, minServeVersion),
         )
@@ -41,9 +42,10 @@ object DisplayFixtures {
     ) {
         val sectionId = insertReturningId(
             database = database,
-            sql = """
-                INSERT INTO display_sections(page_id, title, sort_order, status, start_at, end_at)
-                VALUES (?, ?, ?, ?, ?, ?)
+            sql =
+            """
+            INSERT INTO display_sections(page_id, title, sort_order, status, start_at, end_at)
+            VALUES (?, ?, ?, ?, ?, ?)
             """.trimIndent(),
             parameters = listOf(pageId, section.title, index, section.status, utc(section.startAt), utc(section.endAt)),
         )

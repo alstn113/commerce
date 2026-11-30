@@ -67,10 +67,11 @@ class ProductControllerApiTest : OrderIntegrationTest() {
 
         productCount() shouldBe 1
         productVersion(productId) shouldBe 1
-        admin.post(
-            "/api/v1/products",
-            mapOf("name" to "공백 있는 이름 (GPS)", "price" to 1_000, "stock" to 1),
-        ).status shouldBe
+        admin
+            .post(
+                "/api/v1/products",
+                mapOf("name" to "공백 있는 이름 (GPS)", "price" to 1_000, "stock" to 1),
+            ).status shouldBe
             200
     }
 

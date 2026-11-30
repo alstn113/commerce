@@ -127,7 +127,11 @@ class OrderListExplainIT : OrderIntegrationTest() {
             label = label,
             plan = planOf(sql),
             accessedRows = deepest.groupValues[1].toLong() * deepest.groupValues[2].toLong(),
-            returnedRows = orderDatabase.sql(sql).query { resultSet, _ -> resultSet.getLong(1) }.list().size,
+            returnedRows = orderDatabase
+                .sql(sql)
+                .query { resultSet, _ -> resultSet.getLong(1) }
+                .list()
+                .size,
         )
         report.appendLine(
             "| $label | ${measured.plan.type} | ${measured.plan.key} | ${measured.plan.rows} | " +

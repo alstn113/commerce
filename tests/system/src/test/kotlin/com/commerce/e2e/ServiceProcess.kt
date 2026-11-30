@@ -31,7 +31,8 @@ class ServiceProcess(
             jar,
             "--server.port=$port",
             "--management.server.port=$managementPort",
-        ) + arguments
+        ) +
+            arguments
         val started = ProcessBuilder(command)
             .redirectErrorStream(true)
             .redirectOutput(ProcessBuilder.Redirect.appendTo(logFile))

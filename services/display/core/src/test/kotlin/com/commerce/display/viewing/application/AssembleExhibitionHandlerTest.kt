@@ -352,7 +352,10 @@ class AssembleExhibitionHandlerTest :
                 harness.handler.refreshInBackground(1, AssemblyTrigger.PRIME, minVersion = 8)
                 harness.productCardReader.gate?.countDown()
 
-                outcome.get().shouldBeInstanceOf<AssemblyOutcome.Ready>().snapshot.version shouldBe 8
+                outcome
+                    .get()
+                    .shouldBeInstanceOf<AssemblyOutcome.Ready>()
+                    .snapshot.version shouldBe 8
                 harness.productCardReader.calls.size shouldBe 2
                 harness.snapshotStore.local[1]?.version shouldBe 8
                 harness.statistics.countOf(ViewingMetric.ASSEMBLIES, "cold", "ok") shouldBe 1
@@ -365,7 +368,10 @@ class AssembleExhibitionHandlerTest :
                 harness.handler.refreshInBackground(1, AssemblyTrigger.PRIME, minVersion = 7)
                 harness.productCardReader.gate?.countDown()
 
-                outcome.get().shouldBeInstanceOf<AssemblyOutcome.Ready>().snapshot.version shouldBe 7
+                outcome
+                    .get()
+                    .shouldBeInstanceOf<AssemblyOutcome.Ready>()
+                    .snapshot.version shouldBe 7
                 harness.productCardReader.calls.size shouldBe 1
             }
 
@@ -377,7 +383,10 @@ class AssembleExhibitionHandlerTest :
                 harness.productCardReader.failOnCall = 2
                 harness.productCardReader.gate?.countDown()
 
-                outcome.get().shouldBeInstanceOf<AssemblyOutcome.Ready>().snapshot.version shouldBe 7
+                outcome
+                    .get()
+                    .shouldBeInstanceOf<AssemblyOutcome.Ready>()
+                    .snapshot.version shouldBe 7
                 harness.productCardReader.calls.size shouldBe 2
             }
 

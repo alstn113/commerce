@@ -79,7 +79,11 @@ class OrderDisplayStub : AutoCloseable {
 
     private fun respond(exchange: HttpExchange) {
         val query = server.queryOf(exchange)
-        val ids = query["ids"].orEmpty().split(",").filter { text -> text.isNotBlank() }.map { it.toLong() }
+        val ids = query["ids"]
+            .orEmpty()
+            .split(",")
+            .filter { text -> text.isNotBlank() }
+            .map { it.toLong() }
         lookupRequests += ids
         gate?.await(GATE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
         if (holdFirstLookup != null && firstLookupHeld.compareAndSet(false, true)) {

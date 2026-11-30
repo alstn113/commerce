@@ -86,7 +86,11 @@ class OpenSearchClientSmokeIT {
                 .actions { action -> action.add { add -> add.index("smoke-v2").alias("smoke") } }
         }
 
-        openSearchClient.indices().getAlias { request -> request.name("smoke") }.result().keys
+        openSearchClient
+            .indices()
+            .getAlias { request -> request.name("smoke") }
+            .result()
+            .keys
             .shouldContainExactly("smoke-v2")
     }
 

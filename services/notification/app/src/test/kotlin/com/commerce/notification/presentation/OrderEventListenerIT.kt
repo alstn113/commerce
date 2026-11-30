@@ -19,7 +19,6 @@ import java.time.Duration
 import java.util.UUID
 
 class OrderEventListenerIT : NotificationIntegrationTest() {
-
     @Test
     fun `같은 사건이 여러 번 와도 알림은 하나만 만든다`() {
         val orderId = 1L

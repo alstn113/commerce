@@ -17,8 +17,7 @@ class LookupDisplayProductsService(
                 .resultsOf(
                     products = productRepository.findAll(query.productIds.distinct()),
                     queryTimeout = productReadPolicy.lookupQueryTimeout,
-                )
-                .map { result -> DisplayProductResult.from(result) }
+                ).map { result -> DisplayProductResult.from(result) }
         }
     }
 }

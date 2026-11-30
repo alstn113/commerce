@@ -7,24 +7,9 @@ import com.commerce.order.payment.application.dto.PreparePaymentCommand
 import com.commerce.order.payment.application.exception.AttemptInProgressException
 import com.commerce.support.TestClock
 import io.kotest.assertions.throwables.shouldThrow
-import io.kotest.matchers.collections.shouldContainExactly
-import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
-import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
-import io.kotest.matchers.string.shouldContain
-import org.apache.kafka.clients.consumer.ConsumerConfig
-import org.apache.kafka.clients.consumer.KafkaConsumer
-import org.apache.kafka.clients.producer.ProducerRecord
-import org.apache.kafka.common.serialization.StringDeserializer
 import org.junit.jupiter.api.Test
-import org.springframework.kafka.config.KafkaListenerEndpointRegistry
-import java.sql.DriverManager
 import java.time.Duration
-import java.util.UUID
-import java.util.concurrent.CompletableFuture
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
 
 class ConfirmPaymentServiceIT : OrderIntegrationTest() {
     @Test

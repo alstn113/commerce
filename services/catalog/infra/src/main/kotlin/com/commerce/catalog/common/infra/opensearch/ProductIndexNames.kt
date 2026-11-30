@@ -10,6 +10,10 @@ object ProductIndexNames {
     private val GENERATION_INDEX = Regex("products-v([0-9]+)")
 
     fun generationOf(indexName: String): Int? {
-        return GENERATION_INDEX.matchEntire(indexName)?.groupValues?.get(1)?.toIntOrNull()
+        return GENERATION_INDEX
+            .matchEntire(indexName)
+            ?.groupValues
+            ?.get(1)
+            ?.toIntOrNull()
     }
 }

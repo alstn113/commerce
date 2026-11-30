@@ -19,18 +19,22 @@ class PurgeNotificationsServiceIT : NotificationIntegrationTest() {
     private fun insertInboxAndNotification(daysAgo: Long, status: String) {
         val at = Timestamp.from(TestClock.instant().minus(Duration.ofDays(daysAgo)))
         val eventId = UUID.randomUUID().toString()
-        notificationDatabase.sql(
-            """
+        notificationDatabase
+            .sql(
+                """
             INSERT INTO inbox(event_id, order_id, type, occurred_at, received_at)
             VALUES (?, 1, 'ORDER_PAID', ?, ?)
             """,
-        ).params(eventId, at, at).update()
-        notificationDatabase.sql(
-            """
+            ).params(eventId, at, at)
+            .update()
+        notificationDatabase
+            .sql(
+                """
             INSERT INTO notifications(event_id, user_id, order_id, type, message, status, next_attempt_at)
             VALUES (?, 1, 1, 'ORDER_PAID', 'm', ?, ?)
             """,
-        ).params(eventId, status, at).update()
+            ).params(eventId, status, at)
+            .update()
     }
 
     @Test
@@ -43,7 +47,8 @@ class PurgeNotificationsServiceIT : NotificationIntegrationTest() {
         purgeNotificationsService()
 
         count("SELECT COUNT(*) FROM inbox") shouldBe 2
-        notificationDatabase.sql("SELECT status FROM notifications ORDER BY id")
+        notificationDatabase
+            .sql("SELECT status FROM notifications ORDER BY id")
             .query(String::class.java)
             .list() shouldBe listOf("PENDING", "DEAD", "SENT")
     }

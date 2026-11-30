@@ -17,7 +17,6 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
-import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.sql.SQLException
 import java.time.Duration
 import java.util.concurrent.CountDownLatch

@@ -702,12 +702,14 @@ class PlaceCheckoutOrderIT : OrderIntegrationTest() {
             optionNames = listOf("옵션"),
         )
         val (skuA, skuB, skuC) = created.skuIds
+
         fun cartOnly(vararg lines: Pair<Long, Int>) {
             orderDatabase.sql("DELETE FROM cart_items WHERE user_id = 1").update()
             lines.forEach { (skuId, quantity) ->
                 addCartItemService(AddCartItemCommand(userId = 1, skuId = skuId, quantity = quantity))
             }
         }
+
         fun payingThenPending(orderId: Long, attemptId: String) {
             transactionTemplate.execute {
                 orderRepository.startPaying(
@@ -718,6 +720,7 @@ class PlaceCheckoutOrderIT : OrderIntegrationTest() {
                 )
             } shouldBe true
         }
+
         fun returnToPending(orderId: Long, attemptId: String) {
             transactionTemplate.execute {
                 orderRepository.revertToPending(orderId = orderId, attemptId = attemptId)

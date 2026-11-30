@@ -6,8 +6,6 @@ import com.commerce.catalog.ranking.infra.order.config.OrderClientProperties
 import com.commerce.catalog.ranking.infra.order.dto.OrderProductSalesResponse
 import com.commerce.catalog.ranking.infra.order.dto.OrderProductsResponse
 import org.springframework.stereotype.Component
-import org.springframework.web.util.UriBuilder
-import java.net.URI
 import java.time.Instant
 import java.util.Optional
 

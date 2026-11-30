@@ -12,7 +12,8 @@ class Http(
     private val headers: Map<String, String> = emptyMap(),
     private val baseUrl: () -> String,
 ) {
-    private val restClient = RestClient.builder()
+    private val restClient = RestClient
+        .builder()
         .requestFactory(JdkClientHttpRequestFactory().apply { setReadTimeout(Duration.ofSeconds(10)) })
         .build()
     private val objectMapper = jacksonObjectMapper()

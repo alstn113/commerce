@@ -57,8 +57,14 @@ class GetExhibitionServiceTest :
 
                 result.version shouldBe 7
                 result.stale shouldBe false
-                result.sections.single().items.map { item -> item.productId } shouldBe listOf(1L, 2L)
-                result.sections.single().items.map { item -> item.soldOut } shouldBe listOf(false, false)
+                result.sections
+                    .single()
+                    .items
+                    .map { item -> item.productId } shouldBe listOf(1L, 2L)
+                result.sections
+                    .single()
+                    .items
+                    .map { item -> item.soldOut } shouldBe listOf(false, false)
                 harness.productCardReader.calls.size shouldBe 1
                 harness.statistics.countOf(ViewingMetric.EXHIBITION_RESPONSES, "served") shouldBe 1
             }
@@ -159,14 +165,26 @@ class GetExhibitionServiceTest :
                 val (harness, head) = fixture()
                 harness.productCardReader.onSale(1, purchasable = false)
                 val service = serviceOf(harness, head)
-                service(query).sections.single().items.map { item -> item.soldOut } shouldBe listOf(true, false)
+                service(query)
+                    .sections
+                    .single()
+                    .items
+                    .map { item -> item.soldOut } shouldBe listOf(true, false)
                 val refreshGate = CountDownLatch(1)
                 harness.productCardReader.gate = refreshGate
 
                 harness.clock.advance(Duration.ofSeconds(60))
-                service(query).sections.single().items.map { item -> item.soldOut } shouldBe listOf(true, false)
+                service(query)
+                    .sections
+                    .single()
+                    .items
+                    .map { item -> item.soldOut } shouldBe listOf(true, false)
                 harness.clock.advance(Duration.ofSeconds(1))
-                service(query).sections.single().items.map { item -> item.soldOut } shouldBe listOf(null, null)
+                service(query)
+                    .sections
+                    .single()
+                    .items
+                    .map { item -> item.soldOut } shouldBe listOf(null, null)
                 refreshGate.countDown()
             }
 

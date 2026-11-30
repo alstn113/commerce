@@ -1,6 +1,5 @@
 package com.commerce.order.reconciliation.application
 
-import com.commerce.order.FaultyTossPayments.Fault
 import com.commerce.order.OrderIntegrationTest
 import com.commerce.order.cancel.application.dto.CancelOrderCommand
 import com.commerce.order.common.domain.CancelFault

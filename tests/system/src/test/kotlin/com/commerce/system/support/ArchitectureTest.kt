@@ -17,8 +17,6 @@ import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods
 import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses
 import com.tngtech.archunit.library.Architectures.layeredArchitecture
 import com.tngtech.archunit.library.GeneralCodingRules
-import com.tngtech.archunit.library.dependencies.SliceAssignment
-import com.tngtech.archunit.library.dependencies.SliceIdentifier
 import com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices
 import com.tngtech.archunit.library.freeze.FreezingArchRule
 import io.kotest.core.spec.style.DescribeSpec
@@ -60,9 +58,10 @@ class ArchitectureTest :
             it("서비스마다 core·infra·app 모듈 셋을 가진다") {
                 val projectPaths = gradleServiceProjectPaths()
                 val expectedServices = projectPaths.filter { path -> ':' !in path }.toSet()
-                val expectedModules = expectedServices.flatMap { service ->
-                    listOf("$service/core", "$service/infra", "$service/app")
-                }.toSet()
+                val expectedModules = expectedServices
+                    .flatMap { service ->
+                        listOf("$service/core", "$service/infra", "$service/app")
+                    }.toSet()
                 (projectPaths - expectedServices).map { path -> path.replace(':', '/') }.toSet() shouldBe
                     expectedModules
                 gradleModuleDirectories()
@@ -233,8 +232,7 @@ class ArchitectureTest :
                             .resideInAnyPackage(
                                 "com.commerce.$service.common.domain..",
                                 "com.commerce.$service.common.application..",
-                            )
-                            .should()
+                            ).should()
                             .dependOnClassesThat(
                                 JavaClass.Predicates
                                     .resideInAPackage("com.commerce.$service..")
@@ -263,8 +261,7 @@ class ArchitectureTest :
                             .resideInAnyPackage(
                                 "com.commerce.order.$lowerDomain.domain..",
                                 "com.commerce.order.$lowerDomain.application..",
-                            )
-                            .should()
+                            ).should()
                             .dependOnClassesThat()
                             .resideInAnyPackage(
                                 *upperDomains
@@ -369,8 +366,7 @@ class ArchitectureTest :
                             .resideInAnyPackage(
                                 "com.commerce.$service..presentation.scheduler..",
                                 "com.commerce.$service..presentation.consumer..",
-                            )
-                            .and()
+                            ).and()
                             .areTopLevelClasses()
                             .and()
                             .resideOutsideOfPackage("..dto..")
@@ -429,8 +425,7 @@ class ArchitectureTest :
                         .that()
                         .areAnnotatedWith(
                             ConfigurationProperties::class.java,
-                        )
-                        .should()
+                        ).should()
                         .haveSimpleNameEndingWith("Properties"),
                     importedClasses = importedClasses,
                 )

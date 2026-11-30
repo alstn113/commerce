@@ -55,8 +55,7 @@ class SkuLockPlanIT : OrderIntegrationTest() {
         val optionOrder = orderDatabase
             .sql(
                 "SELECT id FROM skus WHERE product_id = (SELECT product_id FROM skus WHERE id = ?) ORDER BY first_option_value",
-            )
-            .param(skuIds.first())
+            ).param(skuIds.first())
             .query(Long::class.java)
             .list()
         optionOrder shouldBe skuIds.reversed()
@@ -127,9 +126,12 @@ class SkuLockPlanIT : OrderIntegrationTest() {
     }
 
     private fun productIdOf(skuId: Long): Long {
-        return orderDatabase.sql(
-            "SELECT product_id FROM skus WHERE id = ?",
-        ).param(skuId).query(Long::class.java).single()
+        return orderDatabase
+            .sql(
+                "SELECT product_id FROM skus WHERE id = ?",
+            ).param(skuId)
+            .query(Long::class.java)
+            .single()
     }
 
     companion object {

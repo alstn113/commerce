@@ -112,7 +112,9 @@ class GatewayApiTest {
 
         response.status shouldBe 401
         response.map["code"] shouldBe "UNAUTHORIZED"
-        GatewayEnv.upstream.requests.single().authorization shouldBe "Bearer not-a-jwt"
+        GatewayEnv.upstream.requests
+            .single()
+            .authorization shouldBe "Bearer not-a-jwt"
     }
 
     @Test
@@ -151,7 +153,12 @@ class GatewayApiTest {
             "$INTERNAL_SERVICE_TOKEN_HEADER: ${InternalService.TOKEN}\r\nConnection: close\r\n\r\n"
         return Socket(uri.host, uri.port).use { socket ->
             socket.getOutputStream().write(request.toByteArray())
-            socket.getInputStream().bufferedReader().readLine().split(' ')[1].toInt()
+            socket
+                .getInputStream()
+                .bufferedReader()
+                .readLine()
+                .split(' ')[1]
+                .toInt()
         }
     }
 

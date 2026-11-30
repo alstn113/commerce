@@ -53,9 +53,11 @@ class IssueCouponServiceIT : CouponIntegrationTest() {
         val responses = concurrently(10) { issue(templateId, 1) }
         responses.count { response -> response.status == 200 } shouldBe 1
         val userCouponId = responses.first { response -> response.status == 200 }.map["userCouponId"]
-        responses.filter { response ->
-            response.status != 200
-        }.map { response -> response.map["userCouponId"] }.toSet() shouldBe
+        responses
+            .filter { response ->
+                response.status != 200
+            }.map { response -> response.map["userCouponId"] }
+            .toSet() shouldBe
             setOf(userCouponId)
     }
 

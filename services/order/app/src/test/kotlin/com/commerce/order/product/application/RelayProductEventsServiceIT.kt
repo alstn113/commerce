@@ -36,7 +36,8 @@ class RelayProductEventsServiceIT : OrderIntegrationTest() {
 
             val key = productId.toString()
             val records = reader.recordsOf(key = key, count = 2)
-            records.map { record -> jacksonObjectMapper().readTree(record.value())["version"].asLong() }
+            records
+                .map { record -> jacksonObjectMapper().readTree(record.value())["version"].asLong() }
                 .shouldContainExactly(1L, 2L)
             records.map { record -> record.partition() }.distinct().size shouldBe 1
             statuses(productId) shouldBe listOf("PUBLISHED", "PUBLISHED")

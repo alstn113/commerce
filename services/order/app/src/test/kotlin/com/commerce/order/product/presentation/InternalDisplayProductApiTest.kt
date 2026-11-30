@@ -174,18 +174,19 @@ class InternalDisplayProductApiTest : OrderIntegrationTest() {
     }
 
     private fun lockTable(table: String, block: () -> Unit) {
-        DriverManager.getConnection(
-            Containers.mysql.jdbcUrl,
-            Containers.mysql.username,
-            Containers.mysql.password,
-        ).use { connection ->
-            connection.createStatement().use { statement -> statement.execute("LOCK TABLES $table WRITE") }
-            try {
-                block()
-            } finally {
-                connection.createStatement().use { statement -> statement.execute("UNLOCK TABLES") }
+        DriverManager
+            .getConnection(
+                Containers.mysql.jdbcUrl,
+                Containers.mysql.username,
+                Containers.mysql.password,
+            ).use { connection ->
+                connection.createStatement().use { statement -> statement.execute("LOCK TABLES $table WRITE") }
+                try {
+                    block()
+                } finally {
+                    connection.createStatement().use { statement -> statement.execute("UNLOCK TABLES") }
+                }
             }
-        }
     }
 
     private fun blockedStatements(): Int {

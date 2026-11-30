@@ -37,17 +37,18 @@ class SkuStockQueryTimeoutIT : OrderIntegrationTest() {
     }
 
     private fun <T> lockSkusTable(block: () -> T): T {
-        DriverManager.getConnection(
-            Containers.mysql.jdbcUrl,
-            Containers.mysql.username,
-            Containers.mysql.password,
-        ).use { connection ->
-            connection.createStatement().use { statement -> statement.execute("LOCK TABLES skus WRITE") }
-            try {
-                return block()
-            } finally {
-                connection.createStatement().use { statement -> statement.execute("UNLOCK TABLES") }
+        DriverManager
+            .getConnection(
+                Containers.mysql.jdbcUrl,
+                Containers.mysql.username,
+                Containers.mysql.password,
+            ).use { connection ->
+                connection.createStatement().use { statement -> statement.execute("LOCK TABLES skus WRITE") }
+                try {
+                    return block()
+                } finally {
+                    connection.createStatement().use { statement -> statement.execute("UNLOCK TABLES") }
+                }
             }
-        }
     }
 }

@@ -1,6 +1,5 @@
 package com.commerce.e2e
 
-import com.commerce.e2e.steps.Account
 import com.commerce.e2e.steps.AccountSteps
 import com.commerce.e2e.steps.CartSteps
 import com.commerce.e2e.steps.CouponSteps

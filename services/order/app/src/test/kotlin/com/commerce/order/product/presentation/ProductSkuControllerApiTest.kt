@@ -140,10 +140,11 @@ class ProductSkuControllerApiTest : OrderIntegrationTest() {
         }
 
         val nullName = listOf<String?>(null)
-        admin.post(
-            path = "/api/v1/products",
-            body = mapOf("name" to "새 상품", "optionNames" to nullName, "skus" to listOf(sku("빨강", ""))),
-        ).status shouldBe 400
+        admin
+            .post(
+                path = "/api/v1/products",
+                body = mapOf("name" to "새 상품", "optionNames" to nullName, "skus" to listOf(sku("빨강", ""))),
+            ).status shouldBe 400
         admin.patch("/api/v1/products/$productId", mapOf("optionNames" to nullName)).status shouldBe 400
         productCount() shouldBe 1
         productVersion(productId) shouldBe 1
@@ -190,21 +191,23 @@ class ProductSkuControllerApiTest : OrderIntegrationTest() {
         val admin = orderApi.asAdmin()
         val skuPath = "/api/v1/products/$productId/skus/${skuIds.first()}"
 
-        admin.patch(
-            "/api/v1/products/$productId/skus/${otherSkuIds.first()}",
-            mapOf("price" to 1_000),
-        ).let { response ->
-            response.status shouldBe 404
-            response.map["code"] shouldBe "SKU_NOT_FOUND"
-        }
+        admin
+            .patch(
+                "/api/v1/products/$productId/skus/${otherSkuIds.first()}",
+                mapOf("price" to 1_000),
+            ).let { response ->
+                response.status shouldBe 404
+                response.map["code"] shouldBe "SKU_NOT_FOUND"
+            }
         admin.delete("/api/v1/products/$otherProductId/skus/${skuIds.first()}").status shouldBe 404
-        admin.post(
-            path = "/api/v1/products/$productId/skus",
-            body = mapOf("price" to 1_000, "stock" to 1, "firstOptionValue" to "빨강", "secondOptionValue" to "m"),
-        ).let { response ->
-            response.status shouldBe 409
-            response.map["code"] shouldBe "SKU_OPTION_CONFLICT"
-        }
+        admin
+            .post(
+                path = "/api/v1/products/$productId/skus",
+                body = mapOf("price" to 1_000, "stock" to 1, "firstOptionValue" to "빨강", "secondOptionValue" to "m"),
+            ).let { response ->
+                response.status shouldBe 409
+                response.map["code"] shouldBe "SKU_OPTION_CONFLICT"
+            }
         admin.patch(skuPath, mapOf("status" to "DELETED")).let { response ->
             response.status shouldBe 400
             response.map["code"] shouldBe "INVALID_SKU_STATUS"

@@ -255,10 +255,10 @@ class ManageSkuIT : OrderIntegrationTest() {
         skuRows(productId).map { row -> row.third }.distinct() shouldBe listOf("ON_SALE")
         deleteProductService(DeleteProductCommand(productId = productId))
         skuRows(productId).map { row -> row.third }.distinct() shouldBe listOf("DELETED")
-        orderDatabase.sql(
-            "SELECT COUNT(*) FROM skus s JOIN products p ON p.id = s.product_id WHERE s.product_status <> p.status",
-        )
-            .query(Int::class.java)
+        orderDatabase
+            .sql(
+                "SELECT COUNT(*) FROM skus s JOIN products p ON p.id = s.product_id WHERE s.product_status <> p.status",
+            ).query(Int::class.java)
             .single() shouldBe 0
     }
 

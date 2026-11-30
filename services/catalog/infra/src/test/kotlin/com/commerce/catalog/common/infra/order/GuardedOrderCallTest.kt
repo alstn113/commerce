@@ -71,8 +71,13 @@ class GuardedOrderCallTest :
                     TaggedBulkheadMetricsPublisher(meterRegistry),
                 )
                 val guarded = guardedOf(maxConcurrent = 2, bulkheadRegistry = bulkheadRegistry)
+
                 fun gaugeValue(metric: String): Double {
-                    return meterRegistry.get(metric).tag("name", "order-test").gauge().value()
+                    return meterRegistry
+                        .get(metric)
+                        .tag("name", "order-test")
+                        .gauge()
+                        .value()
                 }
                 val inside = CountDownLatch(1)
                 val release = CountDownLatch(1)

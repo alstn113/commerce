@@ -100,27 +100,28 @@ class UsageControllerApiTest : CouponIntegrationTest() {
     @Test
     fun `예약은 쿠폰 행 잠금 뒤에 실제로 줄을 서고 앞 예약이 커밋되면 COUPON_HELD로 거절된다`() {
         val userCouponId = issued(template(), 1)
-        DriverManager.getConnection(
-            Containers.mysql.jdbcUrl,
-            Containers.mysql.username,
-            Containers.mysql.password,
-        ).use { holder ->
-            holder.autoCommit = false
-            holder
-                .createStatement()
-                .executeUpdate(
-                    "UPDATE user_coupons SET status = 'RESERVED', holder_attempt_id = 'other' WHERE id = $userCouponId",
-                )
+        DriverManager
+            .getConnection(
+                Containers.mysql.jdbcUrl,
+                Containers.mysql.username,
+                Containers.mysql.password,
+            ).use { holder ->
+                holder.autoCommit = false
+                holder
+                    .createStatement()
+                    .executeUpdate(
+                        "UPDATE user_coupons SET status = 'RESERVED', holder_attempt_id = 'other' WHERE id = $userCouponId",
+                    )
 
-            val reserving = CompletableFuture.supplyAsync { reserve(userCouponId) }
-            eventually(10_000) { lockWaiters("user_coupons") shouldBeGreaterThan 0 }
-            reserving.isDone shouldBe false
+                val reserving = CompletableFuture.supplyAsync { reserve(userCouponId) }
+                eventually(10_000) { lockWaiters("user_coupons") shouldBeGreaterThan 0 }
+                reserving.isDone shouldBe false
 
-            holder.commit()
-            val response = reserving.get(10, TimeUnit.SECONDS)
-            response.status shouldBe 409
-            response.map["code"] shouldBe "COUPON_HELD"
-        }
+                holder.commit()
+                val response = reserving.get(10, TimeUnit.SECONDS)
+                response.status shouldBe 409
+                response.map["code"] shouldBe "COUPON_HELD"
+            }
     }
 
     @Test

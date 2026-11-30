@@ -74,13 +74,18 @@ internal val IN_SERVICE_MODULE: DescribedPredicate<JavaClass> =
 internal val KOTLIN_TYPE: DescribedPredicate<JavaClass> =
     DescribedPredicate.describe("코틀린 최상위 타입(파일 파사드·합성 클래스 제외)인") { javaClass ->
         javaClass.isTopLevelClass &&
-            javaClass.source.flatMap { source -> source.fileName }.map { name -> name.endsWith(".kt") }.orElse(false) &&
+            javaClass.source
+                .flatMap { source -> source.fileName }
+                .map { name -> name.endsWith(".kt") }
+                .orElse(false) &&
             javaClass
                 .tryGetAnnotationOfType(KOTLIN_METADATA)
                 .map { metadata ->
-                    metadata.tryGetExplicitlyDeclaredProperty("k").map { kind ->
-                        kind == KOTLIN_CLASS_KIND
-                    }.orElse(true)
+                    metadata
+                        .tryGetExplicitlyDeclaredProperty("k")
+                        .map { kind ->
+                            kind == KOTLIN_CLASS_KIND
+                        }.orElse(true)
                 }.orElse(false)
     }
 
@@ -166,7 +171,8 @@ internal fun beNamedAfterTheirType(): ArchCondition<JavaField> {
         override fun check(field: JavaField, events: ConditionEvents) {
             val typeName = field.rawType.simpleName
             val isCompilerGenerated = '$' in field.name
-            if (isCompilerGenerated || DEPENDENCY_TYPE_SUFFIXES.none { suffix -> typeName.endsWith(suffix) } ||
+            if (isCompilerGenerated ||
+                DEPENDENCY_TYPE_SUFFIXES.none { suffix -> typeName.endsWith(suffix) } ||
                 !isInjected(field)
             ) {
                 return
@@ -217,7 +223,10 @@ internal fun beOnlyTypeInFileNamedAfterIt(): ArchCondition<JavaClass> {
         }
 
         override fun check(javaClass: JavaClass, events: ConditionEvents) {
-            val fileName = javaClass.source.flatMap { source -> source.fileName }.get().removeSuffix(".kt")
+            val fileName = javaClass.source
+                .flatMap { source -> source.fileName }
+                .get()
+                .removeSuffix(".kt")
             val typeCount = typeCountByFile.getValue(fileKeyOf(javaClass))
             val problem =
                 when {

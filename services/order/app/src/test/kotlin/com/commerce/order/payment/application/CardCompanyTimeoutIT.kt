@@ -10,8 +10,6 @@ import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import java.time.Duration
-import java.time.LocalDate
-import java.time.ZoneId
 
 class CardCompanyTimeoutIT : OrderIntegrationTest() {
     @Autowired lateinit var reconcileTransactionsService: ReconcileTransactionsService

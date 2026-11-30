@@ -39,18 +39,19 @@ class InternalProductSalesLimitApiTest : OrderIntegrationTest() {
     }
 
     private fun lockUnitsTable(block: () -> Unit) {
-        DriverManager.getConnection(
-            Containers.mysql.jdbcUrl,
-            Containers.mysql.username,
-            Containers.mysql.password,
-        ).use { connection ->
-            connection.createStatement().use { statement -> statement.execute("LOCK TABLES order_units WRITE") }
-            try {
-                block()
-            } finally {
-                connection.createStatement().use { statement -> statement.execute("UNLOCK TABLES") }
+        DriverManager
+            .getConnection(
+                Containers.mysql.jdbcUrl,
+                Containers.mysql.username,
+                Containers.mysql.password,
+            ).use { connection ->
+                connection.createStatement().use { statement -> statement.execute("LOCK TABLES order_units WRITE") }
+                try {
+                    block()
+                } finally {
+                    connection.createStatement().use { statement -> statement.execute("UNLOCK TABLES") }
+                }
             }
-        }
     }
 
     private fun blockedStatements(): Int {

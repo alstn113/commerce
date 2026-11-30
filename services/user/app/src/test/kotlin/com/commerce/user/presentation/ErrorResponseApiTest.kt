@@ -12,10 +12,11 @@ class ErrorResponseApiTest : UserIntegrationTest() {
             body = mapOf("email" to "buyer@example.com", "password" to "password-1234", "name" to "구매자"),
         )
         registered.status shouldBe 201
-        val token = userApi.post(
-            path = "/api/v1/auth/tokens",
-            body = mapOf("email" to "buyer@example.com", "password" to "password-1234"),
-        ).map["accessToken"] as String
+        val token = userApi
+            .post(
+                path = "/api/v1/auth/tokens",
+                body = mapOf("email" to "buyer@example.com", "password" to "password-1234"),
+            ).map["accessToken"] as String
         val authenticated = userApi.withToken(token)
 
         val notFound = authenticated.get("/api/v1/none")

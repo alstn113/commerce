@@ -47,10 +47,11 @@ class MessageSchemaContractTest {
 
     @Test
     fun `모든 스키마를 fixture가 하나 이상 쓴다`() {
-        val used = fixtureNames().map { fixture ->
-            val topic = fixture.substringBefore("/")
-            "$topic/v1/${schemaNameOf(topic, fixtureJson(fixture))}.schema.json"
-        }.toSortedSet()
+        val used = fixtureNames()
+            .map { fixture ->
+                val topic = fixture.substringBefore("/")
+                "$topic/v1/${schemaNameOf(topic, fixtureJson(fixture))}.schema.json"
+            }.toSortedSet()
 
         used.toList() shouldBe schemaFiles().map { file -> file.relativeTo(schemaDirectory()).path }.sorted()
     }
@@ -145,7 +146,8 @@ class MessageSchemaContractTest {
 
     @Test
     fun `AsyncAPI가 가리키는 스키마 파일은 모두 있고 스키마 파일은 모두 AsyncAPI가 가리킨다`() {
-        val references = asyncApi().findValues("\$ref")
+        val references = asyncApi()
+            .findValues("\$ref")
             .map { reference -> reference.asString() }
             .filter { reference -> reference.startsWith("./schemas/") }
             .toSortedSet()

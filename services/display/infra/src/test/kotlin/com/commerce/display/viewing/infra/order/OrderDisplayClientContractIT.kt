@@ -48,7 +48,12 @@ class OrderDisplayClientContractIT {
     }
 
     private fun fixtureKeys(): Set<String> {
-        return jacksonObjectMapper().readTree(fixtureText()).get("items").get(0).propertyNames().toSet()
+        return jacksonObjectMapper()
+            .readTree(fixtureText())
+            .get("items")
+            .get(0)
+            .propertyNames()
+            .toSet()
     }
 
     companion object {

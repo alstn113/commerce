@@ -13,7 +13,8 @@ class ErrorResponseApiTest : CouponIntegrationTest() {
             "minOrderAmount" to 0,
             "maxIssueCount" to 10,
             "validDays" to 30,
-        ) + overrides
+        ) +
+            overrides
     }
 
     @Test

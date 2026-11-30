@@ -66,7 +66,11 @@ class ProductIndexingIT : CatalogIntegrationTest() {
             ProductEvents.record(productId = 11, version = 5),
         )
         openSearchClient.delete { request ->
-            request.index("products").id("10").version(6).versionType(VersionType.External)
+            request
+                .index("products")
+                .id("10")
+                .version(6)
+                .versionType(VersionType.External)
         }
         indexProducts(ProductEvents.record(productId = 11, version = 6, status = "DELETED"))
 
@@ -141,7 +145,11 @@ class ProductIndexingIT : CatalogIntegrationTest() {
                 refreshProducts()
                 idsIn("products") shouldBe listOf("36")
             }
-            val reason = deadLetters.recordsOf("32", 1).single().headers().lastHeader(ProductEventTopics.REASON_HEADER)
+            val reason = deadLetters
+                .recordsOf("32", 1)
+                .single()
+                .headers()
+                .lastHeader(ProductEventTopics.REASON_HEADER)
             reason.shouldNotBeNull()
         }
     }
@@ -231,7 +239,11 @@ class ProductIndexingIT : CatalogIntegrationTest() {
         val source = openSearchClient
             .get({ request -> request.index("products").id(productId.toString()) }, JsonData::class.java)
             .source()!!
-        return source.toJson().asJsonObject().getJsonNumber("price").longValue()
+        return source
+            .toJson()
+            .asJsonObject()
+            .getJsonNumber("price")
+            .longValue()
     }
 
     private fun idsIn(alias: String): List<String> {
@@ -239,8 +251,7 @@ class ProductIndexingIT : CatalogIntegrationTest() {
             .search(
                 { request -> request.index(alias).ignoreUnavailable(true).size(SEARCH_SIZE) },
                 JsonData::class.java,
-            )
-            .hits()
+            ).hits()
             .hits()
             .map { hit -> hit.id()!! }
             .sorted()

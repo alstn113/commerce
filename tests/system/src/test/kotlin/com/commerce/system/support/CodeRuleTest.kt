@@ -82,15 +82,13 @@ class CodeRuleTest :
                 val violations = sourceFiles
                     .filter { sourceFile ->
                         sourceFile.path.contains("/src/main/") && !sourceFile.path.startsWith("tests/support/")
-                    }
-                    .flatMap { sourceFile ->
+                    }.flatMap { sourceFile ->
                         sourceFile.lines
                             .withIndex()
                             .filter { indexedLine ->
                                 val code = removeStringLiterals(indexedLine.value)
                                 code.contains(UNTYPED_MAP)
-                            }
-                            .map { indexedLine -> "${sourceFile.path}:${indexedLine.index + 1}" }
+                            }.map { indexedLine -> "${sourceFile.path}:${indexedLine.index + 1}" }
                     }
                 violations.shouldBeEmpty()
             }
@@ -146,8 +144,7 @@ class CodeRuleTest :
                         .withIndex()
                         .filter { indexedLine ->
                             SHORT_CATCH_PARAMETER_PATTERN.containsMatchIn(removeStringLiterals(indexedLine.value))
-                        }
-                        .map { indexedLine -> "${sourceFile.path}:${indexedLine.index + 1}" }
+                        }.map { indexedLine -> "${sourceFile.path}:${indexedLine.index + 1}" }
                 }
                 violations.shouldBeEmpty()
             }
@@ -352,8 +349,7 @@ private fun findBuildScripts(rootDirectory: File): List<SourceFile> {
         .onEnter { directory ->
             directory == rootDirectory ||
                 directory.name !in setOf("build", ".gradle", ".git", "node_modules")
-        }
-        .filter { file -> file.name.endsWith(".gradle.kts") }
+        }.filter { file -> file.name.endsWith(".gradle.kts") }
         .map { file -> readSourceFile(rootDirectory, file) }
         .toList()
 }
@@ -387,8 +383,7 @@ private fun findMigrationScripts(rootDirectory: File): List<SourceFile> {
         .onEnter { directory ->
             directory == rootDirectory ||
                 directory.name !in setOf("build", ".gradle", ".git", "node_modules")
-        }
-        .filter { file -> file.extension == "sql" && file.invariantSeparatorsPath.contains("/src/main/resources/db/") }
+        }.filter { file -> file.extension == "sql" && file.invariantSeparatorsPath.contains("/src/main/resources/db/") }
         .map { file -> SourceFile(path = file.relativeTo(rootDirectory).path, lines = file.readLines()) }
         .toList()
 }
@@ -522,8 +517,7 @@ private fun findResponseEntityChainLines(lines: List<String>): List<Int> {
                     RESPONSE_ENTITY_BODY_PATTERN.containsMatchIn(indexedLine.value) &&
                         !RESPONSE_ENTITY_BODY_VARIABLE_PATTERN.matches(indexedLine.value)
                     )
-        }
-        .map { indexedLine -> indexedLine.index }
+        }.map { indexedLine -> indexedLine.index }
 }
 
 private fun isController(path: String): Boolean {
@@ -557,6 +551,5 @@ private fun findChainedServiceCallLines(lines: List<String>): List<Int> {
         .filter { indexedLine ->
             SERVICE_CALL_PATTERN.containsMatchIn(indexedLine.value) &&
                 !SPLIT_SERVICE_CALL_PATTERN.matches(indexedLine.value)
-        }
-        .map { indexedLine -> indexedLine.index }
+        }.map { indexedLine -> indexedLine.index }
 }

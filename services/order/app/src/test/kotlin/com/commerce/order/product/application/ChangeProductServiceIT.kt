@@ -81,8 +81,11 @@ class ChangeProductServiceIT : OrderIntegrationTest() {
             )
         }
 
-        orderDatabase.sql("SELECT status FROM products WHERE id = ?").param(productId)
-            .query(String::class.java).single() shouldBe "ON_SALE"
+        orderDatabase
+            .sql("SELECT status FROM products WHERE id = ?")
+            .param(productId)
+            .query(String::class.java)
+            .single() shouldBe "ON_SALE"
         skuStates(productId) shouldBe listOf(Triple(10_000L, "ON_SALE", "ON_SALE"))
         pendingEventCount(productId) shouldBe 1
     }

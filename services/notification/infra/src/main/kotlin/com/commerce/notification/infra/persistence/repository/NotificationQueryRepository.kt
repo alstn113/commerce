@@ -11,7 +11,8 @@ class NotificationQueryRepository(private val jpaQueryFactory: JPAQueryFactory) 
     private val notification = QNotificationEntity.notificationEntity
 
     fun lease(ids: List<Long>, token: String, until: Instant): Long {
-        return jpaQueryFactory.update(notification)
+        return jpaQueryFactory
+            .update(notification)
             .set(notification.status, NotificationStatus.SENDING)
             .set(notification.leaseToken, token)
             .set(notification.leaseUntil, until)
@@ -20,7 +21,8 @@ class NotificationQueryRepository(private val jpaQueryFactory: JPAQueryFactory) 
     }
 
     fun markSent(id: Long, token: String, now: Instant): Long {
-        return jpaQueryFactory.update(notification)
+        return jpaQueryFactory
+            .update(notification)
             .set(notification.status, NotificationStatus.SENT)
             .set(notification.attempts, notification.attempts.add(1))
             .set(notification.sentAt, now)
@@ -36,7 +38,8 @@ class NotificationQueryRepository(private val jpaQueryFactory: JPAQueryFactory) 
         nextAttemptAt: Instant,
         error: String,
     ): Long {
-        return jpaQueryFactory.update(notification)
+        return jpaQueryFactory
+            .update(notification)
             .set(notification.status, status)
             .set(notification.attempts, notification.attempts.add(1))
             .set(notification.nextAttemptAt, nextAttemptAt)
@@ -47,7 +50,8 @@ class NotificationQueryRepository(private val jpaQueryFactory: JPAQueryFactory) 
     }
 
     fun postpone(id: Long, token: String, nextAttemptAt: Instant): Long {
-        return jpaQueryFactory.update(notification)
+        return jpaQueryFactory
+            .update(notification)
             .set(notification.status, NotificationStatus.PENDING)
             .set(notification.nextAttemptAt, nextAttemptAt)
             .setNull(notification.leaseToken)

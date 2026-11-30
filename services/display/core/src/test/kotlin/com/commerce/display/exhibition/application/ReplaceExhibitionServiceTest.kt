@@ -87,7 +87,9 @@ class ReplaceExhibitionServiceTest :
                 replacement.captured.status shouldBe DisplayStatus.SUSPENDED
                 replacement.captured.version shouldBe 8
                 replacement.captured.title shouldBe "바뀐 제목"
-                replacement.captured.sections.single().productIds shouldBe listOf(5L)
+                replacement.captured.sections
+                    .single()
+                    .productIds shouldBe listOf(5L)
             }
 
             it("expectedVersion이 다르면 409이고 아무것도 덮어쓰지 않고 선제 조립도 없다") {

@@ -34,7 +34,11 @@ class DisplayClockAndInstanceIT : DisplayIntegrationTest() {
             val response = Http { DisplayEnv.urlOf(skewed) }.get("/api/v1/display/exhibitions/$id")
 
             response.status shouldBe 200
-            skewed.getBean(ViewingStatistics::class.java).clockOffset().abs().toMillis() shouldBeGreaterThan 1_000L
+            skewed
+                .getBean(ViewingStatistics::class.java)
+                .clockOffset()
+                .abs()
+                .toMillis() shouldBeGreaterThan 1_000L
         } finally {
             DisplayEnv.stopApp(skewed)
         }

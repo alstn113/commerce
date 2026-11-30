@@ -23,10 +23,11 @@ class DiscountAllocatorTest :
                 )
 
                 allocated shouldBe prices
-                DiscountAllocator.allocate(
-                    prices = prices,
-                    discount = discount - 1,
-                ).sum() shouldBe discount - 1
+                DiscountAllocator
+                    .allocate(
+                        prices = prices,
+                        discount = discount - 1,
+                    ).sum() shouldBe discount - 1
             }
             it("무작위 1,000건에서 합계는 정확히 할인액이고 각 수량 할인은 0 이상 가격 이하다") {
                 val random = Random(42)

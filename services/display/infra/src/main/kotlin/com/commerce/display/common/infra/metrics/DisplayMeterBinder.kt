@@ -34,16 +34,14 @@ class DisplayMeterBinder(
             .builder("display.value.age", viewingStatistics) { statistics ->
                 statistics.maxServedAge().toMillis() /
                     MILLIS
-            }
-            .description("서빙 중인 카드의 최대 나이(초)")
+            }.description("서빙 중인 카드의 최대 나이(초)")
             .baseUnit("seconds")
             .register(registry)
         Gauge
             .builder("display.clock.offset", viewingStatistics) { statistics ->
                 statistics.clockOffset().toMillis() /
                     MILLIS
-            }
-            .description("인스턴스 시계 - DB NOW(6)(초). 왕복 지연 안에서 0에 가장 가까운 값")
+            }.description("인스턴스 시계 - DB NOW(6)(초). 왕복 지연 안에서 0에 가장 가까운 값")
             .baseUnit("seconds")
             .register(registry)
         Gauge

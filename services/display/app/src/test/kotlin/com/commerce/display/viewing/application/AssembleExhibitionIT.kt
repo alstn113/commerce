@@ -32,7 +32,10 @@ class AssembleExhibitionIT : DisplayIntegrationTest() {
 
         val snapshot = outcome.shouldBeInstanceOf<AssemblyOutcome.Ready>().snapshot
         snapshot.version shouldBe 3
-        snapshot.sections.single().items.map { item -> item.productId to item.soldOut } shouldBe
+        snapshot.sections
+            .single()
+            .items
+            .map { item -> item.productId to item.soldOut } shouldBe
             listOf(1L to false, 2L to true)
         snapshot.observedAt shouldBe TestClock.instant()
         bean(LocalExhibitionSnapshotCache::class.java).find(exhibitionId)?.version shouldBe 3

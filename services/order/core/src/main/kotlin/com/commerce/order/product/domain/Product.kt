@@ -43,7 +43,8 @@ data class Product(
 
     companion object {
         fun isValidName(name: String): Boolean {
-            return name.isNotBlank() && name.length <= MAX_NAME_LENGTH &&
+            return name.isNotBlank() &&
+                name.length <= MAX_NAME_LENGTH &&
                 name.none { character -> character.isISOControl() }
         }
 

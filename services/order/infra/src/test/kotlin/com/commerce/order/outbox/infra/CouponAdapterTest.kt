@@ -176,7 +176,11 @@ class CouponAdapterTest :
                 )
 
                 fun gaugeValue(metric: String): Double {
-                    return meterRegistry.get(metric).tag("name", CouponAdapter.DISCOUNT_BULKHEAD).gauge().value()
+                    return meterRegistry
+                        .get(metric)
+                        .tag("name", CouponAdapter.DISCOUNT_BULKHEAD)
+                        .gauge()
+                        .value()
                 }
                 gaugeValue("resilience4j.bulkhead.max.allowed.concurrent.calls") shouldBe 5.0
                 gaugeValue("resilience4j.bulkhead.available.concurrent.calls") shouldBe 5.0

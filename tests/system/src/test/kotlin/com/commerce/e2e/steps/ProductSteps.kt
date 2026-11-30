@@ -20,15 +20,16 @@ class ProductSteps {
 
     fun stock(product: Product): Int {
         return DriverManager.getConnection(E2eEnv.url("order_db"), "root", "root").use { connection ->
-            connection.prepareStatement(
-                "SELECT COALESCE(SUM(stock), 0) FROM skus WHERE product_id = ?",
-            ).use { statement ->
-                statement.setLong(1, product.productId)
-                statement.executeQuery().use { resultSet ->
-                    resultSet.next()
-                    resultSet.getInt(1)
+            connection
+                .prepareStatement(
+                    "SELECT COALESCE(SUM(stock), 0) FROM skus WHERE product_id = ?",
+                ).use { statement ->
+                    statement.setLong(1, product.productId)
+                    statement.executeQuery().use { resultSet ->
+                        resultSet.next()
+                        resultSet.getInt(1)
+                    }
                 }
-            }
         }
     }
 

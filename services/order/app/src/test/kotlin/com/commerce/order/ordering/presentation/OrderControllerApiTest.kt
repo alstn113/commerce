@@ -74,7 +74,11 @@ class OrderControllerApiTest : OrderIntegrationTest() {
     fun `X-User-Id 헤더를 위조해도 토큰의 사용자로만 처리해 남의 주문을 볼 수 없다`() {
         val orderId = orderOf(2, product(10_000) to 1)
         orderApi.withHeader("X-User-Id", "2").get("/api/v1/orders/$orderId").status shouldBe 401
-        orderApi.asUser(1).withHeader("X-User-Id", "2").get("/api/v1/orders/$orderId").status shouldBe 404
+        orderApi
+            .asUser(1)
+            .withHeader("X-User-Id", "2")
+            .get("/api/v1/orders/$orderId")
+            .status shouldBe 404
         orderApi.asUser(2).get("/api/v1/orders/$orderId").status shouldBe 200
     }
 

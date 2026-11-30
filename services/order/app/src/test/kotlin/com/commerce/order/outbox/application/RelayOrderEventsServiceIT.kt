@@ -1,32 +1,19 @@
 package com.commerce.order.outbox.application
 
-import com.commerce.order.FaultyTossPayments.Fault
 import com.commerce.order.OrderIntegrationTest
 import com.commerce.order.cancel.application.dto.CancelOrderCommand
 import com.commerce.order.common.domain.CancelFault
 import com.commerce.support.Containers
 import com.commerce.support.TestClock
 import com.commerce.support.TopicReader
-import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.comparables.shouldBeLessThan
-import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
-import io.kotest.matchers.string.shouldContain
-import org.apache.kafka.clients.consumer.ConsumerConfig
-import org.apache.kafka.clients.consumer.KafkaConsumer
-import org.apache.kafka.clients.producer.ProducerRecord
-import org.apache.kafka.common.serialization.StringDeserializer
 import org.junit.jupiter.api.Test
-import org.springframework.kafka.config.KafkaListenerEndpointRegistry
 import tools.jackson.module.kotlin.jacksonObjectMapper
-import java.sql.DriverManager
 import java.time.Duration
-import java.util.UUID
-import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 class RelayOrderEventsServiceIT : OrderIntegrationTest() {

@@ -72,7 +72,8 @@ class RefreshPopularSnapshotServiceTest :
 
                 fixture.refreshPopularSnapshotService() shouldBe RefreshPopularSnapshotResult.REFRESHED
 
-                fixture.saved.captured.items.map { item -> item.productId } shouldBe listOf(1L, 4L)
+                fixture.saved.captured.items
+                    .map { item -> item.productId } shouldBe listOf(1L, 4L)
                 fixture.saved.captured.builtAt shouldBe now
                 fixture.saved.captured.softUntil shouldBe now.plusSeconds(10)
             }
@@ -89,7 +90,8 @@ class RefreshPopularSnapshotServiceTest :
 
                 fixture.refreshPopularSnapshotService()
 
-                fixture.saved.captured.items.map { item -> item.productId } shouldBe listOf(5L, 9L)
+                fixture.saved.captured.items
+                    .map { item -> item.productId } shouldBe listOf(5L, 9L)
             }
 
             it("첫 재구축이 끝나기 전에는 스냅샷을 만들지 않는다") {

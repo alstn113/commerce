@@ -265,8 +265,7 @@ class RelayCouponCommandsServiceIT : OrderIntegrationTest() {
                 "${paid.attemptId}_$userCouponId",
                 TestClock.instant().toTimestamp(),
                 TestClock.instant().toTimestamp(),
-            )
-            .update()
+            ).update()
         relayAll()
         orderStatus(orderId) shouldBe "HOLD"
     }
@@ -364,8 +363,7 @@ class RelayCouponCommandsServiceIT : OrderIntegrationTest() {
         return orderDatabase
             .sql(
                 "SELECT status, attempts, next_attempt_at, lease_until, last_result FROM coupon_commands WHERE command = ?",
-            )
-            .param(command)
+            ).param(command)
             .query { resultSet, _ ->
                 OutboxState(
                     status = resultSet.getString(1),

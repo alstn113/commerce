@@ -221,8 +221,7 @@ open class FakeTossPayments(private val clock: Clock, private val latency: Durat
         return recordedTransactions
             .filter { transaction ->
                 !transaction.transactionAt.isBefore(from) && transaction.transactionAt.isBefore(to)
-            }
-            .sortedBy { transaction -> transaction.transactionAt }
+            }.sortedBy { transaction -> transaction.transactionAt }
     }
 
     override fun settlements(soldDate: LocalDate): List<SettlementResponse> {

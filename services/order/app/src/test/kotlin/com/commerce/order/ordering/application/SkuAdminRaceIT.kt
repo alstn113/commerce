@@ -13,12 +13,10 @@ import com.commerce.order.product.application.dto.ChangeSkuCommand
 import com.commerce.order.product.application.dto.NewSku
 import com.commerce.order.product.application.exception.SkuUnavailableException
 import com.commerce.order.product.domain.ProductStatus
-import com.commerce.order.product.domain.SkuStatus
 import com.commerce.support.concurrently
 import com.commerce.support.eventually
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
-import org.springframework.beans.factory.annotation.Autowired
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -54,8 +52,7 @@ class SkuAdminRaceIT : OrderIntegrationTest() {
         return orderDatabase
             .sql(
                 "SELECT COUNT(*) FROM skus s JOIN products p ON p.id = s.product_id WHERE s.product_status <> p.status",
-            )
-            .query(Int::class.java)
+            ).query(Int::class.java)
             .single()
     }
 

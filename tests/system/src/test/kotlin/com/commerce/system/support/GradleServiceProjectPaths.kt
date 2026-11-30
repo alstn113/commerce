@@ -24,7 +24,9 @@ internal fun gradleModuleClassDirectories(): List<Path> {
         "모듈 클래스 디렉터리는 Gradle의 :tests:system:test로 전달합니다."
     }
     check(classDirectories.isNotBlank()) { "Gradle에서 모듈 클래스 디렉터리를 하나도 받지 못했습니다." }
-    return classDirectories.split(',').map { directory ->
-        Path.of(directory)
-    }.filter { directory -> directory.exists() }
+    return classDirectories
+        .split(',')
+        .map { directory ->
+            Path.of(directory)
+        }.filter { directory -> directory.exists() }
 }

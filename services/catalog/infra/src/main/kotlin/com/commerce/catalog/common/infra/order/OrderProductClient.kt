@@ -4,8 +4,6 @@ import com.commerce.catalog.common.application.exception.ProductSourceUnavailabl
 import com.commerce.catalog.common.infra.order.dto.OrderProductScanResponse
 import com.commerce.catalog.common.infra.order.dto.OrderProductSearchResponse
 import com.commerce.catalog.common.infra.order.dto.OrderProductsResponse
-import org.springframework.web.util.UriBuilder
-import java.net.URI
 import java.time.Duration
 
 class OrderProductClient(

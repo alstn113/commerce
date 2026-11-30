@@ -22,7 +22,9 @@ class SqlInterceptor : StatementInspector {
 
     private fun record(sql: String?) {
         val pending = recording ?: return
-        if (sql != null && pending.sql == null && pending.thread == Thread.currentThread() &&
+        if (sql != null &&
+            pending.sql == null &&
+            pending.thread == Thread.currentThread() &&
             pending.pattern.containsMatchIn(sql)
         ) {
             pending.sql = sql

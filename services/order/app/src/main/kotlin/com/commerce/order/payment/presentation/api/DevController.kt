@@ -66,7 +66,10 @@ class DevController(
     }
 
     private fun count(sql: String): Long {
-        return jdbcClient.sql(sql).query(Long::class.java).single()
+        return jdbcClient
+            .sql(sql)
+            .query(Long::class.java)
+            .single()
     }
 
     private fun countByStatus(sql: String): Map<String, Long> {

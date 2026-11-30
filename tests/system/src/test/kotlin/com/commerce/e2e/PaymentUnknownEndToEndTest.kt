@@ -32,12 +32,13 @@ class PaymentUnknownEndToEndTest {
         val (orderId, preparation) = orderSteps.place(customer, couponId, laptop)
 
         E2eEnv.fakePg.inject("TIMEOUT_AFTER_APPROVE")
-        paymentSteps.confirm(
-            account = customer,
-            orderId = orderId,
-            preparation = preparation,
-            paymentKey = paymentSteps.authenticateAtCheckout(preparation),
-        ).status shouldBe 202
+        paymentSteps
+            .confirm(
+                account = customer,
+                orderId = orderId,
+                preparation = preparation,
+                paymentKey = paymentSteps.authenticateAtCheckout(preparation),
+            ).status shouldBe 202
         orderSteps.status(customer, orderId) shouldBe "PAYING"
         couponSteps.status(customer, couponId) shouldBe "RESERVED"
 

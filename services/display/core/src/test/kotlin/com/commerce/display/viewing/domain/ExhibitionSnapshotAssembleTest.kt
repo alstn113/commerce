@@ -41,7 +41,10 @@ class ExhibitionSnapshotAssembleTest :
                     listOf(cardOf(1), cardOf(2, onSale = false), cardOf(3)),
                 )
 
-                snapshot.sections.single().items.map { item -> item.productId } shouldBe listOf(3L, 1L)
+                snapshot.sections
+                    .single()
+                    .items
+                    .map { item -> item.productId } shouldBe listOf(3L, 1L)
                 snapshot.version shouldBe 9
                 snapshot.softUntil shouldBe observedAt.plus(Duration.ofSeconds(30))
             }
@@ -52,7 +55,10 @@ class ExhibitionSnapshotAssembleTest :
                     listOf(cardOf(1, purchasable = true), cardOf(2, purchasable = false)),
                 )
 
-                snapshot.sections.single().items.map { item -> item.soldOut } shouldBe listOf(false, true)
+                snapshot.sections
+                    .single()
+                    .items
+                    .map { item -> item.soldOut } shouldBe listOf(false, true)
             }
 
             it("카드가 0장이 된 구좌와 공개되지 않은 구좌는 뺀다") {

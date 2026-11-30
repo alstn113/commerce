@@ -4,12 +4,9 @@ import com.commerce.order.product.application.ProductReadPolicy
 import com.commerce.order.product.domain.Product
 import com.commerce.order.product.domain.ProductSearchCondition
 import com.commerce.order.product.domain.ProductStatus
-import com.commerce.order.product.domain.SkuStatus
 import com.commerce.order.product.infra.persistence.entity.QProductEntity
 import com.commerce.order.product.infra.persistence.entity.QSkuEntity
 import com.querydsl.core.Tuple
-import com.querydsl.core.types.dsl.BooleanExpression
-import com.querydsl.jpa.JPAExpressions
 import com.querydsl.jpa.impl.JPAQuery
 import com.querydsl.jpa.impl.JPAQueryFactory
 import jakarta.persistence.EntityManager

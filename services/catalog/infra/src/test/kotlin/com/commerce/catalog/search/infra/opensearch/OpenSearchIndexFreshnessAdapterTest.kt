@@ -12,10 +12,7 @@ import org.opensearch.client.transport.httpclient5.ApacheHttpClient5TransportBui
 import java.net.InetSocketAddress
 import java.time.Duration
 import java.time.Instant
-import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicInteger
 
 class OpenSearchIndexFreshnessAdapterTest :
     DescribeSpec({

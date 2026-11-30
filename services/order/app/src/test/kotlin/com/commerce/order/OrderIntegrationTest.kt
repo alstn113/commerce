@@ -423,7 +423,8 @@ abstract class OrderIntegrationTest {
                 "type" to type,
                 "kind" to kind,
                 "outcome" to outcome,
-            ) + extra,
+            ) +
+                extra,
         )
     }
 

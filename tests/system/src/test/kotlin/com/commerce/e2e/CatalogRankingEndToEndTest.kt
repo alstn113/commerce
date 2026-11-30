@@ -141,7 +141,11 @@ class CatalogRankingEndToEndTest {
 
     private fun rankingConsumerAssignedPartitions(): Int {
         AdminClient.create(mapOf<String, Any>("bootstrap.servers" to environment.kafka.bootstrapServers)).use { admin ->
-            val group = admin.describeConsumerGroups(listOf(RANKING_GROUP)).all().get().getValue(RANKING_GROUP)
+            val group = admin
+                .describeConsumerGroups(listOf(RANKING_GROUP))
+                .all()
+                .get()
+                .getValue(RANKING_GROUP)
             return group.members().sumOf { member -> member.assignment().topicPartitions().size }
         }
     }

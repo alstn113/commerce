@@ -17,7 +17,6 @@ import com.commerce.order.product.presentation.api.dto.ListProductsParams
 import com.commerce.order.product.presentation.api.dto.ProductAdminResponse
 import com.commerce.order.product.presentation.api.dto.ProductDetailResponse
 import com.commerce.order.product.presentation.api.dto.ProductListResponse
-import com.commerce.order.product.presentation.api.dto.ProductResponse
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.security.SecurityRequirement
 import jakarta.validation.Valid

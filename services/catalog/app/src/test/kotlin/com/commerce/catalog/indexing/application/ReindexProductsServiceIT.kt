@@ -53,9 +53,10 @@ class ReindexProductsServiceIT : CatalogIntegrationTest() {
         val running = AtomicBoolean(true)
         stubProducts(count = 2_000, nameOf = { id -> "삼성전자 노트북 $id" })
         indexProducts(
-            *(1L..20L).map { id ->
-                ProductEvents.record(productId = id, name = "삼성전자 노트북 $id")
-            }.toTypedArray(),
+            *(1L..20L)
+                .map { id ->
+                    ProductEvents.record(productId = id, name = "삼성전자 노트북 $id")
+                }.toTypedArray(),
         )
         val searcher = Executors.newSingleThreadExecutor()
         val searching = searcher.submit {
@@ -196,7 +197,12 @@ class ReindexProductsServiceIT : CatalogIntegrationTest() {
     }
 
     private fun aliasTargets(alias: String): List<String> {
-        return openSearchClient.indices().getAlias { request -> request.name(alias) }.result().keys.toList()
+        return openSearchClient
+            .indices()
+            .getAlias { request -> request.name(alias) }
+            .result()
+            .keys
+            .toList()
     }
 
     private fun indexNames(): List<String> {

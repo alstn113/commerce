@@ -6,7 +6,6 @@ import com.commerce.order.product.domain.event.ProductEvent
 import com.commerce.order.product.infra.kafka.dto.ProductEventMessage
 import com.commerce.order.product.infra.persistence.entity.ProductEventEntity
 import com.commerce.order.product.infra.persistence.entity.ProductEventStatus
-import com.commerce.order.product.infra.persistence.entity.ProductEventType
 import com.commerce.order.product.infra.persistence.repository.ProductEventJpaRepository
 import com.commerce.order.product.infra.persistence.repository.ProductEventQueryRepository
 import jakarta.persistence.EntityManager

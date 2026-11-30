@@ -110,7 +110,11 @@ class OrderStub : AutoCloseable {
 
     private fun respondLookup(exchange: HttpExchange) {
         val query = server.queryOf(exchange)
-        val ids = query["ids"].orEmpty().split(",").filter { text -> text.isNotBlank() }.map { it.toLong() }
+        val ids = query["ids"]
+            .orEmpty()
+            .split(",")
+            .filter { text -> text.isNotBlank() }
+            .map { it.toLong() }
         lookupRequests += ids
         if (lookupDelayMillis > 0) {
             CountDownLatch(1).await(lookupDelayMillis, TimeUnit.MILLISECONDS)
@@ -123,9 +127,10 @@ class OrderStub : AutoCloseable {
             exchange,
             LOOKUP_FIXTURE,
             mapOf(
-                "items" to ids.mapNotNull { id ->
-                    products[id]
-                }.map { product -> view(product) },
+                "items" to ids
+                    .mapNotNull { id ->
+                        products[id]
+                    }.map { product -> view(product) },
             ),
         )
     }
@@ -270,7 +275,14 @@ class OrderStub : AutoCloseable {
         private val SHAPES: Map<String, Shape> = listOf(LOOKUP_FIXTURE, SCAN_FIXTURE, SEARCH_FIXTURE, SALES_FIXTURE)
             .associateWith { fixture ->
                 val node = jacksonObjectMapper().readTree(Contracts.fixture(fixture))
-                Shape(top = node.propertyNames().toSet(), item = node.get("items").get(0).propertyNames().toSet())
+                Shape(
+                    top = node.propertyNames().toSet(),
+                    item = node
+                        .get("items")
+                        .get(0)
+                        .propertyNames()
+                        .toSet(),
+                )
             }
     }
 }

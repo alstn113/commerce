@@ -36,7 +36,8 @@ class OrderController(private val getOrderService: GetOrderService, private val 
             log.info(
                 "list-orders rejected: userId={} invalidFields={}",
                 userId,
-                bindingResult.fieldErrors.map { fieldError -> fieldError.field },
+                bindingResult.fieldErrors
+                    .map { fieldError -> fieldError.field },
             )
             throw InvalidOrderListQueryException()
         }

@@ -74,9 +74,11 @@ class SkuRestockIT : OrderIntegrationTest() {
         pay(orderId = orderId, userId = 1).code shouldBe "PAID"
         skuStock(redMedium) shouldBe 4
         skuStock(blueMedium) shouldBe 4
-        val redItemId = getOrderService(OrderQuery(orderId = orderId)).items.single { item ->
-            item.skuId == redMedium
-        }.itemId
+        val redItemId = getOrderService(OrderQuery(orderId = orderId))
+            .items
+            .single { item ->
+                item.skuId == redMedium
+            }.itemId
 
         cancelOrderService(
             CancelOrderCommand(

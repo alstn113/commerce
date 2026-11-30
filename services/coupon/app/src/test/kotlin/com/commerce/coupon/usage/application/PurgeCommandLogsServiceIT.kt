@@ -5,7 +5,6 @@ import com.commerce.coupon.usage.application.dto.ReleaseUsageCommand
 import com.commerce.coupon.usage.application.dto.UsageOutcome
 import com.commerce.coupon.usage.domain.CommandSequence
 import com.commerce.coupon.usage.domain.ReleaseReason
-import com.commerce.support.Containers
 import com.commerce.support.TestClock
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test

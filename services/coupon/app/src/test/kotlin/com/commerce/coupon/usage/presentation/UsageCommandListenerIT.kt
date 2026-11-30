@@ -288,7 +288,8 @@ class UsageCommandListenerIT : CouponIntegrationTest() {
             send(orderId, commandOf("CONFIRM", orderId, Reserved(reserved.userCouponId, "attempt-9_9")))
             send(orderId, commandOf("RELEASE", orderId, Reserved(reserved.userCouponId, "a_0${reserved.userCouponId}")))
 
-            val outcomes = results.valuesOf(orderId.toString(), count = 2)
+            val outcomes = results
+                .valuesOf(orderId.toString(), count = 2)
                 .map { body -> objectMapper.readTree(body)["outcome"].asString() }
 
             outcomes shouldBe listOf("USAGE_NOT_FOUND", "BAD_USAGE_ID")
@@ -435,15 +436,16 @@ class UsageCommandListenerIT : CouponIntegrationTest() {
     }
 
     private fun committedCommandOffset(partition: Int): Long? {
-        return AdminClient.create(
-            mapOf<String, Any>("bootstrap.servers" to Containers.kafka.bootstrapServers),
-        ).use { admin ->
-            admin
-                .listConsumerGroupOffsets(COMMANDS_GROUP)
-                .partitionsToOffsetAndMetadata()
-                .get()[TopicPartition(COMMANDS_TOPIC, partition)]
-                ?.offset()
-        }
+        return AdminClient
+            .create(
+                mapOf<String, Any>("bootstrap.servers" to Containers.kafka.bootstrapServers),
+            ).use { admin ->
+                admin
+                    .listConsumerGroupOffsets(COMMANDS_GROUP)
+                    .partitionsToOffsetAndMetadata()
+                    .get()[TopicPartition(COMMANDS_TOPIC, partition)]
+                    ?.offset()
+            }
     }
 
     private fun compensationCouponId(usageId: String): Long {

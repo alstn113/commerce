@@ -3,7 +3,6 @@ package com.commerce.catalog.indexing.infra
 import com.commerce.catalog.CatalogIntegrationTest
 import com.commerce.catalog.ProductEvents
 import io.kotest.assertions.throwables.shouldThrow
-import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
@@ -13,7 +12,6 @@ import org.junit.jupiter.api.Test
 import org.opensearch.client.json.JsonData
 import org.opensearch.client.opensearch._types.FieldValue
 import org.opensearch.client.opensearch._types.OpenSearchException
-import org.springframework.beans.factory.annotation.Autowired
 
 class ProductIndexMappingIT : CatalogIntegrationTest() {
     @Test
@@ -61,12 +59,20 @@ class ProductIndexMappingIT : CatalogIntegrationTest() {
     @Test
     fun `인덱스는 샤드 하나와 설정한 레플리카 수로 만들어지고 별칭이 가리키는 인덱스는 하나다`() {
         val live = checkNotNull(productIndex.liveIndexName())
-        val settings = openSearchClient.indices().getSettings { request -> request.index(live) }.result().getValue(live)
+        val settings = openSearchClient
+            .indices()
+            .getSettings { request -> request.index(live) }
+            .result()
+            .getValue(live)
 
         live shouldBe "products-v1"
         settings.settings()!!.index()!!.numberOfShards() shouldBe 1
         settings.settings()!!.index()!!.numberOfReplicas() shouldBe 0
-        openSearchClient.indices().getAlias { request -> request.name("products-visible") }.result().keys
+        openSearchClient
+            .indices()
+            .getAlias { request -> request.name("products-visible") }
+            .result()
+            .keys
             .shouldContainExactly(live)
     }
 

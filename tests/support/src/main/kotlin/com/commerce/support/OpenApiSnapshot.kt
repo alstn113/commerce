@@ -12,7 +12,8 @@ object OpenApiSnapshot {
     private const val UPDATE_PROPERTY = "openapi.update"
     private const val DOCUMENT_DIRECTORY_PROPERTY = "api.documentDirectory"
 
-    private val jsonMapper: JsonMapper = JsonMapper.builder()
+    private val jsonMapper: JsonMapper = JsonMapper
+        .builder()
         .enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)
         .enable(SerializationFeature.INDENT_OUTPUT)
         .defaultPrettyPrinter(

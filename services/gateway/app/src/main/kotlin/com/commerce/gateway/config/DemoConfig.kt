@@ -45,14 +45,12 @@ class DemoConfig {
                     .and()
                     .path("/dev/toss/authenticate")
                     .uri(orderUpstream)
-            }
-            .route("demo-fake-payment-faults") { predicates ->
+            }.route("demo-fake-payment-faults") { predicates ->
                 predicates
                     .method(HttpMethod.POST, HttpMethod.GET)
                     .and()
                     .path("/dev/toss/faults")
                     .uri(orderUpstream)
-            }
-            .build()
+            }.build()
     }
 }

@@ -37,18 +37,24 @@ class OrderEventMessageTest :
         describe("사건 data") {
             it("주문이 보내는 사건마다 종류에 맞는 값으로 읽는다") {
                 read(type = "ORDER_PAID", data = """{"paidAmount":17000,"discountAmount":3000}""")
-                    .toCommand().detail shouldBe OrderEventDetail.Paid(17_000)
+                    .toCommand()
+                    .detail shouldBe OrderEventDetail.Paid(17_000)
                 read(type = "PAYMENT_FAILED", data = "{}")
-                    .toCommand().detail shouldBe OrderEventDetail.PaymentFailed
+                    .toCommand()
+                    .detail shouldBe OrderEventDetail.PaymentFailed
                 read(type = "ORDER_PARTIALLY_CANCELED", data = """{"refundAmount":5000,"canceledUnits":1}""")
-                    .toCommand().detail shouldBe OrderEventDetail.PartiallyCanceled(5_000)
+                    .toCommand()
+                    .detail shouldBe OrderEventDetail.PartiallyCanceled(5_000)
                 read(type = "ORDER_CANCELED", data = """{"refundAmount":9000,"reason":"CUSTOMER"}""")
-                    .toCommand().detail shouldBe OrderEventDetail.Canceled(9_000)
+                    .toCommand()
+                    .detail shouldBe OrderEventDetail.Canceled(9_000)
                 read(type = "ORDER_EXPIRED", data = """{"reason":"SUPERSEDED"}""")
-                    .toCommand().detail shouldBe OrderEventDetail.Expired
+                    .toCommand()
+                    .detail shouldBe OrderEventDetail.Expired
                 val expiresAt = Instant.parse("2026-12-27T00:00:00Z")
                 read(type = "COUPON_COMPENSATED", data = """{"couponId":3,"expiresAt":"$expiresAt"}""")
-                    .toCommand().detail shouldBe OrderEventDetail.CouponCompensated(expiresAt)
+                    .toCommand()
+                    .detail shouldBe OrderEventDetail.CouponCompensated(expiresAt)
             }
             it("금액 키가 없으면 0원으로 채우지 않고 잘못된 메시지로 거절한다") {
                 shouldThrow<JacksonException> { read(type = "ORDER_PAID", data = """{"discountAmount":0}""") }
