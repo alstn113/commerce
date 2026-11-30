@@ -41,12 +41,7 @@ abstract class BacklogAgeMeterBinder(
             .newSingleThreadScheduledExecutor { runnable ->
                 Thread(runnable, threadName).also { thread -> thread.isDaemon = true }
             }.also { executor ->
-                executor.scheduleWithFixedDelay(
-                    { refresh() },
-                    0,
-                    REFRESH_INTERVAL.toMillis(),
-                    TimeUnit.MILLISECONDS,
-                )
+                executor.scheduleWithFixedDelay({ refresh() }, 0, REFRESH_INTERVAL.toMillis(), TimeUnit.MILLISECONDS)
             }
     }
 
