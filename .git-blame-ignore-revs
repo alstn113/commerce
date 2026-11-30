@@ -1,3 +1,0 @@
-# 기계적 재서식(spotlessApply) 커밋. 켜는 법: git config blame.ignoreRevsFile .git-blame-ignore-revs
-# 줄바꿈·서식 규칙 정비(점 체인·조건식·빈 줄·미사용 import)
-7419c118d55d31f14838e34d7e50a7a77c8c9535

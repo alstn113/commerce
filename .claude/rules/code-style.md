@@ -48,7 +48,6 @@ Kotlin 코드는 파일당 최상위 타입 하나와 블록 본문을 기준으
 - 점 체인의 임계값은 3이면 179개 파일, 2이면 468개 파일이 바뀌는 반면 4(ktlint 기본)는 74개 파일이라 4로 두고, 사용자가 정한 `ResponseEntity` 줄 나누기가 걸리는 Controller 파일에만 2를 줍니다.
 - detekt에는 줄 길이·서식 규칙(`MaxLineLength`·`detekt-formatting`)을 켜지 않아 ktlint와 같은 사실을 두 번 검사하거나 서로 다른 기준을 내지 않습니다. 서식의 기준은 ktlint 하나입니다.
 - `.editorconfig`를 바꾼 뒤에는 `./gradlew --stop`으로 데몬을 끈 다음 `spotlessApply`를 돌립니다. Spotless가 ktlint 설정을 데몬 안에 캐시해 새 설정이 늦게 반영될 수 있습니다.
-- 한 번에 바꾼 서식 변경은 `.git-blame-ignore-revs`에 기록합니다(`git config blame.ignoreRevsFile .git-blame-ignore-revs`로 켭니다).
 
 ## ID와 상수
 
