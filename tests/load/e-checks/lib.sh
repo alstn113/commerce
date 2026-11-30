@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # E1~E6 공용(가벼운 확인). 새 MySQL·Kafka·Redis 컨테이너와 앱 네 개를 띄우고 내립니다.
-# Docker를 쓰므로 반드시 ~/.cache/commerce-wt/with-lock.sh 안에서 실행합니다.
+# 고정 포트의 Docker 컨테이너를 쓰므로 한 번에 하나씩 실행합니다(다른 시험과 동시에 돌리지 않음).
 # 앱 jar는 main 작업 트리와 떼어 둔 worktree(SRC)에서 빌드한 것을 씁니다(다른 세션의 수정과 섞이지 않게).
 # 준비: git worktree add --detach $SRC <커밋> && (cd $SRC && JAVA_HOME=<JDK 25> ./gradlew bootJar)  (2026-11-28 측정은 bc258d3)
-# 사용 예(판마다 새 인프라): with-lock.sh ./e12.sh e1-rate200 200 0 / ./e3.sh / ./e4.sh / ./e5.sh / ./e6.sh
-SRC=${SRC:-$HOME/.cache/commerce-wt/e-checks-src}
+# 사용 예(판마다 새 인프라): ./e12.sh e1-rate200 200 0 / ./e3.sh / ./e4.sh / ./e5.sh / ./e6.sh
+SRC=${SRC:-${TMPDIR:-/tmp}/commerce-e-checks-src}
 APPS=$SRC; [ -d "$SRC/services" ] && APPS=$SRC/services # 옛 커밋은 루트, 새 구조는 services/ 아래
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 FLOW=$HERE/../flow.js
