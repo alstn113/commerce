@@ -40,6 +40,6 @@ JDK 25 툴체인을 쓰고, 통합·E2E 테스트에는 Docker가 필요합니�
 
 ## 변경 범위
 
-- 규칙은 `AGENTS.md`와 `.harness/rules/`에서 고칩니다. `CLAUDE.md`·`.claude/rules`·`.agents/rules`는 이를 가리키는 링크입니다.
+- 규칙은 `AGENTS.md`와 `.harness/rules/`에서 고칩니다. `CLAUDE.md`는 `@AGENTS.md`로 이를 가져오고, `.claude/rules`·`.agents/rules`는 이를 가리키는 링크입니다.
 - `git push`, 원격 브랜치 생성, PR 생성은 사용자가 직접 요청할 때만 합니다.
 - 사람에게 전달하는 문서·커밋 메시지·오류 메시지는 한국어 존댓말로 씁니다.
