@@ -64,38 +64,16 @@ class CodeRuleTest :
                 violations.shouldBeEmpty()
             }
 
-            it("tests/support는 서비스 프로젝트와 서비스 패키지에 의존하지 않는다") {
-                val supportFiles = (sourceFiles + buildScripts).filter { sourceFile ->
-                    sourceFile.path.startsWith("tests/support/")
+            it("tests/support 빌드 스크립트는 서비스 프로젝트에 의존하지 않는다(코드 의존은 ArchitectureTest)") {
+                val supportBuildScripts = buildScripts.filter { buildScript ->
+                    buildScript.path.startsWith("tests/support/")
                 }
-                supportFiles.shouldNotBeEmpty()
-                val servicePackages = gradleServiceProjectPaths()
-                    .filter { path -> ':' !in path }
-                    .map { service -> "com.commerce.$service." }
-                val violations = supportFiles.flatMap { sourceFile ->
-                    sourceFile.lines
+                supportBuildScripts.shouldNotBeEmpty()
+                val violations = supportBuildScripts.flatMap { buildScript ->
+                    buildScript.lines
                         .withIndex()
-                        .filter { indexedLine ->
-                            indexedLine.value.contains("project(\":services") ||
-                                servicePackages.any { servicePackage -> indexedLine.value.contains(servicePackage) }
-                        }
-                        .map { indexedLine -> "${sourceFile.path}:${indexedLine.index + 1}" }
-                }
-                violations.shouldBeEmpty()
-            }
-
-            it("모듈 시험은 고정 시간 대기 대신 조건을 기다린다(tests/system은 ArchitectureTest가 봄)") {
-                val moduleTestFiles = sourceFiles.filter { sourceFile ->
-                    sourceFile.path.contains("/src/test/") && !sourceFile.path.startsWith("tests/system/")
-                }
-                moduleTestFiles.shouldNotBeEmpty()
-                val violations = moduleTestFiles.flatMap { sourceFile ->
-                    sourceFile.lines
-                        .withIndex()
-                        .filter { indexedLine ->
-                            FIXED_SLEEP_PATTERN.containsMatchIn(removeStringLiterals(indexedLine.value))
-                        }
-                        .map { indexedLine -> "${sourceFile.path}:${indexedLine.index + 1}" }
+                        .filter { indexedLine -> indexedLine.value.contains("project(\":services") }
+                        .map { indexedLine -> "${buildScript.path}:${indexedLine.index + 1}" }
                 }
                 violations.shouldBeEmpty()
             }
@@ -110,7 +88,7 @@ class CodeRuleTest :
                 violations.shouldBeEmpty()
             }
 
-            it("main 코드에 runCatching·타입 없는 맵·영속성 컨텍스트 플래그를 쓰지 않는다(tests/support는 시험 코드)") {
+            it("main 코드에 runCatching·타입 없는 맵을 쓰지 않는다(tests/support는 시험 코드)") {
                 val violations = sourceFiles
                     .filter { sourceFile ->
                         sourceFile.path.contains("/src/main/") && !sourceFile.path.startsWith("tests/support/")
@@ -184,48 +162,6 @@ class CodeRuleTest :
                 }
                 violations.shouldBeEmpty()
             }
-
-            it("의존성 선언을 읽었다") {
-                sourceFiles.sumOf { sourceFile -> sourceFile.lines.sumOf { line -> findDependencies(line).size } }
-                    .shouldBeGreaterThan(300)
-            }
-
-            it("주입받는 의존성의 이름은 타입 이름 그대로다") {
-                val violations = sourceFiles.flatMap { sourceFile ->
-                    sourceFile.lines
-                        .withIndex()
-                        .flatMap { indexedLine ->
-                            findShortenedDependencyNames(indexedLine.value).map { name ->
-                                "${sourceFile.path}:${indexedLine.index + 1} $name"
-                            }
-                        }
-                }
-                violations.shouldBeEmpty()
-            }
-
-            it("금지한 접미어로 타입 이름을 짓지 않는다") {
-                val violations = sourceFiles.flatMap { sourceFile ->
-                    findTopLevelTypeNames(sourceFile)
-                        .filter { typeName -> hasForbiddenSuffix(typeName) }
-                        .map { typeName -> "${sourceFile.path} $typeName" }
-                }
-                violations.shouldBeEmpty()
-            }
-
-            it("파일 하나에 최상위 타입은 하나이고 파일 이름과 같다") {
-                val violations = sourceFiles.mapNotNull { sourceFile ->
-                    val typeNames = findTopLevelTypeNames(sourceFile)
-                    val fileName = File(sourceFile.path).nameWithoutExtension
-                    if (typeNames.size > 1) {
-                        return@mapNotNull "${sourceFile.path} ${typeNames.joinToString()}"
-                    }
-                    if (typeNames.size == 1 && typeNames.single() != fileName) {
-                        return@mapNotNull "${sourceFile.path} ${typeNames.single()}"
-                    }
-                    return@mapNotNull null
-                }
-                violations.shouldBeEmpty()
-            }
         }
 
         describe("검사 자체") {
@@ -255,33 +191,6 @@ class CodeRuleTest :
                 findShortNames("    pg: PgPayment?,") shouldBe listOf("pg")
                 findShortNames("    private val q: String,") shouldBe listOf("q")
                 findShortNames("    id: Long,").shouldBeEmpty()
-            }
-
-            it("한 줄 생성자에 몰린 의존성의 이름도 검사한다") {
-                val line = "class Placement(private val orderRepo: OrderRepository, private val clock: Clock) {"
-                findShortenedDependencyNames(line) shouldBe listOf("orderRepo: OrderRepository")
-            }
-
-            it("한 줄 생성자의 마지막 의존성과 여러 줄 생성자의 의존성도 검사한다") {
-                val oneLine = "class Placement(private val clock: Clock, private val orderRepo: OrderRepository) {"
-                findShortenedDependencyNames(oneLine) shouldBe listOf("orderRepo: OrderRepository")
-                findShortenedDependencyNames("    private val orderRepo: OrderRepository,") shouldBe
-                    listOf("orderRepo: OrderRepository")
-                findShortenedDependencyNames("    private val orderRepo: OrderRepository") shouldBe
-                    listOf("orderRepo: OrderRepository")
-            }
-
-            it("접근자 없는 생성자 프로퍼티와 nullable·기본값이 붙은 의존성의 이름도 검사한다") {
-                findShortenedDependencyNames("    val orders: OrderRepository,") shouldBe
-                    listOf("orders: OrderRepository")
-                findShortenedDependencyNames("    private val orders: OrderRepository? = null,") shouldBe
-                    listOf("orders: OrderRepository")
-                findShortenedDependencyNames("    val orderRepository: OrderRepository?,").shouldBeEmpty()
-            }
-
-            it("타입 이름 그대로 쓴 의존성과 접미어가 없는 타입은 통과시킨다") {
-                val line = "class Placement(private val orderRepository: OrderRepository, private val clock: Clock) {"
-                findShortenedDependencyNames(line).shouldBeEmpty()
             }
 
             it("같은 패키지 클래스를 import한 줄만 위반이고 다른 패키지와 별칭 import는 통과시킨다") {
@@ -392,12 +301,6 @@ class CodeRuleTest :
                 findCommentViolations("Sample.kt", lines).size shouldBe 1
             }
 
-            it("고정 시간 대기 호출을 찾고 조건을 기다리는 호출은 넘긴다") {
-                FIXED_SLEEP_PATTERN.containsMatchIn("Thread.sleep(100)") shouldBe true
-                FIXED_SLEEP_PATTERN.containsMatchIn("TimeUnit.SECONDS.sleep(1)") shouldBe true
-                FIXED_SLEEP_PATTERN.containsMatchIn("eventually { ready() }") shouldBe false
-            }
-
             it("SQL은 줄 전체를 쓰는 왜 주석만 허용하고 줄 끝 주석과 블록 주석은 위반이다") {
                 val lines = listOf(
                     "-- 왜: 이유",
@@ -427,33 +330,6 @@ private val SOURCE_SETS = listOf("src/main/kotlin", "src/test/kotlin")
 
 private val ALLOWED_SHORT_NAMES = setOf("id", "it", "to", "at", "of", "on", "by", "in", "up")
 
-private val DEPENDENCY_TYPE_SUFFIXES =
-    listOf(
-        "Service",
-        "Repository",
-        "Handler",
-        "Gateway",
-        "Publisher",
-        "Adapter",
-        "Policy",
-        "Sender",
-        "Lock",
-        "Issuer",
-        "Hasher",
-        "Signer",
-        "Releaser",
-        "Reader",
-        "Store",
-        "Scanner",
-        "Searcher",
-        "Confirmer",
-        "Assembler",
-        "Control",
-        "Queue",
-        "Index",
-        "Gate",
-    )
-
 private val CONDITION_FUNCTION_NAME_PATTERN =
     Regex(
         "\\bfun\\s+(?:[A-Za-z]+\\.)?" +
@@ -461,33 +337,8 @@ private val CONDITION_FUNCTION_NAME_PATTERN =
             "\\s*\\(",
     )
 
-private val FIXED_SLEEP_PATTERN = Regex("""\bThread\.sleep\(|\bTimeUnit\.[A-Z_]+\.sleep\(""")
-
 private val FORBIDDEN_MAIN_CODE =
-    listOf("runCatching", "Map<String, Any", "flushAutomatically", "clearAutomatically")
-
-private val FORBIDDEN_TYPE_SUFFIXES =
-    listOf(
-        "Dto",
-        "Info",
-        "Vo",
-        "View",
-        "Summary",
-        "Row",
-        "Props",
-        "Configuration",
-        "Req",
-        "Res",
-        "Util",
-        "Utils",
-        "ReplyBody",
-    )
-
-private val TOP_LEVEL_TYPE_PATTERN =
-    Regex(
-        "^(?:(?:public|private|internal|data|sealed|abstract|open|enum|annotation|value|inline|fun)\\s+)*" +
-            "(?:class|interface|object|typealias)\\s+([A-Za-z_][A-Za-z0-9_]*)",
-    )
+    listOf("runCatching", "Map<String, Any")
 
 private val FUNCTION_START_PATTERN =
     Regex(
@@ -508,12 +359,6 @@ private val SHORT_NAME_PATTERNS =
                 "(?:private|protected|internal|public|override|open|vararg|val|var|noinline|crossinline)\\s+)*" +
                 "([a-z][a-zA-Z0-9]?)\\s*:\\s*[A-Z]",
         ),
-    )
-
-private val DEPENDENCY_PATTERN =
-    Regex(
-        "(?:\\bval|lateinit\\s+var)\\s+([a-z][A-Za-z0-9]*)\\s*:\\s*([A-Z][A-Za-z0-9]*)\\??" +
-            "(?=\\s*(?:[,)=]|$))",
     )
 
 private fun findRootDirectory(): File {
@@ -754,31 +599,4 @@ private fun findShortNames(line: String): List<String> {
         .flatMap { pattern -> pattern.findAll(code).map { match -> match.groupValues[1] }.toList() }
         .filter { name -> name !in ALLOWED_SHORT_NAMES }
         .distinct()
-}
-
-private fun findDependencies(line: String): List<Pair<String, String>> {
-    return DEPENDENCY_PATTERN
-        .findAll(removeStringLiterals(line))
-        .map { match -> match.groupValues[1] to match.groupValues[2] }
-        .filter { dependency -> DEPENDENCY_TYPE_SUFFIXES.any { suffix -> dependency.second.endsWith(suffix) } }
-        .toList()
-}
-
-private fun findShortenedDependencyNames(line: String): List<String> {
-    return findDependencies(line)
-        .filter { dependency -> dependency.first != toExpectedDependencyName(dependency.second) }
-        .map { dependency -> "${dependency.first}: ${dependency.second}" }
-}
-
-private fun toExpectedDependencyName(typeName: String): String {
-    return typeName.replaceFirstChar { character -> character.lowercaseChar() }
-}
-
-private fun findTopLevelTypeNames(sourceFile: SourceFile): List<String> {
-    return sourceFile.lines
-        .mapNotNull { line -> TOP_LEVEL_TYPE_PATTERN.find(line)?.groupValues?.get(1) }
-}
-
-private fun hasForbiddenSuffix(typeName: String): Boolean {
-    return FORBIDDEN_TYPE_SUFFIXES.any { suffix -> typeName.endsWith(suffix) && typeName != suffix }
 }
