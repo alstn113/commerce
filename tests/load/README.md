@@ -292,7 +292,7 @@ tests/load/display/display.sh down
 
 ## display 전용 Redis·`display_db` 기동과 연결
 
-display는 order의 MySQL·Redis와 따로 MySQL `display_db`와 전시 전용 Redis(`allkeys-lru`, 카드 캐시라 잃어도 무해)를 씁니다. `infra/monitoring/docker-compose.yml`은 관측 도구용이라 이 둘을 띄우지 않고, 지금까지는 `tests/load/display/display.sh up`과 시험(Testcontainers)에만 들어 있었습니다. 스크립트 없이 한 대를 직접 띄울 때의 명령입니다(스키마는 기동 때 Flyway가 `classpath:db/display`로 만듭니다).
+display는 order의 MySQL·Redis와 따로 MySQL `display_db`와 전시 전용 Redis(`allkeys-lru`, 카드 캐시라 잃어도 무해)를 씁니다. `infra/monitoring/compose.yaml`은 관측 도구용이라 이 둘을 띄우지 않고, 지금까지는 `tests/load/display/display.sh up`과 시험(Testcontainers)에만 들어 있었습니다. 스크립트 없이 한 대를 직접 띄울 때의 명령입니다(스키마는 기동 때 Flyway가 `classpath:db/display`로 만듭니다).
 
 ```bash
 docker run -d --name display-mysql -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=display_db \
