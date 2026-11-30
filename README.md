@@ -119,14 +119,14 @@ tests/load/    k6 측정 스크립트, 폴더별: checkout/(결제 흐름 run.sh
 
 루트 패키지는 `com.commerce`이고 서비스 코드는 `com.commerce.<서비스>.<도메인>.<계층>`(`domain`·`application`·`infra`·`presentation`)입니다.
 
-order·coupon·catalog는 같은 jar를 역할별로 띄울 수 있습니다. 기본은 전부 켜짐(`all`)이고, `commerce.role`이 `api`면 HTTP만, `worker`면 스케줄러·Kafka 소비자만 뜹니다(catalog의 worker는 색인·랭킹 소비자와 재색인·재구축·스냅샷 갱신입니다).
+order·coupon·catalog는 같은 jar를 역할별로 띄울 수 있습니다. 역할은 Spring 프로필로 고릅니다. 프로필을 안 주면 전부 켜지고(로컬 기본), `api`면 HTTP만, `worker`면 스케줄러·Kafka 소비자만 뜹니다(catalog의 worker는 색인·랭킹 소비자와 재색인·재구축·스냅샷 갱신입니다). 다른 프로필과는 쉼표로 겹쳐 줍니다(`--spring.profiles.active=local,worker`).
 
 ```bash
-java -jar order-service.jar --commerce.role=api
-java -jar order-service.jar --commerce.role=worker --server.port=8090
-java -jar coupon-service.jar --commerce.role=api
-java -jar coupon-service.jar --commerce.role=worker --server.port=8091
-java -jar catalog-service.jar --commerce.role=worker --server.port=8092   # OpenSearch와 랭킹 Redis(쿠폰 Redis와 다른 인스턴스)가 있어야 기동
+java -jar order-service.jar --spring.profiles.active=api
+java -jar order-service.jar --spring.profiles.active=worker --server.port=8090
+java -jar coupon-service.jar --spring.profiles.active=api
+java -jar coupon-service.jar --spring.profiles.active=worker --server.port=8091
+java -jar catalog-service.jar --spring.profiles.active=worker --server.port=8092   # OpenSearch와 랭킹 Redis(쿠폰 Redis와 다른 인스턴스)가 있어야 기동
 java -jar gateway-service.jar   # 업스트림은 spring.cloud.discovery.client.simple.instances.<서비스>[n].uri
 ```
 

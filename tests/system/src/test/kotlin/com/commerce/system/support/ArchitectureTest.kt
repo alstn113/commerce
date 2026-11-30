@@ -27,6 +27,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication
 import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import org.springframework.context.annotation.Profile
 import org.springframework.kafka.annotation.KafkaListener
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
@@ -380,6 +381,19 @@ class ArchitectureTest :
                     )
                 }
 
+                it("${service}의 ApiOnly·WorkerOnly 클래스는 @Profile을 겹쳐 달지 않는다(하나만 맞아도 떠서 역할 제한이 풀림)") {
+                    checkRule(
+                        rule = noClasses()
+                            .that()
+                            .areAnnotatedWith("com.commerce.$service.config.ApiOnly")
+                            .or()
+                            .areAnnotatedWith("com.commerce.$service.config.WorkerOnly")
+                            .should()
+                            .beAnnotatedWith(Profile::class.java),
+                        importedClasses = importedClasses,
+                    )
+                }
+
                 it("${service}의 Controller는 ApiOnly를 단다") {
                     checkRule(
                         rule = classes()
@@ -387,6 +401,9 @@ class ArchitectureTest :
                             .resideInAPackage("com.commerce.$service..")
                             .and()
                             .areAnnotatedWith(RestController::class.java)
+                            .and()
+                            // 왜: DevController는 local·test와 역할을 @Profile 한 식으로 적음(DevControllerProfileTest)
+                            .doNotHaveSimpleName("DevController")
                             .should()
                             .beAnnotatedWith("com.commerce.$service.config.ApiOnly"),
                         importedClasses = importedClasses,

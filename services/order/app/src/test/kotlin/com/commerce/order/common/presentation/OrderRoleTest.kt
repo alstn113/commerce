@@ -11,22 +11,43 @@ import com.commerce.order.product.presentation.api.InternalProductController
 import com.commerce.order.product.presentation.api.ProductController
 import com.commerce.order.product.presentation.scheduler.RelayProductEventsScheduler
 import com.commerce.support.backgroundTypes
-import com.commerce.support.causes
 import com.commerce.support.controllerTypes
 import com.commerce.support.runDefinitionsOnly
-import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainAll
-import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
-import org.springframework.boot.context.properties.bind.BindException
 import org.springframework.context.ConfigurableApplicationContext
 
 class OrderRoleTest {
     @Test
-    fun `role을 주지 않으면 컨트롤러와 스케줄러와 Kafka 소비자가 모두 뜬다`() {
-        runOrder().use { context ->
+    fun `프로필을 주지 않으면 컨트롤러와 스케줄러와 Kafka 소비자가 모두 뜬다`() {
+        shouldRunEverything()
+    }
+
+    @Test
+    fun `api와 worker 프로필을 함께 주면 컨트롤러와 스케줄러와 Kafka 소비자가 모두 뜬다`() {
+        shouldRunEverything("--spring.profiles.active=api,worker")
+    }
+
+    @Test
+    fun `api 프로필이면 컨트롤러만 뜨고 스케줄러와 Kafka 소비자는 없다`() {
+        runOrder("--spring.profiles.active=api").use { context ->
+            context.controllerTypes() shouldContain OrderController::class.java
+            context.backgroundTypes().shouldBeEmpty()
+        }
+    }
+
+    @Test
+    fun `worker 프로필이면 스케줄러와 Kafka 소비자만 뜨고 컨트롤러는 없다`() {
+        runOrder("--spring.profiles.active=worker").use { context ->
+            context.backgroundTypes() shouldContainAll BACKGROUNDS
+            context.controllerTypes().shouldBeEmpty()
+        }
+    }
+
+    private fun shouldRunEverything(vararg arguments: String) {
+        runOrder(*arguments).use { context ->
             context.controllerTypes() shouldContainAll listOf(
                 OrderController::class.java,
                 PaymentController::class.java,
@@ -34,46 +55,23 @@ class OrderRoleTest {
                 ProductController::class.java,
                 InternalProductController::class.java,
             )
-            context.backgroundTypes() shouldContainAll listOf(
-                ExpireUnpaidOrdersScheduler::class.java,
-                RelayProductEventsScheduler::class.java,
-                SchedulingConfig::class.java,
-                CouponReplyListener::class.java,
-            )
+            context.backgroundTypes() shouldContainAll BACKGROUNDS
         }
-    }
-
-    @Test
-    fun `role이 api이면 컨트롤러만 뜨고 스케줄러와 Kafka 소비자는 없다`() {
-        runOrder("--commerce.role=api").use { context ->
-            context.controllerTypes() shouldContain OrderController::class.java
-            context.backgroundTypes().shouldBeEmpty()
-        }
-    }
-
-    @Test
-    fun `role이 worker이면 스케줄러와 Kafka 소비자만 뜨고 컨트롤러는 없다`() {
-        runOrder("--commerce.role=worker").use { context ->
-            context.backgroundTypes() shouldContainAll listOf(
-                ExpireUnpaidOrdersScheduler::class.java,
-                RelayProductEventsScheduler::class.java,
-                SchedulingConfig::class.java,
-                CouponReplyListener::class.java,
-            )
-            context.controllerTypes().shouldBeEmpty()
-        }
-    }
-
-    @Test
-    fun `role 값을 잘못 쓰면 조용히 넘어가지 않고 기동에 실패한다`() {
-        val failure = shouldThrow<Exception> { runOrder("--commerce.role=wroker") }
-        failure.causes().filterIsInstance<BindException>().first().name.toString() shouldBe "commerce.role"
     }
 
     private fun runOrder(vararg arguments: String): ConfigurableApplicationContext {
         return runDefinitionsOnly(
             application = OrderApplication::class.java,
             arguments = arguments,
+        )
+    }
+
+    companion object {
+        private val BACKGROUNDS = listOf(
+            ExpireUnpaidOrdersScheduler::class.java,
+            RelayProductEventsScheduler::class.java,
+            SchedulingConfig::class.java,
+            CouponReplyListener::class.java,
         )
     }
 }

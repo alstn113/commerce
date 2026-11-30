@@ -72,7 +72,7 @@ ECS on Fargate를 고른 이유와 EKS 등과의 비교는 [ADR 0006](../adr/000
 | 지표 | AMP + AMG(또는 CloudWatch) | 관리 포트는 보안 그룹으로 수집기에서만 닿게 막아야 하고(앱은 주소를 검사하지 않음) 같은 태스크의 사이드카가 아니어도 수집기가 읽을 수 있음 | AMP·AMG는 서울 지원 확인(출처 12·13). 사이드카는 3절 표 「헬스 체크·지표」 |
 | 로그 | CloudWatch Logs | 앱은 콘솔 출력만 함(로그 설정 파일 없음) | 연결 방법은 3절 표 「비밀·로그」 |
 
-**서비스별 api·worker 배치 `[판단]`.** 같은 jar를 `--commerce.role=api` / `--commerce.role=worker`로 나눠 ECS 서비스 둘로 올립니다. 규칙은 [서버 분리](../../.claude/rules/architecture-edge.md#서버-분리와-내부-호출)입니다.
+**서비스별 api·worker 배치 `[판단]`.** 같은 jar를 Spring 프로필 `api` / `worker`로 나눠 ECS 서비스 둘로 올립니다(태스크 정의의 환경 변수 `SPRING_PROFILES_ACTIVE=api` 또는 `worker`, 프로필을 안 주면 한 프로세스가 둘을 다 함). 규칙은 [서버 분리](../../.claude/rules/architecture-edge.md#서버-분리와-내부-호출)입니다.
 
 | 서비스 | api(HTTP만) | worker(스케줄러·Kafka 소비자만) | 시작 개수 | 이유 |
 |---|---|---|---|---|

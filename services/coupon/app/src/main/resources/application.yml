@@ -56,7 +56,7 @@ spring:
     listener:
       ack-mode: manual      # 발급 커밋 뒤에만 오프셋을 넘김
 commerce:
-  # role: all(기본, 전부) | api(HTTP만) | worker(스케줄러·Kafka 소비자만). 예: --commerce.role=worker
+  # 역할은 프로필로 고름: 없으면 전부 | api(HTTP만) | worker(스케줄러·Kafka 소비자만). 예: --spring.profiles.active=worker
   internal-service-token: ${INTERNAL_SERVICE_TOKEN:}
 coupon:
   jobs-enabled: true
