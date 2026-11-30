@@ -67,7 +67,7 @@ lsof -nP -iTCP:9080 -sTCP:LISTEN     # local 프로필이면 관리 포트가 12
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:9080/actuator/env   # 200이 아니어야 합니다(401·403·404)
 ```
 
-- 운영 JDBC URL에는 드라이버의 `connectTimeout`·`socketTimeout`을 둡니다. 기본 URL에는 없어서 응답이 멈춘 DB에서는 적체 나이 갱신 읽기가 인터럽트로 끊기지 않습니다. 갱신기는 pipeline마다 이전 읽기가 끝나기 전에는 새 읽기를 시작하지 않으므로 남는 연결은 pipeline당 하나입니다.
+- 운영 JDBC URL에는 드라이버의 `connectTimeout`·`socketTimeout`을 둡니다. 기본 URL에는 없어서 응답이 멈춘 DB에서는 적체 나이 갱신 읽기가 인터럽트로 끊기지 않습니다. 갱신기는 서비스마다 스레드 하나가 순서대로 읽으므로 그 읽기가 끝나기 전에는 새 읽기를 시작하지 않고(남는 연결은 서비스당 하나), 그동안 나이는 계속 늘어납니다.
 - gateway는 보안 계층이 없어 바인딩 주소가 보호의 전부입니다(`prometheus` 엔드포인트는 접근 `read-only`로 열려 있음). `local` 프로필 밖에서 관리 포트를 열면 모든 주소에 열리므로 위 명령으로 바인딩 주소를, 운영에서는 보안 그룹을 꼭 확인합니다.
 
 ## display 지표

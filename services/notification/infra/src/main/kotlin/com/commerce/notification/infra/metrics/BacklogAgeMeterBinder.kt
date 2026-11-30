@@ -10,13 +10,9 @@ import java.sql.Connection
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
-import java.util.concurrent.Callable
-import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
-import java.util.concurrent.FutureTask
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import java.util.function.Supplier
 import javax.sql.DataSource
@@ -27,7 +23,6 @@ class BacklogAgeMeterBinder(private val dataSource: DataSource, private val cloc
     SmartLifecycle {
     private val log = LoggerFactory.getLogger(javaClass)
     private val oldestAt = AtomicReference(clock.instant())
-    private val reading = AtomicBoolean(false)
 
     @Volatile
     private var refresher: ScheduledExecutorService? = null
@@ -45,12 +40,7 @@ class BacklogAgeMeterBinder(private val dataSource: DataSource, private val cloc
             .newSingleThreadScheduledExecutor { runnable ->
                 Thread(runnable, THREAD_NAME).also { thread -> thread.isDaemon = true }
             }.also { executor ->
-                executor.scheduleWithFixedDelay(
-                    { refresh() },
-                    0,
-                    REFRESH_INTERVAL.toMillis(),
-                    TimeUnit.MILLISECONDS,
-                )
+                executor.scheduleWithFixedDelay({ refresh() }, 0, REFRESH_INTERVAL.toMillis(), TimeUnit.MILLISECONDS)
             }
     }
 
@@ -67,8 +57,6 @@ class BacklogAgeMeterBinder(private val dataSource: DataSource, private val cloc
         try {
             val observedAt = clock.instant()
             oldestAt.set(readOldest(observedAt) ?: observedAt)
-        } catch (interrupted: InterruptedException) {
-            Thread.currentThread().interrupt()
         } catch (exception: Exception) {
             log.warn("backlog age refresh failed: pipeline={}, cause={}", PIPELINE, exception.toString())
         }
@@ -79,26 +67,8 @@ class BacklogAgeMeterBinder(private val dataSource: DataSource, private val cloc
     }
 
     private fun readOldest(observedAt: Instant): Instant? {
-        check(reading.compareAndSet(false, true)) { "previous read is still running" }
-        val task = FutureTask(
-            Callable {
-                try {
-                    dataSource.connection.use { connection ->
-                        QUERIES.mapNotNull { query -> oldestOf(connection, query, observedAt) }.minOrNull()
-                    }
-                } finally {
-                    // 왜: 결과가 보이기 전에 풀어야 refresh()가 돌아온 직후의 다음 읽기가 건너뛰지 않음
-                    reading.set(false)
-                }
-            },
-        )
-        Thread.startVirtualThread(task)
-        try {
-            return task.get(READ_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)
-        } catch (failure: ExecutionException) {
-            throw failure.cause ?: failure
-        } finally {
-            task.cancel(true)
+        return dataSource.connection.use { connection ->
+            QUERIES.mapNotNull { query -> oldestOf(connection, query, observedAt) }.minOrNull()
         }
     }
 
@@ -136,7 +106,6 @@ class BacklogAgeMeterBinder(private val dataSource: DataSource, private val cloc
             """.trimIndent(),
         )
         private val REFRESH_INTERVAL: Duration = Duration.ofSeconds(15)
-        private val READ_TIMEOUT: Duration = Duration.ofSeconds(10)
         private const val QUERY_TIMEOUT_SECONDS = 5
         private const val MILLIS_PER_SECOND = 1000.0
     }
