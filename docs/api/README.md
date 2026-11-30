@@ -24,7 +24,7 @@ OpenAPI 스냅샷의 서비스 6개가 어떻게 열려 있는지입니다(gatew
 
 | 서비스 | 토큰 없이 여는 경로 | 인증 | gateway 경유 | `/internal` 포함 |
 |---|---|---|---|---|
-| order | `GET /api/v1/products`·`/api/v1/products/*`, `POST /api/v1/webhooks/toss` | JWT. 상품·SKU 등록·수정·삭제는 `ADMIN`, `/internal/**`은 서비스 토큰 | 예(`/api/v1/orders/**`·`/api/v1/cart/**`·`/api/v1/products…`·`/api/v1/webhooks/toss`) | 예 |
+| order | `GET /api/v1/products`·`/api/v1/products/*`, `POST /api/v1/webhooks/toss` | JWT. 상품·SKU 등록·수정·삭제는 `ADMIN`, `/internal/**`은 서비스 토큰 | 예(`/api/v1/orders/**`·`/api/v1/checkouts/**`·`/api/v1/cart/**`·`/api/v1/products…`·`/api/v1/webhooks/toss`) | 예 |
 | coupon | 없음 | JWT. `POST /api/v1/coupon-templates`는 `ADMIN`, `/internal/**`은 서비스 토큰 | 예(`/api/v1/coupon-templates/**`·`/api/v1/users/me/coupons`) | 예 |
 | notification | 없음 | JWT | 예(`GET /api/v1/users/me/notifications`) | 아니오 |
 | user | `POST /api/v1/users`, `POST /api/v1/auth/tokens`, `GET /.well-known/jwks.json` | `GET /api/v1/users/me`만 JWT | 예(네 경로 모두) | 아니오 |
@@ -32,6 +32,7 @@ OpenAPI 스냅샷의 서비스 6개가 어떻게 열려 있는지입니다(gatew
 | display | `GET /api/v1/display/exhibitions/*` | `/api/v1/display/admin/**`는 `ADMIN` JWT | 예(`/api/v1/display/exhibitions/*`·`/api/v1/display/admin/**`) | 아니오 |
 
 - 보안 스키마는 둘입니다. `userJwt`(user 서비스가 발급한 Bearer JWT, 관리자 경로는 `scopes`에 `ADMIN`)와 `serviceToken`(헤더 `X-Internal-Service-Token`, order·coupon의 `/internal/v1/**`). 토큰 없이 여는 연산에는 `security`가 없습니다.
+- 구매 흐름: `POST /api/v1/checkouts`(주문서 만들기, 201) → `PUT /api/v1/checkouts/{checkoutId}/coupon`(쿠폰 고르기) → `GET /api/v1/checkouts/{checkoutId}`(조회, `priceChanged`·`purchasable`) → `POST /api/v1/checkouts/{checkoutId}/orders`(결제하기: 주문 생성 + 결제 준비, 200, 본문에 `orderId`·`attemptId`·`amount`) → `POST /api/v1/orders/{orderId}/payments/confirm`. 주문서 id가 멱등키라 결제하기를 다시 보내면 같은 `orderId`를 돌려줍니다. 결제하기의 409는 `CHECKOUT_AMOUNT_MISMATCH`(`expectedAmount`가 주문서의 결제 금액과 다름)·`CHECKOUT_PRICE_CHANGED`(얼린 단가와 지금 가격이 다름)·`CHECKOUT_EXPIRED`(30분 지남)이고 모두 주문서를 다시 만들어 보여 준다는 뜻입니다. 쿠폰 거절 등 결제 준비 실패는 주문이 이미 만들어진 뒤라 응답 본문에 `orderId`가 있고 `POST /api/v1/orders/{orderId}/payments/prepare`로 쿠폰을 바꿔 다시 준비합니다. 옛 `POST /api/v1/orders`(장바구니로 바로 주문)는 없습니다.
 - `202`는 두 곳입니다. 선착순 응모(`POST /api/v1/coupon-templates/{templateId}/entries`)는 접수만 했다는 뜻이고 `GET …/entries/me`로, 결제 승인(`POST /api/v1/orders/{orderId}/payments/confirm`)은 PG 결과 불명이고 `GET /api/v1/orders/{orderId}`로 결과를 조회합니다. 설명은 각 연산의 응답에 있습니다.
 - 버전: 바깥 API는 `/api/v1/…`, 서비스 사이는 `/internal/v1/…`입니다. 표준 경로 `/.well-known/jwks.json`만 버전이 없습니다. [ADR 0007](../adr/0007-versioning.md)
 

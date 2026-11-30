@@ -22,7 +22,7 @@
 
 | SLO(`slo` 라벨) | 종류 | 목표 28일 | 허용 오류 | 좋은 사건 |
 |---|---|---|---|---|
-| `order-request` | 요청형 | 99.5% | 0.5% | order의 주문·장바구니·결제 요청 중 5xx와 결제 확인 중(202)이 아니고 1초 이내 |
+| `order-request` | 요청형 | 99.5% | 0.5% | order의 주문서·주문·장바구니·결제 요청 중 5xx와 결제 확인 중(202)이 아니고 1초 이내 |
 | `coupon-request` | 요청형 | 99% | 1% | coupon의 발급·선착순·내 쿠폰 요청 중 5xx가 아니고 1초 이내 |
 | `coupon-followup` | 신선도형 | 99% | 1% | `coupon-command`·`first-come` 적체 나이가 각각 120초 이하인 분 |
 | `notification-fresh` | 신선도형 | 99% | 1% | `order-event`·`notification` 적체 나이가 각각 60초 이하인 분 |

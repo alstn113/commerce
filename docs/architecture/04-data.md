@@ -52,19 +52,33 @@ erDiagram
 
 `skus`의 유일 키는 (`product_id`, `first_option_value`, `second_option_value`) 묶음입니다. 재고·가격의 원본은 `skus`입니다.
 
-결제:
+주문서(checkout)와 결제:
 
 ```mermaid
 erDiagram
+    checkouts ||--o{ checkout_items : "checkout_id"
+    checkouts ||--o| orders : "checkout_id(유일)"
     orders ||--o{ order_items : "order_id"
     orders ||--o{ order_units : "order_id"
     order_items ||--o{ order_units : "item_id"
     orders ||--o{ payment_attempts : "order_id"
     payment_attempts ||--o{ pg_cancel_requests : "attempt_id"
 
+    checkouts {
+        기본키 id
+        외부 user_id
+        외부 user_coupon_id
+        참조 order_id
+    }
+    checkout_items {
+        기본키 id
+        참조 checkout_id
+        참조 sku_id
+    }
     orders {
         기본키 id
         외부 user_id
+        유일 checkout_id
         참조 active_attempt_id
     }
     order_items {
@@ -90,7 +104,7 @@ erDiagram
     }
 ```
 
-`payment_attempts.id`는 PG 멱등키로도 쓰고, `orders.active_attempt_id`는 지금 진행 중인 시도입니다. `order_items.sku_id`·`product_id`는 주문 때의 `skus`·`products` ID이고, `order_units.canceled_at`이 NULL이면 활성 수량입니다.
+주문서(`checkouts`)는 장바구니에서 고른 줄의 품목·단가·수량을 얼려 둔 기록(유효 30분, `OPEN` → `ORDERED`)이고 `checkout_items`가 줄입니다. 쿠폰은 잡지 않고 고른 쿠폰 id와 계산된 할인액만 저장합니다. `orders.checkout_id`가 유일 키라 주문서 하나에 주문은 하나이고, 이것이 결제하기의 멱등키입니다(`checkouts.order_id`는 읽기용 역참조). 만료 하루 뒤 정리 배치가 주문서를 지웁니다. `payment_attempts.id`는 PG 멱등키로도 쓰고, `orders.active_attempt_id`는 지금 진행 중인 시도입니다. `order_items.sku_id`·`product_id`는 주문 때의 `skus`·`products` ID이고, `order_units.canceled_at`이 NULL이면 활성 수량입니다.
 
 outbox(coupon_commands·order_events·product_events):
 

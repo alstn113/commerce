@@ -34,11 +34,11 @@
 
 Docker가 켜져 있어야 합니다(Testcontainers MySQL 8.4, Kafka 4.1, Valkey 9.0 세 개(쿠폰용·랭킹용·전시용), OpenSearch 3.9). 이미지와 정확한 패치 태그는 `tests/images.properties` 한 곳에 있고 시험과 `tests/load` 스크립트가 같이 읽습니다(AWS 관리형 서비스가 지원하는 버전에 맞춤). OpenSearch는 nori 플러그인을 넣은 이미지를 처음 한 번 빌드하므로 인터넷이 필요합니다. 단위·통합·API 테스트는 각 서비스 모듈의 `src/test`에(앱 하나를 Testcontainers 위에 띄움), 서비스 jar를 모두 별도 프로세스로 띄우는 e2e와 경계 규칙 테스트는 `tests/system`에 있습니다.
 
-이전 Flyway 이력이 있는 로컬 DB는 데이터를 보존하고, 통합한 `V1__init.sql`로 초기화할 빈 로컬 DB에 연결합니다. 내 주문 목록(`GET /api/v1/orders`)이 `orders`·`order_items`에 컬럼을 더하느라 `V1__init.sql`이 다시 바뀌었으므로(Flyway 체크섬이 달라짐) 그 전에 만든 로컬 DB에는 붙지 않습니다. 기존 DB를 보존한 채 api·worker를 새 스키마의 빈 DB로 함께 옮깁니다.
+이전 Flyway 이력이 있는 로컬 DB는 데이터를 보존하고, 통합한 `V1__init.sql`로 초기화할 빈 로컬 DB에 연결합니다. 주문서(`checkouts`·`checkout_items`, `orders.checkout_id`)를 더하느라 `V1__init.sql`이 다시 바뀌었으므로(Flyway 체크섬이 달라짐) 그 전에 만든 로컬 DB에는 붙지 않습니다. 기존 DB를 보존한 채 api·worker를 새 스키마의 빈 DB로 함께 옮깁니다.
 
 ## 데모 화면
 
-gateway가 `local` 프로필일 때만 `/demo/`에서 빠른 시험 화면(주문·결제, 선착순 쿠폰, 전시·검색, 알림)을 내줍니다. 화면은 gateway HTTP만 부르고 요청마다 메서드·경로·상태 코드·본문 원문을 아래 로그 칸에 쌓습니다. `local`이 아니면 `/demo/`는 404이고, 가짜 PG 승인 키 발급(`POST /dev/toss/authenticate`) 한 경로만 `local`에서 gateway가 order로 보냅니다.
+gateway가 `local` 프로필일 때만 `/demo/`에서 빠른 시험 화면(구매하기 → 주문서 → 결제하기, 선착순 쿠폰, 전시·검색, 알림)을 내줍니다. 화면은 gateway HTTP만 부르고 요청마다 메서드·경로·상태 코드·본문 원문을 아래 로그 칸에 쌓습니다. `local`이 아니면 `/demo/`는 404이고, 가짜 PG 승인 키 발급(`POST /dev/toss/authenticate`) 한 경로만 `local`에서 gateway가 order로 보냅니다.
 
 ```bash
 # 1. 인프라(저장소 루트에서). OpenSearch는 nori 플러그인을 넣은 이미지를 한 번 빌드합니다(인터넷 필요)
@@ -145,7 +145,9 @@ java -jar gateway-service.jar   # 업스트림은 gateway.upstream.<서비스>(�
 
 | 파일 | 무엇 |
 |---|---|
-| `services/order/core/.../payment/application/PreparePaymentService.kt`, `ConfirmPaymentService.kt` | 결제 사가의 준비·승인(금액 대조, PENDING → PAYING) |
+| `services/order/core/.../checkout/application/CreateCheckoutService.kt`, `SelectCheckoutCouponService.kt`, `CheckoutViewHandler.kt` | 주문서: 장바구니에서 고른 줄을 얼리고(재고·쿠폰은 안 잡음) 쿠폰 서비스의 계산 API로 쿠폰별 할인·결제 금액을 보여 줌 |
+| `services/order/core/.../checkout/application/PlaceCheckoutOrderService.kt`, `CheckoutOrderHandler.kt`, `ordering/application/OrderPlacementHandler.kt` | 결제하기: 주문서 id가 멱등키인 주문 생성(재고 차감·이전 PENDING 대체)과 결제 준비 |
+| `services/order/core/.../payment/application/PaymentPreparationHandler.kt`, `ConfirmPaymentService.kt` | 결제 사가의 준비(쿠폰 예약·시도)·승인(금액 대조, PENDING → PAYING) |
 | `services/order/core/.../payment/application/PaymentResultHandler.kt`, `services/order/core/.../reconciliation/application/ReconcilePaymentsService.kt` | PG 결과 반영과 대사 |
 | `services/order/core/.../payment/application/RelayCouponCommandsService.kt`, `outbox/application/RelayOrderEventsService.kt` | 쿠폰 명령의 Kafka 발행(결과 기한·재발행)과 주문 사건의 주문별 Kafka 발행 |
 | `services/order/core/.../cancel/application/CancelOrderService.kt`, `PgCancelHandler.kt` | 취소 의도 커밋, 주문 잠금 아래 PG 취소와 결과 반영, 마지막 수량에서 restore |

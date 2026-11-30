@@ -27,7 +27,7 @@
 
 | 규칙 | 검사 방법 |
 |---|---|
-| 경계 DTO는 배치표의 접미사를 사용하고 앞부분은 동작·대상·조회 조건을 드러냅니다. 예: `PlaceOrderRequest`, `OrderSearchParams`, `IssueFirstComeCommand`, `OrderResult`. `Dto`·`Req`·`Res`·`Info`·`Data`·`Vo`·`View`·`Row`·`Summary`·`Props`·`Configuration`·`Util`·`Utils`·`ReplyBody`를 타입 이름의 접미사로 쓰지 않습니다. | `ArchitectureTest`(최상위 타입 이름의 접미사, `Data`는 빼고 검사하니 리뷰가 함께 봅니다), 업무 이름은 리뷰 |
+| 경계 DTO는 배치표의 접미사를 사용하고 앞부분은 동작·대상·조회 조건을 드러냅니다. 예: `PlaceCheckoutOrderRequest`, `OrderSearchParams`, `IssueFirstComeCommand`, `OrderResult`. `Dto`·`Req`·`Res`·`Info`·`Data`·`Vo`·`View`·`Row`·`Summary`·`Props`·`Configuration`·`Util`·`Utils`·`ReplyBody`를 타입 이름의 접미사로 쓰지 않습니다. | `ArchitectureTest`(최상위 타입 이름의 접미사, `Data`는 빼고 검사하니 리뷰가 함께 봅니다), 업무 이름은 리뷰 |
 | Controller·Consumer는 `Request`·`Params`·`Message`를 `Command`(상태를 바꿈)·`Query`(읽기)로 만들어 Service에 넘깁니다. 값을 풀어 넘기지 않고(`createProduct(request.name, request.price)` 금지), 경로 값 하나만 받는 조회도 `XxxQuery(id)`로 감쌉니다. Service의 `invoke`는 Command나 Query 하나를 받습니다(입력 없는 배치만 예외). `Result`는 HTTP 상태와 `Response`로 옮깁니다. 변환은 `toCommand()`·`toQuery()`·`from(...)`입니다. API를 리팩터링해도 상태·공개 코드·JSON 필드 이름·타입·null 여부는 보존합니다. | API 계약 테스트, 리뷰 |
 | 읽는 인터페이스(`Reader`·조회 Repository)는 도메인 값이나 조회 전용 `Result`를 반환할 수 있습니다. 쓰는 인터페이스는 도메인 값·내부 기록·원자적 갱신 결과를 주고받습니다. 영속성 및 전송 타입은 해당 어댑터 경계 안에 둡니다. | `ArchitectureTest`(계층 방향), 리뷰 |
 | 요청·응답·결과는 타입으로 정의합니다. 내부 `Event`를 외부 메시지로 남길 때 application이 기록을 조율하고 발행 어댑터가 `Message` 변환과 직렬화를 맡으며, outbox를 쓰면 저장 어댑터에서 직렬화합니다. | 계약 테스트, 리뷰 |

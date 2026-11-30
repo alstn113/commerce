@@ -23,13 +23,19 @@ sequenceDiagram
     participant K as Kafka
     participant N as notification
 
-    C->>O: POST /api/v1/orders
-    Note over O: 재고 차감 + PENDING 주문<br/>(한 트랜잭션, 결제 기한 15분)
-    O-->>C: 주문 생성
-    C->>O: POST …/payments/prepare
+    C->>O: POST /api/v1/checkouts
+    Note over O: 품목·단가·수량을 얼림<br/>(재고·쿠폰은 안 잡음, 유효 30분)
+    O->>CP: 할인 계산 (HTTP, 1초, 읽기만)
+    CP-->>O: 쓸 수 있는 쿠폰 + 할인액
+    O-->>C: 주문서 (쿠폰 목록)
+    C->>O: PUT …/coupon
+    O->>CP: 할인 계산 (예약 아님)
+    O-->>C: 결제 금액
+    C->>O: POST …/checkouts/:id/orders (결제하기)
+    Note over O: 한 트랜잭션: 주문서 잠금 → 재고 차감<br/>+ PENDING 주문 (checkout_id 유일, 기한 15분)
     O->>CP: reserve (HTTP, 3초)
     CP-->>O: RESERVED + 할인액
-    O-->>C: READY (attemptId)
+    O-->>C: READY (orderId, attemptId, amount)
     C->>PG: 카드 인증 → paymentKey
     C->>O: POST …/payments/confirm
     Note over O: tx1: 금액 대조 → PAYING
@@ -46,9 +52,11 @@ sequenceDiagram
     Note over K,N: catalog도 order-events를<br/>소비해 인기 순위 반영
 ```
 
+- 주문서 id가 멱등키입니다. 결제하기를 다시 받으면 새 주문 없이 같은 `orderId`를 돌려주고 이미 `READY`인 같은 쿠폰의 시도를 재사용합니다. 주문 생성 뒤 결제 준비가 실패해도(쿠폰 거절·쿠폰 서비스 장애) 주문은 남고 응답 본문에 `orderId`가 있으며, 다시 결제하기를 누르거나 `prepare`로 쿠폰을 바꿔 이어갑니다. 금액이 주문서와 다르거나 얼린 단가와 지금 가격이 다르면 409(`CHECKOUT_AMOUNT_MISMATCH`·`CHECKOUT_PRICE_CHANGED`)로 거절하고 클라이언트가 주문서를 다시 만들어 보여 줍니다.
+- 쿠폰 서비스가 죽어 있으면 주문서는 쿠폰 없이 나가고(`couponsAvailable=false`) 쿠폰을 고르는 요청만 503입니다.
 - 주문은 쿠폰 결과를 기다리지 않습니다. `PAID` 전이와 outbox 기록이 한 트랜잭션입니다.
 - 쿠폰 `reserve`만 동기인 이유는 사용자가 결과를 기다려야 하기 때문입니다. 서킷이 열리면 보내지 않고 503입니다.
-- 구현 세부: 주문 생성은 `carts` 행 → SKU를 PK 오름차순으로 잠그고 재고를 조건부 차감합니다. tx1은 주문·시도를 잠가 금액을 대조한 뒤 `PAYING`을 커밋하고, 승인 요청의 멱등키는 `attemptId`입니다. tx2는 `coupon_commands(CONFIRM)`·`order_events` 기록과 장바구니 줄 차감을 같이 커밋합니다. 릴레이 주기는 쿠폰 명령 1초(`orderId` 키)·주문 사건 0.5초이고, 로컬의 카드 인증은 `/dev/toss/authenticate`가 대신합니다.
+- 구현 세부: 결제하기의 주문 생성은 주문서 행 → `carts` 행 → SKU를 PK 오름차순으로 잠그고 재고를 조건부 차감합니다. tx1은 주문·시도를 잠가 금액을 대조한 뒤 `PAYING`을 커밋하고, 승인 요청의 멱등키는 `attemptId`입니다. tx2는 `coupon_commands(CONFIRM)`·`order_events` 기록과 장바구니 줄 차감을 같이 커밋합니다. 릴레이 주기는 쿠폰 명령 1초(`orderId` 키)·주문 사건 0.5초이고, 로컬의 카드 인증은 `/dev/toss/authenticate`가 대신합니다.
 - 근거: [잠금 순서](../../.claude/rules/architecture.md#도메인-이벤트와-잠금-순서), [쿠폰 명령의 Kafka 전환](../../.claude/rules/architecture-messaging.md#쿠폰-명령의-kafka-전환), [ADR 0001](../adr/0001-outbox-relay-bottleneck.md)·[0005](../adr/0005-outbox-claim-query.md).
 
 ## 2. 결제 결과 불명 — 실패로 보지 않고 대사가 맞춘다
