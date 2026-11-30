@@ -73,3 +73,10 @@ CREATE TABLE first_come_entries (
     KEY idx_first_come_entries_status_accepted_at (status, accepted_at),
     KEY idx_first_come_entries_status_next_attempt_at (status, next_attempt_at)
 );
+
+CREATE TABLE shedlock (
+    name       VARCHAR(64)  NOT NULL PRIMARY KEY,
+    lock_until TIMESTAMP(3) NOT NULL,
+    locked_at  TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    locked_by  VARCHAR(255) NOT NULL
+);
