@@ -35,6 +35,13 @@ val serviceProjectPaths = rootProject.subprojects
     .map { path -> path.removePrefix(":services") }
     .sorted()
     .joinToString(",")
+val moduleProjects = rootProject.subprojects.filter { subproject -> subproject.childProjects.isEmpty() }
+moduleProjects.filter { module -> module.path != path }.forEach { module -> evaluationDependsOn(module.path) }
+val moduleClassDirectories = moduleProjects.flatMap { module ->
+    listOf("main", "test").map { sourceSet ->
+        module.layout.buildDirectory.dir("classes/kotlin/$sourceSet").get().asFile
+    }
+}
 val imagesFile = rootProject.layout.projectDirectory.file("tests/images.properties")
 val apiDocumentDirectory = rootProject.layout.projectDirectory.dir("docs/api")
 val moduleDirectories = rootProject.subprojects
@@ -55,6 +62,13 @@ tasks.named<Test>("test") {
     systemProperty("architecture.serviceProjectPaths", serviceProjectPaths)
     inputs.property("architecture.moduleDirectories", moduleDirectories)
     systemProperty("architecture.moduleDirectories", moduleDirectories)
+    // 왜: 서비스 밖 모듈(gateway·tests/support)과 모든 모듈의 시험 클래스까지 ArchUnit이 읽도록 컴파일 결과를 넘김
+    dependsOn(moduleProjects.flatMap { module -> listOf("${module.path}:classes", "${module.path}:testClasses") })
+    inputs.files(moduleClassDirectories)
+    systemProperty(
+        "architecture.moduleClassDirectories",
+        moduleClassDirectories.joinToString(",") { directory -> directory.path },
+    )
     inputs.dir(apiDocumentDirectory)
     systemProperty("api.documentDirectory", apiDocumentDirectory.asFile.path)
 }

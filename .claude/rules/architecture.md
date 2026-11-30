@@ -19,17 +19,17 @@
 | 규칙 | 검사 방법 |
 |---|---|
 | 서비스는 각자의 DB를 소유하고 다른 서비스와는 HTTP·Kafka로 통신합니다. `tests/system`의 E2E는 모든 서비스의 bootJar를 별도 프로세스로 띄웁니다. | Gradle 모듈 설정 검토, 통합 테스트 |
-| gateway는 `app` 모듈 하나이고 core·infra·도메인이 없으며 서비스 모듈에 의존하지 않습니다. `LayerRuleTest`·`ArchitectureTest`는 서비스 모듈에만 걸려 gateway는 `CodeRuleTest`만 받습니다(새 서비스는 두 테스트의 서비스 목록에 넣어야 검사됨). WebFlux라 서비스의 webmvc와 클래스패스를 섞지 않습니다. | `CodeRuleTest`, E2E |
+| gateway는 `app` 모듈 하나이고 core·infra·도메인이 없으며 서비스 모듈에 의존하지 않습니다. `ArchitectureTest`의 계층·서비스 경계 규칙은 서비스 모듈에만 걸려(새 서비스는 서비스 목록에 넣어야 검사됨) gateway는 이름·파일 규칙(`ArchitectureTest`)과 `CodeRuleTest`만 받습니다. WebFlux라 서비스의 webmvc와 클래스패스를 섞지 않습니다. | `ArchitectureTest`(이름·파일), `CodeRuleTest`, E2E |
 | 설정 파일은 서비스마다 `services/<서비스>/app/src/main/resources/`의 표준 이름 `application.yml`·`application-<프로필>.yml`이고 Flyway 스크립트는 `<서비스>/infra/src/main/resources/db/migration/`에 둡니다(서비스마다 jar가 따로라 이름을 지정하지 않음, 서비스 시험은 자기 모듈 클래스패스만 읽음). DB 계정은 기본 설정에 두지 않고 환경변수(`SPRING_DATASOURCE_USERNAME`·`_PASSWORD`)로 받으며, `application-local.yml`만 `<서비스>_DB_USERNAME`·`<서비스>_DB_PASSWORD`(기본 `root`)를 둡니다. | 기동 실패, `OrderRoleTest`, `ApiDocsExposureTest`, E2E |
-| `core`는 domain·application을 담습니다. domain은 Kotlin·Java와 자기 서비스의 domain에만 의존합니다. application은 domain·application과 Spring의 stereotype·transaction·dao, SLF4J를 씁니다. | Gradle 컴파일, `LayerRuleTest` |
-| `infra`는 자기 서비스의 `core`에, `app`은 자기 서비스의 `core`·`infra`에 의존합니다. presentation과 infra는 서로 직접 참조하지 않습니다. | Gradle 컴파일, `LayerRuleTest` |
-| 모듈이 막는 것: `core`의 프레임워크 의존(JPA·Jackson·Kafka·Redis·웹), `app`의 영속성·Redis 라이브러리 의존, `infra`의 웹 의존(`order:infra`·`user:infra`는 MVC·서블릿만). 나머지는 `ArchitectureTest`·`LayerRuleTest`가 막습니다. | Gradle 컴파일, `ArchitectureTest`, `LayerRuleTest` |
+| `core`는 domain·application을 담습니다. domain은 Kotlin·Java와 자기 서비스의 domain에만 의존합니다. application은 domain·application과 Spring의 stereotype·transaction·dao, SLF4J를 씁니다. | Gradle 컴파일, `ArchitectureTest`(domain·application이 쓸 수 있는 패키지) |
+| `infra`는 자기 서비스의 `core`에, `app`은 자기 서비스의 `core`·`infra`에 의존합니다. presentation과 infra는 서로 직접 참조하지 않습니다. | Gradle 컴파일, `ArchitectureTest`(계층 방향) |
+| 모듈이 막는 것: `core`의 프레임워크 의존(JPA·Jackson·Kafka·Redis·웹), `app`의 영속성·Redis 라이브러리 의존, `infra`의 웹 의존(`order:infra`·`user:infra`는 MVC·서블릿만). 나머지는 `ArchitectureTest`가 막습니다. | Gradle 컴파일, `ArchitectureTest` |
 | 관측: 서비스 일곱 개가 Actuator·Prometheus로 지표를 냅니다. 관리 포트는 실행 인수 `--management.server.port`로만 켜고(기본 `-1`), 접근 기본값 `none`에 노출은 `prometheus` 하나입니다. 바인딩 주소는 `local` 프로필이 `127.0.0.1`로 좁히고, 운영은 관리 포트가 수집기의 보안 그룹에서만 닿게 막습니다(앱이 검사하지 않음). 사용자 정의 지표는 infra의 `MeterBinder`(type 조각 `metrics`)에 두고 application은 Micrometer를 쓰지 않습니다. 점검·SLO·알림은 [모니터링](../../infra/monitoring/README.md)입니다. | `ManagementConfigTest`, `ManagementPortEndToEndTest`, `GatewayManagementTest`, `MetricNamesIT`, `DisplayMetricNamesIT`, `BacklogAgeMeterBinderIT`, `promtool test rules` |
-| 폴더와 타입의 배치는 [DTO·폴더 배치표](dto.md)를 따릅니다. | `LayerRuleTest`, `ArchitectureTest`, 세부 배치는 리뷰 |
+| 폴더와 타입의 배치는 [DTO·폴더 배치표](dto.md)를 따릅니다. | `ArchitectureTest`(계층 방향·모듈 배치), 세부 배치는 리뷰 |
 | 들어오는 쪽 인터페이스를 두지 않습니다. HTTP·스케줄러·Kafka 진입점은 구체 Service를 호출합니다. application의 인터페이스는 저장소·PG·메시지 발행 등 나가는 경계에만 두고 `application/` 바로 아래에 둡니다(`port` 패키지와 `XxxPort` 이름은 쓰지 않음). 서비스 안 도메인 순환을 끊을 때만 아래 도메인의 `application/`에 인터페이스를 두고 위 도메인의 Handler가 구현합니다(예: `UnpaidAttemptReleaser`를 `AttemptReleaseHandler`가 구현). 도메인 방향은 reconciliation → cancel → payment → ordering → outbox이고 공유 타입은 common에 둡니다(common은 다른 도메인에 의존하지 않음). ordering infra의 `ProductSalesQueryRepository`가 payment 엔티티를 참조하는 것은 방향 밖이지만 검사가 못 봅니다(알려진 한계). | `ArchitectureTest`(도메인 방향, `port` 패키지·`Port` 접미어 금지, Service는 구체 클래스), 나머지는 리뷰 |
-| Service 하나는 유스케이스 하나이고 공개 진입점은 `operator fun invoke` 하나입니다. Service·Handler에 다른 Service를 주입하지 않고 공유 조율은 Handler에 둡니다. | `LayerRuleTest`가 정규식으로 Service 주입과 `invoke` 외의 진입점을 찾습니다. `operator` 여부, `override`·`internal` 진입점, 유스케이스 하나라는 범위는 리뷰 |
+| Service 하나는 유스케이스 하나이고 공개 진입점은 `operator fun invoke` 하나입니다. Service·Handler에 다른 Service를 주입하지 않고 공유 조율은 Handler에 둡니다. | `ArchitectureTest`가 바이트코드로 `@Service`·`@Component`의 Service 주입과 `@Service`의 `invoke` 외 공개 메서드(`override`·`internal`·공개 프로퍼티 포함)를 찾습니다. `operator` 여부와 유스케이스 하나라는 범위는 리뷰 |
 
-`LayerRuleTest`는 읽은 계층이 비어 있거나 해소된 예외가 허용 목록에 남아 있으면 실패하므로 허용 목록은 줄여 갑니다. 컴파일된 클래스의 실제 타입 의존은 `ArchitectureTest`(ArchUnit)가 봅니다.
+계층 방향은 컴파일된 클래스의 실제 타입 의존을 `ArchitectureTest`(ArchUnit)가 봅니다. 알려진 위반은 동결 저장소(`archunit-store`)에 있고 고치면 저장소 줄도 지워야 통과하므로 줄여 갑니다.
 
 ## 트랜잭션과 영속성
 
@@ -40,9 +40,9 @@
 | Handler는 호출자의 트랜잭션에 참여하는지 직접 여는지 선언합니다. `OrderExpiryHandler`·`AttemptReleaseHandler`는 호출자 경계에 참여하고 `PaymentResultHandler`는 `TransactionTemplate`을 씁니다. `ProductReadLimitHandler`는 동시 실행 상한을 확인한 뒤 읽기 전용 `REPEATABLE_READ` 트랜잭션을 직접 열어(거절된 요청은 커넥션을 쓰지 않음) 후보 선정부터 응답 조립까지 한 스냅샷을 읽고, 상품 상세(`GetProductService`)는 같은 격리의 `@Transactional(readOnly = true)`로 상품 행과 SKU 목록을 한 번씩만 읽어 재고 합·품절을 그 목록에서 계산합니다. | 리뷰, 롤백 통합 테스트, `ProductReadSnapshotIT`, `ProductReadLimitHandlerTest` |
 | PG 취소(사용자 취소·보류 주문 승인 취소·대사 망취소)는 명시적 예외입니다. 먼저 취소 의도를 커밋하고, 다음 트랜잭션에서 주문 행을 다시 잠가 PG 호출과 결과 반영을 직렬화합니다. `PgCancelHandler`는 최초에 저장한 키·금액·사유로 보냅니다. PG 취소 요청 시각부터 14일이 넘으면 재전송을 멈춥니다. 둘째 트랜잭션이 PG 호출 전에 계획한 수량 행이 빠진 것을 알면, 의도 기록 중 이번 호출만 기록했고 끝나지 않은 행(`record_count = 1`)을 지우고 커밋한 뒤 409를 냅니다. 보내지 않은 기록이 14일 가드에 걸리지 않게 하려는 것입니다. 다른 호출이 다시 기록한 행은 PG에 보냈는지 알 수 없어 남깁니다. 잠금 밖으로 옮기려면 결제별 진행 상태와 복구 경로를 먼저 마련하고 동시 부분 취소와 PG 성공 후 DB 커밋 실패를 검증합니다. | `CancelOrderServiceIT`, 변경 시 해당 실패 경로의 실DB 테스트와 리뷰 |
 | JPA 어댑터의 클래스 단위 `@Transactional`은 호출자의 트랜잭션에 참여합니다. 무결성 예외를 잡아도 이미 rollback-only일 수 있습니다. 이때 같은 트랜잭션에서 다시 쓰면 커밋 때 `UnexpectedRollbackException`이 납니다. 중복 키 경합은 원자적으로 처리하거나 실패한 경계가 롤백된 뒤 새 트랜잭션에서 재시도합니다. | 중복 삽입 경합·재시도 통합 테스트, 리뷰 |
-| 도메인 모델에 자기 상태의 규칙을 둡니다. 여러 값이 필요한 할인 안분·사용 판정은 상태와 외부 의존이 없는 도메인 서비스에 두고, application이 값을 조회해 전달하며 순서를 조율합니다. | 단위 테스트, `LayerRuleTest`, 리뷰 |
+| 도메인 모델에 자기 상태의 규칙을 둡니다. 여러 값이 필요한 할인 안분·사용 판정은 상태와 외부 의존이 없는 도메인 서비스에 두고, application이 값을 조회해 전달하며 순서를 조율합니다. | 단위 테스트, `ArchitectureTest`(domain이 쓸 수 있는 패키지), 리뷰 |
 | 경합의 승자를 가리는 상태 전이와 재고 차감은 Repository의 조건부 UPDATE나 비관 잠금으로 처리하고 application은 갱신 성공 여부를 분기합니다. `startPaying`·`expire`처럼 경쟁하는 전이를 단순 조회 후 저장으로 바꾸면 승자 보장이 깨집니다. | 실DB 경합 테스트로 승자 수와 패자의 부수 효과 확인 |
-| 도메인 모델과 JPA 엔티티는 분리하고 어댑터 안에서 `toDomain()`·`from(...)`으로 변환하며 도메인 변경은 Repository 호출로 저장합니다. 일반 저장은 Spring Data JPA, 동적 쿼리는 Querydsl, `SKIP LOCKED` 등 MySQL 기능은 네이티브 쿼리입니다. Flyway가 스키마를 관리하고 JPA는 `ddl-auto: validate`로 검증합니다. | `LayerRuleTest`, DB 통합 테스트, 리뷰 |
+| 도메인 모델과 JPA 엔티티는 분리하고 어댑터 안에서 `toDomain()`·`from(...)`으로 변환하며 도메인 변경은 Repository 호출로 저장합니다. 일반 저장은 Spring Data JPA, 동적 쿼리는 Querydsl, `SKIP LOCKED` 등 MySQL 기능은 네이티브 쿼리입니다. Flyway가 스키마를 관리하고 JPA는 `ddl-auto: validate`로 검증합니다. | `ArchitectureTest`(엔티티 위치), DB 통합 테스트, 리뷰 |
 | Flyway가 스키마를 관리합니다(서비스마다 `V1__init.sql` 하나, 배포 전이라 처음 모양을 직접 고칩니다). 이름은 사람이 읽고 쓰는 대로 정합니다. 테이블은 복수형 snake_case(ShedLock이 정한 `shedlock` 테이블만 라이브러리 모양 그대로), 컬럼은 엔티티 속성의 snake_case와 같게 둡니다(`@Column(name=…)`으로 어긋나게 하지 않음). 금액은 `*_amount`, 시각은 `*_at`, 개수는 `*_count`입니다(`skus.price_amount`, 상품의 대표가 `products.representative_amount`). 이름에 숫자를 넣지 않습니다(Hibernate가 `option1Value`를 `option1value`로 바꿔 속성의 snake_case와 어긋나므로 `first_option_value`). 인덱스는 `idx_<테이블>_<컬럼들>`, 유일 키는 `uk_<테이블>_<컬럼들>`, 전문 검색은 `ft_<테이블>_<컬럼>`, 검사 제약은 `chk_<테이블>_<무엇>`입니다. 외래 키는 두지 않고(잠금 순서) 금액·재고 범위와 키 필수 조건은 `CHECK`, 중복은 `UNIQUE`로 DB가 지킵니다. | `CodeRuleTest`(마이그레이션의 인덱스·제약 이름), 리뷰 |
 | 목록 읽기용 주문 행 컬럼(`representative_name`·`item_count`·`canceled_unit_count`·`canceled_amount`)은 주문 생성(`insert`)과 취소 경로(`cancelUnits`)에서만 쓰고, `GET /api/v1/orders`의 `findPage`는 이 컬럼과 기존 금액·상태만 읽어 줄·수량 크기와 무관합니다. 후보 id 쿼리와 행 읽기 두 SQL은 `REPEATABLE_READ` 읽기 전용 트랜잭션 하나에서 같은 스냅샷을 읽고 둘 다 `user_id`를 겁니다. 카운터는 취소 수량 행과 같은 트랜잭션·같은 주문 행 잠금 안에서만 올리고, 갱신 건수가 입력 수와 다르거나 주문 행을 못 올리면 예외로 함께 롤백합니다. 거래·정산 대사의 기간별 취소 금액은 계속 `order_units.canceled_at`을 씁니다. | `ListOrdersServiceIT`(스냅샷), `CancelOrderServiceIT`, `OrderCancelUnitsIT`, `OrderListExplainIT` |
 | 구매 단위는 SKU입니다. 재고·가격·판매 가능 판정은 `skus`가 갖고 상품은 이름·카테고리·옵션 축 이름·판매 상태·대표가(`representative_amount`, 판매중 SKU 최저가, 관리자 트랜잭션에서 계산)만 가집니다. 상품 판매 상태는 `skus.product_status`에 같은 트랜잭션으로 복제하고(쓰기 경로는 `ProductChangeHandler` 하나) 주문은 SKU 행 하나로 판매 가능 여부와 재고를 판정합니다(`UPDATE … WHERE status = 'ON_SALE' AND product_status = 'ON_SALE' AND stock >= ?`). SKU 행은 모든 경로가 `FORCE INDEX (PRIMARY)` `id IN (…) ORDER BY id FOR UPDATE`로 오름차순 잠그고, 잠근 행은 엔티티가 아니라 잠근 뒤 읽은 값으로 씁니다. 재고 갱신(주문·취소·만료)은 사건·`version`을 만들지 않습니다. | `SkuLockPlanIT`, `ManageSkuIT`(복제 일치), `ProductUpdateSourceTest`, `/dev/consistency`의 `productStatusMismatch` |
@@ -50,7 +50,7 @@
 
 ## 도메인 이벤트와 잠금 순서
 
-재고 복구와 outbox 기록처럼 같이 성공해야 하는 작업은 호출 순서와 잠금 순서가 보이는 직접 호출이 기본입니다. 이벤트를 쓰려면 실행 시점과 트랜잭션 참여를 명시합니다(동기 `@EventListener`는 발행 시점, `BEFORE_COMMIT`은 활성 트랜잭션이 보장되는 발행점의 커밋 직전). 전달 유실을 허용할 수 없는 후속 작업은 같은 트랜잭션에 outbox를 기록합니다. application에서 `ApplicationEventPublisher`를 쓰려면 먼저 `LayerRuleTest`의 application 허용 타입에 넣어야 합니다.
+재고 복구와 outbox 기록처럼 같이 성공해야 하는 작업은 호출 순서와 잠금 순서가 보이는 직접 호출이 기본입니다. 이벤트를 쓰려면 실행 시점과 트랜잭션 참여를 명시합니다(동기 `@EventListener`는 발행 시점, `BEFORE_COMMIT`은 활성 트랜잭션이 보장되는 발행점의 커밋 직전). 전달 유실을 허용할 수 없는 후속 작업은 같은 트랜잭션에 outbox를 기록합니다. application에서 `ApplicationEventPublisher`를 쓰려면 먼저 `ArchitectureTest`의 application 허용 패키지에 넣어야 합니다.
 
 아래 화살표는 현재 코드의 잠금·쓰기 순서입니다(잠금 없는 조회는 생략).
 
