@@ -7,7 +7,7 @@ cd <저장소 루트>
 python3 -m http.server 4001 -d docs
 ```
 
-`http://localhost:4001/api/`를 엽니다. 주소 끝에 `?view=asyncapi`를 붙이면 AsyncAPI 탭이, `?view=openapi&svc=coupon`이면 그 서비스의 OpenAPI가 열립니다. OpenAPI는 Swagger UI, AsyncAPI는 Redoc이고 둘 다 CDN의 고정 버전이라 인터넷이 필요합니다. `file://`로 열면 뷰어 대신 이 실행 안내만 뜹니다.
+`http://localhost:4001/api/`를 엽니다. 주소 끝에 `?view=asyncapi`를 붙이면 AsyncAPI 탭이, `?view=openapi&svc=coupon`이면 그 서비스의 OpenAPI가 열립니다. OpenAPI와 AsyncAPI 모두 Redoc(CDN 고정 버전, 인터넷 필요)으로 그리는 읽기 전용 화면입니다. 요청을 직접 보내 보려면 gateway에 `curl`이나 `.http` 파일을 씁니다. `file://`로 열면 뷰어 대신 이 실행 안내만 뜹니다.
 
 ## 무엇이 원본인가
 

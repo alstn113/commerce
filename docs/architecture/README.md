@@ -20,7 +20,7 @@
 | AWS에 놓으면 어디에 어떻게 놓나, 무엇이 모호한가 | [05-deployment-aws](05-deployment-aws.md), [ADR 0006](../adr/0006-aws-compute-ecs-fargate.md) | flowchart(VPC·AZ·서브넷) |
 | 모든 서비스에 공통인 규칙은 | [06-crosscutting](06-crosscutting.md) | 없음 |
 | 왜 그렇게 정했나 | [ADR 목록](../adr/) | – |
-| 엔드포인트·메시지 계약은 | [API 계약](../api/README.md) | Swagger UI·Redoc |
+| 엔드포인트·메시지 계약은 | [API 계약](../api/README.md) | Redoc(OpenAPI·AsyncAPI) |
 
 육하원칙으로 찾을 때: 누가 = 01·02, 무엇 = 02·04, 어디 = 02(코드 위치)·05(배치), 언제 = 03, 왜 = [ADR](../adr/)·06, 어떻게 = 03·06·규칙 문서.
 
