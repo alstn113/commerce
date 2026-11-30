@@ -77,7 +77,7 @@ date: 2026-11-30
 
 ### 확인 방법 (Confirmation)
 
-- 경로: `services/gateway/app/src/test/kotlin/com/commerce/gateway/GatewayRoutesTest.kt`, `tests/system/src/test/kotlin/com/commerce/system/contract/OpenApiSnapshotIT.kt`(스냅샷의 경로·보안 스키마), `tests/system/src/test/kotlin/com/commerce/e2e/GatewayEndToEndTest.kt`(`/internal` 404와 경로 우회 400)
+- 경로: `services/gateway/app/src/test/kotlin/com/commerce/gateway/GatewayRoutesTest.kt`, `tests/system/src/test/kotlin/com/commerce/system/contract/OpenApiSnapshotIT.kt`(스냅샷의 경로·보안 스키마), `services/gateway/app/src/test/kotlin/com/commerce/gateway/GatewayApiTest.kt`(`/internal` 404와 경로 우회 400)
 - 메시지: `tests/system/src/test/kotlin/com/commerce/system/contract/MessageSchemaContractTest.kt`(fixture가 `schemaVersion` `const: 1`을 통과), 서명 벡터 `contracts/*/v1/*vector*.json`, 소비자 시험 `OrderEventMessageTest`·`OrderSaleMessageTest`·`ProductEventMessageTest`·`UsageCommandListenerTest`·`UsageResultMessageTest`(없거나 2면 거절), 통합 시험 `UsageCommandListenerIT`·`CouponReplyListenerIT`·`RankingConsumerIT`·`ProductIndexingIT`(DLT로 감)
 - 캐시 키: `RedisExhibitionSnapshotIT`, `RankingSchedulerIT`, `tests/system`의 `ExhibitionRedisKeys`·`RankingKeys` 사용 시험
 
