@@ -173,7 +173,7 @@ java -jar gateway-service.jar   # 업스트림은 spring.cloud.discovery.client.
 | `tests/system/...` | e2e(서비스 jar 프로세스), 경계 규칙(LayerRuleTest), 메시지·소스 계약 시험 |
 | `infra/monitoring/`, `tests/load/` | SLO·알림·대시보드, k6 측정과 결과 |
 
-주문 서비스의 대사·만료·보류 취소·사건 정리 배치는 MySQL `GET_LOCK`으로 한 인스턴스에서 실행합니다. 릴레이는 여러 인스턴스가 임대로 작업을 나눕니다.
+주문 서비스의 대사·만료·보류 취소·사건 정리 배치는 ShedLock(JDBC, `shedlock` 테이블, 배치마다 `@SchedulerLock`)으로 한 인스턴스에서 실행합니다. 못 잡은 인스턴스는 그 실행을 건너뜁니다. 릴레이는 여러 인스턴스가 임대로 작업을 나눕니다.
 
 E2E는 `./gradlew e2eTest`로 실행합니다. gateway bootJar는 별도 프로세스로, 주문 서버 2대·쿠폰·알림·사용자·catalog는 스케줄러를 켜고 띄웁니다. gateway를 거쳐 HTTP로만 가입 → 로그인 → 주문 → 결제 → 쿠폰 → 알림과 상품 검색·인기 순위, 429와 `/internal` 차단을 확인합니다. E2E는 `check`에 포함되고 `./gradlew test`에서는 빠집니다.
 

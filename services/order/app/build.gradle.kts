@@ -4,6 +4,8 @@ plugins {
 }
 
 dependencies {
+    implementation(libs.shedlock.provider.jdbc.template)
+    implementation(libs.shedlock.spring)
     implementation(libs.springdoc.openapi.starter.webmvc.api)
     implementation(libs.spring.boot.starter.jdbc)
     implementation(libs.spring.boot.starter.kafka)
