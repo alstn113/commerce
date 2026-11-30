@@ -144,6 +144,9 @@ async function retryTooMany(call) {
 
 async function login(name) {
   const account = ACCOUNTS[name];
+  state.token = null; // 전환이 실패해도 이전 계정의 권한이 남아 결과를 거꾸로 읽지 않게 먼저 비운다
+  state.who = '로그인 안 함';
+  show('who', `${name} 로그인 중`);
   const result = await api('POST', '/api/v1/auth/tokens', account, { token: null, who: name });
   if (result.status !== 200) {
     show('who', `${name} 로그인 실패(${brief(result)})`);
