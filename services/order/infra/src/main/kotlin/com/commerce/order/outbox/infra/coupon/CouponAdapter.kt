@@ -4,20 +4,38 @@ import com.commerce.order.outbox.application.CouponGateway
 import com.commerce.order.outbox.domain.ApplicableCoupon
 import com.commerce.order.outbox.domain.DiscountCalculation
 import com.commerce.order.outbox.domain.ReserveResult
+import com.commerce.order.outbox.infra.coupon.config.CouponDiscountProperties
 import com.commerce.order.outbox.infra.coupon.dto.CouponUsageResponse
 import com.commerce.order.outbox.infra.coupon.dto.ReserveCouponRequest
+import io.github.resilience4j.bulkhead.BulkheadConfig
+import io.github.resilience4j.bulkhead.BulkheadFullException
+import io.github.resilience4j.bulkhead.BulkheadRegistry
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import org.slf4j.LoggerFactory
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.stereotype.Component
+import java.time.Duration
 
 @Component
-class CouponAdapter(private val couponClient: CouponClient, circuitBreakerRegistry: CircuitBreakerRegistry) :
-    CouponGateway {
+class CouponAdapter(
+    private val couponClient: CouponClient,
+    circuitBreakerRegistry: CircuitBreakerRegistry,
+    bulkheadRegistry: BulkheadRegistry,
+    couponDiscountProperties: CouponDiscountProperties,
+) : CouponGateway {
     private val log = LoggerFactory.getLogger(javaClass)
     private val circuitBreaker = circuitBreakerRegistry.circuitBreaker(CIRCUIT_BREAKER)
+    private val discountBulkhead = bulkheadRegistry.bulkhead(
+        DISCOUNT_BULKHEAD,
+        BulkheadConfig
+            .custom()
+            .maxConcurrentCalls(couponDiscountProperties.concurrency)
+            .maxWaitDuration(Duration.ZERO)
+            .writableStackTraceEnabled(false)
+            .build(),
+    )
 
     override fun reserve(
         userCouponId: Long,
@@ -59,9 +77,13 @@ class CouponAdapter(private val couponClient: CouponClient, circuitBreakerRegist
 
     override fun calculate(userId: Long, orderAmount: Long): DiscountCalculation {
         val response = try {
-            circuitBreaker.executeSupplier {
-                couponClient.getDiscounts("/internal/v1/coupons/discounts?userId=$userId&orderAmount=$orderAmount")
+            discountBulkhead.executeSupplier {
+                circuitBreaker.executeSupplier {
+                    couponClient.getDiscounts("/internal/v1/coupons/discounts?userId=$userId&orderAmount=$orderAmount")
+                }
             }
+        } catch (ignored: BulkheadFullException) {
+            return DiscountCalculation.Unavailable
         } catch (ignored: CallNotPermittedException) {
             return DiscountCalculation.Unavailable
         } catch (ignored: CouponUnavailableException) {
@@ -97,5 +119,6 @@ class CouponAdapter(private val couponClient: CouponClient, circuitBreakerRegist
 
     companion object {
         const val CIRCUIT_BREAKER = "coupon"
+        const val DISCOUNT_BULKHEAD = "coupon-discounts"
     }
 }

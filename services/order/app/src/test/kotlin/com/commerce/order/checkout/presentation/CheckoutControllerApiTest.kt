@@ -2,6 +2,7 @@ package com.commerce.order.checkout.presentation
 
 import com.commerce.order.FaultyCouponClient
 import com.commerce.order.OrderIntegrationTest
+import com.commerce.order.outbox.infra.coupon.CouponAdapter
 import com.commerce.order.product.application.dto.ChangeSkuCommand
 import com.commerce.order.product.domain.SkuStatus
 import com.commerce.support.Http
@@ -28,6 +29,17 @@ class CheckoutControllerApiTest : OrderIntegrationTest() {
 
     private fun amount(response: HttpResult, field: String): Long {
         return (response.map[field] as Number).toLong()
+    }
+
+    private fun <T> whileDiscountCallsAreFull(block: () -> T): T {
+        val bulkhead = bulkheadRegistry.bulkhead(CouponAdapter.DISCOUNT_BULKHEAD)
+        val permits = bulkhead.metrics.availableConcurrentCalls
+        repeat(permits) { check(bulkhead.tryAcquirePermission()) }
+        try {
+            return block()
+        } finally {
+            repeat(permits) { bulkhead.releasePermission() }
+        }
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -91,6 +103,48 @@ class CheckoutControllerApiTest : OrderIntegrationTest() {
         response.map["couponsAvailable"] shouldBe false
         couponsOf(response) shouldBe emptyList<Any>()
         amount(response, "payAmount") shouldBe 10_000
+    }
+
+    @Test
+    fun `할인 계산 동시 호출이 상한에 차 있으면 만들기와 조회는 쿠폰 없는 주문서를 주고 자리가 나면 되돌아온다`() {
+        val sku = skuOf(product(10_000))
+        val user = orderApi.asUser(1)
+        cartAdd(user, sku, 1)
+        issued(template(), 1)
+        val checkoutId = checkoutIdOf(createCheckout(user, sku))
+
+        val created = whileDiscountCallsAreFull { createCheckout(user, sku) }
+        val viewed = whileDiscountCallsAreFull { user.get("/api/v1/checkouts/$checkoutId") }
+
+        created.status shouldBe 201
+        created.map["couponsAvailable"] shouldBe false
+        couponsOf(created) shouldBe emptyList<Any>()
+        amount(created, "payAmount") shouldBe 10_000
+        viewed.status shouldBe 200
+        viewed.map["couponsAvailable"] shouldBe false
+        couponsOf(viewed) shouldBe emptyList<Any>()
+        val recovered = user.get("/api/v1/checkouts/$checkoutId")
+        recovered.map["couponsAvailable"] shouldBe true
+        couponsOf(recovered).size shouldBe 1
+    }
+
+    @Test
+    fun `할인 계산 동시 호출이 상한에 차 있을 때 쿠폰을 고르면 503 COUPON_UNAVAILABLE이고 자리가 나면 고를 수 있다`() {
+        val sku = skuOf(product(10_000))
+        val user = orderApi.asUser(1)
+        cartAdd(user, sku, 1)
+        val coupon = issued(template(), 1)
+        val checkoutId = checkoutIdOf(createCheckout(user, sku))
+
+        val full = whileDiscountCallsAreFull {
+            user.put("/api/v1/checkouts/$checkoutId/coupon", mapOf("userCouponId" to coupon))
+        }
+
+        full.status shouldBe 503
+        full.map["code"] shouldBe "COUPON_UNAVAILABLE"
+        val selected = user.put("/api/v1/checkouts/$checkoutId/coupon", mapOf("userCouponId" to coupon))
+        selected.status shouldBe 200
+        amount(selected, "payAmount") shouldBe 7_000
     }
 
     @Test

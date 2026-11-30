@@ -53,6 +53,7 @@ import com.commerce.support.JwksStub
 import com.commerce.support.KafkaSupport
 import com.commerce.support.TestClock
 import com.commerce.support.eventually
+import io.github.resilience4j.bulkhead.BulkheadRegistry
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
@@ -151,6 +152,8 @@ abstract class OrderIntegrationTest {
     @Autowired lateinit var faultyProductEventPublisher: FaultyProductEventPublisher
 
     @Autowired lateinit var circuitBreakerRegistry: CircuitBreakerRegistry
+
+    @Autowired lateinit var bulkheadRegistry: BulkheadRegistry
 
     val orderApi by lazy { Http { "http://localhost:${environment.getProperty("local.server.port")}" } }
 

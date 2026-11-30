@@ -59,6 +59,8 @@ commerce:
   # 역할은 프로필로 고름: 없으면 전부 | api(HTTP만) | worker(스케줄러·Kafka 소비자만). 예: --spring.profiles.active=worker
   jobs-enabled: true
   internal-service-token: ${INTERNAL_SERVICE_TOKEN:}
+  coupon-discount:
+    concurrency: 20   # 할인 계산 동시 호출 상한. 가득 차면 기다리지 않고 쿠폰 없는 주문서. 호출 하나가 연결 1초+읽기 1초까지 요청 스레드를 쥐므로 Tomcat 기본 200 스레드의 10%로 묶음. DB 커넥션은 안 쥐어 풀(20)과 합산하지 않음
 resilience4j:
   circuitbreaker:
     configs:

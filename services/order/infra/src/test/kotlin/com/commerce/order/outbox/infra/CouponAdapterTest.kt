@@ -6,16 +6,26 @@ import com.commerce.order.outbox.domain.ReserveResult
 import com.commerce.order.outbox.infra.coupon.CouponAdapter
 import com.commerce.order.outbox.infra.coupon.CouponClient
 import com.commerce.order.outbox.infra.coupon.CouponUnavailableException
+import com.commerce.order.outbox.infra.coupon.config.CouponDiscountProperties
 import com.commerce.order.outbox.infra.coupon.dto.CouponDiscountsResponse
 import com.commerce.order.outbox.infra.coupon.dto.CouponUsageResponse
+import io.github.resilience4j.bulkhead.BulkheadConfig
+import io.github.resilience4j.bulkhead.BulkheadRegistry
 import io.github.resilience4j.circuitbreaker.CircuitBreaker
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
+import io.github.resilience4j.micrometer.tagged.TaggedBulkheadMetricsPublisher
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.types.shouldBeInstanceOf
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import org.springframework.http.ResponseEntity
 import java.time.Instant
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 class CouponAdapterTest :
     DescribeSpec({
@@ -23,6 +33,8 @@ class CouponAdapterTest :
         val httpCouponAdapter = CouponAdapter(
             couponClient = couponClient,
             circuitBreakerRegistry = CircuitBreakerRegistry.ofDefaults(),
+            bulkheadRegistry = BulkheadRegistry.ofDefaults(),
+            couponDiscountProperties = CouponDiscountProperties(),
         )
 
         fun respond(status: Int, body: CouponUsageResponse) {
@@ -104,11 +116,70 @@ class CouponAdapterTest :
             it("서킷이 열려 있으면 보내지 않고 계산할 수 없음으로 본다") {
                 val registry = CircuitBreakerRegistry.ofDefaults()
                 registry.circuitBreaker(CouponAdapter.CIRCUIT_BREAKER).transitionToOpenState()
-                val openAdapter = CouponAdapter(couponClient = couponClient, circuitBreakerRegistry = registry)
+                val openAdapter = CouponAdapter(
+                    couponClient = couponClient,
+                    circuitBreakerRegistry = registry,
+                    bulkheadRegistry = BulkheadRegistry.ofDefaults(),
+                    couponDiscountProperties = CouponDiscountProperties(),
+                )
                 every { couponClient.getDiscounts(any()) } returns ResponseEntity.ok(body)
 
                 openAdapter.calculate(userId = 7, orderAmount = 20_000) shouldBe DiscountCalculation.Unavailable
                 registry.circuitBreaker(CouponAdapter.CIRCUIT_BREAKER).state shouldBe CircuitBreaker.State.OPEN
+            }
+
+            it("동시 호출이 상한을 넘으면 기다리지 않고 보내지 않은 채 계산할 수 없음으로 보고 서킷에는 세지 않는다") {
+                val slowClient = mockk<CouponClient>()
+                val registry = CircuitBreakerRegistry.ofDefaults()
+                val limitedAdapter = CouponAdapter(
+                    couponClient = slowClient,
+                    circuitBreakerRegistry = registry,
+                    bulkheadRegistry = BulkheadRegistry.ofDefaults(),
+                    couponDiscountProperties = CouponDiscountProperties(concurrency = 1),
+                )
+                val inside = CountDownLatch(1)
+                val release = CountDownLatch(1)
+                every { slowClient.getDiscounts(any()) } answers {
+                    inside.countDown()
+                    release.await(10, TimeUnit.SECONDS)
+                    ResponseEntity.ok(body)
+                }
+                val executor = Executors.newSingleThreadExecutor()
+                val holding = executor.submit<DiscountCalculation> {
+                    limitedAdapter.calculate(userId = 7, orderAmount = 20_000)
+                }
+                inside.await(10, TimeUnit.SECONDS) shouldBe true
+
+                limitedAdapter.calculate(userId = 8, orderAmount = 20_000) shouldBe DiscountCalculation.Unavailable
+
+                verify(exactly = 1) { slowClient.getDiscounts(any()) }
+                release.countDown()
+                holding.get(10, TimeUnit.SECONDS).shouldBeInstanceOf<DiscountCalculation.Calculated>()
+                limitedAdapter
+                    .calculate(userId = 9, orderAmount = 20_000)
+                    .shouldBeInstanceOf<DiscountCalculation.Calculated>()
+                registry.circuitBreaker(CouponAdapter.CIRCUIT_BREAKER).metrics.numberOfFailedCalls shouldBe 0
+                executor.shutdown()
+            }
+
+            it("남은 자리는 coupon-discounts 이름의 bulkhead 지표로 보인다") {
+                val meterRegistry = SimpleMeterRegistry()
+                val bulkheadRegistry = BulkheadRegistry.of(
+                    BulkheadConfig.ofDefaults(),
+                    TaggedBulkheadMetricsPublisher(meterRegistry),
+                )
+                CouponAdapter(
+                    couponClient = couponClient,
+                    circuitBreakerRegistry = CircuitBreakerRegistry.ofDefaults(),
+                    bulkheadRegistry = bulkheadRegistry,
+                    couponDiscountProperties = CouponDiscountProperties(concurrency = 5),
+                )
+
+                fun gaugeValue(metric: String): Double {
+                    return meterRegistry.get(metric).tag("name", CouponAdapter.DISCOUNT_BULKHEAD).gauge().value()
+                }
+                gaugeValue("resilience4j.bulkhead.max.allowed.concurrent.calls") shouldBe 5.0
+                gaugeValue("resilience4j.bulkhead.available.concurrent.calls") shouldBe 5.0
             }
         }
     })

@@ -5,9 +5,11 @@ import com.commerce.order.outbox.domain.DiscountCalculation
 import com.commerce.order.outbox.domain.ReserveResult
 import com.commerce.order.outbox.infra.coupon.CouponAdapter
 import com.commerce.order.outbox.infra.coupon.RestCouponClient
+import com.commerce.order.outbox.infra.coupon.config.CouponDiscountProperties
 import com.commerce.support.Contracts
 import com.commerce.support.InternalService
 import com.commerce.support.TestClock
+import io.github.resilience4j.bulkhead.BulkheadRegistry
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.BeforeEach
@@ -86,6 +88,8 @@ class CouponSimulatorTest {
                 internalServiceToken = InternalService.TOKEN,
             ),
             circuitBreakerRegistry = CircuitBreakerRegistry.ofDefaults(),
+            bulkheadRegistry = BulkheadRegistry.ofDefaults(),
+            couponDiscountProperties = CouponDiscountProperties(),
         )
 
         val reserved = adapter.reserve(
@@ -114,6 +118,8 @@ class CouponSimulatorTest {
                 internalServiceToken = InternalService.TOKEN,
             ),
             circuitBreakerRegistry = CircuitBreakerRegistry.ofDefaults(),
+            bulkheadRegistry = BulkheadRegistry.ofDefaults(),
+            couponDiscountProperties = CouponDiscountProperties(),
         )
 
         val calculated = adapter.calculate(userId = userId, orderAmount = request["orderAmount"].asLong())

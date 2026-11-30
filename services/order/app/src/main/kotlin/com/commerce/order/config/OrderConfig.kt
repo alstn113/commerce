@@ -6,6 +6,7 @@ import com.commerce.order.ordering.application.OrderListPolicy
 import com.commerce.order.ordering.application.ProductSalesPolicy
 import com.commerce.order.outbox.infra.coupon.CouponClient
 import com.commerce.order.outbox.infra.coupon.RestCouponClient
+import com.commerce.order.outbox.infra.coupon.config.CouponDiscountProperties
 import com.commerce.order.payment.infra.tosspayments.FakeTossPayments
 import com.commerce.order.product.application.ProductReadPolicy
 import com.zaxxer.hikari.HikariDataSource
@@ -22,6 +23,7 @@ import java.time.Clock
     OrderListProperties::class,
     ProductSalesProperties::class,
     ProductReadProperties::class,
+    CouponDiscountProperties::class,
 )
 class OrderConfig {
     @Bean
