@@ -728,6 +728,7 @@ components:
           type: integer
           format: int32
           exclusiveMinimum: 0
+          maximum: 365
         waitingRoom:
           type: boolean
     IssuedCouponResponse:

@@ -4,6 +4,7 @@ import com.commerce.coupon.common.domain.DiscountPolicy
 import com.commerce.coupon.issue.application.dto.CreateTemplateCommand
 import com.fasterxml.jackson.annotation.JsonIgnore
 import jakarta.validation.constraints.AssertTrue
+import jakarta.validation.constraints.Max
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Pattern
 import jakarta.validation.constraints.Positive
@@ -25,6 +26,7 @@ data class CreateTemplateRequest(
     @field:Positive
     val maxIssueCount: Int,
     @field:Positive
+    @field:Max(MAX_VALID_DAYS)
     val validDays: Int,
     val firstCome: Boolean = false,
     val waitingRoom: Boolean = false,
@@ -52,5 +54,6 @@ data class CreateTemplateRequest(
 
     companion object {
         private const val MAX_NAME_LENGTH = 100
+        private const val MAX_VALID_DAYS = 365L
     }
 }

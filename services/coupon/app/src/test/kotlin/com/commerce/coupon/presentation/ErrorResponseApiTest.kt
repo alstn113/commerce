@@ -41,7 +41,7 @@ class ErrorResponseApiTest : CouponIntegrationTest() {
     @Test
     fun `쿠폰 템플릿 입력이 틀리면 400과 틀린 필드 이름만 주고 템플릿을 만들지 않는다`() {
         val admin = couponApi.asAdmin()
-        val invalidBodies = mapOf(
+        val invalidBodies = listOf(
             "name" to templateBody("name" to " "),
             "discountType" to templateBody("discountType" to "PERCENT"),
             "discountValue" to templateBody("discountValue" to 0),
@@ -50,6 +50,7 @@ class ErrorResponseApiTest : CouponIntegrationTest() {
             "minOrderAmount" to templateBody("minOrderAmount" to -1),
             "maxIssueCount" to templateBody("maxIssueCount" to 0),
             "validDays" to templateBody("validDays" to 0),
+            "validDays" to templateBody("validDays" to 366),
         )
 
         invalidBodies.forEach { (field, body) ->
