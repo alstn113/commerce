@@ -16,7 +16,7 @@ data class PopularProductsResponse(
                 windowHours = result.windowHours,
                 stale = result.stale,
                 items = result.items.mapIndexed { index, product ->
-                    PopularProductResponse.from(rank = index + 1, product = product)
+                    PopularProductResponse.of(rank = index + 1, product = product)
                 },
             )
         }

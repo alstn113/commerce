@@ -9,7 +9,7 @@ data class PopularProductResponse(
     val price: Long,
 ) {
     companion object {
-        fun from(rank: Int, product: PopularProduct): PopularProductResponse {
+        fun of(rank: Int, product: PopularProduct): PopularProductResponse {
             return PopularProductResponse(
                 rank = rank,
                 productId = product.productId,
