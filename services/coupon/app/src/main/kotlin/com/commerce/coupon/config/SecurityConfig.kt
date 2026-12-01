@@ -2,7 +2,6 @@ package com.commerce.coupon.config
 
 import com.commerce.coupon.common.presentation.api.exception.ForbiddenAccessDeniedHandler
 import com.commerce.coupon.common.presentation.api.exception.UnauthorizedEntryPoint
-import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -15,7 +14,6 @@ import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.security.web.SecurityFilterChain
 
 @Configuration
-@EnableConfigurationProperties(InternalServiceProperties::class)
 class SecurityConfig {
     companion object {
         const val ADMIN_ROLE = "ADMIN"

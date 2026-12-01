@@ -2,7 +2,6 @@ package com.commerce.coupon.config
 
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
-import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Configuration
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
@@ -11,9 +10,8 @@ import org.springframework.web.servlet.config.annotation.InterceptorRegistry
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer
 
 @Configuration
-class LocalRateLimitConfig(@Value("\${coupon.first-come.local-limit-per-second:2000}") perSecond: Int) :
-    WebMvcConfigurer {
-    private val limiter = FixedWindowLimiter(perSecond)
+class LocalRateLimitConfig(firstComeProperties: FirstComeProperties) : WebMvcConfigurer {
+    private val limiter = FixedWindowLimiter(firstComeProperties.localLimitPerSecond)
 
     override fun addInterceptors(registry: InterceptorRegistry) {
         registry
