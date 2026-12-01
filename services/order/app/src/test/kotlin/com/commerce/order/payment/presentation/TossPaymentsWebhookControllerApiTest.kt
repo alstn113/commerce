@@ -23,11 +23,13 @@ class TossPaymentsWebhookControllerApiTest : OrderIntegrationTest() {
             "eventType" to "PAYMENT_STATUS_CHANGED",
             "data" to mapOf("orderId" to result.attemptId, "status" to "ABORTED"),
         )
+        val lookupsBefore = fakeTossPayments.lookups.get()
         repeat(7) {
             orderApi.post("/api/v1/webhooks/toss", hook).status shouldBe 200
         }
         orderStatus(orderId) shouldBe "PAID"
         outboxRows().count { row -> row.first == "confirm" } shouldBe 1
+        fakeTossPayments.lookups.get() shouldBe lookupsBefore + 1
     }
 
     @Test

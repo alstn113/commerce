@@ -11,6 +11,9 @@ class HandlePaymentWebhookService(
 ) {
     operator fun invoke(command: HandlePaymentWebhookCommand) {
         val attempt = paymentAttemptRepository.find(command.attemptId) ?: return
+        if (!attempt.status.awaitingPgResult) {
+            return
+        }
         val outcome = paymentGateway.outcomeOf(command.attemptId) ?: return
         paymentResultHandler.applyOutcome(
             orderId = attempt.orderId,
