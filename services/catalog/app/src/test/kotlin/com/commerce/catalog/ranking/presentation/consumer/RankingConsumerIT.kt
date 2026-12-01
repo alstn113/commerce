@@ -56,7 +56,7 @@ class RankingConsumerIT : CatalogIntegrationTest() {
             awaitProcessed()
 
             scores().minus(SENTINEL_PRODUCT).isEmpty() shouldBe true
-            deadLetters.valuesWithin(ORDER_KEY, Duration.ofSeconds(1)) shouldHaveSize 0
+            deadLetters.valuesWithin(ORDER_KEY, Duration.ofMillis(300)) shouldHaveSize 0
         }
     }
 

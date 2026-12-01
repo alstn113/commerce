@@ -102,7 +102,7 @@ class ReindexProductsHandlerTest :
             }
 
             it("새 인덱스를 만든 뒤 소비자가 알아챌 시간을 기다린 다음에야 스캔한다") {
-                val fixture = Fixture(propagation = Duration.ofMillis(200))
+                val fixture = Fixture(propagation = Duration.ofMillis(20))
                 val startedAt = System.nanoTime()
 
                 fixture.handler.reindex()
@@ -111,7 +111,7 @@ class ReindexProductsHandlerTest :
                     fixture.productIndex.createBuildingIndex()
                     fixture.productScanner.scan(0, 2)
                 }
-                ((System.nanoTime() - startedAt) >= Duration.ofMillis(200).toNanos()) shouldBe true
+                ((System.nanoTime() - startedAt) >= Duration.ofMillis(20).toNanos()) shouldBe true
             }
 
             it("새 인덱스가 스캔한 건수보다 적으면 별칭을 바꾸지 않고 새 인덱스를 지운다") {

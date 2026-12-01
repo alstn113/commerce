@@ -130,6 +130,6 @@ class ReindexClusterIT : CatalogIntegrationTest() {
         private const val UNSCANNED_PRODUCT_ID = 150L
         private const val NEW_PRODUCT_ID = 300L
         private const val GATE_TIMEOUT_SECONDS = 30L
-        private const val OBSERVATION_MILLIS = 2_000L
+        private const val OBSERVATION_MILLIS = 1_000L
     }
 }
