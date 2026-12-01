@@ -1,7 +1,9 @@
 package com.commerce.order.config
 
 import com.commerce.order.checkout.application.CheckoutPolicy
+import com.commerce.order.common.application.MonotonicClock
 import com.commerce.order.common.application.PaymentPolicy
+import com.commerce.order.common.infra.clock.SystemMonotonicClock
 import com.commerce.order.ordering.application.OrderListPolicy
 import com.commerce.order.ordering.application.ProductSalesPolicy
 import com.commerce.order.outbox.infra.coupon.CouponClient
@@ -30,6 +32,12 @@ class OrderConfig {
     @ConditionalOnMissingBean
     fun clock(): Clock {
         return Clock.systemUTC()
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    fun monotonicClock(): MonotonicClock {
+        return SystemMonotonicClock()
     }
 
     @Bean

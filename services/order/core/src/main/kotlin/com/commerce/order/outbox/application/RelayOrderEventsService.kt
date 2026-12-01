@@ -1,5 +1,6 @@
 package com.commerce.order.outbox.application
 
+import com.commerce.order.common.application.MonotonicClock
 import com.commerce.order.outbox.application.dto.ClaimedOrderEvent
 import com.commerce.order.outbox.domain.backoffSeconds
 import org.slf4j.LoggerFactory
@@ -15,6 +16,7 @@ class RelayOrderEventsService(
     private val orderEventRepository: OrderEventRepository,
     private val eventPublisher: EventPublisher,
     private val clock: Clock,
+    private val monotonicClock: MonotonicClock,
     private val transactionTemplate: TransactionTemplate,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -34,9 +36,9 @@ class RelayOrderEventsService(
         )
         val futures = publishAll(
             claimedEvents = claimedEvents,
-            deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(PUBLISH_DEADLINE_SECONDS),
+            deadlineNanos = monotonicClock.nanoTime() + TimeUnit.SECONDS.toNanos(PUBLISH_DEADLINE_SECONDS),
         )
-        val ackDeadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(ACK_DEADLINE_SECONDS)
+        val ackDeadlineNanos = monotonicClock.nanoTime() + TimeUnit.SECONDS.toNanos(ACK_DEADLINE_SECONDS)
         claimedEvents.forEach { claimed ->
             recordPublish(
                 claimed = claimed,
@@ -57,7 +59,7 @@ class RelayOrderEventsService(
     ): Map<Long, CompletableFuture<*>> {
         val futures = mutableMapOf<Long, CompletableFuture<*>>()
         for (claimed in claimedEvents) {
-            if (deadlineNanos - System.nanoTime() <= 0L) {
+            if (deadlineNanos - monotonicClock.nanoTime() <= 0L) {
                 log.warn(
                     "publish deadline passed after {} of {} events, rest of batch skipped",
                     futures.size,
@@ -83,7 +85,7 @@ class RelayOrderEventsService(
             return false
         }
         try {
-            future.get(maxOf(deadlineNanos - System.nanoTime(), 0L), TimeUnit.NANOSECONDS)
+            future.get(maxOf(deadlineNanos - monotonicClock.nanoTime(), 0L), TimeUnit.NANOSECONDS)
             return true
         } catch (exception: InterruptedException) {
             Thread.currentThread().interrupt()

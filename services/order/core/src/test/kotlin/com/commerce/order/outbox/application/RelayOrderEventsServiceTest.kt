@@ -1,0 +1,115 @@
+package com.commerce.order.outbox.application
+
+import com.commerce.order.common.application.FakeMonotonicClock
+import com.commerce.order.common.application.UnacknowledgedFuture
+import com.commerce.order.outbox.application.dto.ClaimedOrderEvent
+import io.kotest.core.spec.style.DescribeSpec
+import io.kotest.matchers.comparables.shouldBeLessThan
+import io.kotest.matchers.shouldBe
+import io.mockk.clearAllMocks
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.slot
+import io.mockk.verify
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.TransactionTemplate
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneOffset
+import java.util.concurrent.CompletableFuture
+
+class RelayOrderEventsServiceTest :
+    DescribeSpec({
+        val now = Instant.parse("2026-11-26T03:00:00Z")
+        val orderEventRepository = mockk<OrderEventRepository>(relaxed = true)
+        val eventPublisher = mockk<EventPublisher>()
+        val monotonicClock = FakeMonotonicClock()
+        val relayOrderEventsService = RelayOrderEventsService(
+            orderEventRepository = orderEventRepository,
+            eventPublisher = eventPublisher,
+            clock = Clock.fixed(now, ZoneOffset.UTC),
+            monotonicClock = monotonicClock,
+            transactionTemplate = TransactionTemplate(mockk<PlatformTransactionManager>(relaxed = true)),
+        )
+        val token = slot<String>()
+
+        fun claim(count: Int) {
+            every {
+                orderEventRepository.claim(
+                    limit = RelayOrderEventsService.BATCH_SIZE,
+                    now = now,
+                    leaseUntil = now.plus(LEASE),
+                    token = capture(token),
+                )
+            } returns (1..count).map { id ->
+                ClaimedOrderEvent(
+                    id = id.toLong(),
+                    orderId = id * 10L,
+                    payload = "{}",
+                    attempts = 0,
+                )
+            }
+        }
+
+        beforeTest {
+            clearAllMocks()
+            monotonicClock.reset()
+        }
+
+        describe("발행 기한") {
+            it("publish 호출이 늦어 기한이 지나면 남은 사건은 보내지 않고 이미 보낸 사건만 완료로 기록한다") {
+                claim(7)
+                var publishCalls = 0
+                every { eventPublisher.publish(any(), any()) } answers {
+                    publishCalls += 1
+                    if (publishCalls in 2..3) {
+                        monotonicClock.advance(Duration.ofSeconds(3))
+                    }
+                    CompletableFuture.completedFuture(Unit)
+                }
+
+                relayOrderEventsService() shouldBe 7
+
+                publishCalls shouldBe 3
+                (1L..3L).forEach { id -> verify { orderEventRepository.markPublished(id, token.captured) } }
+                (4L..7L).forEach { id ->
+                    verify { orderEventRepository.retry(id, token.captured, now.plusSeconds(1)) }
+                }
+                monotonicClock.elapsed() shouldBeLessThan LEASE
+            }
+
+            it("브로커가 죽어 publish가 예외를 던지면 남은 사건은 보내지 않고 이미 보낸 사건만 완료로 기록한다") {
+                claim(3)
+                var publishCalls = 0
+                every { eventPublisher.publish(any(), any()) } answers {
+                    publishCalls += 1
+                    check(publishCalls == 1) { "broker down" }
+                    CompletableFuture.completedFuture(Unit)
+                }
+
+                relayOrderEventsService() shouldBe 3
+
+                publishCalls shouldBe 2
+                verify(exactly = 1) { orderEventRepository.markPublished(any(), any()) }
+                verify { orderEventRepository.markPublished(1, token.captured) }
+                verify { orderEventRepository.retry(2, token.captured, now.plusSeconds(1)) }
+                verify { orderEventRepository.retry(3, token.captured, now.plusSeconds(1)) }
+            }
+        }
+
+        describe("ACK 기한") {
+            it("ACK가 오지 않는 사건이 여럿이어도 배치 전체의 대기는 임대보다 짧게 끝나고 모두 재시도로 돌아간다") {
+                claim(7)
+                every { eventPublisher.publish(any(), any()) } answers { UnacknowledgedFuture(monotonicClock) }
+
+                relayOrderEventsService() shouldBe 7
+
+                verify(exactly = 0) { orderEventRepository.markPublished(any(), any()) }
+                (1L..7L).forEach { id ->
+                    verify { orderEventRepository.retry(id, token.captured, now.plusSeconds(1)) }
+                }
+                monotonicClock.elapsed() shouldBeLessThan LEASE
+            }
+        }
+    })

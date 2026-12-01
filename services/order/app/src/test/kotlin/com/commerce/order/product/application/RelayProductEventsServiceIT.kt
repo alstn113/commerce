@@ -1,22 +1,18 @@
 package com.commerce.order.product.application
 
 import com.commerce.order.OrderIntegrationTest
-import com.commerce.order.outbox.application.LEASE
 import com.commerce.order.product.infra.kafka.PRODUCT_EVENTS_TOPIC
 import com.commerce.order.toTimestamp
 import com.commerce.support.Containers
 import com.commerce.support.TestClock
 import com.commerce.support.TopicReader
 import io.kotest.matchers.collections.shouldContainExactly
-import io.kotest.matchers.comparables.shouldBeLessThan
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.time.Duration
 import java.time.Instant
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 
 class RelayProductEventsServiceIT : OrderIntegrationTest() {
     @Autowired lateinit var productEventRepository: ProductEventRepository
@@ -116,45 +112,6 @@ class RelayProductEventsServiceIT : OrderIntegrationTest() {
         statuses(productId) shouldBe listOf("PUBLISHED")
     }
 
-    @Test
-    fun `ACK가 오지 않는 사건이 여럿이어도 배치 전체의 대기는 임대보다 짧게 끝나고 모두 재시도로 돌아간다`() {
-        val productIds = (1..SLOW_ACK_EVENTS).map { product(10_000) }
-        faultyProductEventPublisher.neverAcknowledgeNext.set(SLOW_ACK_EVENTS)
-
-        val startedAt = System.nanoTime()
-        relayProductEventsService() shouldBe SLOW_ACK_EVENTS
-        val waited = Duration.ofNanos(System.nanoTime() - startedAt)
-
-        waited shouldBeLessThan LEASE
-        productIds.forEach { productId ->
-            statuses(productId) shouldBe listOf("PENDING")
-            eventAttempts(productId) shouldBe listOf(1)
-        }
-    }
-
-    @Test
-    fun `publish 호출이 늦어 기한이 지나면 남은 사건은 보내지 않고 이미 보낸 사건만 완료로 기록한다`() {
-        val productIds = (1..SLOW_PUBLISH_EVENTS).map { product(10_000) }
-        faultyProductEventPublisher.beforePublish = { callNumber ->
-            if (callNumber in SLOW_PUBLISH_CALLS) {
-                CountDownLatch(1).await(SLOW_PUBLISH_SECONDS, TimeUnit.SECONDS)
-            }
-        }
-
-        val startedAt = System.nanoTime()
-        relayProductEventsService() shouldBe SLOW_PUBLISH_EVENTS
-        val waited = Duration.ofNanos(System.nanoTime() - startedAt)
-
-        waited shouldBeLessThan LEASE
-        faultyProductEventPublisher.publishCalls.get() shouldBe SLOW_PUBLISH_CALLS.last
-        val (sent, skipped) = productIds.withIndex().partition { (index, _) -> index < SLOW_PUBLISH_CALLS.last }
-        sent.forEach { (_, productId) -> statuses(productId) shouldBe listOf("PUBLISHED") }
-        skipped.forEach { (_, productId) ->
-            statuses(productId) shouldBe listOf("PENDING")
-            eventAttempts(productId) shouldBe listOf(1)
-        }
-    }
-
     private fun lease(eventId: Long, until: Instant) {
         orderDatabase
             .sql("UPDATE product_events SET status = 'SENDING', lease_token = ?, lease_until = ? WHERE id = ?")
@@ -188,9 +145,5 @@ class RelayProductEventsServiceIT : OrderIntegrationTest() {
 
     companion object {
         private const val LEASE_TOKEN = "dead-worker-token"
-        private const val SLOW_ACK_EVENTS = 7
-        private const val SLOW_PUBLISH_EVENTS = 7
-        private const val SLOW_PUBLISH_SECONDS = 3L
-        private val SLOW_PUBLISH_CALLS = 2..3
     }
 }

@@ -1,5 +1,6 @@
 package com.commerce.order.product.application
 
+import com.commerce.order.common.application.MonotonicClock
 import com.commerce.order.outbox.application.LEASE
 import com.commerce.order.outbox.domain.backoffSeconds
 import com.commerce.order.product.application.dto.ClaimedProductEvent
@@ -16,6 +17,7 @@ class RelayProductEventsService(
     private val productEventRepository: ProductEventRepository,
     private val productEventPublisher: ProductEventPublisher,
     private val clock: Clock,
+    private val monotonicClock: MonotonicClock,
     private val transactionTemplate: TransactionTemplate,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -35,9 +37,9 @@ class RelayProductEventsService(
         )
         val futures = publishAll(
             claimedEvents = claimedEvents,
-            deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(PUBLISH_DEADLINE_SECONDS),
+            deadlineNanos = monotonicClock.nanoTime() + TimeUnit.SECONDS.toNanos(PUBLISH_DEADLINE_SECONDS),
         )
-        val ackDeadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(ACK_DEADLINE_SECONDS)
+        val ackDeadlineNanos = monotonicClock.nanoTime() + TimeUnit.SECONDS.toNanos(ACK_DEADLINE_SECONDS)
         val (published, failed) = claimedEvents.partition { claimed ->
             acknowledged(
                 claimed = claimed,
@@ -64,7 +66,7 @@ class RelayProductEventsService(
     ): Map<Long, CompletableFuture<*>> {
         val futures = mutableMapOf<Long, CompletableFuture<*>>()
         for (claimed in claimedEvents) {
-            if (deadlineNanos - System.nanoTime() <= 0L) {
+            if (deadlineNanos - monotonicClock.nanoTime() <= 0L) {
                 log.warn(
                     "publish deadline passed after {} of {} events, rest of batch skipped",
                     futures.size,
@@ -94,7 +96,7 @@ class RelayProductEventsService(
             return false
         }
         try {
-            future.get(maxOf(deadlineNanos - System.nanoTime(), 0L), TimeUnit.NANOSECONDS)
+            future.get(maxOf(deadlineNanos - monotonicClock.nanoTime(), 0L), TimeUnit.NANOSECONDS)
             return true
         } catch (exception: InterruptedException) {
             Thread.currentThread().interrupt()
