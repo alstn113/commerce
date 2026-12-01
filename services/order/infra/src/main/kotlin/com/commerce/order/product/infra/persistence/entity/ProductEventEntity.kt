@@ -1,7 +1,6 @@
 package com.commerce.order.product.infra.persistence.entity
 
 import com.commerce.order.product.application.dto.ClaimedProductEvent
-import jakarta.persistence.Column
 import jakarta.persistence.Entity
 import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
@@ -17,13 +16,11 @@ class ProductEventEntity(
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     var id: Long? = null,
-    @Column(columnDefinition = "CHAR(36)")
     var eventId: String,
     var productId: Long,
     var version: Long,
     @Enumerated(EnumType.STRING)
     var type: ProductEventType,
-    @Column(columnDefinition = "TEXT")
     var payload: String,
     @Enumerated(EnumType.STRING)
     var status: ProductEventStatus,

@@ -1,6 +1,5 @@
 package com.commerce.order.outbox.infra.persistence.entity
 
-import jakarta.persistence.Column
 import jakarta.persistence.Entity
 import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
@@ -19,7 +18,6 @@ class CouponCommandEntity(
     var orderId: Long,
     var command: String,
     var usageId: String,
-    @Column(columnDefinition = "TEXT")
     var payload: String,
     @Enumerated(EnumType.STRING)
     var status: CouponCommandStatus,
