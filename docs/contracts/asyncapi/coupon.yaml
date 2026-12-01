@@ -1,0 +1,134 @@
+asyncapi: 3.1.0
+info:
+  title: coupon 서비스의 메시지 계약
+  version: 1.0.0
+  description: |
+    coupon이 Kafka로 보내고 받는 메시지입니다. 쿠폰 사용 명령(`coupon-usage-commands`)과 선착순 발급 접수(`coupon-issue-requests`)를 받고, 쿠폰 사용 결과(`coupon-usage-results`)와 발급 접수를 보내며, 처리하지 못한 명령·접수는 DLT로 보냅니다.
+
+    메시지에는 서명을 싣지 않고, 위조 방지는 브로커의 인증·인가가 맡습니다([ADR 0008](../../adr/0008-broker-auth-instead-of-message-signing.md)).
+    본문 모양은 `../schemas/<토픽>/v1/*.schema.json`이 정하고(본문의 `schemaVersion`과 폴더 `v1`이 버전, 선택 필드 추가만 호환 변경, 모르는 버전은 DLT),
+    전달 순서에 기대지 않고 받는 쪽의 멱등 처리가 정확성을 지킵니다. 규칙의 원문은 `.claude/rules/architecture-messaging.md`입니다.
+
+    채널은 보내는 서비스의 문서에 정의하고, 받는 서비스의 문서는 `$ref`로 그 채널을 가리킵니다. DLT 채널은 DLT로 보내는 서비스가 정의합니다.
+defaultContentType: application/json
+
+channels:
+  couponUsageCommandsDeadLetter:
+    address: coupon-usage-commands.DLT
+    title: coupon-usage-commands.DLT · 실패 보관
+    summary: coupon이 처리하지 못한 명령
+    description: |
+      읽을 수 없는 메시지, 알 수 없는 `type`, 필수 필드 누락을 coupon이 재시도 없이 보냅니다. 결과가 없으므로 order가 기한마다 같은 명령을 다시 발행하고 시도 10번째부터 `ALERT` 로그를 남깁니다. 재처리는 사람이 원인을 확인한 뒤 합니다.
+    messages:
+      deadLetterRecord:
+        $ref: './shared.yaml#/components/messages/DeadLetterRecord'
+
+  couponUsageResults:
+    address: coupon-usage-results
+    title: coupon-usage-results · 쿠폰 사용 결과
+    summary: coupon → order
+    description: |
+      coupon이 DB에 커밋하고 결과를 발행한 것을 확인한 뒤에만 명령을 ack합니다. 같은 명령을 다시 받으면 상태를 바꾸지 않고 저장된 결과를 다시 발행합니다. order는 `commandId`로 `coupon_commands` 행을 찾아 조건부로 닫습니다.
+    messages:
+      usageResult:
+        $ref: '#/components/messages/UsageResult'
+
+  couponIssueRequests:
+    address: coupon-issue-requests
+    title: coupon-issue-requests · 선착순 발급 접수
+    summary: coupon → coupon
+    description: |
+      HTTP 202는 DB 접수 완료입니다. 접수한 뒤 `templateId` 키로 발행하고, 발행이 실패하거나 결과가 없으면 배치가 다시 발행합니다. 발행과 소비가 모두 coupon입니다.
+    messages:
+      issueRequest:
+        $ref: '#/components/messages/IssueRequest'
+
+  couponIssueRequestsDeadLetter:
+    address: coupon-issue-requests.DLT
+    title: coupon-issue-requests.DLT · 실패 보관
+    summary: coupon이 발급하지 못한 접수 건
+    description: |
+      `templateId`·`userId`가 숫자가 아니거나 `requestedAt`을 읽을 수 없는 건을 coupon이 재시도 없이 보냅니다.
+    messages:
+      deadLetterRecord:
+        $ref: './shared.yaml#/components/messages/DeadLetterRecord'
+
+  couponUsageCommands:
+    $ref: './order.yaml#/channels/couponUsageCommands'
+
+operations:
+  receiveUsageCommands:
+    action: receive
+    channel:
+      $ref: '#/channels/couponUsageCommands'
+    title: coupon이 쿠폰 사용 명령을 처리
+    description: |
+      기존 명령 기록의 (`usageId`, 순번)과 요청 해시로 멱등 처리합니다. 같은 순번에 다른 본문이면 `IDEMPOTENCY_MISMATCH`입니다. DB 커밋 → 결과 발행 확인 → 명령 ack 순서이고, 결과 발행이 실패하면 ack하지 않고 같은 명령을 다시 받아 저장된 결과를 재생합니다.
+    bindings:
+      kafka:
+        groupId:
+          type: string
+          enum:
+            - coupon-usage
+        bindingVersion: 0.5.0
+
+  sendUsageResults:
+    action: send
+    channel:
+      $ref: '#/channels/couponUsageResults'
+    title: coupon이 쿠폰 사용 결과를 발행
+
+  sendUsageCommandsDeadLetter:
+    action: send
+    channel:
+      $ref: '#/channels/couponUsageCommandsDeadLetter'
+    title: coupon이 처리하지 못한 명령을 DLT로 보냄
+
+  sendIssueRequests:
+    action: send
+    channel:
+      $ref: '#/channels/couponIssueRequests'
+    title: coupon이 선착순 발급 접수를 발행
+
+  receiveIssueRequests:
+    action: receive
+    channel:
+      $ref: '#/channels/couponIssueRequests'
+    title: coupon이 선착순 쿠폰을 발급
+    description: |
+      템플릿·사용자 조합으로 중복 발급을 막고 커밋 뒤 ack합니다. Redis 당첨 뒤 DB 기록에 실패하면 같은 사용자의 재요청이 접수를 이어받습니다.
+    bindings:
+      kafka:
+        groupId:
+          type: string
+          enum:
+            - coupon-issuer
+        bindingVersion: 0.5.0
+
+  sendIssueRequestsDeadLetter:
+    action: send
+    channel:
+      $ref: '#/channels/couponIssueRequestsDeadLetter'
+    title: coupon이 발급하지 못한 접수 건을 DLT로 보냄
+
+components:
+  messages:
+    UsageResult:
+      name: USAGE_RESULT
+      title: 쿠폰 사용 결과
+      payload:
+        schemaFormat: 'application/schema+json;version=draft-07'
+        schema:
+          $ref: ../schemas/coupon-usage-results/v1/USAGE_RESULT.schema.json
+      traits:
+        - $ref: './shared.yaml#/components/messageTraits/KeyedByOrderId'
+
+    IssueRequest:
+      name: ISSUE_REQUEST
+      title: 선착순 쿠폰 발급 접수
+      payload:
+        schemaFormat: 'application/schema+json;version=draft-07'
+        schema:
+          $ref: ../schemas/coupon-issue-requests/v1/ISSUE_REQUEST.schema.json
+      traits:
+        - $ref: './shared.yaml#/components/messageTraits/KeyedByTemplateId'

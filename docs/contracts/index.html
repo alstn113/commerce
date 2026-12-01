@@ -37,7 +37,7 @@
   <h1>commerce API 계약</h1>
   <p class="guide">
     동기 HTTP API(OpenAPI)와 Kafka 메시지(AsyncAPI) 계약을 보는 화면입니다. 계약이 원본이고 코드가 따릅니다. 원본은 <code>docs/contracts/</code>에 손으로 쓴 파일입니다:
-    동기 API는 <code>openapi/&lt;서비스&gt;.yaml</code>, 메시지는 <code>asyncapi.yaml</code>과 <code>schemas/</code>입니다.
+    동기 API는 <code>openapi/&lt;서비스&gt;.yaml</code>, 메시지는 서비스별 <code>asyncapi/&lt;서비스&gt;.yaml</code>과 본문 스키마 <code>schemas/</code>입니다.
     바꾸는 순서는 <code>docs/contracts/README.md</code>를 보세요.
   </p>
   <nav aria-label="계약 종류">
@@ -48,10 +48,11 @@
     <strong>OpenAPI</strong>: 서비스 6개의 엔드포인트입니다. 아래 버튼으로 서비스를 바꿉니다.
     읽기 전용 화면이라 여기서 요청을 보내지는 않습니다. <code>/internal/v1/**</code>은 서비스끼리만 부르는 경로라 gateway로 열리지 않습니다.
   </p>
-  <nav id="svc" aria-label="서비스 선택" hidden></nav>
   <p class="hint" id="hint-asyncapi" hidden>
-    <strong>AsyncAPI</strong>: Kafka 토픽 5개와 DLT 6개의 메시지 키, 발행·소비 서비스(그룹)입니다.
+    <strong>AsyncAPI</strong>: Kafka를 쓰는 서비스 4개가 보내고 받는 메시지입니다. 아래 버튼으로 서비스를 바꿉니다.
+    채널은 보내는 서비스의 문서에 있고, 받는 서비스의 문서는 그 채널을 가리킵니다.
   </p>
+  <nav id="svc" aria-label="서비스 선택" hidden></nav>
 </header>
 <main>
   <section id="local-help" hidden>
@@ -65,7 +66,10 @@
 
 <script>
   (function () {
-    var SERVICES = ["order", "coupon", "notification", "user", "catalog", "display"];
+    var SERVICES = {
+      openapi: ["order", "coupon", "notification", "user", "catalog", "display"],
+      asyncapi: ["order", "coupon", "catalog", "notification"]
+    };
     var REDOC = "https://cdn.jsdelivr.net/npm/redoc@3.1.0/bundles/redoc.standalone.js";
 
     var params = new URLSearchParams(location.search);
@@ -98,24 +102,25 @@
       return load(REDOC, "module");
     }
 
-    // 서비스 버튼: 고른 서비스를 ?view=openapi&svc=<서비스>로 주소에 남긴다(페이지를 다시 연다).
-    function startOpenApi() {
+    // 서비스 버튼: 고른 서비스를 ?view=<종류>&svc=<서비스>로 주소에 남긴다(페이지를 다시 연다).
+    function startService() {
+      var services = SERVICES[view];
       var wanted = params.get("svc");
-      var primary = SERVICES.indexOf(wanted) >= 0 ? wanted : SERVICES[0];
+      var primary = services.indexOf(wanted) >= 0 ? wanted : services[0];
       var nav = document.getElementById("svc");
-      SERVICES.forEach(function (name) {
+      services.forEach(function (name) {
         var link = document.createElement("a");
-        link.href = "?view=openapi&svc=" + name;
+        link.href = "?view=" + view + "&svc=" + name;
         link.textContent = name;
         if (name === primary) { link.setAttribute("aria-current", "page"); }
         nav.appendChild(link);
       });
       nav.hidden = false;
-      return showRedoc("openapi/" + primary + ".yaml");
+      return showRedoc(view + "/" + primary + ".yaml");
     }
 
     document.getElementById("redoc").hidden = false;
-    (view === "asyncapi" ? showRedoc("asyncapi.yaml") : startOpenApi()).catch(function (error) {
+    startService().catch(function (error) {
       var box = document.getElementById("error");
       box.textContent = error.message;
       box.hidden = false;

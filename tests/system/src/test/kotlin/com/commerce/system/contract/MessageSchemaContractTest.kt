@@ -125,9 +125,16 @@ class MessageSchemaContractTest {
 
     @Test
     fun `AsyncAPI 채널 주소는 코드의 상수와 같다`() {
-        val asyncApi = asyncApi()
-        val channels = asyncApi["channels"]
-        val addresses = channels.propertyNames().map { name -> channels[name]["address"].asString() }
+        val addresses = asyncApiFiles().flatMap { file ->
+            val channels = YAMLMapper().readTree(file)["channels"]
+            channels
+                .propertyNames()
+                .filter { name ->
+                    channels[name].has(
+                        "address",
+                    )
+                }.map { name -> channels[name]["address"].asString() }
+        }
 
         addresses.sorted() shouldBe listOf(
             ORDER_EVENTS_TOPIC,
@@ -146,19 +153,16 @@ class MessageSchemaContractTest {
 
     @Test
     fun `AsyncAPI가 가리키는 스키마 파일은 모두 있고 스키마 파일은 모두 AsyncAPI가 가리킨다`() {
-        val references = asyncApi()
-            .findValues("\$ref")
-            .map { reference -> reference.asString() }
-            .filter { reference -> reference.startsWith("./schemas/") }
-            .toSortedSet()
-
-        references.forEach { reference ->
-            File(
-                contractsDirectory(),
-                reference.removePrefix("./"),
-            ).isFile shouldBe true
-        }
-        val expected = schemaFiles().map { file -> "./schemas/${file.relativeTo(schemaDirectory()).path}" }
+        val references = asyncApiFiles()
+            .flatMap { file ->
+                YAMLMapper()
+                    .readTree(file)
+                    .findValues("\$ref")
+                    .map { reference -> reference.asString() }
+                    .filter { reference -> reference.startsWith("../schemas/") }
+                    .onEach { reference -> File(file.parentFile, reference).isFile shouldBe true }
+            }.toSortedSet()
+        val expected = schemaFiles().map { file -> "../schemas/${file.relativeTo(schemaDirectory()).path}" }
         references.toList() shouldBe expected.sorted()
     }
 
@@ -225,8 +229,12 @@ class MessageSchemaContractTest {
             return schemaDirectory().walkTopDown().filter { file -> file.name.endsWith(".schema.json") }.toList()
         }
 
-        private fun asyncApi(): JsonNode {
-            return YAMLMapper().readTree(File(contractsDirectory(), "asyncapi.yaml"))
+        // 왜: 서비스마다 AsyncAPI 문서가 있고 shared.yaml은 문서가 아니라 공유하는 메시지·트레이트 조각임
+        private fun asyncApiFiles(): List<File> {
+            return File(contractsDirectory(), "asyncapi")
+                .listFiles { file -> file.name.endsWith(".yaml") && file.name != "shared.yaml" }
+                .orEmpty()
+                .sortedBy { file -> file.name }
         }
     }
 }

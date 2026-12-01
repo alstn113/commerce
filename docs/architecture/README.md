@@ -21,7 +21,7 @@
 | 모든 서비스에 공통인 규칙은 | [06-crosscutting](06-crosscutting.md) | 없음 |
 | 무엇을 얼마나 지키기로 했나, 오류 예산이 줄면 무엇을 멈추나 | [07-slo](07-slo.md), 실행과 화면은 [모니터링 안내](../../infra/monitoring/README.md) | 없음 |
 | 왜 그렇게 정했나 | [ADR 목록](../adr/) | – |
-| 엔드포인트·메시지 계약은 | [API 계약](../contracts/README.md) | Redoc(OpenAPI·AsyncAPI) |
+| 엔드포인트·메시지 계약은 | [API 계약](../contracts/README.md) | Redoc(OpenAPI·서비스별 AsyncAPI) |
 
 육하원칙으로 찾을 때: 누가 = 01·02, 무엇 = 02·04, 어디 = 02(코드 위치)·05(배치), 언제 = 03, 왜 = [ADR](../adr/)·06, 어떻게 = 03·06·규칙 문서, 얼마나(운영 목표) = 07.
 

@@ -1,0 +1,49 @@
+asyncapi: 3.1.0
+info:
+  title: notification 서비스의 메시지 계약
+  version: 1.0.0
+  description: |
+    notification이 Kafka로 받는 메시지입니다. 주문 사건(`order-events`)으로 알림을 만들고, 받아들일 수 없는 사건은 DLT로 보냅니다.
+
+    메시지에는 서명을 싣지 않고, 위조 방지는 브로커의 인증·인가가 맡습니다([ADR 0008](../../adr/0008-broker-auth-instead-of-message-signing.md)).
+    본문 모양은 `../schemas/<토픽>/v1/*.schema.json`이 정하고(본문의 `schemaVersion`과 폴더 `v1`이 버전, 선택 필드 추가만 호환 변경, 모르는 버전은 DLT),
+    전달 순서에 기대지 않고 받는 쪽의 멱등 처리가 정확성을 지킵니다. 규칙의 원문은 `.claude/rules/architecture-messaging.md`입니다.
+
+    채널은 보내는 서비스의 문서에 정의하고, 받는 서비스의 문서는 `$ref`로 그 채널을 가리킵니다. DLT 채널은 DLT로 보내는 서비스가 정의합니다.
+defaultContentType: application/json
+
+channels:
+  orderEventsDeadLetter:
+    address: order-events.DLT
+    title: order-events.DLT · 실패 보관 (notification)
+    summary: notification이 처리하지 못한 주문 사건
+    description: |
+      notification이 읽을 수 없거나 받아들일 수 없는 사건(ID 36자·종류 40자 초과 포함)을 재시도 없이 보냅니다. 키와 본문은 원본 그대로이고, 원인은 Spring Kafka의 `kafka_dlt-*` 헤더에 남습니다. 재처리는 사람이 원인을 확인한 뒤 합니다.
+    messages:
+      deadLetterRecord:
+        $ref: './shared.yaml#/components/messages/DeadLetterRecord'
+
+  orderEvents:
+    $ref: './order.yaml#/channels/orderEvents'
+
+operations:
+  receiveOrderEvents:
+    action: receive
+    channel:
+      $ref: '#/channels/orderEvents'
+    title: notification이 주문 사건으로 알림을 만듦
+    description: |
+      `eventId`로 중복을 제거하고 inbox와 알림을 함께 커밋한 뒤 ack합니다. 여섯 종류 모두 알림 문구가 있습니다.
+    bindings:
+      kafka:
+        groupId:
+          type: string
+          enum:
+            - notification
+        bindingVersion: 0.5.0
+
+  sendOrderEventsDeadLetter:
+    action: send
+    channel:
+      $ref: '#/channels/orderEventsDeadLetter'
+    title: notification이 받아들일 수 없는 주문 사건을 DLT로 보냄

@@ -1,0 +1,111 @@
+asyncapi: 3.1.0
+info:
+  title: catalog 서비스의 메시지 계약
+  version: 1.0.0
+  description: |
+    catalog가 Kafka로 받는 메시지입니다. 상품 사건(`product-events`)을 색인하고 주문 사건(`order-events`)으로 인기 순위를 갱신하며, 처리하지 못한 사건은 각각의 DLT로 보냅니다.
+
+    메시지에는 서명을 싣지 않고, 위조 방지는 브로커의 인증·인가가 맡습니다([ADR 0008](../../adr/0008-broker-auth-instead-of-message-signing.md)).
+    본문 모양은 `../schemas/<토픽>/v1/*.schema.json`이 정하고(본문의 `schemaVersion`과 폴더 `v1`이 버전, 선택 필드 추가만 호환 변경, 모르는 버전은 DLT),
+    전달 순서에 기대지 않고 받는 쪽의 멱등 처리가 정확성을 지킵니다. 규칙의 원문은 `.claude/rules/architecture-messaging.md`입니다.
+
+    채널은 보내는 서비스의 문서에 정의하고, 받는 서비스의 문서는 `$ref`로 그 채널을 가리킵니다. DLT 채널은 DLT로 보내는 서비스가 정의합니다.
+defaultContentType: application/json
+
+channels:
+  orderEventsRankingDeadLetter:
+    address: order-events.catalog-ranking.DLT
+    title: order-events.catalog-ranking.DLT · 실패 보관 (랭킹)
+    summary: catalog 랭킹이 처리하지 못한 주문 사건
+    description: |
+      catalog 랭킹 소비자가 읽을 수 없거나 범위를 벗어난 사건(품목 500개 초과, 수량 범위 밖, 5분 넘게 미래인 `paidAt`)을 재시도 없이 보냅니다. 키와 본문은 원본 그대로이고, 원인은 `kafka_dlt-*` 헤더에 남습니다.
+    messages:
+      deadLetterRecord:
+        $ref: './shared.yaml#/components/messages/DeadLetterRecord'
+
+  productEventsDeadLetter:
+    address: product-events.DLT
+    title: product-events.DLT · 실패 보관
+    summary: catalog가 색인하지 못한 상품 사건
+    description: |
+      키나 본문이 없거나 범위를 벗어난 사건을 catalog가 보냅니다. 같은 배치의 나머지는 색인합니다. 키·본문은 그대로이고 원인은 헤더에 남습니다. 원인을 해소한 뒤 원 토픽·키·본문 그대로 다시 넣고, 상품 내용 정정은 order에서 더 큰 `version`으로 발행합니다.
+    messages:
+      deadLetterProductEvent:
+        $ref: '#/components/messages/DeadLetterProductEvent'
+
+  orderEvents:
+    $ref: './order.yaml#/channels/orderEvents'
+
+  productEvents:
+    $ref: './order.yaml#/channels/productEvents'
+
+operations:
+  receiveOrderEvents:
+    action: receive
+    channel:
+      $ref: '#/channels/orderEvents'
+    title: catalog가 주문 사건으로 인기 순위를 갱신
+    description: |
+      `ORDER_PAID`는 더하고 `ORDER_PARTIALLY_CANCELED`·`ORDER_CANCELED`는 뺍니다. 나머지 종류는 건너뛰고 ack합니다. 1시간 버킷 24개에 `eventId`를 중복 제거 키로 반영하고, `paidAt`이나 `items`가 없으면 집계하지 않습니다.
+    messages:
+      - $ref: './order.yaml#/channels/orderEvents/messages/orderPaid'
+      - $ref: './order.yaml#/channels/orderEvents/messages/orderPartiallyCanceled'
+      - $ref: './order.yaml#/channels/orderEvents/messages/orderCanceled'
+    bindings:
+      kafka:
+        groupId:
+          type: string
+          enum:
+            - catalog-ranking
+        bindingVersion: 0.5.0
+
+  sendOrderEventsDeadLetter:
+    action: send
+    channel:
+      $ref: '#/channels/orderEventsRankingDeadLetter'
+    title: catalog 랭킹이 받아들일 수 없는 주문 사건을 DLT로 보냄
+
+  receiveProductEvents:
+    action: receive
+    channel:
+      $ref: '#/channels/productEvents'
+    title: catalog가 상품 사건을 색인
+    description: |
+      상품별 최신 `version`을 `external` 버전으로 색인합니다. 삭제·판매중지는 문서를 남기는 상태 사건이고 별칭 `products-visible`만 `ON_SALE`을 보입니다. 키·본문이 없거나 범위가 틀린 사건은 DLT로 보내고 같은 배치의 나머지는 색인한 뒤 ack합니다. `optionNames`·`skus`는 색인하지 않고 읽지도 않습니다.
+    bindings:
+      kafka:
+        groupId:
+          type: string
+          enum:
+            - catalog-indexer
+        bindingVersion: 0.5.0
+
+  sendProductEventsDeadLetter:
+    action: send
+    channel:
+      $ref: '#/channels/productEventsDeadLetter'
+    title: catalog가 색인하지 못한 상품 사건을 DLT로 보냄
+
+components:
+  messages:
+    DeadLetterProductEvent:
+      name: DEAD_LETTER_PRODUCT_EVENT
+      title: 상품 사건 DLT 레코드
+      summary: 원본 키·본문과 거절 원인 헤더
+      description: |
+        catalog가 거절한 사건을 키·본문 그대로 보냅니다. 원인은 `x-original-partition`·`x-original-offset`·`x-dead-letter-reason` 헤더에 남습니다.
+      contentType: application/octet-stream
+      payload:
+        description: product-events 메시지의 본문 그대로입니다. 읽을 수 있었다면 PRODUCT_EVENT 스키마와 같습니다.
+      headers:
+        type: object
+        properties:
+          x-original-partition:
+            type: string
+            description: 원 토픽의 파티션 번호입니다(10진 문자열).
+          x-original-offset:
+            type: string
+            description: 원 토픽의 오프셋입니다(10진 문자열).
+          x-dead-letter-reason:
+            type: string
+            description: 거절 이유입니다(UTF-8).
