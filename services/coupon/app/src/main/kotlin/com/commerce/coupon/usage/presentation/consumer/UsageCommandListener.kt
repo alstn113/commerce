@@ -1,6 +1,6 @@
 package com.commerce.coupon.usage.presentation.consumer
 
-import com.commerce.coupon.config.UsageKafkaConfig
+import com.commerce.coupon.config.UsageKafkaNames
 import com.commerce.coupon.config.WorkerOnly
 import com.commerce.coupon.usage.application.ConfirmUsageService
 import com.commerce.coupon.usage.application.ReleaseUsageService
@@ -24,8 +24,8 @@ class UsageCommandListener(
     private val objectMapper: ObjectMapper,
 ) {
     @KafkaListener(
-        topics = [UsageKafkaConfig.USAGE_COMMANDS_TOPIC],
-        groupId = "coupon-usage",
+        topics = [UsageKafkaNames.USAGE_COMMANDS_TOPIC],
+        groupId = UsageKafkaNames.USAGE_COMMANDS_GROUP,
         concurrency = "3",
     )
     fun on(record: ConsumerRecord<String, String>, acknowledgment: Acknowledgment) {

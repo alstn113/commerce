@@ -14,7 +14,7 @@ class KafkaTopicConfig {
     @Bean
     fun usageCommandsTopic(): NewTopic {
         return TopicBuilder
-            .name(UsageKafkaConfig.USAGE_COMMANDS_TOPIC)
+            .name(UsageKafkaNames.USAGE_COMMANDS_TOPIC)
             .partitions(PARTITIONS)
             .replicas(1)
             .build()
@@ -23,7 +23,7 @@ class KafkaTopicConfig {
     @Bean
     fun usageCommandsDeadLetterTopic(): NewTopic {
         return TopicBuilder
-            .name("${UsageKafkaConfig.USAGE_COMMANDS_TOPIC}${IssueRequestKafkaConfig.DEAD_LETTER_SUFFIX}")
+            .name("${UsageKafkaNames.USAGE_COMMANDS_TOPIC}${IssueRequestKafkaConfig.DEAD_LETTER_SUFFIX}")
             .partitions(PARTITIONS)
             .replicas(1)
             .build()
