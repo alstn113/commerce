@@ -13,7 +13,7 @@
 | notification | 주문 사건 수신, 알림 발송·재시도 | MySQL `notification_db`(JPA + Querydsl) |
 | user | 가입·로그인, 액세스 토큰(JWT) 발급, 공개 키(JWKS) 제공 | MySQL `user_db`(JPA). 비밀번호는 BCrypt 해시만 저장 |
 | catalog | 상품 검색·인기 순위(읽기 전용). order 데이터는 Kafka와 내부 API로만 받고, 결과는 후보·파생 데이터라 가격·재고·결제는 order(DB)가 판정합니다 | DB 없음. 색인은 OpenSearch(별칭 `products`·`products-visible`), 점수·스냅샷은 랭킹 전용 Redis(`noeviction`) |
-| display | 전시 지면(기획전)·구좌·편성의 편집(ADMIN)과 고객 조회. 상품 이름·가격·판매 상태는 order의 내부 읽기 API로 조립해 캐시하고, 노출 판정은 쓰기 DB의 지면 머리가 합니다 | MySQL `display_db`(JPA + Querydsl), 전시 전용 Redis(`allkeys-lru`, 카드 캐시) |
+| display | 전시 지면(기획전)·구좌·편성의 편집(ADMIN)과 고객 조회. 상품 이름·가격·판매 상태는 order의 내부 읽기 API로 조립해 캐시하고, 노출 판정은 쓰기 DB의 지면 머리가 합니다 | MySQL `display_db`(JPA, 조회는 `JdbcClient`), 전시 전용 Redis(`allkeys-lru`, 카드 캐시) |
 | gateway | 바깥 API 라우팅, 가입·로그인·선착순 입장·주문 쓰기의 요청 제한 | DB 없음. 제한 카운터만 Redis |
 
 | 규칙 | 검사 방법 |

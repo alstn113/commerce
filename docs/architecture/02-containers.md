@@ -101,7 +101,7 @@ flowchart LR
 
 | 저장소 | 쓰는 것 | 버전의 정본 |
 |---|---|---|
-| MySQL | JPA + Querydsl, Flyway(서비스마다 `V1__init.sql`) | `tests/images.properties`의 `mysql:8.4.13.1`(Aurora MySQL 8.4가 있음) |
+| MySQL | JPA(order·coupon·notification은 Querydsl 추가), Flyway(서비스마다 `V1__init.sql`) | `tests/images.properties`의 `mysql:8.4.13.1`(Aurora MySQL 8.4가 있음) |
 | Kafka | 발행 `acks=all`·[멱등](README.md#2-용어--이-문서들에-자주-나오는-말) 프로듀서, 수동 ack 소비 | `tests/images.properties`의 `apache/kafka:4.1.1`(MSK가 4.1.x 지원) |
 | Redis 호환(Valkey) | 쿠폰·요청 제한(6379), 랭킹(6380, `noeviction`), 전시(6381, `allkeys-lru`) | `tests/images.properties`의 `valkey/valkey:9.0.8-alpine3.24`(ElastiCache Valkey 9.0, 해시 필드 만료는 9.0부터) |
 | OpenSearch | nori 분석기, 별칭 `products`·`products-visible` | `tests/images.properties`의 3.9.0(OpenSearch Service 지원 최신), 클라이언트 `opensearch-java` 3.10.0은 유지 |
