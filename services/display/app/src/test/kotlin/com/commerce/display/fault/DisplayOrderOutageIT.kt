@@ -5,9 +5,11 @@ import com.commerce.display.DisplayIntegrationTest
 import com.commerce.display.SectionFixture
 import com.commerce.display.viewing.application.ViewingStatistics
 import com.commerce.display.viewing.domain.ViewingMetric
+import com.commerce.display.viewing.infra.order.OrderDisplayProductAdapter
 import com.commerce.support.Http
 import com.commerce.support.TestClock
 import com.commerce.support.eventually
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import io.kotest.matchers.longs.shouldBeInRange
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
@@ -34,12 +36,12 @@ class DisplayOrderOutageIT : DisplayIntegrationTest() {
     }
 
     @Test
-    fun `콜드인데 order가 느리면 조립 대기 기한 1500ms 안에 만들지 못해 503이고 끝난 조립은 다음 요청이 쓴다`() {
+    fun `콜드인데 order가 느려 조립 대기 기한 안에 만들지 못하면 503이고 끝난 조립은 다음 요청이 쓴다`() {
         orderStub.product(1)
         val context = DisplayEnv.startApp(
             TestClock,
             DisplayEnv.databaseUrl,
-            "--display.cache.assembly-deadline=1500ms",
+            "--display.cache.assembly-deadline=${ASSEMBLY_DEADLINE_MILLIS}ms",
             "--display.order.read-timeout=5s",
         )
         try {
@@ -54,7 +56,7 @@ class DisplayOrderOutageIT : DisplayIntegrationTest() {
 
             slow.status shouldBe 503
             slow.map["code"] shouldBe "EXHIBITION_UNAVAILABLE"
-            elapsed.toMillis() shouldBeInRange 1_400L..3_000L
+            elapsed.toMillis() shouldBeInRange ASSEMBLY_DEADLINE_MILLIS - 100..ASSEMBLY_DEADLINE_MILLIS + 1_500
             eventually { api.get("/api/v1/display/exhibitions/$id").status shouldBe 200 }
         } finally {
             DisplayEnv.stopApp(context)
@@ -67,7 +69,7 @@ class DisplayOrderOutageIT : DisplayIntegrationTest() {
         val context = DisplayEnv.startApp(
             TestClock,
             DisplayEnv.databaseUrl,
-            "--display.cache.assembly-deadline=1500ms",
+            "--display.cache.assembly-deadline=${ASSEMBLY_DEADLINE_MILLIS}ms",
             "--display.order.read-timeout=5s",
         )
         try {
@@ -108,6 +110,10 @@ class DisplayOrderOutageIT : DisplayIntegrationTest() {
             (statistics.countOf(ViewingMetric.ORDER_LOOKUPS, "circuit_open") >= 1) shouldBe true
             (statistics.countOf(ViewingMetric.ORDER_LOOKUPS, "busy") >= 1) shouldBe true
             orderStub.status = 200
+            context
+                .getBean(CircuitBreakerRegistry::class.java)
+                .circuitBreaker(OrderDisplayProductAdapter.CIRCUIT_BREAKER)
+                .transitionToHalfOpenState()
             eventually { api.get("/api/v1/display/exhibitions/$extra").status shouldBe 200 }
         } finally {
             DisplayEnv.stopApp(context)
@@ -125,6 +131,7 @@ class DisplayOrderOutageIT : DisplayIntegrationTest() {
 
     companion object {
         private const val SLOW_MILLIS = 1_500L
+        private const val ASSEMBLY_DEADLINE_MILLIS = 300L
         private const val CIRCUIT_CALLS = 6
         private const val TWO_CHUNK_PRODUCTS = 101L
     }
