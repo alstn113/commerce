@@ -38,7 +38,7 @@ Docker가 켜져 있어야 합니다(Testcontainers MySQL 8.4, Kafka 4.1, Valkey
 
 ## 데모 화면
 
-gateway가 `local` 프로필일 때만 `/demo/`에서 빠른 시험 화면(구매하기 → 주문서 → 결제하기, 선착순 쿠폰, 전시·검색, 알림)을 내줍니다. 화면은 gateway HTTP만 부르고 요청마다 메서드·경로·상태 코드·본문 원문을 아래 로그 칸에 쌓습니다. `local`이 아니면 `/demo/`는 404이고, 가짜 PG 승인 키 발급(`POST /dev/toss/authenticate`) 한 경로만 `local`에서 gateway가 order로 보냅니다.
+gateway가 `local` 프로필일 때만 `/demo/`에서 쇼핑몰 모양의 데모 화면(홈의 기획전·인기·전체 상품, 검색, 상품 상세, 장바구니, 구매하기 → 주문서 → 가짜 PG 결제창 → 결과, 주문 내역·부분 취소, 선착순 쿠폰 이벤트, 알림)을 내줍니다. 화면은 gateway HTTP만 부르고, 요청마다 메서드·경로·상태 코드·본문 원문은 오른쪽 아래 「개발 도구」 서랍의 요청 로그에 쌓입니다. 서랍에는 가짜 PG 다음 결과(성공·카드 거절·결과 불명), 서비스 상태, admin 도구(템플릿·전시·검색용 상품), 여러 명 동시 응모, 「다른 사람들 활동」 스위치(켜면 브라우저 안의 봇 고객이 실제 API로 구매하고 admin 봇이 전시를 바꿔, 홈의 랭킹·전시·품절 표시가 저절로 바뀝니다. 기본은 꺼짐)가 있습니다. `local`이 아니면 `/demo/`는 404이고, 가짜 PG 승인 키 발급(`POST /dev/toss/authenticate`) 한 경로만 `local`에서 gateway가 order로 보냅니다.
 
 ```bash
 # 1. 인프라(저장소 루트에서). OpenSearch는 nori 플러그인을 넣은 이미지를 한 번 빌드합니다(인터넷 필요)
@@ -61,10 +61,11 @@ for service in user order coupon notification catalog display gateway; do
 done
 
 # 3. 시험 데이터(gateway가 뜬 뒤. 여러 번 돌려도 같은 결과)
-scripts/demo-seed.sh        # 끝에 찍힌 주소를 엽니다. 예: http://localhost:8000/demo/?first=1&normal=2
+scripts/demo-seed.sh        # 끝에 찍힌 주소를 엽니다. 예: http://localhost:8000/demo/?first=1&normal=2&exhibition=1
 ```
 
 - `scripts/demo-seed.sh`는 사용자 A·B·C(`demo-a/b/c@commerce.local`)를 가입시키고 admin으로 상품 3개(일반·재고 1개·품절), 쿠폰 템플릿 2개(선착순 수량 3·일반), 전시 2개(공개·초안)를 만듭니다. admin 계정 `admin@commerce.local`은 user 서비스의 `local` 프로필이 만들며 비밀번호는 user의 `application-local.yml`의 `USER_LOCAL_ADMIN_PASSWORD`(기본값 `local-admin-1234`)입니다. 기본값과 다르면 `DEMO_ADMIN_PASSWORD`와 `demo.js`의 `ACCOUNTS.admin`을 맞춥니다.
+- 「다른 사람들 활동」을 켜면 봇 고객 D·E·F가 구매하고 admin 봇이 전시를 바꾸는 요청이 모두 gateway를 지나므로 요청 로그에 「봇」 표시로 남고 로그 필터로 숨길 수 있습니다. 봇은 order 쓰기 제한(주소당 초당 5) 안에서 0.25초 간격 이상으로만 보내고 429가 나면 쉽니다. 팔리는 상품이 5개 미만이면 admin 봇이 예시 상품 6개를 만들고, 재고·전시 상태를 실제로 바꿉니다(깨끗한 상태가 필요하면 DB 컨테이너를 새로 띄웁니다).
 - 지우기는 `docker rm -f demo-mysql demo-kafka demo-redis demo-redis-ranking demo-redis-display demo-opensearch`와 서비스 프로세스 종료입니다. 화면은 `services/gateway/app/src/main/resources/demo/`(HTML·CSS·JS 한 벌, 빌드 없음)에 있습니다.
 
 ## 서비스·포트·토픽

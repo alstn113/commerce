@@ -3,154 +3,173 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>commerce 빠른 시험 화면</title>
+<title>commerce 데모 쇼핑몰</title>
+<link rel="icon" href="data:,">
 <link rel="stylesheet" href="demo.css">
 </head>
 <body>
-<header>
-  <h1>commerce 빠른 시험 화면</h1>
-  <p id="who">로그인하지 않았습니다</p>
-  <nav id="tabs">
-    <button data-tab="start" class="on">0 시작</button>
-    <button data-tab="order">1 주문·결제</button>
-    <button data-tab="coupon">2 선착순 쿠폰</button>
-    <button data-tab="display">3 전시·검색</button>
-    <button data-tab="notification">4 알림</button>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-cart" viewBox="0 0 24 24"><path d="M3 4h2l2.4 11.2a1 1 0 0 0 1 .8h8.8a1 1 0 0 0 1-.8L20 8H6"/><circle cx="9.5" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 17v-6a6 6 0 1 1 12 0v6l1.5 2h-15z"/><path d="M10 21h4"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+  <symbol id="i-tool" viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5 5L3 18l3 3 6.7-6.7a4 4 0 0 0 5-5l-2.4 2.4-2.6-.7-.7-2.6z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.5"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-ticket" viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 0 0 4v4h18v-4a2 2 0 0 1 0-4V4H3z" transform="translate(0 2)"/><path d="M14 6v12" stroke-dasharray="2 2"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V6M6 11.5 12 5.5l6 6"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v13M6 12.5l6 6 6-6"/></symbol>
+  <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12h4l2.5-6 4 12 2.5-6H21"/></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24"><path d="m3 7.5 9-4.5 9 4.5v9L12 21l-9-4.5z"/><path d="m3 7.5 9 4.5 9-4.5M12 12v9"/></symbol>
+</svg>
+
+<header class="top">
+  <div class="wrap top-row">
+    <a class="brand" href="#/" aria-label="commerce 홈">commerce<span>.</span></a>
+    <form id="search-form" class="search" role="search">
+      <input id="search-q" type="search" placeholder="찾으시는 상품을 검색해 보세요" aria-label="상품 검색" autocomplete="off">
+      <button type="submit" aria-label="검색"><svg class="i"><use href="#i-search"/></svg></button>
+    </form>
+    <div class="actions">
+      <div class="menu">
+        <button id="user-btn" class="act" type="button" data-do="toggleMenu" aria-haspopup="true" aria-expanded="false">
+          <svg class="i"><use href="#i-user"/></svg><span id="who-label">로그인</span>
+        </button>
+        <div id="user-menu" class="pop" hidden>
+          <p class="pop-title" id="who-detail">사용자를 골라 로그인합니다</p>
+          <button type="button" data-do="login" data-account="A"><b>A</b><small>demo-a@commerce.local</small></button>
+          <button type="button" data-do="login" data-account="B"><b>B</b><small>demo-b@commerce.local</small></button>
+          <button type="button" data-do="login" data-account="C"><b>C</b><small>demo-c@commerce.local</small></button>
+          <button type="button" data-do="login" data-account="admin"><b>admin</b><small>관리자</small></button>
+          <hr>
+          <button type="button" data-do="me" data-needs-login>내 정보 보기</button>
+          <button type="button" data-do="logout" data-needs-login>로그아웃</button>
+        </div>
+      </div>
+      <a class="act" href="#/notifications" aria-label="알림"><svg class="i"><use href="#i-bell"/></svg><b id="notif-count" class="count" hidden>0</b></a>
+      <a class="act" href="#/cart" aria-label="장바구니"><svg class="i"><use href="#i-cart"/></svg><b id="cart-count" class="count" hidden>0</b></a>
+    </div>
+  </div>
+  <nav class="cats" aria-label="주요 메뉴">
+    <div class="wrap">
+      <a href="#/" data-route="home">홈</a>
+      <a href="#/search/" data-route="search">전체 상품</a>
+      <a href="#/event" data-route="event">선착순 쿠폰</a>
+      <a href="#/orders" data-route="orders">주문 내역</a>
+    </div>
   </nav>
 </header>
 
-<main>
-  <section data-panel="start">
-    <h2>사용자 전환</h2>
-    <p>토큰은 이 페이지 메모리에만 있어서 새로고침하면 다시 눌러야 합니다(15분 뒤에도 만료).</p>
-    <p>
-      <button data-do="login" data-account="A">A</button>
-      <button data-do="login" data-account="B">B</button>
-      <button data-do="login" data-account="C">C</button>
-      <button data-do="login" data-account="admin">admin</button>
-      <button data-do="me">내 정보</button>
-    </p>
-    <p id="me-out" class="out"></p>
-    <h2>서비스 상태</h2>
-    <p>토큰 없이 서비스마다 가벼운 요청 하나를 보내서, 500 미만이면 살아 있다고 봅니다.</p>
-    <p><button data-do="health">확인</button> <span id="health-out"></span></p>
-    <p class="hint">데이터가 비어 있으면 <code>scripts/demo-seed.sh</code>를 먼저 돌립니다. 쿠폰 템플릿 id는 시드가 찍어 주는 주소(<code>?first=1&amp;normal=2</code>)로 열면 채워집니다.</p>
-  </section>
+<main id="view" class="wrap" aria-live="polite"></main>
 
-  <section data-panel="order" hidden>
-    <h2>상품 고르기 → 장바구니</h2>
-    <p>
-      <button data-do="products">상품 목록</button>
-      <select id="product-select"></select>
-      <select id="sku-select"></select>
-      수량 <input id="cart-quantity" type="number" value="1" min="1">
-      <button data-do="cartAdd">담기</button>
-      <button data-do="cartRemove">빼기</button>
-      <button data-do="cartShow">장바구니 보기</button>
-    </p>
-    <h2>구매하기 → 주문서 → 결제하기</h2>
-    <p>
-      <button data-do="checkoutCreate">구매하기(체크한 줄)</button>
-      주문서 id <input id="checkout-id" type="number">
-      <button data-do="checkoutShow">주문서 조회</button>
-    </p>
-    <div id="checkout-table"></div>
-    <p>
-      일반 쿠폰 템플릿 id <input id="normal-id" type="number">
-      <button data-do="couponIssue">쿠폰 받기</button>
-      쓸 쿠폰 <select id="coupon-select"><option value="">쿠폰 안 씀</option></select>
-      결제 금액 <strong id="pay-amount">-</strong>
-      <button data-do="checkoutPay">결제하기</button>
-    </p>
-    <p>
-      주문 id <input id="order-id" type="number">
-      <button data-do="orderShow">주문 조회</button>
-      시도 id <input id="attempt-id" size="38" readonly>
-      금액 <input id="amount" type="number" readonly>
-      <button data-do="prepare">결제 다시 준비(고른 쿠폰)</button>
-    </p>
-    <p id="pg-outcome">
-      가짜 PG 결과(다음 승인 한 번에만 적용)
-      <label><input type="radio" name="pg-outcome" value="" checked> 성공</label>
-      <label><input type="radio" name="pg-outcome" value="DECLINE"> 카드 거절(402)</label>
-      <label><input type="radio" name="pg-outcome" value="TIMEOUT_AFTER_APPROVE"> 결과 불명(202)</label>
-    </p>
-    <p>
-      <button data-do="confirm">승인 키 받기 + 결제 확인</button>
-      <span class="hint">202면 결과 불명이라 「주문 조회」로 확정을 기다립니다.</span>
-    </p>
-    <p id="order-out" class="out"></p>
-    <div id="cart-table"></div>
-  </section>
+<footer class="foot">
+  <div class="wrap">commerce · 학습용 데모 쇼핑몰입니다. 결제는 가짜 PG로만 진행되고 실제 금액은 움직이지 않습니다.</div>
+</footer>
 
-  <section data-panel="coupon" hidden>
-    <h2>선착순 쿠폰</h2>
-    <p>
-      선착순 템플릿 id <input id="first-id" type="number">
-      수량 <input id="first-quantity" type="number" value="3" min="1">
-      <button data-do="firstCreate">admin: 새 템플릿 만들기</button>
-    </p>
-    <p>
-      <button data-do="queueJoin">① 대기열 참가</button>
-      <button data-do="queuePosition">② 순번 조회</button>
-      <label><input id="first-auto" type="checkbox" checked> 입장될 때까지 반복</label>
-      <button data-do="firstEnter">③ 응모(202)</button>
-      <button data-do="firstResult">④ 결과 조회</button>
-      <button data-do="myCoupons">⑤ 내 쿠폰</button>
-    </p>
-    <p id="first-out" class="out"></p>
-    <h2>여러 명이 동시에</h2>
-    <p>
-      새 사용자 <input id="crowd-count" type="number" value="5" min="1" max="20">명을 가입·로그인시키고 같은 템플릿에 한꺼번에 응모합니다.
-      <button data-do="crowd">동시에 응모</button>
-    </p>
-    <p id="crowd-out" class="out"></p>
-    <div id="coupon-table"></div>
-  </section>
+<button id="dev-toggle" class="dev-tab" type="button" data-do="devToggle" aria-expanded="false">
+  <svg class="i"><use href="#i-tool"/></svg>개발 도구 <b id="log-count">0</b>
+</button>
 
-  <section data-panel="display" hidden>
-    <h2>전시(admin이 바꾸고 손님이 반복해서 봅니다)</h2>
-    <p>
-      <button data-do="exList">admin: 목록</button>
-      <select id="ex-select"></select>
-      <button data-do="exEdit">admin: 제목 수정</button>
-      <button data-do="exPublish">admin: 공개</button>
-      <button data-do="exWithdraw">admin: 내리기</button>
-    </p>
-    <p>
-      <button data-do="exView">손님: 보기</button>
-      <button data-do="exLoop" data-label="손님: 1초마다 반복">손님: 1초마다 반복</button>
-      <span id="exhibition-watch"></span>
-    </p>
-    <p id="view-out" class="out"></p>
-    <h2>검색</h2>
-    <p>
-      <input id="keyword" placeholder="검색어">
-      <button data-do="search">검색</button>
-      <button data-do="searchLoop" data-label="1초마다 반복">1초마다 반복</button>
-      <button data-do="popular">인기</button>
-      <button data-do="searchProduct">admin: 검색용 상품 만들기</button>
-      <span id="search-watch"></span>
-    </p>
-    <p id="search-out" class="out"></p>
-  </section>
+<aside id="dev" class="dev" aria-label="개발 도구" hidden>
+  <div class="dev-head"><strong>개발 도구</strong><button type="button" data-do="devToggle" aria-label="닫기"><svg class="i"><use href="#i-x"/></svg></button></div>
+  <div class="dev-tools">
+    <details open>
+      <summary>가짜 PG 다음 결과</summary>
+      <p id="pg-outcome">
+        <label><input type="radio" name="pg-outcome" value="" checked> 성공</label>
+        <label><input type="radio" name="pg-outcome" value="DECLINE"> 카드 거절(402)</label>
+        <label><input type="radio" name="pg-outcome" value="TIMEOUT_AFTER_APPROVE"> 결과 불명(202)</label>
+      </p>
+      <p class="hint">다음 승인 한 번에만 적용됩니다. 202면 결제 결과 화면이 주문을 다시 조회하며 확정을 기다립니다.</p>
+    </details>
+    <details open>
+      <summary>시드 연동</summary>
+      <p class="hint">시드가 찍어 주는 주소(<code>?first=1&amp;normal=2&amp;exhibition=1</code>)로 열면 채워집니다. 기획전 id가 비어 있으면 홈이 1~6번을 차례로 찾습니다.</p>
+      <p>
+        선착순 쿠폰 템플릿 id <input id="first-id" type="number" min="1">
+        일반 쿠폰 템플릿 id <input id="normal-id" type="number" min="1">
+        기획전 id <input id="exhibition-id" type="number" min="1">
+      </p>
+      <p><label><input id="first-auto" type="checkbox" checked> 쿠폰 대기열·응모 결과를 자동으로 반복 확인</label></p>
+    </details>
+    <details>
+      <summary>서비스 상태</summary>
+      <p class="hint">토큰 없이 서비스마다 가벼운 요청 하나를 보내서, 500 미만이면 살아 있다고 봅니다.</p>
+      <p><button type="button" data-do="health">확인</button> <span id="health-out"></span></p>
+    </details>
+    <details>
+      <summary>admin 도구(먼저 admin으로 로그인)</summary>
+      <p>
+        선착순 수량 <input id="first-quantity" type="number" value="3" min="1">
+        <button type="button" data-do="firstCreate">새 선착순 템플릿 만들기</button>
+      </p>
+      <p id="first-out" class="out"></p>
+      <p>
+        <button type="button" data-do="exList">전시 목록</button>
+        <select id="ex-select" aria-label="전시 고르기"></select>
+        <button type="button" data-do="exEdit">제목 수정</button>
+        <button type="button" data-do="exPublish">공개</button>
+        <button type="button" data-do="exWithdraw">내리기</button>
+      </p>
+      <p>
+        <button type="button" data-do="exView">손님: 보기</button>
+        <button type="button" data-do="exLoop" data-label="손님: 1초마다 반복">손님: 1초마다 반복</button>
+        <span id="exhibition-watch"></span>
+      </p>
+      <p id="view-out" class="out"></p>
+      <p>
+        <input id="keyword" placeholder="검색어" aria-label="검색어">
+        <button type="button" data-do="searchDev">검색</button>
+        <button type="button" data-do="searchLoop" data-label="1초마다 반복">1초마다 반복</button>
+        <button type="button" data-do="popular">인기</button>
+        <button type="button" data-do="searchProduct">검색용 상품 만들기</button>
+        <span id="search-watch"></span>
+      </p>
+      <p id="search-out" class="out"></p>
+    </details>
+    <details>
+      <summary>여러 명이 동시에 응모</summary>
+      <p>
+        새 사용자 <input id="crowd-count" type="number" value="5" min="1" max="20">명을 가입·로그인시키고 같은 템플릿에 한꺼번에 응모합니다.
+        <button type="button" data-do="crowd">동시에 응모</button>
+      </p>
+      <p id="crowd-out" class="out"></p>
+    </details>
+    <details open>
+      <summary>다른 사람들 활동</summary>
+      <p>
+        <label class="switch"><input id="bot-on" type="checkbox" role="switch" data-do="botToggle"><span class="knob" aria-hidden="true"></span>다른 사람들 활동 켜기</label>
+        <span id="bot-out" class="hint">꺼짐</span>
+      </p>
+      <p class="hint">켜면 이 브라우저가 고객 D·E·F(봇 가명)와 admin으로 실제 gateway API를 부릅니다. 구매는 한 건씩 3~5초 간격, 전시 변경은 30~45초마다이고, 요청은 최소 0.25초 간격으로 보내며 429가 나면 쉽니다. 품절 상품은 고르지 않고, 팔리는 상품이 5개 미만이면 admin 봇이 예시 상품을 만듭니다.</p>
+      <p><label><input id="auto-refresh" type="checkbox" data-do="refreshToggle"> 홈 화면 4초마다 자동으로 다시 그리기(켜면 같이 켜집니다)</label></p>
+      <p><label><input id="bot-event" type="checkbox"> 선착순 이벤트에도 응모(템플릿 수량을 소진할 수 있음)</label></p>
+    </details>
+    <details>
+      <summary>알림 반복 보기</summary>
+      <p>
+        <button type="button" data-do="notificationLoop" data-label="2초마다 반복">2초마다 반복</button>
+        <span id="notification-watch"></span>
+      </p>
+    </details>
+  </div>
+  <div class="dev-logbar">
+    <strong>요청 로그</strong>
+    <label><input id="log-hide-bot" type="checkbox" data-do="logFilter"> 봇 숨기기</label>
+    <label><input id="log-hide-auto" type="checkbox" data-do="logFilter"> 자동 새로고침 숨기기</label>
+    <button type="button" data-do="logClear">지우기</button>
+  </div>
+  <div id="log" class="dev-log"></div>
+</aside>
 
-  <section data-panel="notification" hidden>
-    <h2>내 알림</h2>
-    <p>
-      <button data-do="notifications">새로고침</button>
-      <button data-do="notificationLoop" data-label="2초마다 반복">2초마다 반복</button>
-      <span id="notification-watch"></span>
-    </p>
-    <p id="notification-out" class="out"></p>
-    <div id="notification-table"></div>
-  </section>
-</main>
+<aside id="feed" class="feed" aria-label="실시간 활동" hidden>
+  <p class="feed-title"><svg class="i"><use href="#i-pulse"/></svg>실시간 활동</p>
+  <ul id="feed-list"></ul>
+</aside>
 
-<section id="log-panel">
-  <h2>요청 로그 <button data-do="logClear">지우기</button></h2>
-  <div id="log"></div>
-</section>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="demo.js"></script>
 </body>
