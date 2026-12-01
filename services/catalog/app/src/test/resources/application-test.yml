@@ -11,9 +11,9 @@ catalog:
     bulk-retry-max-backoff: 50ms
   indexing:
     scan-page-size: 100
-    reindex-target-cache-ttl: 100ms
+    reindex-target-cache-ttl: 20ms
 resilience4j:
   circuitbreaker:
     instances:
       opensearch-search:
-        wait-duration-in-open-state: 1s
+        wait-duration-in-open-state: 200ms
