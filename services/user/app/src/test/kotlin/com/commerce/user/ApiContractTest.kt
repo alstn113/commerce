@@ -32,6 +32,16 @@ class ApiContractTest {
     }
 
     @Test
+    fun `계약에 없는 응답 Content-Type은 실패한다`() {
+        val plainText = ApiContract.Call(
+            request = ApiContract.CallRequest("POST", "/api/v1/users", emptyMap(), VALID_REQUEST),
+            response = ApiContract.CallResponse(201, "text/plain", """{"userId":1}"""),
+        )
+
+        shouldThrow<AssertionError> { contract.verify(plainText) }
+    }
+
+    @Test
     fun `계약에 없는 오류 코드는 실패한다`() {
         shouldThrow<AssertionError> { contract.verify(register(status = 409, body = """{"code":"SOMETHING_ELSE"}""")) }
     }
