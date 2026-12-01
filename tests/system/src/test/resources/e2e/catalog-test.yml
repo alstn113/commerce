@@ -11,8 +11,15 @@ catalog:
     bulk-retry-max-backoff: 50ms
   indexing:
     scan-page-size: 100
+  ranking:
+    snapshot-interval: 500ms
+    snapshot-lock-min: 300ms
+    popular:
+      local-ttl: 100ms
 resilience4j:
   circuitbreaker:
     instances:
       opensearch-search:
+        wait-duration-in-open-state: 1s
+      order-ranking:
         wait-duration-in-open-state: 1s
