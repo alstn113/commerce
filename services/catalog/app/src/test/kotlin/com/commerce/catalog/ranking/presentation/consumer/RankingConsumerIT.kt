@@ -8,6 +8,7 @@ import com.commerce.catalog.config.RankingKafkaConfig
 import com.commerce.support.Contracts
 import com.commerce.support.KafkaSupport
 import com.commerce.support.TestClock
+import com.commerce.support.eventually
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldMatch
@@ -144,7 +145,7 @@ class RankingConsumerIT : CatalogIntegrationTest() {
             containers.forEach { container -> container.start() }
         }
 
-        eventually { scores().minus(SENTINEL_PRODUCT) shouldBe mapOf(101L to 6L, 205L to 3L) }
+        eventually(timeoutMillis = 30_000) { scores().minus(SENTINEL_PRODUCT) shouldBe mapOf(101L to 6L, 205L to 3L) }
     }
 
     private fun send(

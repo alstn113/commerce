@@ -46,13 +46,11 @@ import org.springframework.test.context.ContextConfiguration
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import org.testcontainers.containers.GenericContainer
-import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
-import com.commerce.support.eventually as pollUntil
 
 @SpringBootTest(
     classes = [CatalogApplication::class],
@@ -229,10 +227,6 @@ abstract class CatalogIntegrationTest {
         return results
     }
 
-    fun eventually(timeout: Duration = Duration.ofSeconds(EVENTUAL_TIMEOUT_SECONDS), block: () -> Unit) {
-        pollUntil(timeoutMillis = timeout.toMillis(), pollIntervalMillis = POLL_INTERVAL_MILLIS, block = block)
-    }
-
     companion object {
         val INDEXING_GROUP = "catalog-indexer-it-${UUID.randomUUID()}"
         val RANKING_GROUP = "catalog-ranking-it-${UUID.randomUUID()}"
@@ -241,8 +235,6 @@ abstract class CatalogIntegrationTest {
         private const val ASSIGNED_PARTITIONS = PRODUCT_EVENT_PARTITIONS + ORDER_EVENT_PARTITIONS
         private const val RANKING_REDIS_MAX_MEMORY = "256mb"
         private const val CONCURRENT_TIMEOUT_SECONDS = 60L
-        private const val EVENTUAL_TIMEOUT_SECONDS = 30L
-        private const val POLL_INTERVAL_MILLIS = 50L
 
         val orderStub = OrderStub()
 

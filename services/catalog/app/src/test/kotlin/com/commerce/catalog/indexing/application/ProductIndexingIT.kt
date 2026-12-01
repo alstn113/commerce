@@ -6,6 +6,7 @@ import com.commerce.catalog.indexing.domain.ProductEventTopics
 import com.commerce.support.Containers
 import com.commerce.support.Contracts
 import com.commerce.support.KafkaSupport
+import com.commerce.support.eventually
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.longs.shouldBeGreaterThan
@@ -15,7 +16,6 @@ import org.junit.jupiter.api.Test
 import org.opensearch.client.json.JsonData
 import org.opensearch.client.opensearch._types.OpenSearchException
 import org.opensearch.client.opensearch._types.VersionType
-import java.time.Duration
 
 class ProductIndexingIT : CatalogIntegrationTest() {
     @Test
@@ -185,7 +185,7 @@ class ProductIndexingIT : CatalogIntegrationTest() {
             containers.forEach { container -> container.start() }
         }
 
-        eventually {
+        eventually(timeoutMillis = 30_000) {
             refreshProducts()
             idsIn("products") shouldBe listOf("41", "42")
         }
@@ -207,7 +207,7 @@ class ProductIndexingIT : CatalogIntegrationTest() {
             openSearch.dockerClient.unpauseContainerCmd(openSearch.containerId).exec()
         }
 
-        eventually(timeout = Duration.ofSeconds(90)) {
+        eventually(timeoutMillis = 90_000) {
             refreshProducts()
             versionOrNull(52) shouldBe 2
         }

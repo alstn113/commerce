@@ -6,6 +6,7 @@ import com.commerce.catalog.ProductEvents
 import com.commerce.catalog.common.application.exception.ProductSourceUnavailableException
 import com.commerce.catalog.indexing.application.exception.ReindexAlreadyRunningException
 import com.commerce.catalog.indexing.application.exception.ReindexFailedException
+import com.commerce.support.eventually
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly

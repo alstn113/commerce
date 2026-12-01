@@ -5,6 +5,7 @@ import com.commerce.catalog.CatalogIntegrationTest
 import com.commerce.catalog.ranking.infra.redis.RankingKeys
 import com.commerce.support.Containers
 import com.commerce.support.consistently
+import com.commerce.support.eventually
 import com.commerce.support.valkeyCli
 import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.longs.shouldBeGreaterThan

@@ -7,6 +7,7 @@ import com.commerce.catalog.ProductEvents
 import com.commerce.support.Containers
 import com.commerce.support.InternalService
 import com.commerce.support.consistently
+import com.commerce.support.eventually
 import com.commerce.support.valkeyCli
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe

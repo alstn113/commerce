@@ -6,13 +6,13 @@ import com.commerce.catalog.ProductEvents
 import com.commerce.catalog.common.presentation.api.exception.GlobalExceptionHandler
 import com.commerce.support.Containers
 import com.commerce.support.LogCapture
+import com.commerce.support.eventually
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import org.junit.jupiter.api.Test
-import java.time.Duration
 import java.util.Base64
 
 class SearchApiIT : CatalogIntegrationTest() {
@@ -179,7 +179,7 @@ class SearchApiIT : CatalogIntegrationTest() {
             openSearch.dockerClient.unpauseContainerCmd(openSearch.containerId).exec()
         }
 
-        eventually(timeout = Duration.ofSeconds(60)) {
+        eventually(timeoutMillis = 60_000) {
             val recovered = search("q=삼성전자&size=2")
             recovered["source"] shouldBe "SEARCH"
             recovered["degraded"] shouldBe false

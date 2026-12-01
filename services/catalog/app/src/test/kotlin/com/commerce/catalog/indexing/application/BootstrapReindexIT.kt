@@ -4,6 +4,7 @@ import com.commerce.catalog.CatalogIntegrationTest
 import com.commerce.catalog.OrderStub.StubProduct
 import com.commerce.catalog.ProductEvents
 import com.commerce.catalog.indexing.application.exception.IndexUnavailableException
+import com.commerce.support.eventually
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.nulls.shouldBeNull
