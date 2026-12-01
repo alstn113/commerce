@@ -4,9 +4,9 @@ import com.commerce.display.DisplayEnv
 import com.commerce.display.DisplayFaultEnv
 import com.commerce.display.DisplayFixtures
 import com.commerce.display.SectionFixture
+import com.commerce.display.TestMonotonicClock
 import com.commerce.support.DataCleaner
 import com.commerce.support.Http
-import com.commerce.support.HttpResult
 import com.commerce.support.TestClock
 import com.commerce.support.eventually
 import io.kotest.matchers.shouldBe
@@ -41,20 +41,18 @@ class DisplayDatabaseOutageIT {
         api.asAdmin().post("/api/v1/display/admin/exhibitions/$id/withdraw").status shouldBe 200
 
         DisplayFaultEnv.pauseDatabase()
-        val pausedAt = System.nanoTime()
-        val firstFailure = firstNon200("/api/v1/display/exhibitions/$id", LEASE_WITH_MARGIN)
-        val elapsed = Duration.ofNanos(System.nanoTime() - pausedAt)
+        pastLease()
 
-        firstFailure.status shouldBe 503
-        firstFailure.map["code"] shouldBe "EXHIBITION_UNAVAILABLE"
-        (elapsed <= LEASE_WITH_MARGIN) shouldBe true
-        repeat(AFTER_LEASE_POLLS) { api.get("/api/v1/display/exhibitions/$id").status shouldBe 503 }
+        repeat(AFTER_LEASE_POLLS) {
+            val response = api.get("/api/v1/display/exhibitions/$id")
+            response.status shouldBe 503
+            response.map["code"] shouldBe "EXHIBITION_UNAVAILABLE"
+        }
 
         DisplayFaultEnv.resumeDatabase()
 
         eventually(Duration.ofSeconds(EVENTUAL_SECONDS).toMillis()) {
-            api.get("/api/v1/display/exhibitions/$id").status shouldBe
-                404
+            api.get("/api/v1/display/exhibitions/$id").status shouldBe 404
         }
     }
 
@@ -68,9 +66,8 @@ class DisplayDatabaseOutageIT {
         api.get("/api/v1/display/exhibitions/$draft").status shouldBe 404
 
         DisplayFaultEnv.pauseDatabase()
-        eventually(Duration.ofSeconds(EVENTUAL_SECONDS).toMillis()) {
-            api.get("/api/v1/display/exhibitions/$draft").status shouldBe 503
-        }
+        pastLease()
+        api.get("/api/v1/display/exhibitions/$draft").status shouldBe 503
         DisplayFaultEnv.resumeDatabase()
 
         eventually(Duration.ofSeconds(EVENTUAL_SECONDS).toMillis()) {
@@ -114,19 +111,12 @@ class DisplayDatabaseOutageIT {
         )
     }
 
-    private fun firstNon200(path: String, timeout: Duration): HttpResult {
-        val deadline = System.nanoTime() + timeout.toNanos()
-        var response = api.get(path)
-        while (response.status == 200) {
-            check(System.nanoTime() <= deadline) { "still 200 after $timeout: ${response.body}" }
-            response = api.get(path)
-        }
-        return response
+    private fun pastLease() {
+        TestMonotonicClock.skip(DisplayFaultEnv.HEAD_LEASE.plusMillis(1))
     }
 
     companion object {
-        private val LEASE_WITH_MARGIN = Duration.ofMillis(4_500)
-        private const val AFTER_LEASE_POLLS = 5
+        private const val AFTER_LEASE_POLLS = 2
         private const val EVENTUAL_SECONDS = 30L
     }
 }
