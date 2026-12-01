@@ -70,22 +70,12 @@ class ReceiveCouponReplyService(
         if (reply.result != RestoreResult.COMPENSATED.name) {
             return
         }
-        val couponId = reply.compensationCouponId
-        val expiresAt = reply.expiresAt
-        if (couponId == null || expiresAt == null) {
-            log.error(
-                "ALERT outbox {} order={} compensated without coupon id or expiry, no notification",
-                command.commandId,
-                command.orderId,
-            )
-            return
-        }
         orderEventRecorder.record(
             orderId = command.orderId,
             userId = orderRepository.findUserId(command.orderId),
             event = OrderEvent.CouponCompensated(
-                couponId = couponId,
-                expiresAt = expiresAt,
+                couponId = checkNotNull(reply.compensationCouponId),
+                expiresAt = checkNotNull(reply.expiresAt),
             ),
         )
     }
