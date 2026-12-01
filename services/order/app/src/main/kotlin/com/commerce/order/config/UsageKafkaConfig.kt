@@ -4,6 +4,7 @@ import org.apache.kafka.common.TopicPartition
 import org.slf4j.LoggerFactory
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import org.springframework.core.NestedExceptionUtils
 import org.springframework.kafka.core.KafkaTemplate
 import org.springframework.kafka.listener.DeadLetterPublishingRecoverer
 import org.springframework.kafka.listener.DefaultErrorHandler
@@ -27,12 +28,12 @@ class UsageKafkaConfig {
             { record, exception ->
                 deadLetterPublishingRecoverer.accept(record, exception)
                 deadLetterLog.error(
-                    "ALERT record moved to DLT topic={} partition={} offset={} key={}: {}",
+                    "ALERT record moved to DLT topic={} partition={} offset={} key={} cause={}",
                     record.topic(),
                     record.partition(),
                     record.offset(),
                     record.key(),
-                    exception.message,
+                    NestedExceptionUtils.getMostSpecificCause(exception).javaClass.simpleName,
                 )
             },
             backOff,

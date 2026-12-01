@@ -33,17 +33,22 @@ class TossPaymentsAdapter(
             }
             ofStatus(payment.status) ?: PaymentOutcome.UNKNOWN
         } catch (exception: TossPaymentsApiException) {
-            outcomeOfFailure(exception)
+            outcomeOfFailure(attemptId, exception)
         } catch (ignored: PgTimeoutException) {
             PaymentOutcome.UNKNOWN
         }
     }
 
-    private fun outcomeOfFailure(exception: TossPaymentsApiException): PaymentOutcome {
+    private fun outcomeOfFailure(attemptId: String, exception: TossPaymentsApiException): PaymentOutcome {
         if (exception.code in FINAL_FAILURE) {
             return PaymentOutcome.DECLINED
         }
-        log.warn("tosspayments confirm {} → treat as unknown", exception.message)
+        log.warn(
+            "tosspayments confirm attempt={} status={} code={} → treat as unknown",
+            attemptId,
+            exception.httpStatus,
+            exception.code,
+        )
         return PaymentOutcome.UNKNOWN
     }
 
