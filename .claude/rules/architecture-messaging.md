@@ -33,7 +33,7 @@ Kafka 전달 순서에 의존하지 않습니다. 수신 쪽에서 멱등 처리
 
 ### 쿠폰 명령의 Kafka 전환
 
-전송 보장은 순서가 아니라 쿠폰 쪽 멱등 처리·선행 상태 검사와 주문 쪽 조건부 종료에 둡니다. 토픽·그룹 이름은 `UsageKafkaConfig`가 정하고 `UsageTopicContractTest`가 대조합니다.
+전송 보장은 순서가 아니라 쿠폰 쪽 멱등 처리·선행 상태 검사와 주문 쪽 조건부 종료에 둡니다. 토픽·그룹 이름은 주문의 `UsageKafkaConfig`와 쿠폰의 `UsageKafkaNames`가 정하고 `UsageTopicContractTest`가 대조합니다.
 
 | 결정 | 내용 |
 |---|---|
