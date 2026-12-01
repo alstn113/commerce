@@ -11,6 +11,7 @@ import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import java.sql.Connection
 import java.sql.DriverManager
+import java.time.LocalDateTime
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 
@@ -29,6 +30,21 @@ class IssueCouponServiceIT : CouponIntegrationTest() {
             Containers.mysql.username,
             Containers.mysql.password,
         )
+    }
+
+    @Test
+    fun `발급과 만료 시각은 시험 시계의 UTC 시각 그대로 DATETIME에 저장된다`() {
+        val userCouponId = issued(template(validDays = 30), 1)
+
+        val (issuedAt, expiresAt) = couponDatabase
+            .sql("SELECT issued_at, expires_at FROM user_coupons WHERE id = ?")
+            .param(userCouponId)
+            .query { resultSet, _ ->
+                resultSet.getObject(1, LocalDateTime::class.java) to resultSet.getObject(2, LocalDateTime::class.java)
+            }.single()
+
+        issuedAt shouldBe LocalDateTime.parse("2026-11-26T03:00:00")
+        expiresAt shouldBe LocalDateTime.parse("2026-12-26T03:00:00")
     }
 
     @Test
