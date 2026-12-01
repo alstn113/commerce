@@ -27,7 +27,7 @@ data class UsageResultMessage(
                 orderId = command.orderId,
                 usageId = command.usageId,
                 type = command.type,
-                kind = UsageResultKind.of(result.outcome),
+                kind = UsageResultKind.from(result.outcome),
                 outcome = result.outcome,
                 compensationCouponId = result.compensationCouponId,
                 expiresAt = result.expiresAt?.toString(),

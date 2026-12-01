@@ -21,14 +21,14 @@ class UsageResultKindTest :
         describe("결과 kind는 HTTP 응답 상태와 같은 뜻이다") {
             UsageOutcome.entries.forEach { outcome ->
                 it("$outcome") {
-                    val kind = UsageResultKind.of(outcome)
+                    val kind = UsageResultKind.from(outcome)
                     kind shouldBe kindOfStatus.getValue(httpStatusOf(outcome))
                     (kind == UsageResultKind.DONE) shouldBe !outcome.failure
                 }
             }
 
             it("kind마다 맞는 outcome이 하나 이상 있다") {
-                UsageOutcome.entries.map { outcome -> UsageResultKind.of(outcome) }.toSet() shouldBe
+                UsageOutcome.entries.map { outcome -> UsageResultKind.from(outcome) }.toSet() shouldBe
                     UsageResultKind.entries.toSet()
             }
         }

@@ -12,7 +12,7 @@ enum class UsageResultKind {
     ;
 
     companion object {
-        fun of(outcome: UsageOutcome): UsageResultKind {
+        fun from(outcome: UsageOutcome): UsageResultKind {
             return when (outcome) {
                 UsageOutcome.RESERVED,
                 UsageOutcome.CONFIRMED,
