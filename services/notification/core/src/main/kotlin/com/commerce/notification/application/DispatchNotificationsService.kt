@@ -78,7 +78,7 @@ class DispatchNotificationsService(
         val recorded = if (failure == null) {
             notificationRepository.markSent(id = notification.id, token = token, now = clock.instant())
         } else {
-            markFailed(notification = notification, token = token, error = failure.message ?: UNKNOWN_ERROR)
+            markFailed(notification = notification, token = token, failure = failure)
         }
         if (!recorded) {
             log.warn(
@@ -97,14 +97,14 @@ class DispatchNotificationsService(
         )
     }
 
-    private fun markFailed(notification: PendingNotification, token: String, error: String): Boolean {
+    private fun markFailed(notification: PendingNotification, token: String, failure: Exception): Boolean {
         val next = retryPolicy.afterFailure(notification.attempts)
         if (next == NotificationStatus.DEAD) {
             log.error(
                 "ALERT notification {} dead after {} attempts: {}",
                 notification.id,
                 notification.attempts + 1,
-                error,
+                failure.javaClass.simpleName,
             )
         }
         return notificationRepository.markFailed(
@@ -112,7 +112,7 @@ class DispatchNotificationsService(
             token = token,
             status = next,
             nextAttemptAt = clock.instant().plus(RetryPolicy.backoff(notification.attempts)),
-            error = error.take(LAST_ERROR_MAX_LENGTH),
+            error = (failure.message ?: UNKNOWN_ERROR).take(LAST_ERROR_MAX_LENGTH),
         )
     }
 

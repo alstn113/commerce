@@ -8,6 +8,7 @@ import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.longs.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import org.apache.kafka.clients.consumer.ConsumerConfig
 import org.apache.kafka.clients.consumer.KafkaConsumer
 import org.apache.kafka.common.serialization.StringDeserializer
@@ -80,7 +81,9 @@ class OrderEventListenerIT : NotificationIntegrationTest() {
             }
             values.contains(brokenJson) shouldBe true
         }
-        output.all shouldContain "ALERT event moved to DLT"
+        val alert = output.all.lines().single { line -> "ALERT event moved to DLT" in line }
+        alert shouldContain "key=$orderId"
+        alert shouldNotContain "깨진"
     }
 
     @Test

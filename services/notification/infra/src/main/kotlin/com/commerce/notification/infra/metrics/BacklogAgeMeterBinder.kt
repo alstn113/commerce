@@ -58,7 +58,7 @@ class BacklogAgeMeterBinder(private val dataSource: DataSource, private val cloc
             val observedAt = clock.instant()
             oldestAt.set(readOldest(observedAt) ?: observedAt)
         } catch (exception: Exception) {
-            log.warn("backlog age refresh failed: pipeline={}, cause={}", PIPELINE, exception.toString())
+            log.warn("backlog age refresh failed: pipeline={}, cause={}", PIPELINE, exception.javaClass.simpleName)
         }
     }
 

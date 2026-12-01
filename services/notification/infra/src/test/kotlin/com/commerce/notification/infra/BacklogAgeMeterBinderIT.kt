@@ -99,7 +99,7 @@ class BacklogAgeMeterBinderIT {
             binder.refresh()
 
             logCapture.warnings shouldContainExactly listOf(
-                "backlog age refresh failed: pipeline=notification, cause=java.sql.SQLException: database is down",
+                "backlog age refresh failed: pipeline=notification, cause=SQLException",
             )
         }
         age() shouldBe 60.0
