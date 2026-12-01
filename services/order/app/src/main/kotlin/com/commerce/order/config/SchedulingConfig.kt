@@ -10,6 +10,7 @@ import org.springframework.context.annotation.Configuration
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.scheduling.annotation.EnableScheduling
 import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
 import javax.sql.DataSource
 
 @Configuration
@@ -24,12 +25,16 @@ class SchedulingConfig {
         val extender = Executors.newSingleThreadScheduledExecutor { runnable ->
             Thread(runnable, "shedlock-keep-alive").apply { isDaemon = true }
         }
-        val keepAlive = KeepAliveLockProvider(databaseLockProvider(dataSource), extender)
+        val keepAlive = keepAliveLockProvider(dataSource, extender)
         return object : LockProvider by keepAlive, AutoCloseable {
             override fun close() {
                 extender.shutdown()
             }
         }
+    }
+
+    fun keepAliveLockProvider(dataSource: DataSource, extender: ScheduledExecutorService): LockProvider {
+        return KeepAliveLockProvider(databaseLockProvider(dataSource), extender)
     }
 
     // 왜: 앱 서버 시계가 아니라 DB 시계로 잠금 만료를 재서 서버끼리 시계가 달라도 같은 잠금을 두 대가 못 잡게 함

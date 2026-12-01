@@ -1,9 +1,11 @@
 package com.commerce.order.config
 
 import com.commerce.order.OrderIntegrationTest
-import com.commerce.support.consistently
-import com.commerce.support.eventually
+import io.kotest.matchers.comparables.shouldBeLessThanOrEqualTo
 import io.kotest.matchers.shouldBe
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.slot
 import net.javacrumbs.shedlock.core.DefaultLockingTaskExecutor
 import net.javacrumbs.shedlock.core.LockConfiguration
 import org.junit.jupiter.api.Test
@@ -12,6 +14,8 @@ import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import javax.sql.DataSource
 
@@ -22,6 +26,14 @@ class SchedulerLockIT : OrderIntegrationTest() {
 
     private fun configOf(name: String, lockAtMostFor: Duration = Duration.ofMinutes(1)): LockConfiguration {
         return LockConfiguration(Instant.now(), name, lockAtMostFor, Duration.ZERO)
+    }
+
+    // 왜: 잠금 만료는 DB 시계로 재서 시험이 시계를 못 움직이니 만료 시각을 앞당겨 그만큼 지난 것으로 만듦
+    private fun passDatabaseTime(name: String, elapsed: Duration) {
+        orderDatabase
+            .sql("UPDATE shedlock SET lock_until = lock_until - INTERVAL ? SECOND WHERE name = ?")
+            .params(elapsed.seconds, name)
+            .update()
     }
 
     @Test
@@ -57,41 +69,38 @@ class SchedulerLockIT : OrderIntegrationTest() {
     @Test
     fun `노드가 죽어 잠금을 풀지 못해도 lockAtMostFor가 지나면 다른 노드가 잡는다`() {
         val withoutExtension = SchedulingConfig().databaseLockProvider(dataSource)
-        val dead = withoutExtension.lock(configOf("crashed", lockAtMostFor = Duration.ofSeconds(2)))
+        val dead = withoutExtension.lock(configOf("crashed", lockAtMostFor = LOCK_AT_MOST_FOR))
         dead.isPresent shouldBe true
 
         withoutExtension.lock(configOf("crashed")).isPresent shouldBe false
-        eventually {
-            withoutExtension.lock(configOf("crashed")).isPresent shouldBe true
-        }
+        passDatabaseTime("crashed", LOCK_AT_MOST_FOR)
+        withoutExtension.lock(configOf("crashed")).isPresent shouldBe true
     }
 
     @Test
     fun `lockAtMostFor보다 오래 도는 배치는 잠금이 연장돼 다른 노드가 시작하지 못하고 끝나면 풀린다`() {
-        val executor = DefaultLockingTaskExecutor(lockProvider)
-        val running = CountDownLatch(1)
-        val finish = CountDownLatch(1)
-        val longRunning = CompletableFuture.runAsync {
-            executor.executeWithLock(
-                Runnable {
-                    running.countDown()
-                    finish.await(60, TimeUnit.SECONDS)
-                },
-                configOf("long", lockAtMostFor = KEEP_ALIVE_MINIMUM),
-            )
-        }
-        running.await(10, TimeUnit.SECONDS) shouldBe true
+        val scheduledExtension = slot<Runnable>()
+        val extensionDelayMillis = slot<Long>()
+        val extender = mockk<ScheduledExecutorService>()
+        every {
+            extender.schedule(capture(scheduledExtension), capture(extensionDelayMillis), TimeUnit.MILLISECONDS)
+        } returns mockk<ScheduledFuture<*>>(relaxed = true)
+        val config = SchedulingConfig()
+        val running = config.keepAliveLockProvider(dataSource, extender).lock(configOf("long", LOCK_AT_MOST_FOR))
+        running.isPresent shouldBe true
+        extensionDelayMillis.captured shouldBeLessThanOrEqualTo LOCK_AT_MOST_FOR.dividedBy(2).toMillis()
+        val otherNode = config.databaseLockProvider(dataSource)
 
-        consistently(durationMillis = KEEP_ALIVE_MINIMUM.toMillis() + 5_000) {
-            lockProvider.lock(configOf("long", lockAtMostFor = KEEP_ALIVE_MINIMUM)).isPresent shouldBe false
-        }
-        finish.countDown()
-        longRunning.get(10, TimeUnit.SECONDS)
+        passDatabaseTime("long", LOCK_AT_MOST_FOR.minusSeconds(5))
+        scheduledExtension.captured.run()
+        passDatabaseTime("long", LOCK_AT_MOST_FOR.minusSeconds(5))
 
-        lockProvider.lock(configOf("long")).isPresent shouldBe true
+        otherNode.lock(configOf("long")).isPresent shouldBe false
+        running.get().unlock()
+        otherNode.lock(configOf("long")).isPresent shouldBe true
     }
 
     private companion object {
-        val KEEP_ALIVE_MINIMUM: Duration = Duration.ofSeconds(30)
+        val LOCK_AT_MOST_FOR: Duration = Duration.ofSeconds(30)
     }
 }
