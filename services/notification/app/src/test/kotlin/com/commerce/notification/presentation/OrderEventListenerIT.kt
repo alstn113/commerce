@@ -40,7 +40,7 @@ class OrderEventListenerIT : NotificationIntegrationTest() {
         kafkaListenerEndpointRegistry.stop()
         try {
             publish(orderId = orderId, payload = paidEvent(orderId))
-            consistently(1_000) {
+            consistently(STOPPED_WINDOW_MILLIS) {
                 inbox(orderId) shouldBe emptyList()
             }
             kafkaListenerEndpointRegistry.start()
@@ -92,7 +92,7 @@ class OrderEventListenerIT : NotificationIntegrationTest() {
         notificationDatabase.sql("RENAME TABLE inbox TO inbox_down").update()
         try {
             publish(orderId = orderId, payload = paidEvent(orderId))
-            consistently(3_000) {
+            consistently(RETRY_WINDOW_MILLIS) {
                 consumerLag() shouldBeGreaterThan 0L
             }
         } finally {
@@ -104,5 +104,10 @@ class OrderEventListenerIT : NotificationIntegrationTest() {
         eventually {
             consumerLag() shouldBe 0
         }
+    }
+
+    companion object {
+        private const val STOPPED_WINDOW_MILLIS = 300L
+        private const val RETRY_WINDOW_MILLIS = 500L
     }
 }

@@ -1,0 +1,3 @@
+notification:
+  consumer-backoff:
+    initial: 20ms

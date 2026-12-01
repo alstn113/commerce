@@ -17,12 +17,16 @@ class KafkaConsumerConfig {
     private val deadLetterLog = LoggerFactory.getLogger("com.commerce.notification.DeadLetter")
 
     @Bean
-    fun errorHandler(kafkaTemplate: KafkaTemplate<Any, Any>): DefaultErrorHandler {
+    fun errorHandler(
+        kafkaTemplate: KafkaTemplate<Any, Any>,
+        notificationProperties: NotificationProperties,
+    ): DefaultErrorHandler {
         val deadLetterPublishingRecoverer = DeadLetterPublishingRecoverer(kafkaTemplate) { record, _ ->
             TopicPartition("${record.topic()}$DEAD_LETTER_SUFFIX", ANY_PARTITION)
         }
-        val backOff = ExponentialBackOff(INITIAL_BACKOFF_MILLIS, BACKOFF_MULTIPLIER).apply {
-            maxInterval = MAX_BACKOFF_MILLIS
+        val consumerBackoff = notificationProperties.consumerBackoff
+        val backOff = ExponentialBackOff(consumerBackoff.initial.toMillis(), BACKOFF_MULTIPLIER).apply {
+            maxInterval = consumerBackoff.max.toMillis()
         }
         val errorHandler = DefaultErrorHandler(
             { record, exception ->
@@ -50,8 +54,6 @@ class KafkaConsumerConfig {
         const val ORDER_EVENTS_TOPIC = "order-events"
         const val DEAD_LETTER_SUFFIX = ".DLT"
         private const val ANY_PARTITION = -1
-        private const val INITIAL_BACKOFF_MILLIS = 500L
         private const val BACKOFF_MULTIPLIER = 2.0
-        private const val MAX_BACKOFF_MILLIS = 30_000L
     }
 }
