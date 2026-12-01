@@ -49,8 +49,8 @@ class CouponCommandDeliveryEndToEndTest {
             confirm(restored)
             confirm(confirmed)
             orderSteps.cancel(account = restored.account, orderId = restored.orderId)
+            decline(released)
             eventually(timeoutMillis = RESEND_TIMEOUT_MILLIS) {
-                orderSteps.status(released.account, released.orderId) shouldBe "EXPIRED"
                 commandAttempts(orderIds).size shouldBe COMMAND_COUNT
                 commandAttempts(orderIds).all { attempts -> attempts >= 2 } shouldBe true
             }
@@ -87,6 +87,18 @@ class CouponCommandDeliveryEndToEndTest {
                 preparation = reserved.preparation,
                 paymentKey = paymentSteps.authenticateAtCheckout(reserved.preparation),
             ).status shouldBe 200
+    }
+
+    // 왜: 만료 배치를 기다리지 않고 같은 해제 명령을 바로 쌓는다. 만료가 해제 명령을 남기는 것은 order의 ExpireUnpaidOrdersServiceIT와 CommerceEndToEndTest가 본다
+    private fun decline(reserved: Reserved) {
+        E2eEnv.fakePg.inject("DECLINE")
+        paymentSteps
+            .confirm(
+                account = reserved.account,
+                orderId = reserved.orderId,
+                preparation = reserved.preparation,
+                paymentKey = paymentSteps.authenticateAtCheckout(reserved.preparation),
+            ).status shouldBe 402
     }
 
     private fun commandAttempts(orderIds: List<Long>): List<Int> {
