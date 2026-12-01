@@ -131,16 +131,19 @@ class LocalCachedExhibitionHeadAdapter(
 
     private fun unreadable(exhibitionId: Long, cause: Exception): ExhibitionUnavailableException {
         viewingStatistics.count(ViewingMetric.CACHE_REQUESTS, LAYER_HEAD, RESULT_ERROR)
-        log.warn("fresh head read failed: exhibition={} {}", exhibitionId, cause.javaClass.simpleName)
-        return ExhibitionUnavailableException("fresh head could not be read", cause)
+        return ExhibitionUnavailableException("fresh head could not be read: exhibition=$exhibitionId", cause)
     }
 
     private fun fallback(exhibitionId: Long, previous: Entry?, cause: Exception): HeadReading {
         viewingStatistics.count(ViewingMetric.CACHE_REQUESTS, LAYER_HEAD, RESULT_ERROR)
-        log.warn("head read failed: exhibition={} {}", exhibitionId, cause.javaClass.simpleName)
         if (previous == null) {
-            throw ExhibitionUnavailableException("head could not be read", cause)
+            throw ExhibitionUnavailableException("head could not be read: exhibition=$exhibitionId", cause)
         }
+        log.warn(
+            "head read failed, keeping the previous reading: exhibition={} {}",
+            exhibitionId,
+            cause.javaClass.simpleName,
+        )
         return readingOf(previous)
     }
 
