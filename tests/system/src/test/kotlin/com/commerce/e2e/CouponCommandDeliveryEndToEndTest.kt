@@ -10,6 +10,7 @@ import com.commerce.e2e.steps.PaymentSteps
 import com.commerce.e2e.steps.Product
 import com.commerce.e2e.steps.ProductSteps
 import com.commerce.support.Http
+import com.commerce.support.eventually
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import java.sql.DriverManager
@@ -48,7 +49,7 @@ class CouponCommandDeliveryEndToEndTest {
             confirm(restored)
             confirm(confirmed)
             orderSteps.cancel(account = restored.account, orderId = restored.orderId)
-            eventually(timeoutMs = RESEND_TIMEOUT_MILLIS) {
+            eventually(timeoutMillis = RESEND_TIMEOUT_MILLIS) {
                 orderSteps.status(released.account, released.orderId) shouldBe "EXPIRED"
                 commandAttempts(orderIds).size shouldBe COMMAND_COUNT
                 commandAttempts(orderIds).all { attempts -> attempts >= 2 } shouldBe true
@@ -57,7 +58,7 @@ class CouponCommandDeliveryEndToEndTest {
             E2eEnv.coupon.start().awaitStarted()
         }
 
-        eventually(timeoutMs = RECOVERY_TIMEOUT_MILLIS) {
+        eventually(timeoutMillis = RECOVERY_TIMEOUT_MILLIS) {
             commandStatuses(orderIds) shouldBe List(COMMAND_COUNT) { "DONE" }
         }
         couponSteps.status(restored.account, restored.couponId) shouldBe "ISSUED"

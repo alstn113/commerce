@@ -1,6 +1,7 @@
 package com.commerce.e2e
 
 import com.commerce.support.Http
+import com.commerce.support.eventually
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.ints.shouldBeLessThan
@@ -40,7 +41,7 @@ class CatalogRankingEndToEndTest {
         val leaderOrder = payOrder(buyer = buyer, productId = leader, quantity = LEADER_SOLD)
         payOrder(buyer = buyer, productId = follower, quantity = FOLLOWER_SOLD)
 
-        eventually(timeoutMs = RANKING_TIMEOUT_MILLIS) { rankedAhead(first = leader, second = follower) }
+        eventually(timeoutMillis = RANKING_TIMEOUT_MILLIS) { rankedAhead(first = leader, second = follower) }
         popularItems().single { item -> productIdOf(item) == leader }.let { item ->
             item["name"] shouldBe leaderName
             item["price"] shouldBe LEADER_PRICE
@@ -49,11 +50,11 @@ class CatalogRankingEndToEndTest {
         val leaderItem = itemIdsOf(buyer, leaderOrder).single()
         cancel(buyer = buyer, orderId = leaderOrder, quantities = mapOf(leaderItem to LEADER_SOLD - LEADER_REMAINING))
 
-        eventually(timeoutMs = RANKING_TIMEOUT_MILLIS) { rankedAhead(first = follower, second = leader) }
+        eventually(timeoutMillis = RANKING_TIMEOUT_MILLIS) { rankedAhead(first = follower, second = leader) }
 
         cancel(buyer = buyer, orderId = leaderOrder, quantities = null)
 
-        eventually(timeoutMs = RANKING_TIMEOUT_MILLIS) {
+        eventually(timeoutMillis = RANKING_TIMEOUT_MILLIS) {
             popularIds() shouldNotContain leader
             popularIds() shouldContain follower
         }
@@ -89,13 +90,13 @@ class CatalogRankingEndToEndTest {
                 sold.getValue(productId)
             }.thenBy { it },
         )
-        eventually(timeoutMs = RANKING_TIMEOUT_MILLIS) {
+        eventually(timeoutMillis = RANKING_TIMEOUT_MILLIS) {
             popularIds().filter { productId -> productId in products } shouldBe expected
         }
     }
 
     private fun awaitRankingReady() {
-        eventually(timeoutMs = RANKING_TIMEOUT_MILLIS) {
+        eventually(timeoutMillis = RANKING_TIMEOUT_MILLIS) {
             rankingConsumerAssignedPartitions() shouldBe ORDER_EVENT_PARTITIONS
             gateway.get("/api/v1/catalog/popular?limit=$LIMIT").status shouldBe 200
         }

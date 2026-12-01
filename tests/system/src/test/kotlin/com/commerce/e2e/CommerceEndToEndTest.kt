@@ -2,6 +2,7 @@ package com.commerce.e2e
 
 import com.commerce.support.Http
 import com.commerce.support.HttpResult
+import com.commerce.support.eventually
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import java.sql.DriverManager
@@ -356,7 +357,7 @@ class CommerceEndToEndTest {
         environment.fakePg.pendingFaults() shouldBe 0
         couponStatus(userId = userId, userCouponId = userCouponId) shouldBe "RESERVED"
 
-        eventually {
+        eventually(timeoutMillis = SCHEDULED_BATCH_TIMEOUT_MILLIS) {
             orderView(userId = userId, orderId = orderId)["status"] shouldBe "PAID"
             couponStatus(userId = userId, userCouponId = userCouponId) shouldBe "USED"
             notifications(userId).map { notification -> notification["type"] to notification["status"] } shouldBe
@@ -376,7 +377,7 @@ class CommerceEndToEndTest {
         stock(productId) shouldBe 0
         couponStatus(userId = userId, userCouponId = userCouponId) shouldBe "RESERVED"
 
-        eventually(60_000) {
+        eventually(timeoutMillis = SCHEDULED_BATCH_TIMEOUT_MILLIS) {
             orderView(userId = userId, orderId = orderId)["status"] shouldBe "EXPIRED"
             couponStatus(userId = userId, userCouponId = userCouponId) shouldBe "ISSUED"
         }
@@ -455,6 +456,7 @@ class CommerceEndToEndTest {
 
     companion object {
         private const val PASSWORD = "password-1234"
+        private const val SCHEDULED_BATCH_TIMEOUT_MILLIS = 60_000L
 
         private val users = AtomicLong(System.currentTimeMillis() % 1_000_000 * 1_000)
     }

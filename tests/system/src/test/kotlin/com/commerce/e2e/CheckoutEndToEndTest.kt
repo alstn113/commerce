@@ -8,6 +8,7 @@ import com.commerce.e2e.steps.PaymentPreparation
 import com.commerce.e2e.steps.PaymentSteps
 import com.commerce.e2e.steps.ProductSteps
 import com.commerce.support.Http
+import com.commerce.support.eventually
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 

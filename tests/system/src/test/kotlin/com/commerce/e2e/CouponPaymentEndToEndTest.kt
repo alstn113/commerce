@@ -11,6 +11,7 @@ import com.commerce.e2e.steps.ProductSteps
 import com.commerce.support.Http
 import com.commerce.support.HttpResult
 import com.commerce.support.consistently
+import com.commerce.support.eventually
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import org.junit.jupiter.api.Test

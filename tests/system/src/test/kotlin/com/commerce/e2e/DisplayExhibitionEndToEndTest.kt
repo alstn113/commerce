@@ -1,6 +1,7 @@
 package com.commerce.e2e
 
 import com.commerce.support.Http
+import com.commerce.support.eventually
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
@@ -35,7 +36,7 @@ class DisplayExhibitionEndToEndTest {
         operator.post("/api/v1/display/admin/exhibitions/$exhibitionId/withdraw").status shouldBe 200
 
         directDisplays.forEach { display ->
-            eventually(timeoutMs = WITHDRAW_TIMEOUT_MILLIS) {
+            eventually(timeoutMillis = WITHDRAW_TIMEOUT_MILLIS) {
                 display.get("/api/v1/display/exhibitions/$exhibitionId").status shouldBe 404
             }
         }

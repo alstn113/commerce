@@ -1,6 +1,7 @@
 package com.commerce.e2e
 
 import com.commerce.support.Http
+import com.commerce.support.eventually
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import java.net.URLEncoder
@@ -21,19 +22,21 @@ class CatalogSearchEndToEndTest {
         val productId = (created.map["productId"] as Number).toLong()
         val skuId = ((created.map["skuIds"] as List<*>).single() as Number).toLong()
 
-        eventually(timeoutMs = SEARCH_TIMEOUT_MILLIS) { search(keyword) shouldBe listOf(productId) }
-        eventually(timeoutMs = SEARCH_TIMEOUT_MILLIS) { search(keyword, "minPrice=24000") shouldBe emptyList() }
+        eventually(timeoutMillis = SEARCH_TIMEOUT_MILLIS) { search(keyword) shouldBe listOf(productId) }
+        eventually(timeoutMillis = SEARCH_TIMEOUT_MILLIS) { search(keyword, "minPrice=24000") shouldBe emptyList() }
 
         operator.patch("/api/v1/products/$productId/skus/$skuId", mapOf("price" to 25_000)).status shouldBe 200
 
-        eventually(timeoutMs = SEARCH_TIMEOUT_MILLIS) { search(keyword, "minPrice=24000") shouldBe listOf(productId) }
+        eventually(
+            timeoutMillis = SEARCH_TIMEOUT_MILLIS,
+        ) { search(keyword, "minPrice=24000") shouldBe listOf(productId) }
         gateway.get("/api/v1/catalog/search?q=$keyword").map["items"].let { items ->
             ((items as List<*>).single() as Map<*, *>)["price"] shouldBe 25_000
         }
 
         operator.delete("/api/v1/products/$productId").status shouldBe 204
 
-        eventually(timeoutMs = SEARCH_TIMEOUT_MILLIS) { search(keyword) shouldBe emptyList() }
+        eventually(timeoutMillis = SEARCH_TIMEOUT_MILLIS) { search(keyword) shouldBe emptyList() }
     }
 
     @Test
@@ -55,7 +58,7 @@ class CatalogSearchEndToEndTest {
         val productId = (created.map["productId"] as Number).toLong()
         val (red, blue) = (created.map["skuIds"] as List<*>).map { skuId -> (skuId as Number).toLong() }
 
-        eventually(timeoutMs = SEARCH_TIMEOUT_MILLIS) { search(keyword) shouldBe listOf(productId) }
+        eventually(timeoutMillis = SEARCH_TIMEOUT_MILLIS) { search(keyword) shouldBe listOf(productId) }
         gateway.get("/api/v1/catalog/search?q=$keyword").map["items"].let { items ->
             ((items as List<*>).single() as Map<*, *>)["price"] shouldBe 10_000
         }
@@ -66,7 +69,7 @@ class CatalogSearchEndToEndTest {
         search(keyword) shouldBe listOf(productId)
         buy(skuId = blue)
 
-        eventually(timeoutMs = SEARCH_TIMEOUT_MILLIS) { search(keyword) shouldBe emptyList() }
+        eventually(timeoutMillis = SEARCH_TIMEOUT_MILLIS) { search(keyword) shouldBe emptyList() }
     }
 
     private fun buy(skuId: Long) {
