@@ -1,6 +1,7 @@
 package com.commerce.catalog.search.infra.metrics
 
 import com.commerce.catalog.search.application.IndexFreshnessReader
+import com.commerce.support.LogCapture
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
@@ -52,6 +53,28 @@ class IndexLagMeterBinderTest :
                 binder.refresh()
 
                 gauge.value() shouldBe 90.0
+            }
+
+            it("읽기가 실패하면 예외 메시지 없이 예외 클래스 이름만 WARN으로 남기고 나이는 계속 늘린다") {
+                var now = startedAt
+                val clock = mockk<Clock>()
+                every { clock.instant() } answers { now }
+                val indexFreshnessReader = mockk<IndexFreshnessReader>()
+                every { indexFreshnessReader.lastIndexedOccurredAt() } throws
+                    IllegalStateException("opensearch.internal:9200 answered a secret body")
+                val binder = IndexLagMeterBinder(indexFreshnessReader, clock)
+                val registry = SimpleMeterRegistry()
+                binder.bindTo(registry)
+                val gauge = registry.get("commerce.backlog.age").tag("pipeline", "index-lag").gauge()
+
+                LogCapture(IndexLagMeterBinder::class.java).use { log ->
+                    binder.refresh()
+
+                    log.warnings shouldBe
+                        listOf("backlog age refresh failed: pipeline=index-lag, cause=IllegalStateException")
+                }
+                now = startedAt.plusSeconds(30)
+                gauge.value() shouldBe 30.0
             }
 
             it("시작하면 갱신 스레드가 돌고 멈추면 끝난다") {

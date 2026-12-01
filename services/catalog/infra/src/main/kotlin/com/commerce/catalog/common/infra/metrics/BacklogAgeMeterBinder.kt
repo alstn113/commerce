@@ -61,7 +61,7 @@ abstract class BacklogAgeMeterBinder(
                 sinceAt.set(lastObservedAt)
             }
         } catch (exception: Exception) {
-            log.warn("backlog age refresh failed: pipeline={}, cause={}", pipeline, exception.toString())
+            log.warn("backlog age refresh failed: pipeline={}, cause={}", pipeline, exception.javaClass.simpleName)
         }
     }
 

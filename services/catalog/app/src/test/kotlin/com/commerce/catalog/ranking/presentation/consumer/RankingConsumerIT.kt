@@ -1,5 +1,8 @@
 package com.commerce.catalog.ranking.presentation.consumer
 
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import com.commerce.catalog.CatalogIntegrationTest
 import com.commerce.catalog.config.RankingKafkaConfig
 import com.commerce.support.Contracts
@@ -7,7 +10,9 @@ import com.commerce.support.KafkaSupport
 import com.commerce.support.TestClock
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldMatch
 import org.junit.jupiter.api.Test
+import org.slf4j.LoggerFactory
 import tools.jackson.databind.node.ObjectNode
 import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.time.Duration
@@ -104,12 +109,24 @@ class RankingConsumerIT : CatalogIntegrationTest() {
     }
 
     @Test
-    fun `읽을 수 없는 본문은 재시도 없이 DLT로 간다`() {
-        topicReader(RankingKafkaConfig.ORDER_EVENTS_DEAD_LETTER_TOPIC).use { deadLetters ->
-            sendRaw("{not-json")
-
-            deadLetters.recordsOf(ORDER_KEY, 1) shouldHaveSize 1
+    fun `읽을 수 없는 본문은 재시도 없이 DLT로 가고 ALERT 로그에는 예외 메시지 없이 예외 클래스 이름만 남는다`() {
+        val deadLetterLogger = LoggerFactory.getLogger(DEAD_LETTER_LOGGER) as Logger
+        val appender = ListAppender<ILoggingEvent>().also { listAppender ->
+            listAppender.start()
+            deadLetterLogger.addAppender(listAppender)
         }
+        try {
+            topicReader(RankingKafkaConfig.ORDER_EVENTS_DEAD_LETTER_TOPIC).use { deadLetters ->
+                sendRaw("{not-json")
+
+                deadLetters.recordsOf(ORDER_KEY, 1) shouldHaveSize 1
+            }
+            eventually { appender.list shouldHaveSize 1 }
+        } finally {
+            deadLetterLogger.detachAppender(appender)
+        }
+
+        appender.list.single().formattedMessage shouldMatch ALERT_WITHOUT_MESSAGE
     }
 
     @Test
@@ -167,5 +184,8 @@ class RankingConsumerIT : CatalogIntegrationTest() {
         private const val ORDER_KEY = "1"
         private const val PAID_FIXTURE = "order-events/v1/ORDER_PAID.json"
         private const val SENTINEL_PRODUCT = 999_999L
+        private const val DEAD_LETTER_LOGGER = "com.commerce.catalog.ranking.DeadLetter"
+        private val ALERT_WITHOUT_MESSAGE =
+            Regex("ALERT order event moved to DLT topic=order-events partition=\\d+ offset=\\d+ key=1: \\w+")
     }
 }
