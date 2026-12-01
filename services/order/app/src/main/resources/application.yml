@@ -9,8 +9,8 @@ spring:
     hibernate:
       ddl-auto: validate
     properties:
-      hibernate.type.preferred_instant_jdbc_type: TIMESTAMP
-      hibernate.type.prefer_native_enum_types: false
+      "[hibernate.type.preferred_instant_jdbc_type]": TIMESTAMP
+      "[hibernate.type.prefer_native_enum_types]": false
   application:
     name: order-service
   datasource:
@@ -20,7 +20,7 @@ spring:
       maximum-pool-size: 20 # 기본 10. 상품 읽기·판매 집계 동시 실행 상한의 합과 요청 몫을 담음(합이 풀 이상이면 productReadPolicy가 기동 실패). 배치 잠금(ShedLock)은 커넥션을 쥐지 않음
       connection-timeout: 3000 # 기본 30초. 풀이 차면 조회가 호출자(display 700ms·catalog 폴백 600ms)보다 오래 연결을 기다리며 슬롯을 쥐지 않게 3초에 끊음
       data-source-properties:
-        socketTimeout: 30000 # 기본 무한. 응답 없는 DB에 읽기가 영영 매달리지 않게 가장 긴 질의(10초)보다 넉넉한 30초에 끊음. URL을 덮어써도 남게 URL이 아닌 여기에 둠
+        "[socketTimeout]": 30000 # 기본 무한. 응답 없는 DB에 읽기가 영영 매달리지 않게 가장 긴 질의(10초)보다 넉넉한 30초에 끊음. URL을 덮어써도 남게 URL이 아닌 여기에 둠
   flyway:
     validate-migration-naming: true
   security:
@@ -40,8 +40,8 @@ spring:
     producer:
       acks: all
       properties:
-        enable.idempotence: true
-        max.block.ms: 3000   # 브로커 메타데이터를 못 얻으면 send()가 기본 60초 막힘
+        "[enable.idempotence]": true
+        "[max.block.ms]": 3000   # 브로커 메타데이터를 못 얻으면 send()가 기본 60초 막힘
     consumer:
       group-id: order-coupon-results
       auto-offset-reset: earliest

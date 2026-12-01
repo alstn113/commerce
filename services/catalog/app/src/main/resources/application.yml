@@ -12,8 +12,8 @@ spring:
     producer:
       acks: all
       properties:
-        enable.idempotence: true
-        max.block.ms: 3000
+        "[enable.idempotence]": true
+        "[max.block.ms]": 3000
     consumer:
       auto-offset-reset: earliest
       enable-auto-commit: false

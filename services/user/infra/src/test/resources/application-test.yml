@@ -4,7 +4,7 @@ spring:
     hibernate:
       ddl-auto: validate
     properties:
-      hibernate.type.preferred_instant_jdbc_type: TIMESTAMP
+      "[hibernate.type.preferred_instant_jdbc_type]": TIMESTAMP
   datasource:
     hikari:
       transaction-isolation: TRANSACTION_READ_COMMITTED

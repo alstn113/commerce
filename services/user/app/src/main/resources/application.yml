@@ -6,7 +6,7 @@ spring:
     hibernate:
       ddl-auto: validate
     properties:
-      hibernate.type.preferred_instant_jdbc_type: TIMESTAMP
+      "[hibernate.type.preferred_instant_jdbc_type]": TIMESTAMP
   application:
     name: user-service
   datasource:
