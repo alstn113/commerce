@@ -3,7 +3,6 @@ package com.commerce.notification.config
 import com.commerce.notification.domain.RetryPolicy
 import com.commerce.notification.infra.sender.FakeMessageVendorClient
 import com.commerce.notification.infra.sender.MessageVendorClient
-import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -24,7 +23,7 @@ class NotificationConfig {
     }
 
     @Bean
-    fun retryPolicy(@Value("\${notification.max-attempts}") maxAttempts: Int): RetryPolicy {
-        return RetryPolicy(maxAttempts)
+    fun retryPolicy(notificationProperties: NotificationProperties): RetryPolicy {
+        return RetryPolicy(notificationProperties.maxAttempts)
     }
 }
