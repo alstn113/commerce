@@ -12,11 +12,7 @@ import org.springframework.stereotype.Component
 
 @Component
 @WorkerOnly
-@ConditionalOnProperty(
-    name = ["commerce.jobs-enabled", "catalog.indexing.bootstrap-reindex"],
-    havingValue = "true",
-    matchIfMissing = true,
-)
+@ConditionalOnProperty("catalog.indexing.bootstrap-reindex", havingValue = "true", matchIfMissing = true)
 class BootstrapReindexScheduler(private val bootstrapReindexService: BootstrapReindexService) {
     private val log = LoggerFactory.getLogger(javaClass)
 

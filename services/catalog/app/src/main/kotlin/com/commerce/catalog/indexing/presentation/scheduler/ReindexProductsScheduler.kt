@@ -11,10 +11,7 @@ import org.springframework.stereotype.Component
 
 @Component
 @WorkerOnly
-@ConditionalOnProperty(
-    name = ["commerce.jobs-enabled", "catalog.indexing.scheduled-reindex-enabled"],
-    havingValue = "true",
-)
+@ConditionalOnProperty("catalog.indexing.scheduled-reindex-enabled", havingValue = "true")
 class ReindexProductsScheduler(private val reindexProductsService: ReindexProductsService) {
     private val log = LoggerFactory.getLogger(javaClass)
 
