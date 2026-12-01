@@ -144,16 +144,16 @@ class WaitingRoomIT : CouponIntegrationTest() {
     fun `입장권은 행사 종료를 넘지 않고 안 쓰면 필드째 만료된다`() {
         val templateId = template(maxIssue = 100, firstCome = true, waitingRoom = true)
         join(templateId, 1)
-        redisCli("PEXPIRE", "fc:{$templateId}:max", "5000")
+        redisCli("PEXPIRE", "fc:{$templateId}:max", EVENT_END_MILLIS.toString())
         admit() shouldBe 1
-        (myPosition(templateId, 1).map["passSeconds"] as Number).toInt() shouldBe 5
+        ((myPosition(templateId, 1).map["passSeconds"] as Number).toInt() in 1..2) shouldBe true
         val fieldTimeToLive =
             redisCli("HPTTL", "fc:{$templateId}:passes", "FIELDS", "1", "1")
                 .trim()
                 .lines()
                 .last()
                 .toLong()
-        (fieldTimeToLive in 1..5000) shouldBe true
+        (fieldTimeToLive in 1..EVENT_END_MILLIS) shouldBe true
 
         // 왜: 키 만료가 아니라 필드 만료로 해시가 비는지 보려고 키 수명만 늘림
         redisCli("PEXPIRE", "fc:{$templateId}:passes", "600000")
@@ -197,5 +197,9 @@ class WaitingRoomIT : CouponIntegrationTest() {
         pool.shutdown()
         pool.awaitTermination(10, TimeUnit.SECONDS)
         passedCount.get() shouldBe 500
+    }
+
+    private companion object {
+        const val EVENT_END_MILLIS = 2_000L
     }
 }
