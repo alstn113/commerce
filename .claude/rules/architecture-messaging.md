@@ -18,7 +18,7 @@ Kafka 전달 순서에 의존하지 않습니다. 수신 쪽에서 멱등 처리
 
 # 메시징과 전송 계약
 
-계약 원본은 [docs/contracts](../../docs/contracts/README.md)입니다(토픽·키는 `asyncapi.yaml`, 본문은 `schemas/`, 동기 API는 `openapi/`). 이 문서는 전달·복구 규칙을 다룹니다.
+계약 원본은 [docs/contracts](../../docs/contracts/README.md)입니다(토픽·키는 `asyncapi.yaml`, 본문은 `schemas/`, 동기 API는 `openapi/`). 규칙은 [API·메시지 계약](contracts.md)입니다. 이 문서는 전달·복구 규칙을 다룹니다.
 
 ## 현재 전송 계약
 

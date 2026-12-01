@@ -9,6 +9,7 @@ paths:
 
 | 규칙 | 검사 방법 |
 |---|---|
+| HTTP·메시지의 모양(경로·상태·본문·오류 코드·토픽)을 바꿨다면 `docs/contracts/`의 계약을 먼저 고쳤는지, 계약과 코드가 같은지 봅니다. | `RouteContractTest`·API 시험의 `ApiContract`·`AsyncApiParityTest`, 계약 자체의 옳고 그름은 리뷰 |
 | Repository 인터페이스는 한 업무 개념(애그리거트) 단위로 둡니다. 메서드가 계속 늘면 인터페이스를 나누는 것을 먼저 검토합니다. | 리뷰 |
 | 생성자·팩토리의 `init`·`require`에서 잘못된 값을 막아 객체 생성을 차단합니다. | 리뷰 |
 | 새 도메인 개념(금액·수량·식별자)은 `@JvmInline value class`를 먼저 검토합니다. | 리뷰 |

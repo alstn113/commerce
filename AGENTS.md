@@ -8,6 +8,7 @@
 
 - **기존 코드 모양을 따라 쓰지 않습니다.** 고치지 않은 위반이 남아 있을 수 있으니 규칙 문서를 기준으로 씁니다.
 - 이름은 줄이지 않고, 함수는 `{ return }` 블록 본문으로 씁니다. 주석은 `// 왜:` 한 줄 예외만 허용합니다. 파일에는 최상위 타입을 하나만 둡니다([코드 작성](.claude/rules/code-style.md)).
+- **HTTP·메시지 모양의 원본은 `docs/contracts/`의 계약입니다.** API나 메시지를 바꾸면 계약 YAML을 먼저 고치고 코드를 맞춥니다. 어긋나면 `RouteContractTest`와 API 시험이 실패합니다([API·메시지 계약](.claude/rules/contracts.md)).
 - Controller는 `Request`·`Params`를 `Command`·`Query`로 만들어 Service에 넘깁니다([DTO·폴더 배치](.claude/rules/dto.md)).
 - 나가는 쪽 인터페이스는 `application/` 바로 아래에 두고, `port` 패키지와 `XxxPort` 이름은 쓰지 않습니다. 이름은 `PaymentGateway`·`MessageSender`·`EventPublisher`처럼 역할을 말하게 짓습니다([DTO·폴더 배치](.claude/rules/dto.md)).
 - Controller 본문은 `val command`(읽기는 `val query`), `val result = xxxService(command)`, `val response = XxxResponse.from(result)` 세 단계로 나눠 쓰고 한 식으로 뭉치지 않습니다. 요청 본문은 `@RequestBody @Valid` 순서입니다([코드 작성](.claude/rules/code-style.md)). 요청 처리 메서드는 모두 `ResponseEntity<T>`를 돌려주고, `ResponseEntity`는 호출마다 줄을 나눠 `return ResponseEntity`로 씁니다.
@@ -24,6 +25,7 @@
 | [빌드 구성](.claude/rules/architecture-build.md) | 새 모듈을 만들거나 `build-logic/`·모듈 `build.gradle.kts`·의존성 버전을 바꿀 때 |
 | [인증·gateway·서버 분리](.claude/rules/architecture-edge.md) | 인증·JWT·`@CurrentUserId`·보안 설정·gateway·`/internal`·catalog 공개 경로·api/worker 역할·서비스 설정 파일을 바꿀 때 |
 | [코드 작성](.claude/rules/code-style.md) | Kotlin 코드의 본문·파일·이름·주석·줄바꿈을 다루거나 ID·상수를 만들 때 |
+| [API·메시지 계약](.claude/rules/contracts.md) | HTTP 경로·상태·본문·오류 코드나 Kafka 토픽·메시지를 바꿀 때(`docs/contracts/`가 원본) |
 | [DTO·폴더 배치](.claude/rules/dto.md) | 타입이나 패키지를 배치하거나 HTTP·메시지 계약을 바꿀 때 |
 | [예외와 오류 응답](.claude/rules/exception.md) | 입력 검증, 예외 번역, 오류 응답 또는 로그를 바꿀 때 |
 | [테스트](.claude/rules/testing.md) | 테스트·fixture를 작성하거나 시간·공유 상태를 다룰 때 |
