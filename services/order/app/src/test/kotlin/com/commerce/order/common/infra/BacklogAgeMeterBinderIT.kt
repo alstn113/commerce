@@ -113,7 +113,7 @@ class BacklogAgeMeterBinderIT : OrderIntegrationTest() {
 
             logCapture.warnings.size shouldBe BacklogPipeline.entries.size
             logCapture.warnings shouldContainAll BacklogPipeline.entries.map { pipeline ->
-                "backlog age refresh failed: pipeline=${pipeline.tag}, cause=java.sql.SQLException: database is down"
+                "backlog age refresh failed: pipeline=${pipeline.tag}, cause=SQLException"
             }
         }
         age(BacklogPipeline.COUPON_COMMAND) shouldBe 60.0
