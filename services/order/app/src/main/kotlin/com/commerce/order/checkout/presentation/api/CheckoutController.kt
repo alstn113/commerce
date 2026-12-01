@@ -47,7 +47,7 @@ class CheckoutController(
     fun selectCoupon(
         @CurrentUserId userId: Long,
         @PathVariable checkoutId: Long,
-        @RequestBody @Valid request: SelectCheckoutCouponRequest,
+        @Valid @RequestBody request: SelectCheckoutCouponRequest,
     ): ResponseEntity<CheckoutResponse> {
         val command = request.toCommand(
             userId = userId,
@@ -77,7 +77,7 @@ class CheckoutController(
     fun placeOrder(
         @CurrentUserId userId: Long,
         @PathVariable checkoutId: Long,
-        @RequestBody @Valid request: PlaceCheckoutOrderRequest,
+        @Valid @RequestBody request: PlaceCheckoutOrderRequest,
     ): ResponseEntity<PlaceCheckoutOrderResponse> {
         val command = request.toCommand(
             userId = userId,

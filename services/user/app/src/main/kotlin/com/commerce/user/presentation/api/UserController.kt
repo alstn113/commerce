@@ -20,7 +20,7 @@ class UserController(
     private val getUserService: GetUserService,
 ) {
     @PostMapping("/api/v1/users")
-    fun register(@RequestBody @Valid request: RegisterUserRequest): ResponseEntity<RegisteredUserResponse> {
+    fun register(@Valid @RequestBody request: RegisterUserRequest): ResponseEntity<RegisteredUserResponse> {
         val command = request.toCommand()
         val userId = registerUserService(command)
         val response = RegisteredUserResponse(userId)

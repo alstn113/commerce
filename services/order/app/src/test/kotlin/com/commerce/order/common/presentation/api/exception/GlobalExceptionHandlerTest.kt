@@ -63,7 +63,7 @@ class GlobalExceptionHandlerTest :
 
             @PostMapping("/probe/validate")
             @ResponseBody
-            fun validate(@RequestBody @Valid request: CreateProductRequest): Map<String, String> {
+            fun validate(@Valid @RequestBody request: CreateProductRequest): Map<String, String> {
                 return mapOf("name" to request.name)
             }
         }

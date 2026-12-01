@@ -108,11 +108,11 @@ class CodeRuleTest :
                 violations.shouldBeEmpty()
             }
 
-            it("요청 본문 검증은 RequestBody 다음에 Valid 순서로 쓴다") {
+            it("요청 본문 검증은 Valid 다음에 RequestBody 순서로 쓴다") {
                 val violations = sourceFiles
                     .filter { sourceFile -> sourceFile.path.contains("/src/main/") }
                     .flatMap { sourceFile ->
-                        findValidBeforeRequestBodyLines(sourceFile.lines)
+                        findRequestBodyBeforeValidLines(sourceFile.lines)
                             .map { lineIndex -> "${sourceFile.path}:${lineIndex + 1}" }
                     }
                 violations.shouldBeEmpty()
@@ -200,23 +200,23 @@ class CodeRuleTest :
                 findSamePackageImportLines(lines) shouldBe listOf(2)
             }
 
-            it("Valid가 RequestBody보다 앞에 온 파라미터는 같은 줄이든 줄바꿈 뒤든 위반이다") {
-                val lines = listOf(
-                    "fun a(@Valid @RequestBody request: AddRequest) {",
-                    "fun b(",
-                    "    @Valid",
-                    "    @RequestBody request: ChangeRequest,",
-                    ")",
-                )
-                findValidBeforeRequestBodyLines(lines) shouldBe listOf(0, 2)
-            }
-
-            it("RequestBody 다음에 Valid를 쓴 파라미터와 Valid만 쓴 Params는 통과시킨다") {
+            it("RequestBody가 Valid보다 앞에 온 파라미터는 같은 줄이든 줄바꿈 뒤든 위반이다") {
                 val lines = listOf(
                     "fun a(@RequestBody @Valid request: AddRequest) {",
+                    "fun b(",
+                    "    @RequestBody",
+                    "    @Valid request: ChangeRequest,",
+                    ")",
+                )
+                findRequestBodyBeforeValidLines(lines) shouldBe listOf(0, 2)
+            }
+
+            it("Valid 다음에 RequestBody를 쓴 파라미터와 Valid만 쓴 Params는 통과시킨다") {
+                val lines = listOf(
+                    "fun a(@Valid @RequestBody request: AddRequest) {",
                     "fun b(@Valid params: ListParams) {",
                 )
-                findValidBeforeRequestBodyLines(lines).shouldBeEmpty()
+                findRequestBodyBeforeValidLines(lines).shouldBeEmpty()
             }
 
             it("Service 인자로 값을 바로 만들거나 호출 결과를 바로 감싸면 위반이다") {
@@ -266,7 +266,7 @@ class CodeRuleTest :
                     "    @GetMapping(\"/api/v1/cart\")",
                     "    fun cart(@CurrentUserId userId: Long): List<CartLineResponse> {",
                     "    @PostMapping(\"/api/v1/cart/items/{skuId}\")",
-                    "    fun add(@CurrentUserId userId: Long, @RequestBody @Valid request: AddCartItemRequest) {",
+                    "    fun add(@CurrentUserId userId: Long, @Valid @RequestBody request: AddCartItemRequest) {",
                     "    @DeleteMapping(\"/api/v1/exhibitions/{exhibitionId}\")",
                     "    @ResponseStatus(HttpStatus.NO_CONTENT)",
                     "    fun delete(",
@@ -279,7 +279,7 @@ class CodeRuleTest :
             it("ResponseEntity를 돌려주는 요청 처리 메서드와 매핑 없는 보조 함수는 통과시킨다") {
                 val lines = listOf(
                     "    @PostMapping(\"/api/v1/users\")",
-                    "    fun register(@RequestBody @Valid request: Request): ResponseEntity<RegisteredUserResponse> {",
+                    "    fun register(@Valid @RequestBody request: Request): ResponseEntity<RegisteredUserResponse> {",
                     "    @DeleteMapping(\"/api/v1/products/{productId}\")",
                     "    @ApiResponse(responseCode = \"204\", description = \"No Content\")",
                     "    fun delete(",
@@ -534,7 +534,7 @@ private fun hasExpressionBody(codeLines: List<String>, startLineIndex: Int): Boo
     return false
 }
 
-private val VALID_BEFORE_REQUEST_BODY_PATTERN = Regex("""@Valid\s+@RequestBody""")
+private val REQUEST_BODY_BEFORE_VALID_PATTERN = Regex("""@RequestBody\s+@Valid""")
 
 private val SERVICE_CALL_PATTERN = Regex("""\b[a-z]\w*Service\(""")
 
@@ -606,9 +606,9 @@ private fun findSamePackageImportLines(lines: List<String>): List<Int> {
         .map { indexedLine -> indexedLine.index }
 }
 
-private fun findValidBeforeRequestBodyLines(lines: List<String>): List<Int> {
+private fun findRequestBodyBeforeValidLines(lines: List<String>): List<Int> {
     val text = lines.joinToString("\n")
-    return VALID_BEFORE_REQUEST_BODY_PATTERN
+    return REQUEST_BODY_BEFORE_VALID_PATTERN
         .findAll(text)
         .map { match -> text.substring(0, match.range.first).count { character -> character == '\n' } }
         .toList()

@@ -57,7 +57,7 @@ class GlobalExceptionHandlerTest :
 
             @PostMapping("/probe/validate")
             @ResponseBody
-            fun validate(@RequestBody @Valid request: CreateExhibitionRequest): Map<String, String> {
+            fun validate(@Valid @RequestBody request: CreateExhibitionRequest): Map<String, String> {
                 return mapOf("title" to request.title)
             }
         }

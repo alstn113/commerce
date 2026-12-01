@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.RestController
 @RestController
 class AccessTokenController(private val issueAccessTokenService: IssueAccessTokenService) {
     @PostMapping("/api/v1/auth/tokens")
-    fun issue(@RequestBody @Valid request: IssueAccessTokenRequest): ResponseEntity<AccessTokenResponse> {
+    fun issue(@Valid @RequestBody request: IssueAccessTokenRequest): ResponseEntity<AccessTokenResponse> {
         val command = request.toCommand()
         val result = issueAccessTokenService(command)
         val response = AccessTokenResponse.from(result)

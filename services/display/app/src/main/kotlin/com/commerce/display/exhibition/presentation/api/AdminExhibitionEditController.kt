@@ -29,7 +29,7 @@ class AdminExhibitionEditController(
     @PutMapping("/api/v1/display/admin/exhibitions/{exhibitionId}")
     fun replace(
         @PathVariable exhibitionId: Long,
-        @RequestBody @Valid request: ReplaceExhibitionRequest,
+        @Valid @RequestBody request: ReplaceExhibitionRequest,
     ): ResponseEntity<ExhibitionVersionResponse> {
         val command = request.toCommand(exhibitionId)
         val result = replaceExhibitionService(command)
@@ -42,7 +42,7 @@ class AdminExhibitionEditController(
     @PostMapping("/api/v1/display/admin/exhibitions/{exhibitionId}/publish")
     fun publish(
         @PathVariable exhibitionId: Long,
-        @RequestBody @Valid request: PublishExhibitionRequest,
+        @Valid @RequestBody request: PublishExhibitionRequest,
     ): ResponseEntity<ExhibitionVersionResponse> {
         val command = request.toCommand(exhibitionId)
         val result = publishExhibitionService(command)

@@ -29,7 +29,7 @@ class ProductSkuController(
     @PostMapping("/api/v1/products/{productId}/skus")
     fun addSku(
         @PathVariable productId: Long,
-        @RequestBody @Valid request: AddSkuRequest,
+        @Valid @RequestBody request: AddSkuRequest,
     ): ResponseEntity<AddedSkuResponse> {
         val command = request.toCommand(productId)
         val result = addSkuService(command)
@@ -43,7 +43,7 @@ class ProductSkuController(
     fun changeSku(
         @PathVariable productId: Long,
         @PathVariable skuId: Long,
-        @RequestBody @Valid request: ChangeSkuRequest,
+        @Valid @RequestBody request: ChangeSkuRequest,
     ): ResponseEntity<ProductAdminResponse> {
         val command = request.toCommand(
             productId = productId,

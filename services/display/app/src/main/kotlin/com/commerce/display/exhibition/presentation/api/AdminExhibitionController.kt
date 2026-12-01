@@ -25,7 +25,7 @@ class AdminExhibitionController(
     private val listExhibitionsService: ListExhibitionsService,
 ) {
     @PostMapping("/api/v1/display/admin/exhibitions")
-    fun create(@RequestBody @Valid request: CreateExhibitionRequest): ResponseEntity<CreatedExhibitionResponse> {
+    fun create(@Valid @RequestBody request: CreateExhibitionRequest): ResponseEntity<CreatedExhibitionResponse> {
         val command = request.toCommand()
         val result = createExhibitionService(command)
         val response = CreatedExhibitionResponse.from(result)

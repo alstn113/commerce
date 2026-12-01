@@ -36,7 +36,7 @@ class ProductController(
     private val listProductsService: ListProductsService,
 ) {
     @PostMapping("/api/v1/products")
-    fun createProduct(@RequestBody @Valid request: CreateProductRequest): ResponseEntity<CreatedProductResponse> {
+    fun createProduct(@Valid @RequestBody request: CreateProductRequest): ResponseEntity<CreatedProductResponse> {
         val command = request.toCommand()
         val result = createProductService(command)
         val response = CreatedProductResponse.from(result)
@@ -48,7 +48,7 @@ class ProductController(
     @PatchMapping("/api/v1/products/{productId}")
     fun changeProduct(
         @PathVariable productId: Long,
-        @RequestBody @Valid request: ChangeProductRequest,
+        @Valid @RequestBody request: ChangeProductRequest,
     ): ResponseEntity<ProductAdminResponse> {
         val command = request.toCommand(productId)
         val result = changeProductService(command)

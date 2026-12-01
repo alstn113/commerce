@@ -43,7 +43,7 @@ class CartController(
     fun add(
         @CurrentUserId userId: Long,
         @PathVariable skuId: Long,
-        @RequestBody @Valid request: AddCartItemRequest,
+        @Valid @RequestBody request: AddCartItemRequest,
     ): ResponseEntity<Void> {
         val command = request.toCommand(
             userId = userId,

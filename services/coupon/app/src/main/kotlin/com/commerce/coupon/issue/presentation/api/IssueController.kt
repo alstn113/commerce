@@ -27,7 +27,7 @@ class IssueController(
     private val getUserCouponsService: GetUserCouponsService,
 ) {
     @PostMapping("/api/v1/coupon-templates")
-    fun createTemplate(@RequestBody @Valid request: CreateTemplateRequest): ResponseEntity<TemplateResponse> {
+    fun createTemplate(@Valid @RequestBody request: CreateTemplateRequest): ResponseEntity<TemplateResponse> {
         val command = request.toCommand()
         val templateId = createTemplateService(command)
         val response = TemplateResponse(templateId)
