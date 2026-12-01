@@ -1,9 +1,8 @@
 package com.commerce.user.config
 
 import com.commerce.user.domain.PasswordPolicy
-import org.springframework.boot.context.properties.ConfigurationProperties
 
-@ConfigurationProperties("user.local-admin")
+// 왜: local 프로필에서만 쓰는 필수 값이라 ConfigurationPropertiesScan에 잡히지 않게 하고 LocalAdminInitializer가 그때만 바인딩한다
 data class LocalAdminProperties(val email: String, val name: String, val password: String) {
     init {
         require(email.isNotBlank() && name.isNotBlank()) {

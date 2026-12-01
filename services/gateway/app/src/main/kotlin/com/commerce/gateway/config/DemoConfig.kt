@@ -1,6 +1,5 @@
 package com.commerce.gateway.config
 
-import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.cloud.gateway.route.RouteLocator
 import org.springframework.cloud.gateway.route.builder.RouteLocatorBuilder
 import org.springframework.context.annotation.Bean
@@ -16,7 +15,6 @@ import java.net.URI
 
 @Configuration
 @Profile("local")
-@EnableConfigurationProperties(GatewayUpstreamProperties::class)
 class DemoConfig {
     @Bean
     fun demoPages(): RouterFunction<ServerResponse> {

@@ -9,25 +9,16 @@ import com.commerce.order.ordering.application.ProductSalesPolicy
 import com.commerce.order.outbox.application.RelayPolicy
 import com.commerce.order.outbox.infra.coupon.CouponClient
 import com.commerce.order.outbox.infra.coupon.RestCouponClient
-import com.commerce.order.outbox.infra.coupon.config.CouponDiscountProperties
 import com.commerce.order.payment.infra.tosspayments.FakeTossPayments
 import com.commerce.order.product.application.ProductReadPolicy
 import com.zaxxer.hikari.HikariDataSource
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
-import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.context.annotation.Profile
 import java.time.Clock
 
 @Configuration
-@EnableConfigurationProperties(
-    CommerceProperties::class,
-    OrderListProperties::class,
-    ProductSalesProperties::class,
-    ProductReadProperties::class,
-    CouponDiscountProperties::class,
-)
 class OrderConfig {
     @Bean
     @ConditionalOnMissingBean

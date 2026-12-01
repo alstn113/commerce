@@ -6,17 +6,20 @@ import com.commerce.user.application.dto.RegisterUserCommand
 import org.slf4j.LoggerFactory
 import org.springframework.boot.ApplicationArguments
 import org.springframework.boot.ApplicationRunner
-import org.springframework.boot.context.properties.EnableConfigurationProperties
+import org.springframework.boot.context.properties.bind.Binder
 import org.springframework.context.annotation.Profile
+import org.springframework.core.env.Environment
 import org.springframework.stereotype.Component
 
 @Component
 @Profile("local")
-@EnableConfigurationProperties(LocalAdminProperties::class)
-class LocalAdminInitializer(
-    private val ensureAdminService: EnsureAdminService,
-    private val localAdminProperties: LocalAdminProperties,
-) : ApplicationRunner {
+class LocalAdminInitializer(private val ensureAdminService: EnsureAdminService, environment: Environment) :
+    ApplicationRunner {
+    private val localAdminProperties = Binder
+        .get(
+            environment,
+        ).bind("user.local-admin", LocalAdminProperties::class.java)
+        .get()
     private val log = LoggerFactory.getLogger(javaClass)
 
     override fun run(arguments: ApplicationArguments) {
