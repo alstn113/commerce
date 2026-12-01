@@ -1,6 +1,7 @@
 'use strict';
 // commerce 데모 쇼핑몰 화면. 빌드가 없고, 요청은 모두 같은 출처(gateway)로 가며, JWT는 이 페이지 메모리에만 둔다.
-// 화면은 해시 라우팅(#/…)이다. 쇼핑 화면에는 개발 요소가 없고, 요청 로그·가짜 PG 결과·admin 도구·다른 사람들 활동(봇)은 「개발 도구」 서랍에 모았다.
+// 화면은 해시 라우팅(#/…)이다. 쇼핑 화면에는 개발 요소가 없고, 요청 로그·다른 사람들 활동(봇)·가짜 PG 결과·admin 도구·시드와 상태는 오른쪽 「개발 도구」 패널의 탭에 모았다.
+// 패널은 쇼핑 화면과 같은 줄에 놓여(펼치면 화면이 줄어듦) 아무것도 가리지 않고, 폭 900px 미만에서만 오른쪽에서 밀려 나오는 서랍이 된다.
 
 const PASSWORD = 'demo-pass-1234';
 // 왜: admin 비밀번호는 user 서비스의 local 설정 값과 같아야 한다(시드의 DEMO_ADMIN_PASSWORD 기본값도 같은 값).
@@ -70,9 +71,10 @@ function addLog({ who, method, path, body, headers, status, millis, text, tag })
   entry.className = `entry${tag ? ` ${tag}` : ''}`;
   entry.append(head, detail);
   const log = $('log');
+  const follow = log.scrollHeight - log.scrollTop - log.clientHeight < 48; // 위로 올려 읽는 중이면 따라 내려가지 않는다
   log.append(entry);
   while (log.childElementCount > 600) log.firstElementChild.remove(); // 봇이 오래 돌아도 로그가 끝없이 커지지 않게 한다
-  log.scrollTop = log.scrollHeight;
+  if (follow) log.scrollTop = log.scrollHeight;
   $('log-count').textContent = log.childElementCount;
 }
 
@@ -119,15 +121,27 @@ function idOf(id) {
   return value;
 }
 
-let toastTimer = null;
+// 토스트: 오른쪽 위에 최대 둘, 2~3초. kind: 'bad'(오류, 조금 더 길게) · 'live'(다른 사람들 활동, 패널 피드에도 남음)
+const TOAST_MAX = 2;
+function dismissToast(box) {
+  if (box.classList.contains('out')) return;
+  box.classList.add('out');
+  setTimeout(() => box.remove(), 160);
+}
+
 function toast(text, { kind = '', href, label } = {}) {
-  const box = $('toast');
-  box.className = `toast ${kind}`;
-  box.replaceChildren(text);
+  const shown = [...$('toasts').children].filter((box) => !box.classList.contains('out'));
+  if (shown.length >= TOAST_MAX) {
+    const stale = shown.find((box) => box.classList.contains('live'));
+    if (stale) dismissToast(stale);
+    else if (kind === 'live') return; // 결과·오류 알림이 둘 떠 있으면 활동 알림은 양보한다(피드에는 남는다)
+    else dismissToast(shown[0]);
+  }
+  const box = Object.assign(document.createElement('div'), { className: `toast ${kind}` });
+  box.append(text);
   if (href) box.append(Object.assign(document.createElement('a'), { href, textContent: label }));
-  box.hidden = false;
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { box.hidden = true; }, 4200);
+  $('toasts').append(box);
+  setTimeout(() => dismissToast(box), kind === 'bad' ? 3600 : 2800);
 }
 
 function fillSelect(id, items, label, value) {
@@ -285,7 +299,16 @@ async function health() {
 
 // ---- 라우터 ----
 
-const setView = (html) => { view.innerHTML = html; };
+// 화면이 바뀔 때(새 라우트의 첫 내용)만 짧게 페이드한다. 같은 화면을 다시 그릴 때(수량 변경 등)는 깜빡이지 않는다
+let fadedGen = -1;
+function setView(html) {
+  view.innerHTML = html;
+  if (html.startsWith('<div class="loading">') || fadedGen === state.gen) return;
+  fadedGen = state.gen;
+  view.classList.remove('fade');
+  void view.offsetWidth;
+  view.classList.add('fade');
+}
 const loading = () => '<div class="loading"><span class="spin"></span></div>';
 const empty = (title, text = '', extra = '') => `<div class="empty">${icon('box')}<h2>${esc(title)}</h2><p>${esc(text)}</p>${extra}</div>`;
 const alive = (my) => my === state.gen; // 화면을 그리는 중에 다른 화면으로 가면 늦게 온 응답과 반복 호출을 버린다
@@ -382,8 +405,8 @@ function paintHome(next, prev) {
   const soldOut = new Map(data.products.map((item) => [item.productId, item.soldOut]));
 
   paint('home-banner', JSON.stringify([exhibition?.exhibitionId, exhibition?.title, (exhibition?.sections ?? []).map((section) => section.title)]), exhibition
-    ? `<section class="hero ${flash}" style="--h:${(exhibition.exhibitionId * 137 + 93) % 360}"><p class="eyebrow">기획전</p><h1>${esc(exhibition.title)}</h1><p class="lead">${esc((exhibition.sections ?? []).map((section) => section.title).join(' · '))}</p><a class="btn" href="#/search/">전체 상품 보기</a></section>`
-    : `<section class="hero" style="--h:230"><p class="eyebrow">commerce</p><h1>오늘의 상품을 만나 보세요</h1><p class="lead">지금 진행 중인 기획전이 없어 전체 상품을 보여 드립니다.</p><a class="btn" href="#/search/">전체 상품 보기</a></section>`);
+    ? `<section class="hero ${flash}"><p class="eyebrow">기획전</p><h1>${esc(exhibition.title)}</h1><p class="lead">${esc((exhibition.sections ?? []).map((section) => section.title).join(' · '))}</p><a class="btn" href="#/search/">전체 상품 보기</a></section>`
+    : `<section class="hero"><p class="eyebrow">commerce</p><h1>오늘의 상품을 만나 보세요</h1><p class="lead">지금 진행 중인 기획전이 없어 전체 상품을 보여 드립니다.</p><a class="btn" href="#/search/">전체 상품 보기</a></section>`);
 
   const exChanged = changedIds(exItems(prev?.exhibition), exItems(exhibition));
   const productChanged = prev ? changedIds(prev.products, data.products) : new Set();
@@ -775,7 +798,7 @@ async function showCoupons() {
 async function pageEvent(my) {
   if (!needLoginPage()) return;
   const id = Number($('first-id').value);
-  if (!(id > 0)) { setView(empty('진행 중인 이벤트가 없습니다', '개발 도구의 「시드 연동」에 선착순 쿠폰 템플릿 id를 넣으면 열립니다.')); return; }
+  if (!(id > 0)) { setView(empty('진행 중인 이벤트가 없습니다', '개발 도구의 「시드·상태」 탭에 선착순 쿠폰 템플릿 id를 넣으면 열립니다.')); return; }
   setView(`<section class="event-hero"><h1>선착순 쿠폰 이벤트</h1><p>대기열에 입장해 순서를 기다리고, 입장하면 응모하세요. 수량이 모두 소진되면 마감됩니다.</p></section><section class="panel" style="margin-top:20px" id="event-root"></section><section class="block" id="coupon-box"></section>`);
   ev.rank0 = 0;
   eventIdle();
@@ -809,11 +832,14 @@ async function pageNotifications(my) {
 
 const bot = { run: 0, nextSlot: 0, pausedUntil: 0, users: [], admin: { who: '운영자 봇' }, all: [], products: [], productsAt: 0, hot: 0, hotUntil: 0, seeded: false, lastOperator: 0, entered: new Set(), counts: { bought: 0, failed: 0, operator: 0 } };
 
+// 다른 사람들의 활동 한 줄: 패널의 「활동」 탭 피드에 쌓고, 쇼핑 화면에는 가리지 않는 작은 토스트로만 알린다
 function feed(text) {
   const list = $('feed-list');
-  list.prepend(Object.assign(document.createElement('li'), { innerHTML: `<time>${clock()}</time><span></span>` }));
-  list.firstElementChild.lastElementChild.textContent = text;
-  while (list.childElementCount > 6) list.lastElementChild.remove();
+  const item = document.createElement('li');
+  item.append(Object.assign(document.createElement('time'), { textContent: clock() }), Object.assign(document.createElement('span'), { textContent: text }));
+  list.prepend(item);
+  while (list.childElementCount > 40) list.lastElementChild.remove();
+  toast(text, { kind: 'live' });
 }
 
 // 봇 요청 한 곳: 모든 봇 요청이 최소 간격(BOT_GAP)으로 줄을 서고, 429가 나면 한동안 쉰다
@@ -971,7 +997,7 @@ async function botLoop(run) {
 
 function setActivity(on) {
   bot.run++;
-  $('feed').hidden = !(on || $('auto-refresh').checked);
+  document.documentElement.classList.toggle('bots-on', on); // 패널이 접혀 있어도 탭에 켜짐 점이 보인다
   if (!on) { botStatus('꺼짐'); return; }
   bot.users = bot.users.length ? bot.users : BOT_NAMES.map((name) => ({ who: `고객 ${name}`, account: { email: `demo-bot-${name.toLowerCase()}@commerce.local`, password: PASSWORD } }));
   bot.lastOperator = Date.now() - 20000; // 켜고 10초쯤 뒤에 첫 전시 변경이 보이게 한다
@@ -986,7 +1012,6 @@ let refreshTimer = null;
 function syncRefresh() {
   clearInterval(refreshTimer);
   refreshTimer = $('auto-refresh').checked ? setInterval(() => refreshHome().catch((error) => reportError('자동 새로고침', error)), 4000) : null;
-  $('feed').hidden = !($('bot-on').checked || $('auto-refresh').checked);
 }
 
 // ---- 선착순 쿠폰: 여러 명이 동시에(개발 도구) ----
@@ -1037,10 +1062,12 @@ const actions = {
     menu.hidden = !menu.hidden;
     $('user-btn').setAttribute('aria-expanded', String(!menu.hidden));
   },
-  devToggle() {
-    const dev = $('dev');
-    dev.hidden = !dev.hidden;
-    $('dev-toggle').setAttribute('aria-expanded', String(!dev.hidden));
+  devToggle: () => devSet(!dev.open),
+  devClose: () => devSet(false),
+  devTab(button) {
+    dev.tab = button.dataset.tab;
+    devApply();
+    devSave();
   },
   health,
   logClear() { $('log').replaceChildren(); $('log-count').textContent = 0; },
@@ -1249,6 +1276,8 @@ const actions = {
 
 document.addEventListener('click', async (event) => {
   if (!event.target.closest('.menu')) closeMenu();
+  const entry = event.target.closest('.entry');
+  if (entry && getSelection().isCollapsed) entry.classList.toggle('open'); // 요청 로그 줄: 눌러서 응답 전체를 펼치고 접는다
   const button = event.target.closest('[data-do]');
   if (!button) return;
   try {
@@ -1280,9 +1309,92 @@ $('search-form').addEventListener('submit', (event) => {
 });
 window.addEventListener('hashchange', route);
 
+// ---- 개발 도구 패널: 오른쪽 가장자리에 붙는다. 펼침·폭·탭은 localStorage에 기억한다(막힌 환경에서는 기억만 못 한다) ----
+
+const DEV_KEY = 'commerce-demo-dev';
+const DEV_TABS = ['log', 'activity', 'pg', 'admin', 'seed'];
+// open: 지금 펼침, keep: 넓은 화면에서 기억해 둔 펼침(서랍 모드에서 열고 닫는 것은 기억을 바꾸지 않는다)
+const dev = { open: false, keep: false, width: 360, tab: 'log', wide: matchMedia('(min-width: 900px)') };
+const devWidth = (px) => Math.round(Math.max(300, Math.min(640, px))); // 저장하는 폭. 창이 좁아 쇼핑 화면이 480px 아래로 줄 때의 한도는 CSS가 따로 건다
+
+function devLoad() {
+  try {
+    return JSON.parse(localStorage.getItem(DEV_KEY)) ?? {};
+  } catch (blocked) {
+    return {}; // 읽기가 막혔거나 값이 깨졌으면 기본값으로 시작한다
+  }
+}
+
+function devSave() {
+  try {
+    localStorage.setItem(DEV_KEY, JSON.stringify({ open: dev.keep, width: dev.width, tab: dev.tab }));
+  } catch (blocked) {
+    dev.unsaved = true; // 쓰기가 막혀도 화면은 그대로 동작한다
+  }
+}
+
+function devApply() {
+  const root = document.documentElement;
+  root.classList.toggle('dev-open', dev.open);
+  root.style.setProperty('--dev-w', `max(300px, min(${dev.width}px, 100vw - 520px))`);
+  $('dev-panel').inert = !dev.open;
+  $('dev-toggle').setAttribute('aria-expanded', String(dev.open));
+  $('dev-resize').setAttribute('aria-valuenow', String(dev.width));
+  DEV_TABS.forEach((name) => {
+    const on = name === dev.tab;
+    $(`tab-${name}`).setAttribute('aria-selected', String(on));
+    $(`tab-${name}`).tabIndex = on ? 0 : -1;
+    $(`pane-${name}`).hidden = !on;
+  });
+  if (dev.tab === 'log') $('log').scrollTop = $('log').scrollHeight;
+}
+
+function devSet(open) {
+  if (!open && $('dev-panel').contains(document.activeElement)) $('dev-toggle').focus({ preventScroll: true }); // 닫히면 포커스가 사라지지 않게 탭으로 돌려 놓는다
+  dev.open = open;
+  if (dev.wide.matches) dev.keep = open;
+  devApply();
+  devSave();
+  if (open) requestAnimationFrame(() => $(`tab-${dev.tab}`).focus({ preventScroll: true }));
+}
+
+function devInit() {
+  const saved = devLoad();
+  dev.keep = saved.open === true;
+  dev.width = devWidth(Number(saved.width) || dev.width);
+  dev.tab = DEV_TABS.includes(saved.tab) ? saved.tab : dev.tab;
+  dev.open = dev.wide.matches && dev.keep;
+  devApply();
+  requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.classList.remove('dev-boot'))); // 기억한 상태로 처음 그릴 때는 열리는 움직임을 쓰지 않는다
+  dev.wide.addEventListener('change', () => { dev.open = dev.wide.matches && dev.keep; devApply(); }); // 좁아지면 서랍은 닫힌 채로 시작한다
+
+  const handle = $('dev-resize');
+  const resize = (px) => { dev.width = devWidth(Math.min(px, innerWidth - 520)); devApply(); };
+  handle.addEventListener('pointerdown', (event) => { handle.setPointerCapture(event.pointerId); document.documentElement.classList.add('dev-drag'); });
+  handle.addEventListener('pointermove', (event) => { if (handle.hasPointerCapture(event.pointerId)) resize(innerWidth - $('dev').querySelector('.dev-rail').offsetWidth - event.clientX); });
+  handle.addEventListener('pointerup', () => { document.documentElement.classList.remove('dev-drag'); devSave(); });
+  handle.addEventListener('keydown', (event) => {
+    const step = { ArrowLeft: 16, ArrowRight: -16 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    resize(dev.width + step);
+    devSave();
+  });
+  document.querySelector('.dev-tabs').addEventListener('keydown', (event) => { // 탭 줄에서 좌우 화살표로 옮긴다
+    const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+    if (!step) return;
+    dev.tab = DEV_TABS[(DEV_TABS.indexOf(dev.tab) + step + DEV_TABS.length) % DEV_TABS.length];
+    devApply();
+    devSave();
+    $(`tab-${dev.tab}`).focus();
+  });
+  document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && dev.open && !dev.wide.matches) devSet(false); });
+}
+
 const params = new URLSearchParams(location.search);
 if (params.get('first')) $('first-id').value = params.get('first');
 if (params.get('normal')) $('normal-id').value = params.get('normal');
 if (params.get('exhibition')) $('exhibition-id').value = params.get('exhibition');
+devInit();
 renderUser();
 route();
