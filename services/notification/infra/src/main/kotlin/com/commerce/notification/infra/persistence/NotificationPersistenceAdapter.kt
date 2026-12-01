@@ -19,7 +19,7 @@ class NotificationPersistenceAdapter(
 ) : NotificationRepository {
     @Transactional
     override fun insert(event: OrderEvent, message: String, now: Instant) {
-        notificationJpaRepository.save(NotificationEntity.from(event = event, message = message, now = now))
+        notificationJpaRepository.save(NotificationEntity.of(event = event, message = message, now = now))
     }
 
     @Transactional

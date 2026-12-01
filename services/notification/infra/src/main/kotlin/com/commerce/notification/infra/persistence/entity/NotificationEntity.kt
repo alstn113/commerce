@@ -69,7 +69,7 @@ class NotificationEntity(
     }
 
     companion object {
-        fun from(event: OrderEvent, message: String, now: Instant): NotificationEntity {
+        fun of(event: OrderEvent, message: String, now: Instant): NotificationEntity {
             return NotificationEntity(
                 eventId = event.eventId,
                 userId = event.userId,
