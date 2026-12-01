@@ -59,8 +59,9 @@ class ReindexClusterIT : CatalogIntegrationTest() {
         orderStub.scanGate = CountDownLatch(1)
         orderStub.scanGateFromRequest = SECOND_PAGE
 
-        startReindexWorker(interval = "300ms").use {
-            startReindexWorker(interval = "300ms").use {
+        // 왜: 둘째 worker의 첫 시도는 첫째가 잠금을 쥔 동안이라 건너뜀을 보이고, 주기를 길게 둬 끝난 뒤 다음 회차가 돌아 v3이 생기지 않게 함
+        startReindexWorker(interval = "30s").use {
+            startReindexWorker(interval = "30s").use {
                 orderStub.scanReached.await(GATE_TIMEOUT_SECONDS, TimeUnit.SECONDS) shouldBe true
                 rankingRedis.valkeyCli("KEYS", "*") shouldContain "catalog-job:reindex"
                 consistently(durationMillis = OBSERVATION_MILLIS) {
