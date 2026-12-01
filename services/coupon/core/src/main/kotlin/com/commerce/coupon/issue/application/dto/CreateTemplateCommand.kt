@@ -4,10 +4,10 @@ data class CreateTemplateCommand(
     val name: String,
     val discountType: String,
     val discountValue: Long,
-    val maxDiscount: Long? = null,
+    val maxDiscount: Long?,
     val minOrderAmount: Long,
     val maxIssueCount: Int,
     val validDays: Int,
-    val firstCome: Boolean = false,
-    val waitingRoom: Boolean = false,
+    val firstCome: Boolean,
+    val waitingRoom: Boolean,
 )

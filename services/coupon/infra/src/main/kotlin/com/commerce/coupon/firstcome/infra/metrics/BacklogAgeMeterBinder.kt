@@ -56,7 +56,7 @@ class BacklogAgeMeterBinder(private val dataSource: DataSource, private val cloc
     fun refresh() {
         try {
             val observedAt = clock.instant()
-            oldestAt.set(readOldest(observedAt) ?: observedAt)
+            oldestAt.set(readOldest() ?: observedAt)
         } catch (exception: Exception) {
             log.warn("backlog age refresh failed: pipeline={}, cause={}", PIPELINE, exception.javaClass.simpleName)
         }
@@ -66,18 +66,18 @@ class BacklogAgeMeterBinder(private val dataSource: DataSource, private val cloc
         return Duration.between(oldestAt.get(), clock.instant()).toMillis().coerceAtLeast(0) / MILLIS_PER_SECOND
     }
 
-    private fun readOldest(observedAt: Instant): Instant? {
+    private fun readOldest(): Instant? {
         return dataSource.connection.use { connection ->
-            QUERIES.mapNotNull { query -> oldestOf(connection, query, observedAt) }.minOrNull()
+            QUERIES.mapNotNull { query -> oldestOf(connection, query) }.minOrNull()
         }
     }
 
-    private fun oldestOf(connection: Connection, query: String, observedAt: Instant): Instant? {
+    private fun oldestOf(connection: Connection, query: String): Instant? {
         return connection.prepareStatement(query).use { statement ->
             statement.queryTimeout = QUERY_TIMEOUT_SECONDS
             statement.executeQuery().use { resultSet ->
                 if (resultSet.next()) {
-                    resultSet.getTimestamp(1)?.toInstant() ?: observedAt
+                    resultSet.getTimestamp(1).toInstant()
                 } else {
                     null
                 }
