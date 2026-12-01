@@ -2,6 +2,7 @@ package com.commerce.display
 
 import com.commerce.display.viewing.infra.cache.LocalExhibitionSnapshotCache
 import com.commerce.display.viewing.infra.head.LocalCachedExhibitionHeadAdapter
+import com.commerce.support.ApiContract
 import com.commerce.support.DataCleaner
 import com.commerce.support.Http
 import com.commerce.support.HttpResult
@@ -15,9 +16,9 @@ import java.util.concurrent.CompletableFuture
 import com.commerce.support.eventually as pollUntil
 
 abstract class DisplayIntegrationTest {
-    val displayApi by lazy { Http { DisplayEnv.url } }
+    val displayApi by lazy { Http(contract = ApiContract.of("display")) { DisplayEnv.url } }
 
-    val secondDisplayApi by lazy { Http { DisplayEnv.secondUrl } }
+    val secondDisplayApi by lazy { Http(contract = ApiContract.of("display")) { DisplayEnv.secondUrl } }
 
     val displayDatabase by lazy { DisplayEnv.database }
 

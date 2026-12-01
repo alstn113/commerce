@@ -1,5 +1,6 @@
 package com.commerce.user
 
+import com.commerce.support.ApiContract
 import com.commerce.support.Containers
 import com.commerce.support.DataCleaner
 import com.commerce.support.Http
@@ -22,7 +23,9 @@ abstract class UserIntegrationTest {
 
     @Autowired lateinit var environment: Environment
 
-    val userApi by lazy { Http { "http://localhost:${environment.getProperty("local.server.port")}" } }
+    val userApi by lazy {
+        Http(contract = ApiContract.of("user")) { "http://localhost:${environment.getProperty("local.server.port")}" }
+    }
 
     @BeforeEach
     open fun clean() {

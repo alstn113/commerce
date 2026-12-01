@@ -13,13 +13,19 @@ paths:
       - userJwt: []
       responses:
         '200':
+          description: OK
           content:
-            "*/*":
+            application/json:
               schema:
                 type: array
                 items:
                   $ref: "#/components/schemas/NotificationResponse"
-          description: OK
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '500':
+          $ref: "#/components/responses/InternalServerError"
+        '503':
+          $ref: "#/components/responses/ServiceUnavailable"
 components:
   securitySchemes:
     userJwt:
@@ -27,6 +33,46 @@ components:
       type: http
       bearerFormat: JWT
       scheme: bearer
+  responses:
+    Unauthorized:
+      description: 인증이 필요하거나 토큰이 올바르지 않습니다.
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+            - code
+            properties:
+              code:
+                type: string
+                enum:
+                - UNAUTHORIZED
+    InternalServerError:
+      description: 예기치 않은 오류입니다.
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+            - code
+            properties:
+              code:
+                type: string
+                enum:
+                - INTERNAL_SERVER_ERROR
+    ServiceUnavailable:
+      description: 지금은 쓸 수 없습니다. 잠시 뒤에 다시 시도합니다.
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+            - code
+            properties:
+              code:
+                type: string
+                enum:
+                - SERVICE_UNAVAILABLE
   schemas:
     NotificationResponse:
       type: object

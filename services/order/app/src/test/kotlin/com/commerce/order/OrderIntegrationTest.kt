@@ -45,6 +45,7 @@ import com.commerce.order.product.application.dto.CreatedProductResult
 import com.commerce.order.product.application.dto.NewSku
 import com.commerce.order.product.application.dto.ProductAdminResult
 import com.commerce.order.reconciliation.application.ReconcilePaymentsService
+import com.commerce.support.ApiContract
 import com.commerce.support.Containers
 import com.commerce.support.DataCleaner
 import com.commerce.support.Http
@@ -155,7 +156,9 @@ abstract class OrderIntegrationTest {
 
     @Autowired lateinit var bulkheadRegistry: BulkheadRegistry
 
-    val orderApi by lazy { Http { "http://localhost:${environment.getProperty("local.server.port")}" } }
+    val orderApi by lazy {
+        Http(contract = ApiContract.of("order")) { "http://localhost:${environment.getProperty("local.server.port")}" }
+    }
 
     @BeforeEach
     fun clean() {

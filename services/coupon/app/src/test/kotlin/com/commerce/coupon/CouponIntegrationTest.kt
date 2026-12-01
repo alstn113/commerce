@@ -1,6 +1,7 @@
 package com.commerce.coupon
 
 import com.commerce.coupon.config.InternalServiceAuthorizationManager.Companion.INTERNAL_SERVICE_TOKEN_HEADER
+import com.commerce.support.ApiContract
 import com.commerce.support.Containers
 import com.commerce.support.DataCleaner
 import com.commerce.support.Http
@@ -52,7 +53,7 @@ abstract class CouponIntegrationTest {
             return "http://localhost:${environment.getProperty("local.server.port")}"
         }
 
-    val couponApi by lazy { Http { couponUrl } }
+    val couponApi by lazy { Http(contract = ApiContract.of("coupon")) { couponUrl } }
 
     val coupon: Http by lazy { couponApi.withHeader(INTERNAL_SERVICE_TOKEN_HEADER, InternalService.TOKEN) }
 

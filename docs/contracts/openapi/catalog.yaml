@@ -20,11 +20,28 @@ paths:
           minimum: 1
       responses:
         '200':
+          description: OK
           content:
-            "*/*":
+            application/json:
               schema:
                 $ref: "#/components/schemas/PopularProductsResponse"
-          description: OK
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '500':
+          $ref: "#/components/responses/InternalServerError"
+        '503':
+          description: 'POPULAR_UNAVAILABLE: 인기 순위를 낼 수 없습니다.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                properties:
+                  code:
+                    type: string
+                    enum:
+                    - POPULAR_UNAVAILABLE
   /api/v1/catalog/search:
     get:
       summary: 상품 검색
@@ -89,12 +106,76 @@ paths:
           minLength: 0
       responses:
         '200':
+          description: OK
           content:
-            "*/*":
+            application/json:
               schema:
                 $ref: "#/components/schemas/SearchResponse"
-          description: OK
+        '400':
+          description: |-
+            BAD_REQUEST: 요청 형식이나 값이 올바르지 않습니다. 틀린 속성 이름이 field에 있습니다.
+            INVALID_CURSOR: 커서가 올바르지 않습니다.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                properties:
+                  code:
+                    type: string
+                    enum:
+                    - BAD_REQUEST
+                    - INVALID_CURSOR
+                  field:
+                    description: 입력 검증 오류에서 틀린 DTO 속성 이름입니다. 다른 오류에는 없습니다.
+                    type: string
+        '500':
+          $ref: "#/components/responses/InternalServerError"
+        '503':
+          description: 'SEARCH_UNAVAILABLE: 검색을 지금 쓸 수 없습니다.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                properties:
+                  code:
+                    type: string
+                    enum:
+                    - SEARCH_UNAVAILABLE
 components:
+  responses:
+    BadRequest:
+      description: 요청이 올바르지 않습니다.
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+            - code
+            properties:
+              code:
+                type: string
+                enum:
+                - BAD_REQUEST
+              field:
+                description: 입력 검증 오류에서 틀린 DTO 속성 이름입니다. 다른 오류에는 없습니다.
+                type: string
+    InternalServerError:
+      description: 예기치 않은 오류입니다.
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+            - code
+            properties:
+              code:
+                type: string
+                enum:
+                - INTERNAL_SERVER_ERROR
   schemas:
     PopularProductResponse:
       type: object
@@ -168,6 +249,7 @@ components:
           - CIRCUIT_OPEN
           - INDEX_MISSING
           - CONTINUATION
+          -
         items:
           type: array
           items:
@@ -182,6 +264,7 @@ components:
           - 'null'
           enum:
           - QUERY_TOO_SHORT_FOR_FALLBACK
+          -
         source:
           type: string
           enum:

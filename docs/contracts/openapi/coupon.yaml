@@ -20,11 +20,21 @@ paths:
         required: true
       responses:
         '200':
+          description: OK
           content:
-            "*/*":
+            application/json:
               schema:
                 $ref: "#/components/schemas/TemplateResponse"
-          description: OK
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '500':
+          $ref: "#/components/responses/InternalServerError"
+        '503':
+          $ref: "#/components/responses/ServiceUnavailable"
   /api/v1/coupon-templates/{templateId}/entries:
     post:
       summary: 선착순 쿠폰 응모
@@ -42,11 +52,80 @@ paths:
           format: int64
       responses:
         '202':
+          description: 응모를 DB에 접수했다는 뜻이고 발급이 끝난 것은 아닙니다. 본문은 {"status":"ACCEPTED"}입니다. 결과는 GET /api/v1/coupon-templates/{templateId}/entries/me로 조회합니다. status가 PENDING이면 발급 중이고, ISSUED면 userCouponId에 발급된 쿠폰이 있고, REJECTED면 발급하지 못한 것입니다.
           content:
-            "*/*":
+            application/json:
               schema:
                 $ref: "#/components/schemas/StatusResponse"
-          description: 응모를 DB에 접수했다는 뜻이고 발급이 끝난 것은 아닙니다. 본문은 {"status":"ACCEPTED"}입니다. 결과는 GET /api/v1/coupon-templates/{templateId}/entries/me로 조회합니다. status가 PENDING이면 발급 중이고, ISSUED면 userCouponId에 발급된 쿠폰이 있고, REJECTED면 발급하지 못한 것입니다.
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          description: 'NOT_ADMITTED: 대기실에서 아직 입장하지 못했습니다.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                properties:
+                  code:
+                    type: string
+                    enum:
+                    - NOT_ADMITTED
+        '404':
+          description: |-
+            NOT_FIRST_COME: 선착순 쿠폰이 아닙니다.
+            TEMPLATE_NOT_FOUND: 쿠폰 템플릿이 없습니다.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                properties:
+                  code:
+                    type: string
+                    enum:
+                    - NOT_FIRST_COME
+                    - TEMPLATE_NOT_FOUND
+        '409':
+          description: |-
+            ALREADY_ENTERED: 이미 응모했습니다.
+            SOLD_OUT: 모두 소진됐습니다.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                properties:
+                  code:
+                    type: string
+                    enum:
+                    - ALREADY_ENTERED
+                    - SOLD_OUT
+        '500':
+          $ref: "#/components/responses/InternalServerError"
+        '503':
+          description: |-
+            ACCEPT_UNAVAILABLE: 응모를 받을 수 없습니다.
+            GATE_UNAVAILABLE: 선착순 관문을 쓸 수 없습니다.
+            SERVICE_UNAVAILABLE: 일시적으로 쓸 수 없습니다.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                properties:
+                  code:
+                    type: string
+                    enum:
+                    - ACCEPT_UNAVAILABLE
+                    - GATE_UNAVAILABLE
+                    - SERVICE_UNAVAILABLE
   /api/v1/coupon-templates/{templateId}/entries/me:
     get:
       summary: 선착순 응모 결과 조회
@@ -65,11 +144,35 @@ paths:
           format: int64
       responses:
         '200':
+          description: OK
           content:
-            "*/*":
+            application/json:
               schema:
                 type: object
-          description: OK
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '404':
+          description: |-
+            NOT_FIRST_COME: 선착순 쿠폰이 아닙니다.
+            TEMPLATE_NOT_FOUND: 쿠폰 템플릿이 없습니다.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                properties:
+                  code:
+                    type: string
+                    enum:
+                    - NOT_FIRST_COME
+                    - TEMPLATE_NOT_FOUND
+        '500':
+          $ref: "#/components/responses/InternalServerError"
+        '503':
+          $ref: "#/components/responses/ServiceUnavailable"
   /api/v1/coupon-templates/{templateId}/issue:
     post:
       summary: 쿠폰 발급
@@ -87,11 +190,54 @@ paths:
           format: int64
       responses:
         '200':
+          description: OK
           content:
-            "*/*":
+            application/json:
               schema:
                 $ref: "#/components/schemas/IssuedCouponResponse"
-          description: OK
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '404':
+          description: 'TEMPLATE_NOT_FOUND: 쿠폰 템플릿이 없습니다.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                properties:
+                  code:
+                    type: string
+                    enum:
+                    - TEMPLATE_NOT_FOUND
+        '409':
+          description: |-
+            ALREADY_ISSUED: 이미 발급받은 쿠폰입니다(본문에 userCouponId).
+            SOLD_OUT: 모두 소진됐습니다.
+            USE_FIRST_COME_ENTRY: 선착순 쿠폰은 발급이 아니라 응모로 받습니다.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                properties:
+                  code:
+                    type: string
+                    enum:
+                    - ALREADY_ISSUED
+                    - SOLD_OUT
+                    - USE_FIRST_COME_ENTRY
+                  userCouponId:
+                    description: 이미 발급한 쿠폰의 ID입니다.
+                    type: integer
+                    format: int64
+        '500':
+          $ref: "#/components/responses/InternalServerError"
+        '503':
+          $ref: "#/components/responses/ServiceUnavailable"
   /api/v1/coupon-templates/{templateId}/queue:
     post:
       summary: 대기열 입장
@@ -109,11 +255,64 @@ paths:
           format: int64
       responses:
         '200':
+          description: OK
           content:
-            "*/*":
+            application/json:
               schema:
                 $ref: "#/components/schemas/WaitingRoomResponse"
-          description: OK
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '404':
+          description: |-
+            NO_WAITING_ROOM: 대기실이 없는 쿠폰입니다.
+            TEMPLATE_NOT_FOUND: 쿠폰 템플릿이 없습니다.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                properties:
+                  code:
+                    type: string
+                    enum:
+                    - NO_WAITING_ROOM
+                    - TEMPLATE_NOT_FOUND
+        '409':
+          description: 'SOLD_OUT: 모두 소진됐습니다.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                properties:
+                  code:
+                    type: string
+                    enum:
+                    - SOLD_OUT
+        '500':
+          $ref: "#/components/responses/InternalServerError"
+        '503':
+          description: |-
+            QUEUE_RECOVERING: 대기열을 복구하는 중입니다.
+            QUEUE_UNAVAILABLE: 대기열을 쓸 수 없습니다.
+            SERVICE_UNAVAILABLE: 일시적으로 쓸 수 없습니다.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                properties:
+                  code:
+                    type: string
+                    enum:
+                    - QUEUE_RECOVERING
+                    - QUEUE_UNAVAILABLE
+                    - SERVICE_UNAVAILABLE
   /api/v1/coupon-templates/{templateId}/queue/me:
     get:
       summary: 대기열 순번 조회
@@ -131,11 +330,51 @@ paths:
           format: int64
       responses:
         '200':
+          description: OK
           content:
-            "*/*":
+            application/json:
               schema:
                 $ref: "#/components/schemas/WaitingRoomResponse"
-          description: OK
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '404':
+          description: |-
+            NO_WAITING_ROOM: 대기실이 없는 쿠폰입니다.
+            TEMPLATE_NOT_FOUND: 쿠폰 템플릿이 없습니다.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                properties:
+                  code:
+                    type: string
+                    enum:
+                    - NO_WAITING_ROOM
+                    - TEMPLATE_NOT_FOUND
+        '500':
+          $ref: "#/components/responses/InternalServerError"
+        '503':
+          description: |-
+            QUEUE_RECOVERING: 대기열을 복구하는 중입니다.
+            QUEUE_UNAVAILABLE: 대기열을 쓸 수 없습니다.
+            SERVICE_UNAVAILABLE: 일시적으로 쓸 수 없습니다.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                properties:
+                  code:
+                    type: string
+                    enum:
+                    - QUEUE_RECOVERING
+                    - QUEUE_UNAVAILABLE
+                    - SERVICE_UNAVAILABLE
   /api/v1/users/me/coupons:
     get:
       summary: 내 쿠폰 목록
@@ -146,13 +385,19 @@ paths:
       - userJwt: []
       responses:
         '200':
+          description: OK
           content:
-            "*/*":
+            application/json:
               schema:
                 type: array
                 items:
                   $ref: "#/components/schemas/UserCouponResponse"
-          description: OK
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '500':
+          $ref: "#/components/responses/InternalServerError"
+        '503':
+          $ref: "#/components/responses/ServiceUnavailable"
   /internal/v1/coupons/discounts:
     get:
       summary: 주문 금액에 쓸 수 있는 쿠폰과 할인액 계산(order가 부름)
@@ -179,11 +424,19 @@ paths:
           exclusiveMinimum: 0
       responses:
         '200':
+          description: OK
           content:
-            "*/*":
+            application/json:
               schema:
                 $ref: "#/components/schemas/CalculatedDiscountsResponse"
-          description: OK
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '500':
+          $ref: "#/components/responses/InternalServerError"
+        '503':
+          $ref: "#/components/responses/ServiceUnavailable"
   /internal/v1/coupons/{userCouponId}/reserve:
     post:
       summary: 쿠폰 사용 예약(order가 부름)
@@ -207,11 +460,42 @@ paths:
         required: true
       responses:
         '200':
+          description: OK
           content:
-            "*/*":
+            application/json:
               schema:
                 $ref: "#/components/schemas/UsageReply"
-          description: OK
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '404':
+          description: 'COUPON_NOT_FOUND: 쿠폰이 없습니다.'
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UsageReply"
+        '409':
+          description: |-
+            COUPON_HELD: 다른 주문이 쓰려고 잡아 둔 쿠폰입니다.
+            USAGE_CLOSED: 이미 닫힌 사용 기록입니다.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UsageReply"
+        '422':
+          description: |-
+            COUPON_EXPIRED: 만료된 쿠폰입니다.
+            IDEMPOTENCY_MISMATCH: 같은 순번에 다른 요청이 왔습니다.
+            MIN_ORDER_AMOUNT_NOT_MET: 쿠폰의 최소 주문 금액에 못 미칩니다.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UsageReply"
+        '500':
+          $ref: "#/components/responses/InternalServerError"
+        '503':
+          $ref: "#/components/responses/ServiceUnavailable"
   /internal/v1/usages:
     get:
       summary: 쿠폰 사용 건 조회
@@ -233,11 +517,32 @@ paths:
           type: string
       responses:
         '200':
+          description: OK
           content:
-            "*/*":
+            application/json:
               schema:
                 $ref: "#/components/schemas/UsagesResponse"
-          description: OK
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '404':
+          description: 'USAGE_NOT_FOUND: 사용 기록이 없습니다.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                properties:
+                  code:
+                    type: string
+                    enum:
+                    - USAGE_NOT_FOUND
+        '500':
+          $ref: "#/components/responses/InternalServerError"
+        '503':
+          $ref: "#/components/responses/ServiceUnavailable"
 components:
   securitySchemes:
     serviceToken:
@@ -250,6 +555,75 @@ components:
       type: http
       bearerFormat: JWT
       scheme: bearer
+  responses:
+    BadRequest:
+      description: 요청이 올바르지 않습니다.
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+            - code
+            properties:
+              code:
+                type: string
+                enum:
+                - BAD_REQUEST
+              field:
+                description: 입력 검증 오류에서 틀린 DTO 속성 이름입니다. 다른 오류에는 없습니다.
+                type: string
+    Unauthorized:
+      description: 인증이 필요하거나 토큰이 올바르지 않습니다.
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+            - code
+            properties:
+              code:
+                type: string
+                enum:
+                - UNAUTHORIZED
+    Forbidden:
+      description: 권한이 없습니다.
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+            - code
+            properties:
+              code:
+                type: string
+                enum:
+                - FORBIDDEN
+    InternalServerError:
+      description: 예기치 않은 오류입니다.
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+            - code
+            properties:
+              code:
+                type: string
+                enum:
+                - INTERNAL_SERVER_ERROR
+    ServiceUnavailable:
+      description: 지금은 쓸 수 없습니다. 잠시 뒤에 다시 시도합니다.
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+            - code
+            properties:
+              code:
+                type: string
+                enum:
+                - SERVICE_UNAVAILABLE
   schemas:
     CalculatedDiscountResponse:
       type: object
@@ -318,12 +692,10 @@ components:
       required:
       - discountType
       - discountValue
-      - firstCome
       - maxIssueCount
       - minOrderAmount
       - name
       - validDays
-      - waitingRoom
       properties:
         discountType:
           type: string
@@ -450,6 +822,7 @@ components:
           - AMOUNT_MISMATCH
           - IDEMPOTENCY_MISMATCH
           - CONFIRM_PENDING
+          -
         compensationCouponId:
           type:
           - integer
@@ -501,6 +874,7 @@ components:
           - AMOUNT_MISMATCH
           - IDEMPOTENCY_MISMATCH
           - CONFIRM_PENDING
+          -
         status:
           type:
           - string
@@ -525,6 +899,7 @@ components:
           - AMOUNT_MISMATCH
           - IDEMPOTENCY_MISMATCH
           - CONFIRM_PENDING
+          -
         tombstone:
           type:
           - boolean
@@ -545,6 +920,7 @@ components:
           - RESTORED
           - NOT_RESTORED
           - COMPENSATED
+          -
     UsagesResponse:
       type: object
       required:

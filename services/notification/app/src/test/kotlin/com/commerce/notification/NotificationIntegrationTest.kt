@@ -2,6 +2,7 @@ package com.commerce.notification
 
 import com.commerce.notification.application.DispatchNotificationsService
 import com.commerce.notification.infra.sender.FakeMessageVendorClient
+import com.commerce.support.ApiContract
 import com.commerce.support.Containers
 import com.commerce.support.Contracts
 import com.commerce.support.DataCleaner
@@ -45,7 +46,11 @@ abstract class NotificationIntegrationTest {
 
     @Autowired lateinit var dispatchNotificationsService: DispatchNotificationsService
 
-    val notificationApi by lazy { Http { "http://localhost:${environment.getProperty("local.server.port")}" } }
+    val notificationApi by lazy {
+        Http(
+            contract = ApiContract.of("notification"),
+        ) { "http://localhost:${environment.getProperty("local.server.port")}" }
+    }
 
     @BeforeEach
     fun clean() {

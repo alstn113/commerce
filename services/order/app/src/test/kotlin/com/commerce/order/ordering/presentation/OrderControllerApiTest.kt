@@ -115,7 +115,13 @@ class OrderControllerApiTest : OrderIntegrationTest() {
         )
         val (orderId, _) = paidOrder(userCouponId, product(20_000) to 1)
         TestClock.advance(Duration.ofDays(2))
-        orderApi.asUser(1).post("/api/v1/orders/$orderId/cancel", mapOf("fault" to "SELLER")).status shouldBe 200
+        orderApi
+            .withoutContract()
+            .asUser(
+                1,
+            ).post("/api/v1/orders/$orderId/cancel", mapOf("fault" to "SELLER"))
+            .status shouldBe
+            200
         relayAll()
         getOrderService(OrderQuery(orderId = orderId)).couponResult shouldBe "NOT_RESTORED"
     }

@@ -188,11 +188,14 @@ class OrderListControllerApiTest : OrderIntegrationTest() {
     fun `빈 값은 생략과 같고 같은 이름을 두 번 보내면 첫 값만 쓴다`() {
         val orderIds = ordersOf(userId = 1, count = 3)
 
-        orderIdsOf(orderApi.asUser(1).get("/api/v1/orders?size=&before=&status=")) shouldContainExactly
-            orderIds.reversed()
-        orderIdsOf(orderApi.asUser(1).get("/api/v1/orders?size=1&size=3")) shouldContainExactly listOf(orderIds[2])
         orderIdsOf(
-            orderApi.asUser(1).get("/api/v1/orders?before=${orderIds[1]}&before=${orderIds[2]}"),
+            orderApi.withoutContract().asUser(1).get("/api/v1/orders?size=&before=&status="),
+        ) shouldContainExactly
+            orderIds.reversed()
+        orderIdsOf(orderApi.withoutContract().asUser(1).get("/api/v1/orders?size=1&size=3")) shouldContainExactly
+            listOf(orderIds[2])
+        orderIdsOf(
+            orderApi.withoutContract().asUser(1).get("/api/v1/orders?before=${orderIds[1]}&before=${orderIds[2]}"),
         ) shouldContainExactly
             listOf(orderIds[0])
     }

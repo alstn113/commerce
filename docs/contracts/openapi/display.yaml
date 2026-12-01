@@ -30,11 +30,19 @@ paths:
           minimum: 1
       responses:
         '200':
+          description: OK
           content:
-            "*/*":
+            application/json:
               schema:
                 $ref: "#/components/schemas/ExhibitionListResponse"
-          description: OK
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '500':
+          $ref: "#/components/responses/InternalServerError"
     post:
       summary: 기획전 만들기
       operationId: create
@@ -51,11 +59,19 @@ paths:
         required: true
       responses:
         '201':
+          description: Created
           content:
-            "*/*":
+            application/json:
               schema:
                 $ref: "#/components/schemas/CreatedExhibitionResponse"
-          description: Created
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '500':
+          $ref: "#/components/responses/InternalServerError"
   /api/v1/display/admin/exhibitions/{exhibitionId}:
     delete:
       summary: 기획전 삭제
@@ -81,6 +97,40 @@ paths:
       responses:
         '204':
           description: No Content
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          description: 'EXHIBITION_NOT_FOUND: 기획전이 없습니다.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                properties:
+                  code:
+                    type: string
+                    enum:
+                    - EXHIBITION_NOT_FOUND
+        '409':
+          description: 'EXHIBITION_NOT_DELETABLE: 지울 수 없는 상태의 기획전입니다.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                properties:
+                  code:
+                    type: string
+                    enum:
+                    - EXHIBITION_NOT_DELETABLE
+        '500':
+          $ref: "#/components/responses/InternalServerError"
     get:
       summary: 기획전 조회(편집용)
       operationId: get
@@ -98,11 +148,32 @@ paths:
           format: int64
       responses:
         '200':
+          description: OK
           content:
-            "*/*":
+            application/json:
               schema:
                 $ref: "#/components/schemas/AdminExhibitionResponse"
-          description: OK
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          description: 'EXHIBITION_NOT_FOUND: 기획전이 없습니다.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                properties:
+                  code:
+                    type: string
+                    enum:
+                    - EXHIBITION_NOT_FOUND
+        '500':
+          $ref: "#/components/responses/InternalServerError"
     put:
       summary: 기획전 편집
       operationId: replace
@@ -126,11 +197,45 @@ paths:
         required: true
       responses:
         '200':
+          description: OK
           content:
-            "*/*":
+            application/json:
               schema:
                 $ref: "#/components/schemas/ExhibitionVersionResponse"
-          description: OK
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          description: 'EXHIBITION_NOT_FOUND: 기획전이 없습니다.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                properties:
+                  code:
+                    type: string
+                    enum:
+                    - EXHIBITION_NOT_FOUND
+        '409':
+          description: 'EXHIBITION_VERSION_CONFLICT: 다른 편집과 버전이 충돌합니다.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                properties:
+                  code:
+                    type: string
+                    enum:
+                    - EXHIBITION_VERSION_CONFLICT
+        '500':
+          $ref: "#/components/responses/InternalServerError"
   /api/v1/display/admin/exhibitions/{exhibitionId}/publish:
     post:
       summary: 기획전 공개
@@ -155,11 +260,61 @@ paths:
         required: true
       responses:
         '200':
+          description: OK
           content:
-            "*/*":
+            application/json:
               schema:
                 $ref: "#/components/schemas/ExhibitionVersionResponse"
-          description: OK
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          description: 'EXHIBITION_NOT_FOUND: 기획전이 없습니다.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                properties:
+                  code:
+                    type: string
+                    enum:
+                    - EXHIBITION_NOT_FOUND
+        '409':
+          description: |-
+            EXHIBITION_NOT_PUBLISHABLE: 게시할 수 없는 상태의 기획전입니다.
+            EXHIBITION_VERSION_CONFLICT: 다른 편집과 버전이 충돌합니다.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                properties:
+                  code:
+                    type: string
+                    enum:
+                    - EXHIBITION_NOT_PUBLISHABLE
+                    - EXHIBITION_VERSION_CONFLICT
+        '500':
+          $ref: "#/components/responses/InternalServerError"
+        '503':
+          description: 'EXHIBITION_PRODUCTS_UNAVAILABLE: 상품 정보를 받지 못해 게시할 수 없습니다.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                properties:
+                  code:
+                    type: string
+                    enum:
+                    - EXHIBITION_PRODUCTS_UNAVAILABLE
   /api/v1/display/admin/exhibitions/{exhibitionId}/withdraw:
     post:
       summary: 기획전 철회
@@ -178,11 +333,32 @@ paths:
           format: int64
       responses:
         '200':
+          description: OK
           content:
-            "*/*":
+            application/json:
               schema:
                 $ref: "#/components/schemas/ExhibitionVersionResponse"
-          description: OK
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          description: 'EXHIBITION_NOT_FOUND: 기획전이 없습니다.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                properties:
+                  code:
+                    type: string
+                    enum:
+                    - EXHIBITION_NOT_FOUND
+        '500':
+          $ref: "#/components/responses/InternalServerError"
   /api/v1/display/exhibitions/{exhibitionId}:
     get:
       summary: 전시 지면 조회
@@ -198,11 +374,41 @@ paths:
           format: int64
       responses:
         '200':
+          description: OK
           content:
-            "*/*":
+            application/json:
               schema:
                 $ref: "#/components/schemas/ExhibitionResponse"
-          description: OK
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '404':
+          description: 'EXHIBITION_NOT_FOUND: 기획전이 없습니다.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                properties:
+                  code:
+                    type: string
+                    enum:
+                    - EXHIBITION_NOT_FOUND
+        '500':
+          $ref: "#/components/responses/InternalServerError"
+        '503':
+          description: 'EXHIBITION_UNAVAILABLE: 기획전을 지금 낼 수 없습니다.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                properties:
+                  code:
+                    type: string
+                    enum:
+                    - EXHIBITION_UNAVAILABLE
 components:
   securitySchemes:
     userJwt:
@@ -210,6 +416,62 @@ components:
       type: http
       bearerFormat: JWT
       scheme: bearer
+  responses:
+    BadRequest:
+      description: 요청이 올바르지 않습니다.
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+            - code
+            properties:
+              code:
+                type: string
+                enum:
+                - INVALID_EXHIBITION
+              field:
+                description: 입력 검증 오류에서 틀린 DTO 속성 이름입니다. 다른 오류에는 없습니다.
+                type: string
+    Unauthorized:
+      description: 인증이 필요하거나 토큰이 올바르지 않습니다.
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+            - code
+            properties:
+              code:
+                type: string
+                enum:
+                - UNAUTHORIZED
+    Forbidden:
+      description: 권한이 없습니다.
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+            - code
+            properties:
+              code:
+                type: string
+                enum:
+                - FORBIDDEN
+    InternalServerError:
+      description: 예기치 않은 오류입니다.
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+            - code
+            properties:
+              code:
+                type: string
+                enum:
+                - INTERNAL_SERVER_ERROR
   schemas:
     AdminExhibitionResponse:
       type: object
@@ -521,6 +783,7 @@ components:
           - 'null'
           enum:
           - PRODUCT_LIST
+          -
         endAt:
           type:
           - string
@@ -539,6 +802,7 @@ components:
           - 'null'
           enum:
           - MANUAL
+          -
         sortOrder:
           type:
           - integer
@@ -557,3 +821,4 @@ components:
           - DRAFT
           - PUBLISHED
           - SUSPENDED
+          -

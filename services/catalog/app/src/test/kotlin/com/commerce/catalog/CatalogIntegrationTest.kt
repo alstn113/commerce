@@ -21,6 +21,7 @@ import com.commerce.catalog.ranking.domain.SaleDirection
 import com.commerce.catalog.ranking.domain.SoldItem
 import com.commerce.catalog.ranking.infra.cache.LocalCachedPopularSnapshotAdapter
 import com.commerce.catalog.ranking.infra.redis.RankingKeys
+import com.commerce.support.ApiContract
 import com.commerce.support.Containers
 import com.commerce.support.Http
 import com.commerce.support.InternalService
@@ -97,7 +98,7 @@ abstract class CatalogIntegrationTest {
             return "http://localhost:${environment.getProperty("local.server.port")}"
         }
 
-    val catalogApi by lazy { Http { catalogUrl } }
+    val catalogApi by lazy { Http(contract = ApiContract.of("catalog")) { catalogUrl } }
 
     val catalogInternalApi by lazy {
         catalogApi.withHeader(INTERNAL_SERVICE_TOKEN_HEADER, InternalService.TOKEN)
