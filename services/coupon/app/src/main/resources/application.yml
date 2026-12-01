@@ -50,7 +50,6 @@ spring:
         enable.idempotence: true
         max.block.ms: 3000
     consumer:
-      group-id: coupon-issuer
       auto-offset-reset: earliest
       enable-auto-commit: false
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer

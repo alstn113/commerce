@@ -6,6 +6,7 @@ import com.commerce.coupon.firstcome.domain.FirstComeEntryStatus
 import com.commerce.support.Containers
 import com.commerce.support.Http
 import com.commerce.support.HttpResult
+import com.commerce.support.KafkaSupport
 import com.commerce.support.TestClock
 import com.commerce.support.concurrently
 import com.commerce.support.eventually
@@ -87,6 +88,24 @@ class FirstComeCouponIT : CouponIntegrationTest() {
         val templateId = template(maxIssue = 10, firstCome = true)
         enter(templateId, 1).status shouldBe 202
         enter(templateId, 1).map["code"] shouldBe "ALREADY_ENTERED"
+        eventually {
+            issuedCount(templateId) shouldBe 1
+        }
+    }
+
+    @Test
+    fun `읽을 수 없는 접수 건은 재시도 없이 DLT로 가고 뒤의 접수 건은 발급한다`() {
+        val templateId = template(maxIssue = 5, firstCome = true)
+        val unreadable =
+            """{"schemaVersion":1,"templateId":$templateId,"userId":"가",""" +
+                """"requestedAt":"2026-11-27T01:02:03Z"}"""
+        topicReader("coupon-issue-requests.DLT").use { deadLetters ->
+            KafkaSupport.send(topic = "coupon-issue-requests", key = templateId.toString(), value = unreadable)
+
+            deadLetters.valuesOf(templateId.toString(), count = 1) shouldBe listOf(unreadable)
+        }
+
+        enter(templateId, 1).status shouldBe 202
         eventually {
             issuedCount(templateId) shouldBe 1
         }

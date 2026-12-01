@@ -1,5 +1,6 @@
 package com.commerce.coupon
 
+import com.commerce.coupon.firstcome.presentation.consumer.dto.IssueRequestMessage
 import com.commerce.coupon.usage.presentation.consumer.dto.UsageCommandMessage
 import com.commerce.support.Contracts
 import io.kotest.assertions.throwables.shouldNotThrowAny
@@ -27,6 +28,7 @@ class ConsumerOpenModelIT : CouponIntegrationTest() {
                 Arguments.of("coupon-usage-commands/v1/CONFIRM.json", UsageCommandMessage::class.java),
                 Arguments.of("coupon-usage-commands/v1/RELEASE.json", UsageCommandMessage::class.java),
                 Arguments.of("coupon-usage-commands/v1/RESTORE.json", UsageCommandMessage::class.java),
+                Arguments.of("coupon-issue-requests/v1/ISSUE_REQUEST.json", IssueRequestMessage::class.java),
             )
         }
     }
