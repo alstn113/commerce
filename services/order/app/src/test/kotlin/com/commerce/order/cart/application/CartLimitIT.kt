@@ -8,7 +8,6 @@ import com.commerce.order.cart.application.dto.RemoveCartItemCommand
 import com.commerce.order.cart.application.exception.CartLimitExceededException
 import com.commerce.order.cart.domain.CartLimits
 import com.commerce.order.cart.domain.CartUnavailableReason
-import com.commerce.order.ordering.application.dto.OrderQuery
 import com.commerce.order.product.application.dto.ChangeProductCommand
 import com.commerce.order.product.application.dto.ChangeSkuCommand
 import com.commerce.order.product.application.dto.DeleteSkuCommand
@@ -221,7 +220,7 @@ class CartLimitIT : OrderIntegrationTest() {
 
         val orderId = placeOrder(userId = 1, skuIds = skuIds.take(2).toSet())
 
-        getOrderService(OrderQuery(orderId = orderId)).items.map { item -> item.skuId } shouldBe skuIds.take(2)
+        orderResultOf(orderId).items.map { item -> item.skuId } shouldBe skuIds.take(2)
         cart().size shouldBe CartLimits.MAX_LINES + 1
     }
 }

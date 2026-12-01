@@ -1,7 +1,6 @@
 package com.commerce.order.ordering.presentation
 
 import com.commerce.order.OrderIntegrationTest
-import com.commerce.order.ordering.application.dto.OrderQuery
 import com.commerce.order.ordering.presentation.api.OrderController
 import com.commerce.support.Containers
 import com.commerce.support.HttpResult
@@ -267,7 +266,7 @@ class OrderListControllerApiTest : OrderIntegrationTest() {
     fun `상세는 기존 필드를 그대로 두고 items만 더하며 남의 주문은 404다`() {
         val productId = product(price = 10_000, name = "상세 상품")
         val orderId = orderOf(1, productId to 2)
-        val units = getOrderService(OrderQuery(orderId = orderId)).units
+        val units = orderResultOf(orderId).units
 
         val response = orderApi.asUser(1).get("/api/v1/orders/$orderId")
 

@@ -5,7 +5,6 @@ import com.commerce.order.cancel.application.dto.CancelOrderCommand
 import com.commerce.order.cart.application.dto.AddCartItemCommand
 import com.commerce.order.common.application.exception.BaseException
 import com.commerce.order.common.domain.CancelFault
-import com.commerce.order.ordering.application.dto.OrderQuery
 import com.commerce.order.ordering.application.exception.OutOfStockException
 import com.commerce.order.ordering.application.exception.PriceChangedException
 import com.commerce.order.product.application.dto.ChangeProductCommand
@@ -104,7 +103,7 @@ class SkuAdminRaceIT : OrderIntegrationTest() {
             )
         }.getOrThrow()
 
-        val order = getOrderService(OrderQuery(orderId = orderId))
+        val order = orderResultOf(orderId)
         order.totalAmount shouldBe 20_000L
         order.items.single().productName shouldBe "새 이름"
         order.items.single().optionSummary shouldBe "컬러: 빨강 / 크기: M"
@@ -131,7 +130,7 @@ class SkuAdminRaceIT : OrderIntegrationTest() {
         (placed.exceptionOrNull()?.cause is PriceChangedException) shouldBe true
         stock(created.productId) shouldBe 5
         val orderId = place(userId = 1)
-        val order = getOrderService(OrderQuery(orderId = orderId))
+        val order = orderResultOf(orderId)
         order.totalAmount shouldBe 30_000L
         order.items.single().productName shouldBe "새 이름"
         order.items.single().unitPrice shouldBe 15_000L
@@ -308,7 +307,7 @@ class SkuAdminRaceIT : OrderIntegrationTest() {
             skuIds.forEach { skuId -> add(userId = buyer, skuId = skuId) }
             val orderId = place(userId = buyer)
             pay(orderId = orderId, userId = buyer).code shouldBe "PAID"
-            val items = getOrderService(OrderQuery(orderId = orderId)).items
+            val items = orderResultOf(orderId).items
             val others = (0 until 5).map { index -> 6_000L + round * 10 + index }
             others.forEach { userId ->
                 listOf(skuIds[2], skuIds[0]).forEach { skuId -> add(userId = userId, skuId = skuId) }

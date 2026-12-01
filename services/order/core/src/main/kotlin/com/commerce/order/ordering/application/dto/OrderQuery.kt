@@ -1,3 +1,3 @@
 package com.commerce.order.ordering.application.dto
 
-data class OrderQuery(val orderId: Long, val userId: Long? = null)
+data class OrderQuery(val orderId: Long, val userId: Long)

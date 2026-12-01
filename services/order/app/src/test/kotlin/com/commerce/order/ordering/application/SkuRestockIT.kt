@@ -6,7 +6,6 @@ import com.commerce.order.cart.application.dto.AddCartItemCommand
 import com.commerce.order.cart.application.dto.CartQuery
 import com.commerce.order.cart.application.dto.ChangeCartItemQuantityCommand
 import com.commerce.order.common.domain.CancelFault
-import com.commerce.order.ordering.application.dto.OrderQuery
 import com.commerce.order.product.application.dto.NewSku
 import com.commerce.support.TestClock
 import com.commerce.support.concurrently
@@ -58,7 +57,7 @@ class SkuRestockIT : OrderIntegrationTest() {
 
         skuStock(redMedium) shouldBe 5
         skuStock(blueMedium) shouldBe 3
-        val item = getOrderService(OrderQuery(orderId = orderId)).items.single()
+        val item = orderResultOf(orderId).items.single()
         item.skuId shouldBe blueMedium
         item.productId shouldBe productId
         item.optionSummary shouldBe "색상: 파랑 / 사이즈: M"
@@ -74,7 +73,7 @@ class SkuRestockIT : OrderIntegrationTest() {
         pay(orderId = orderId, userId = 1).code shouldBe "PAID"
         skuStock(redMedium) shouldBe 4
         skuStock(blueMedium) shouldBe 4
-        val redItemId = getOrderService(OrderQuery(orderId = orderId))
+        val redItemId = orderResultOf(orderId)
             .items
             .single { item ->
                 item.skuId == redMedium

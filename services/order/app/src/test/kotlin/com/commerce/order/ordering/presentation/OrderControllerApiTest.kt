@@ -1,7 +1,6 @@
 package com.commerce.order.ordering.presentation
 
 import com.commerce.order.OrderIntegrationTest
-import com.commerce.order.ordering.application.dto.OrderQuery
 import com.commerce.support.Http
 import com.commerce.support.TestClock
 import com.commerce.support.TestJwt
@@ -123,6 +122,6 @@ class OrderControllerApiTest : OrderIntegrationTest() {
             .status shouldBe
             200
         relayAll()
-        getOrderService(OrderQuery(orderId = orderId)).couponResult shouldBe "NOT_RESTORED"
+        orderResultOf(orderId).couponResult shouldBe "NOT_RESTORED"
     }
 }

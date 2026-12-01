@@ -8,7 +8,6 @@ import com.commerce.order.cancel.application.exception.CancelNeedsReviewExceptio
 import com.commerce.order.cancel.application.exception.OrderNotCancelableException
 import com.commerce.order.cart.application.dto.AddCartItemCommand
 import com.commerce.order.common.domain.CancelFault
-import com.commerce.order.ordering.application.dto.OrderQuery
 import com.commerce.order.product.application.dto.NewSku
 import com.commerce.order.toTimestamp
 import com.commerce.support.TestClock
@@ -36,7 +35,7 @@ class CancelOrderServiceIT : OrderIntegrationTest() {
         cancelAll(orderId = orderId, fault = CancelFault.CUSTOMER) shouldBe 17_000L
         relayAll()
         couponStatus(userCouponId) shouldBe "ISSUED"
-        getOrderService(OrderQuery(orderId = orderId)).couponResult shouldBe "RESTORED"
+        orderResultOf(orderId).couponResult shouldBe "RESTORED"
     }
 
     @Test
@@ -50,7 +49,7 @@ class CancelOrderServiceIT : OrderIntegrationTest() {
         cancelAll(orderId = orderId, fault = CancelFault.CUSTOMER)
         TestClock.advance(Duration.ofMinutes(2))
         relayAll()
-        getOrderService(OrderQuery(orderId = orderId)).couponResult shouldBe "RESTORED"
+        orderResultOf(orderId).couponResult shouldBe "RESTORED"
         couponStatus(userCouponId) shouldBe "EXPIRED"
     }
 
@@ -64,7 +63,7 @@ class CancelOrderServiceIT : OrderIntegrationTest() {
         TestClock.advance(Duration.ofDays(2))
         cancelAll(orderId = orderId, fault = CancelFault.CUSTOMER)
         relayAll()
-        getOrderService(OrderQuery(orderId = orderId)).couponResult shouldBe "NOT_RESTORED"
+        orderResultOf(orderId).couponResult shouldBe "NOT_RESTORED"
         couponStatus(userCouponId) shouldBe "USED"
     }
 
@@ -78,7 +77,7 @@ class CancelOrderServiceIT : OrderIntegrationTest() {
         TestClock.advance(Duration.ofDays(2))
         cancelAll(orderId = orderId, fault = CancelFault.SELLER)
         relayAll()
-        getOrderService(OrderQuery(orderId = orderId)).couponResult shouldBe "COMPENSATED"
+        orderResultOf(orderId).couponResult shouldBe "COMPENSATED"
         outboxRows().count { row -> row.first == "restore" } shouldBe 1
         CouponSimulator.compensationCouponIds().size shouldBe 1
     }
@@ -93,7 +92,7 @@ class CancelOrderServiceIT : OrderIntegrationTest() {
         )
         val (orderId, _) = paidOrder(userCouponId, bigProductId to 3, smallProductId to 1)
 
-        val orderUnits = getOrderService(OrderQuery(orderId = orderId)).units
+        val orderUnits = orderResultOf(orderId).units
         orderUnits.map { unit -> unit.discount } shouldBe listOf(51L, 51L, 50L, 0L)
         orderUnits.sumOf { unit -> unit.paid } shouldBe 152L
 
@@ -167,7 +166,7 @@ class CancelOrderServiceIT : OrderIntegrationTest() {
             orderId = orderId,
             userId = 1,
         ).attemptId!!
-        val itemId = getOrderService(OrderQuery(orderId = orderId)).units.first().itemId
+        val itemId = orderResultOf(orderId).units.first().itemId
         cancelOrderService(
             CancelOrderCommand(
                 orderId = orderId,
@@ -521,7 +520,7 @@ class CancelOrderServiceIT : OrderIntegrationTest() {
         listedOrder(orderId).canceledUnitCount shouldBe 2
         listedOrder(orderId).status shouldBe "CANCELED"
         relayAll()
-        getOrderService(OrderQuery(orderId = orderId)).couponResult shouldBe "RESTORED"
+        orderResultOf(orderId).couponResult shouldBe "RESTORED"
         couponStatus(userCouponId) shouldBe "ISSUED"
     }
 

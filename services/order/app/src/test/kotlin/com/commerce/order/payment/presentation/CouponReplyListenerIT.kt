@@ -3,7 +3,6 @@ package com.commerce.order.payment.presentation
 import com.commerce.order.OrderIntegrationTest
 import com.commerce.order.cancel.application.dto.CancelOrderCommand
 import com.commerce.order.common.domain.CancelFault
-import com.commerce.order.ordering.application.dto.OrderQuery
 import com.commerce.support.Containers
 import com.commerce.support.Contracts
 import com.commerce.support.TopicReader
@@ -135,16 +134,16 @@ class CouponReplyListenerIT : OrderIntegrationTest() {
             "RELEASE-RELEASED" -> attempts(target.orderId).single().status shouldBe "CLOSED"
 
             "RESTORE-RESTORED" ->
-                getOrderService(OrderQuery(orderId = target.orderId)).couponResult shouldBe "RESTORED"
+                orderResultOf(target.orderId).couponResult shouldBe "RESTORED"
 
             "RESTORE-COMPENSATED" -> {
-                getOrderService(OrderQuery(orderId = target.orderId)).couponResult shouldBe "COMPENSATED"
+                orderResultOf(target.orderId).couponResult shouldBe "COMPENSATED"
                 compensatedEventPayloads(target.orderId) shouldBe
                     listOf("""{"couponId":42,"expiresAt":"2026-12-03T03:00:00Z"}""")
             }
 
             "RESTORE-CONFIRM_PENDING" ->
-                getOrderService(OrderQuery(orderId = target.orderId)).couponResult shouldBe null
+                orderResultOf(target.orderId).couponResult shouldBe null
 
             else -> orderStatus(target.orderId) shouldBe "PAID"
         }
@@ -164,7 +163,7 @@ class CouponReplyListenerIT : OrderIntegrationTest() {
         sendUsageResult(target.orderId, body)
         awaitResultsProcessed(target.orderId)
 
-        getOrderService(OrderQuery(orderId = target.orderId)).couponResult shouldBe "COMPENSATED"
+        orderResultOf(target.orderId).couponResult shouldBe "COMPENSATED"
         compensatedEventPayloads(target.orderId).size shouldBe 1
     }
 
@@ -207,7 +206,7 @@ class CouponReplyListenerIT : OrderIntegrationTest() {
         expectDeadLetter(target.orderId, body)
 
         rowOf(target.rowId) shouldBe before
-        getOrderService(OrderQuery(orderId = target.orderId)).couponResult shouldBe null
+        orderResultOf(target.orderId).couponResult shouldBe null
         compensatedEventPayloads(target.orderId) shouldBe emptyList()
     }
 

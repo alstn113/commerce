@@ -3,7 +3,6 @@ package com.commerce.order.payment.application
 import com.commerce.order.OrderIntegrationTest
 import com.commerce.order.cancel.application.dto.CancelOrderCommand
 import com.commerce.order.common.domain.CancelFault
-import com.commerce.order.ordering.application.dto.OrderQuery
 import com.commerce.order.outbox.domain.CouponCommandType
 import com.commerce.order.payment.application.dto.PreparePaymentCommand
 import com.commerce.order.toTimestamp
@@ -60,7 +59,7 @@ class RelayCouponCommandsServiceIT : OrderIntegrationTest() {
         relayAll()
         outboxRows().map { row -> row.second } shouldBe listOf("DONE", "DONE")
         couponStatus(userCouponId) shouldBe "ISSUED"
-        getOrderService(OrderQuery(orderId = orderId)).couponResult shouldBe "RESTORED"
+        orderResultOf(orderId).couponResult shouldBe "RESTORED"
     }
 
     @Test

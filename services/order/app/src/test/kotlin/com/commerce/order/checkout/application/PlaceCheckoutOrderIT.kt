@@ -8,7 +8,6 @@ import com.commerce.order.cart.application.dto.ChangeCartItemQuantityCommand
 import com.commerce.order.common.application.exception.BaseException
 import com.commerce.order.common.presentation.api.exception.errorTypeOf
 import com.commerce.order.ordering.application.OrderRepository
-import com.commerce.order.ordering.application.dto.OrderQuery
 import com.commerce.order.ordering.application.exception.CartEmptyException
 import com.commerce.order.ordering.application.exception.OutOfStockException
 import com.commerce.order.ordering.application.exception.PriceChangedException
@@ -67,7 +66,7 @@ class PlaceCheckoutOrderIT : OrderIntegrationTest() {
 
         val orderId = placeWholeCart(1)
 
-        getOrderService(OrderQuery(orderId = orderId)).totalAmount shouldBe 24_000L
+        orderResultOf(orderId).totalAmount shouldBe 24_000L
         getCartService(CartQuery(userId = 1)).single().quantity shouldBe 2
     }
 
@@ -212,7 +211,7 @@ class PlaceCheckoutOrderIT : OrderIntegrationTest() {
 
         val orderId = placeOrder(userId = 1, skuIds = setOf(red))
 
-        val order = getOrderService(OrderQuery(orderId = orderId))
+        val order = orderResultOf(orderId)
         order.items.map { item -> item.skuId to item.quantity } shouldBe listOf(red to 2)
         order.totalAmount shouldBe 20_000L
         skuStock(red) shouldBe 3
@@ -245,7 +244,7 @@ class PlaceCheckoutOrderIT : OrderIntegrationTest() {
 
         val orderId = placeOrder(userId = 1, skuIds = setOf(fine))
 
-        getOrderService(OrderQuery(orderId = orderId)).items.map { item -> item.skuId } shouldBe listOf(fine)
+        orderResultOf(orderId).items.map { item -> item.skuId } shouldBe listOf(fine)
         skuStock(fine) shouldBe 4
     }
 
@@ -593,7 +592,7 @@ class PlaceCheckoutOrderIT : OrderIntegrationTest() {
             pool.shutdownNow()
         }
 
-        val order = getOrderService(OrderQuery(orderId = orderId))
+        val order = orderResultOf(orderId)
         order.totalAmount shouldBe 20_000L
         order.items.single().productName shouldBe "새 이름"
         order.items.single().unitPrice shouldBe 10_000L
@@ -614,8 +613,8 @@ class PlaceCheckoutOrderIT : OrderIntegrationTest() {
         val secondOrderId = orderOf(1, productId to 1)
 
         orderStatus(firstOrderId) shouldBe "EXPIRED"
-        getOrderService(OrderQuery(orderId = firstOrderId)).items.single().productName shouldBe "처음 이름"
-        getOrderService(OrderQuery(orderId = secondOrderId)).items.single().productName shouldBe "바뀐 이름"
+        orderResultOf(firstOrderId).items.single().productName shouldBe "처음 이름"
+        orderResultOf(secondOrderId).items.single().productName shouldBe "바뀐 이름"
         listedOrder(firstOrderId).representativeName shouldBe "처음 이름"
         listedOrder(secondOrderId).representativeName shouldBe "바뀐 이름"
     }

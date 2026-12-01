@@ -4,7 +4,6 @@ import com.commerce.order.OrderIntegrationTest
 import com.commerce.order.cancel.application.dto.CancelOrderCommand
 import com.commerce.order.cart.application.dto.AddCartItemCommand
 import com.commerce.order.common.domain.CancelFault
-import com.commerce.order.ordering.application.dto.OrderQuery
 import com.commerce.order.outbox.domain.CouponCommandType
 import com.commerce.order.product.application.dto.NewSku
 import com.commerce.support.TestClock
@@ -199,7 +198,7 @@ class CancelHeldOrdersServiceIT : OrderIntegrationTest() {
             userCouponId = userCouponId,
         )
         relayAll()
-        val redItemId = getOrderService(OrderQuery(orderId = orderId)).items.single { item -> item.skuId == redMedium }
+        val redItemId = orderResultOf(orderId).items.single { item -> item.skuId == redMedium }
         cancelOrderService(
             CancelOrderCommand(
                 orderId = orderId,

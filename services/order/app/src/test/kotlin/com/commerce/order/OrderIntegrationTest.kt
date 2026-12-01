@@ -21,6 +21,7 @@ import com.commerce.order.ordering.application.dto.ListOrdersQuery
 import com.commerce.order.ordering.application.dto.OrderListItemResult
 import com.commerce.order.ordering.application.dto.OrderPageResult
 import com.commerce.order.ordering.application.dto.OrderQuery
+import com.commerce.order.ordering.application.dto.OrderResult
 import com.commerce.order.ordering.application.dto.OrderUnitResult
 import com.commerce.order.ordering.application.dto.PaymentAttemptResult
 import com.commerce.order.ordering.domain.OrderStatus
@@ -325,12 +326,26 @@ abstract class OrderIntegrationTest {
         ).items.single { item -> item.orderId == orderId }
     }
 
+    fun orderResultOf(orderId: Long): OrderResult {
+        val ownerId = orderDatabase
+            .sql("SELECT user_id FROM orders WHERE id = ?")
+            .param(orderId)
+            .query(Long::class.java)
+            .single()
+        return getOrderService(
+            OrderQuery(
+                orderId = orderId,
+                userId = ownerId,
+            ),
+        )
+    }
+
     fun orderStatus(orderId: Long): String {
-        return getOrderService(OrderQuery(orderId = orderId)).status
+        return orderResultOf(orderId).status
     }
 
     fun attempts(orderId: Long): List<PaymentAttemptResult> {
-        return getOrderService(OrderQuery(orderId = orderId)).attempts
+        return orderResultOf(orderId).attempts
     }
 
     fun widget(payResult: PayResult): String {
@@ -547,7 +562,7 @@ abstract class OrderIntegrationTest {
     }
 
     fun units(orderId: Long): List<OrderUnitResult> {
-        return getOrderService(OrderQuery(orderId = orderId)).units
+        return orderResultOf(orderId).units
     }
 
     fun paidOrder(userCouponId: Long?, vararg lines: Pair<Long, Int>): Pair<Long, String> {

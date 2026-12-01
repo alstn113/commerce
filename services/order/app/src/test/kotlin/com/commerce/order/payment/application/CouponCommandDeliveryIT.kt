@@ -4,7 +4,6 @@ import com.commerce.order.CouponSimulator
 import com.commerce.order.OrderIntegrationTest
 import com.commerce.order.cancel.application.dto.CancelOrderCommand
 import com.commerce.order.common.domain.CancelFault
-import com.commerce.order.ordering.application.dto.OrderQuery
 import com.commerce.order.outbox.domain.CouponCommandType
 import com.commerce.support.Containers
 import com.commerce.support.KafkaSupport
@@ -57,7 +56,7 @@ class CouponCommandDeliveryIT : OrderIntegrationTest() {
 
         outboxRowsOf(orderId).map { row -> row.status } shouldBe listOf("DONE", "DONE")
         couponStatus(userCouponId) shouldBe "USED"
-        getOrderService(OrderQuery(orderId = orderId)).couponResult shouldBe "COMPENSATED"
+        orderResultOf(orderId).couponResult shouldBe "COMPENSATED"
         compensatedEvents(orderId) shouldBe 1
         CouponSimulator.compensationCouponIds().size shouldBe 1
     }
@@ -93,7 +92,7 @@ class CouponCommandDeliveryIT : OrderIntegrationTest() {
             }
         }
         couponStatus(userCouponId) shouldBe "USED"
-        getOrderService(OrderQuery(orderId = orderId)).couponResult shouldBe "COMPENSATED"
+        orderResultOf(orderId).couponResult shouldBe "COMPENSATED"
         compensatedEvents(orderId) shouldBe 1
         CouponSimulator.compensationCouponIds().size shouldBe 1
     }
@@ -119,7 +118,7 @@ class CouponCommandDeliveryIT : OrderIntegrationTest() {
         relayAll()
 
         restoreRow(orderId).status shouldBe "DONE"
-        getOrderService(OrderQuery(orderId = orderId)).couponResult shouldBe "COMPENSATED"
+        orderResultOf(orderId).couponResult shouldBe "COMPENSATED"
         compensatedEvents(orderId) shouldBe 1
         CouponSimulator.compensationCouponIds().size shouldBe 1
     }

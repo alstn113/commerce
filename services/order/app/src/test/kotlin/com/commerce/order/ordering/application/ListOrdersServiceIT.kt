@@ -5,7 +5,6 @@ import com.commerce.order.OrderIntegrationTest
 import com.commerce.order.SqlInterceptor
 import com.commerce.order.cancel.application.dto.CancelOrderCommand
 import com.commerce.order.common.domain.CancelFault
-import com.commerce.order.ordering.application.dto.OrderQuery
 import com.commerce.order.ordering.domain.OrderStatus
 import com.commerce.order.payment.application.dto.ConfirmPaymentCommand
 import com.commerce.order.payment.application.dto.PreparePaymentCommand
@@ -161,7 +160,7 @@ class ListOrdersServiceIT : OrderIntegrationTest() {
         listed.representativeName shouldBe "첫째 상품"
         listed.itemCount shouldBe 2
         listed.totalAmount shouldBe 8_000L
-        getOrderService(OrderQuery(orderId = orderId)).items.map { item -> item.productName } shouldContainExactly
+        orderResultOf(orderId).items.map { item -> item.productName } shouldContainExactly
             listOf("첫째 상품", "둘째 상품")
     }
 
