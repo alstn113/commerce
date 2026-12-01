@@ -12,8 +12,10 @@ import com.commerce.support.controllerTypes
 import com.commerce.support.runDefinitionsOnly
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainAll
+import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import org.springframework.context.ConfigurableApplicationContext
+import org.springframework.scheduling.config.TaskManagementConfigUtils
 
 class CouponRoleTest {
     @Test
@@ -39,6 +41,24 @@ class CouponRoleTest {
         runCoupon("--spring.profiles.active=worker").use { context ->
             context.backgroundTypes() shouldContainAll BACKGROUNDS
             context.controllerTypes().shouldBeEmpty()
+        }
+    }
+
+    @Test
+    fun `jobs-enabled가 켜져 있으면 스케줄링을 켠다`() {
+        runCoupon("--spring.profiles.active=worker").use { context ->
+            context.containsBeanDefinition(TaskManagementConfigUtils.SCHEDULED_ANNOTATION_PROCESSOR_BEAN_NAME) shouldBe
+                true
+        }
+    }
+
+    @Test
+    fun `jobs-enabled를 끄면 스케줄러 빈이 있어도 스케줄링을 켜지 않아 돌지 않는다`() {
+        runCoupon("--spring.profiles.active=worker", "--coupon.jobs-enabled=false").use { context ->
+            context.backgroundTypes() shouldContainAll
+                listOf(UsageScheduler::class.java, FirstComeScheduler::class.java)
+            context.containsBeanDefinition(TaskManagementConfigUtils.SCHEDULED_ANNOTATION_PROCESSOR_BEAN_NAME) shouldBe
+                false
         }
     }
 

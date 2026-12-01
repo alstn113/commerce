@@ -4,13 +4,11 @@ import com.commerce.coupon.config.WorkerOnly
 import com.commerce.coupon.firstcome.application.AdmitWaitingRoomService
 import com.commerce.coupon.firstcome.application.RepublishFirstComeService
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
 
 @Component
 @WorkerOnly
-@ConditionalOnProperty("coupon.jobs-enabled", havingValue = "true")
 class FirstComeScheduler(
     private val republishFirstComeService: RepublishFirstComeService,
     private val admitWaitingRoomService: AdmitWaitingRoomService,
