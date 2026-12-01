@@ -59,7 +59,7 @@ class ProductIndexingIT : CatalogIntegrationTest() {
     @Test
     fun `하드 삭제한 문서는 gc_deletes가 지나면 낮은 버전 사건이 되살리지만 소프트 삭제한 문서는 되살리지 못한다`() {
         openSearchClient.indices().putSettings { request ->
-            request.index("products").settings { settings -> settings.gcDeletes { time -> time.time("1s") } }
+            request.index("products").settings { settings -> settings.gcDeletes { time -> time.time("100ms") } }
         }
         indexProducts(
             ProductEvents.record(productId = 10, version = 5),
