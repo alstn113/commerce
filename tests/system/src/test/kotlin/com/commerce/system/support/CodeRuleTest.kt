@@ -272,8 +272,10 @@ class CodeRuleTest :
                     "    fun delete(",
                     "        @PathVariable exhibitionId: Long,",
                     "    ) {",
+                    "    @PostMapping(\"/api/v1/webhooks/toss\")",
+                    "    fun webhook(@RequestBody request: WebhookRequest): ResponseEntity<Unit> {",
                 )
-                findNonResponseEntityHandlerLines(lines) shouldBe listOf(1, 3, 6)
+                findNonResponseEntityHandlerLines(lines) shouldBe listOf(1, 3, 6, 10)
             }
 
             it("ResponseEntity를 돌려주는 요청 처리 메서드와 매핑 없는 보조 함수는 통과시킨다") {
@@ -561,7 +563,7 @@ private fun findResponseEntityChainLines(lines: List<String>): List<Int> {
 
 private val REQUEST_MAPPING_PATTERN = Regex("""^\s*@(Get|Post|Put|Patch|Delete|Request)Mapping\b""")
 
-private val RESPONSE_ENTITY_RETURN_PATTERN = Regex("""\)\s*:\s*ResponseEntity<""")
+private val RESPONSE_ENTITY_RETURN_PATTERN = Regex("""\)\s*:\s*ResponseEntity<(?!Unit>)""")
 
 private fun findNonResponseEntityHandlerLines(lines: List<String>): List<Int> {
     val codeLines = lines.map { line -> removeStringLiterals(line) }
