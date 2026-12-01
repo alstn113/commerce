@@ -29,7 +29,7 @@
 | 들어오는 쪽 인터페이스를 두지 않습니다. HTTP·스케줄러·Kafka 진입점은 구체 Service를 호출합니다. application의 인터페이스는 저장소·PG·메시지 발행 등 나가는 경계에만 두고 `application/` 바로 아래에 둡니다(`port` 패키지와 `XxxPort` 이름은 쓰지 않음). 서비스 안 도메인 순환을 끊을 때만 아래 도메인의 `application/`에 인터페이스를 두고 위 도메인의 Handler가 구현합니다(예: `UnpaidAttemptReleaser`를 `AttemptReleaseHandler`가 구현). 도메인 방향은 reconciliation → cancel → checkout → payment → ordering → outbox이고 공유 타입은 common에 둡니다(common은 다른 도메인에 의존하지 않음). ordering infra의 `ProductSalesQueryRepository`가 payment 엔티티를 참조하는 것은 방향 밖이지만 검사가 못 봅니다(알려진 한계). | `ArchitectureTest`(도메인 방향, `port` 패키지·`Port` 접미어 금지, Service는 구체 클래스), 나머지는 리뷰 |
 | Service 하나는 유스케이스 하나이고 공개 진입점은 `operator fun invoke` 하나입니다. Service·Handler에 다른 Service를 주입하지 않고 공유 조율은 Handler에 둡니다. | `ArchitectureTest`가 바이트코드로 `@Service`·`@Component`의 Service 주입과 `@Service`의 `invoke` 외 공개 메서드(`override`·`internal`·공개 프로퍼티 포함)를 찾습니다. `operator` 여부와 유스케이스 하나라는 범위는 리뷰 |
 
-계층 방향은 컴파일된 클래스의 실제 타입 의존을 `ArchitectureTest`(ArchUnit)가 봅니다. 계층 방향 규칙은 알려진 위반이 0이라 동결 없이 엄격하게 확인하고(새 위반은 저장소 줄로 숨기지 않고 바로 실패), 동결 저장소(`archunit-store`)는 서비스 안 도메인 순환 규칙에만 있으며 지금은 비어 있습니다.
+계층 방향은 컴파일된 클래스의 실제 타입 의존을 `ArchitectureTest`(ArchUnit)가 봅니다. 모든 규칙(서비스 안 도메인 순환 포함)은 알려진 위반이 0이라 동결 없이 엄격하게 확인하고, 새 위반은 저장소 줄로 숨기지 않고 바로 실패합니다.
 
 ## 트랜잭션과 영속성
 

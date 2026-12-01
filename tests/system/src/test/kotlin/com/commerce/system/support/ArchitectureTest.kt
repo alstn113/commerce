@@ -18,7 +18,6 @@ import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses
 import com.tngtech.archunit.library.Architectures.layeredArchitecture
 import com.tngtech.archunit.library.GeneralCodingRules
 import com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices
-import com.tngtech.archunit.library.freeze.FreezingArchRule
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import org.springframework.boot.autoconfigure.SpringBootApplication
@@ -181,14 +180,12 @@ class ArchitectureTest :
                 )
             }
 
-            it("서비스 안 도메인 사이에 domain·application 순환 의존이 늘지 않는다") {
+            it("서비스 안 도메인 사이에 domain·application 순환 의존이 없다") {
                 checkRule(
-                    rule = FreezingArchRule.freeze(
-                        slices()
-                            .assignedFrom(CoreDomainSlices)
-                            .should()
-                            .beFreeOfCycles(),
-                    ),
+                    rule = slices()
+                        .assignedFrom(CoreDomainSlices)
+                        .should()
+                        .beFreeOfCycles(),
                     importedClasses = importedClasses,
                 )
             }
