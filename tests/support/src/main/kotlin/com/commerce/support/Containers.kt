@@ -11,10 +11,12 @@ object Containers {
     const val VALKEY_PORT = 6379
     const val OPENSEARCH_PORT = 9200
     private const val OPENSEARCH_HEAP = "-Xms512m -Xmx512m"
+    private const val NO_INFORMATION_SCHEMA_CACHE = "--information_schema_stats_expiry=0"
     private val openSearchStartupTimeout = Duration.ofMinutes(5)
 
     val mysql: MySQLContainer by lazy {
         MySQLContainer(Images.mysql)
+            .withCommand(NO_INFORMATION_SCHEMA_CACHE)
             .withDatabaseName("test_db")
             .withUsername("root")
             .withPassword("root")
