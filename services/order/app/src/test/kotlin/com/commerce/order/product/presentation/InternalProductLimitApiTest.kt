@@ -72,18 +72,21 @@ class InternalProductLimitApiTest : OrderIntegrationTest() {
         val productId = product(10_000)
         val internalApi = orderApi.withHeader(INTERNAL_SERVICE_TOKEN_HEADER, InternalService.TOKEN)
 
+        val pool = Executors.newFixedThreadPool(2)
         holdAllConnections {
             val displayStartedAt = System.nanoTime()
-            val display = internalApi.get("/internal/v1/display/products?ids=$productId")
+            val display = pool.submit<HttpResult> { internalApi.get("/internal/v1/display/products?ids=$productId") }
+            val lookup = pool.submit<HttpResult> { internalApi.get("/internal/v1/products?ids=$productId") }
+            val displayResult = display.get(TIMEOUT_SECONDS, TimeUnit.SECONDS)
             val displayElapsed = Duration.ofNanos(System.nanoTime() - displayStartedAt)
-            val lookup = internalApi.get("/internal/v1/products?ids=$productId")
 
-            listOf(display, lookup).forEach { response ->
+            listOf(displayResult, lookup.get(TIMEOUT_SECONDS, TimeUnit.SECONDS)).forEach { response ->
                 response.status shouldBe 503
                 response.map["code"] shouldBe "PRODUCT_READ_TIMEOUT"
             }
             (displayElapsed < CONNECTION_WAIT_LIMIT) shouldBe true
         }
+        pool.shutdownNow()
 
         internalApi.get("/internal/v1/display/products?ids=$productId").status shouldBe 200
     }
