@@ -187,12 +187,8 @@ class CouponReplyListenerIT : OrderIntegrationTest() {
     @ValueSource(
         strings = [
             "보상인데 보상 쿠폰 id가 없음",
-            "보상인데 만료 시각이 없음",
             "보상인데 만료 시각을 읽을 수 없음",
-            "복원 결과가 아닌 outcome",
             "알 수 없는 kind",
-            "알 수 없는 type",
-            "지원하지 않는 schemaVersion",
             "필수 필드 없음",
         ],
     )
@@ -202,12 +198,8 @@ class CouponReplyListenerIT : OrderIntegrationTest() {
         val node = objectMapper.readTree(fixtureResult("RESTORE-COMPENSATED", target)) as ObjectNode
         when (case) {
             "보상인데 보상 쿠폰 id가 없음" -> node.remove("compensationCouponId")
-            "보상인데 만료 시각이 없음" -> node.remove("expiresAt")
             "보상인데 만료 시각을 읽을 수 없음" -> node.put("expiresAt", "내일")
-            "복원 결과가 아닌 outcome" -> node.put("outcome", "CONFIRMED")
             "알 수 없는 kind" -> node.put("kind", "MAYBE")
-            "알 수 없는 type" -> node.put("type", "EXPIRE")
-            "지원하지 않는 schemaVersion" -> node.put("schemaVersion", 2)
             else -> node.remove("commandId")
         }
         val body = objectMapper.writeValueAsString(node)

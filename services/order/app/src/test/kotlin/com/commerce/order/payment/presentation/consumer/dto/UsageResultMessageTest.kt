@@ -75,33 +75,39 @@ class UsageResultMessageTest :
         }
 
         describe("잘못된 결과") {
-            it("보상인데 보상 쿠폰 id나 읽을 수 있는 만료 시각이 없으면 거부한다") {
-                val compensated = fixture("RESTORE-COMPENSATED")
+            val compensated = fixture("RESTORE-COMPENSATED")
+            val confirmed = fixture("CONFIRM-CONFIRMED")
 
-                listOf(
-                    compensated.replace(""","compensationCouponId":42""", ""),
+            listOf(
+                "보상인데 보상 쿠폰 id가 없으면" to compensated.replace(""","compensationCouponId":42""", ""),
+                "보상인데 만료 시각이 없으면" to
                     compensated.replace(""","expiresAt":"2026-12-03T03:00:00Z"""", ""),
-                ).forEach { body -> shouldThrow<IllegalArgumentException> { replyOf(body) } }
+                "복원 완료인데 복원 결과가 아닌 outcome이면" to
+                    fixture("RESTORE-RESTORED").replace("RESTORED", "CONFIRMED"),
+            ).forEach { (name, body) ->
+                it("$name 거부한다") {
+                    shouldThrow<IllegalArgumentException> { replyOf(body) }
+                }
+            }
+
+            it("보상인데 만료 시각을 읽을 수 없으면 거부한다") {
                 shouldThrow<DateTimeParseException> {
                     replyOf(compensated.replace("2026-12-03T03:00:00Z", "내일"))
                 }
             }
 
-            it("복원 완료인데 복원 결과가 아닌 outcome이면 거부한다") {
-                shouldThrow<IllegalArgumentException> {
-                    replyOf(fixture("RESTORE-RESTORED").replace("RESTORED", "CONFIRMED"))
+            listOf(
+                "알 수 없는 kind면" to confirmed.replace("\"DONE\"", "\"MAYBE\""),
+                "알 수 없는 type이면" to confirmed.replace("\"CONFIRM\"", "\"EXPIRE\""),
+                "commandId가 없으면" to confirmed.replace("\"commandId\":101,", ""),
+                "schemaVersion이 없으면" to confirmed.replace("\"schemaVersion\":1,", ""),
+                "지원하지 않는 schemaVersion이면" to
+                    confirmed.replace("\"schemaVersion\":1", "\"schemaVersion\":2"),
+                "읽을 수 없는 JSON이면" to "{깨진 JSON",
+            ).forEach { (name, body) ->
+                it("$name 읽지 못한다") {
+                    shouldThrow<JacksonException> { replyOf(body) }
                 }
-            }
-
-            it("알 수 없는 kind나 type이거나 필수 필드가 없으면 읽지 못한다") {
-                listOf(
-                    fixture("CONFIRM-CONFIRMED").replace("\"DONE\"", "\"MAYBE\""),
-                    fixture("CONFIRM-CONFIRMED").replace("\"CONFIRM\"", "\"EXPIRE\""),
-                    fixture("CONFIRM-CONFIRMED").replace("\"commandId\":101,", ""),
-                    fixture("CONFIRM-CONFIRMED").replace("\"schemaVersion\":1,", ""),
-                    fixture("CONFIRM-CONFIRMED").replace("\"schemaVersion\":1", "\"schemaVersion\":2"),
-                    "{깨진 JSON",
-                ).forEach { body -> shouldThrow<JacksonException> { replyOf(body) } }
             }
         }
     })
