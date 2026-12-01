@@ -1,6 +1,7 @@
 package com.commerce.gateway
 
 import com.commerce.gateway.config.GatewayConfig
+import com.commerce.gateway.config.RateLimitProperties
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
@@ -19,7 +20,7 @@ class GatewayConfigTest :
             }
             val request = builder.build()
             return GatewayConfig()
-                .clientAddressKeyResolver(trustedProxyHops)
+                .clientAddressKeyResolver(RateLimitProperties(trustedProxyHops))
                 .resolve(MockServerWebExchange.from(request))
                 .block()
         }
@@ -48,7 +49,11 @@ class GatewayConfigTest :
             }
 
             it("홉 수가 음수이면 기동에 실패한다") {
-                shouldThrow<IllegalArgumentException> { GatewayConfig().clientAddressKeyResolver(-1) }
+                shouldThrow<IllegalArgumentException> {
+                    GatewayConfig().clientAddressKeyResolver(
+                        RateLimitProperties(-1),
+                    )
+                }
             }
         }
     })
