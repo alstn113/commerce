@@ -22,7 +22,7 @@ class RedisRankingBucketAdapter(
 ) : RankingBucketRepository {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    override fun apply(
+    override fun recordSale(
         eventId: String,
         bucket: Long,
         now: Instant,

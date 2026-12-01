@@ -43,14 +43,14 @@ class ApplyOrderEventServiceTest :
                 applyOrderEventService(commandOf(paidAt = null)) shouldBe ApplyOutcome.SKIPPED
                 applyOrderEventService(commandOf(paidAt = now, items = null)) shouldBe ApplyOutcome.SKIPPED
                 applyOrderEventService(commandOf(paidAt = now, items = emptyList())) shouldBe ApplyOutcome.SKIPPED
-                verify(exactly = 0) { rankingBucketRepository.apply(any(), any(), any(), any(), any()) }
+                verify(exactly = 0) { rankingBucketRepository.recordSale(any(), any(), any(), any(), any()) }
             }
 
             it("결제 시각이 속한 버킷에 반영하고 저장소의 결과를 그대로 돌려준다") {
                 val rankingBucketRepository = mockk<RankingBucketRepository>()
                 val paidAt = Instant.parse("2026-11-26T01:10:00Z")
                 every {
-                    rankingBucketRepository.apply(
+                    rankingBucketRepository.recordSale(
                         "event-1",
                         window.bucketOf(paidAt),
                         now,
@@ -69,7 +69,8 @@ class ApplyOrderEventServiceTest :
 
             it("시계가 앞선 결제 시각이 허용 범위 안이면 현재 버킷에 반영한다") {
                 val rankingBucketRepository = mockk<RankingBucketRepository>()
-                every { rankingBucketRepository.apply(any(), any(), any(), any(), any()) } returns ApplyOutcome.APPLIED
+                every { rankingBucketRepository.recordSale(any(), any(), any(), any(), any()) } returns
+                    ApplyOutcome.APPLIED
                 val applyOrderEventService = ApplyOrderEventService(
                     rankingBucketRepository = rankingBucketRepository,
                     rankingPolicy = RankingPolicyFixture.standard(),
@@ -80,7 +81,13 @@ class ApplyOrderEventServiceTest :
                     ApplyOutcome.APPLIED
 
                 verify {
-                    rankingBucketRepository.apply("event-1", window.bucketOf(now), now, SaleDirection.SOLD, soldItems)
+                    rankingBucketRepository.recordSale(
+                        "event-1",
+                        window.bucketOf(now),
+                        now,
+                        SaleDirection.SOLD,
+                        soldItems,
+                    )
                 }
             }
 
@@ -95,7 +102,7 @@ class ApplyOrderEventServiceTest :
                 shouldThrow<InvalidOrderSaleException> {
                     applyOrderEventService(commandOf(paidAt = now.plus(Duration.ofMinutes(5)).plusMillis(1)))
                 }
-                verify(exactly = 0) { rankingBucketRepository.apply(any(), any(), any(), any(), any()) }
+                verify(exactly = 0) { rankingBucketRepository.recordSale(any(), any(), any(), any(), any()) }
             }
         }
     })

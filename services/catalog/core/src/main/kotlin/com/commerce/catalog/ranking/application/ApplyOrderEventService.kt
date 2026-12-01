@@ -25,7 +25,7 @@ class ApplyOrderEventService(
             )
         }
         val effectivePaidAt = if (paidAt.isAfter(now)) now else paidAt
-        return rankingBucketRepository.apply(
+        return rankingBucketRepository.recordSale(
             eventId = command.eventId,
             bucket = rankingPolicy.window.bucketOf(effectivePaidAt),
             now = now,

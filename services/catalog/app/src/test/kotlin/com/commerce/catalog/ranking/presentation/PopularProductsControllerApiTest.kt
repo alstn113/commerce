@@ -78,7 +78,7 @@ class PopularProductsControllerApiTest : CatalogIntegrationTest() {
         orderStub.product(102, ProductStatus.DELETED)
         orderStub.product(104)
         markReady()
-        apply(items = listOf(101L to 50L, 102L to 40L, 103L to 30L, 104L to 1L))
+        applyOrderEvent(items = listOf(101L to 50L, 102L to 40L, 103L to 30L, 104L to 1L))
         refreshPopularSnapshotService() shouldBe RefreshPopularSnapshotResult.REFRESHED
 
         get("/api/v1/catalog/popular").json.get("items").values().map { item ->
@@ -144,7 +144,7 @@ class PopularProductsControllerApiTest : CatalogIntegrationTest() {
     private fun publish(scores: List<Pair<Long, Long>>) {
         scores.forEach { (productId, _) -> orderStub.product(productId) }
         markReady()
-        scores.forEach { (productId, score) -> apply(items = listOf(productId to score)) }
+        scores.forEach { (productId, score) -> applyOrderEvent(items = listOf(productId to score)) }
         refreshPopularSnapshotService() shouldBe RefreshPopularSnapshotResult.REFRESHED
         clearLocalCache()
     }

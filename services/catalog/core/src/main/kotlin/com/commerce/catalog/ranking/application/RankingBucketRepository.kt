@@ -7,7 +7,7 @@ import com.commerce.catalog.ranking.domain.SoldItem
 import java.time.Instant
 
 interface RankingBucketRepository {
-    fun apply(
+    fun recordSale(
         eventId: String,
         bucket: Long,
         now: Instant,

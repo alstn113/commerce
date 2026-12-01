@@ -39,8 +39,8 @@ class RankingRebuildIT : CatalogIntegrationTest() {
         order("a1", hoursAgo = 0, 101L to 3L, 102L to 1L)
         order("a2", hoursAgo = 2, 101L to 5L)
         order("a3", hoursAgo = 23, 103L to 4L)
-        apply(items = listOf(999L to 7L))
-        apply(paidAt = TestClock.instant().minus(Duration.ofHours(2)), items = listOf(101L to 100L))
+        applyOrderEvent(items = listOf(999L to 7L))
+        applyOrderEvent(paidAt = TestClock.instant().minus(Duration.ofHours(2)), items = listOf(101L to 100L))
 
         rebuildRankingService(RebuildRankingCommand()) shouldBe RebuildRankingResult.REBUILT
 
@@ -67,7 +67,7 @@ class RankingRebuildIT : CatalogIntegrationTest() {
         order("a2", hoursAgo = 2, 101L to 5L, 103L to 6L)
         order("a3", hoursAgo = 9, 102L to 9L)
         orderStub.orders.forEach { stubOrder ->
-            apply(
+            applyOrderEvent(
                 eventId = stubOrder.attemptId,
                 paidAt = stubOrder.approvedAt,
                 items = stubOrder.items.map { item -> item.productId to item.quantity },
@@ -96,15 +96,15 @@ class RankingRebuildIT : CatalogIntegrationTest() {
         orderStub.onSalesRequest = { requestNumber ->
             if (requestNumber == 1) {
                 TestClock.advance(Duration.ofSeconds(2))
-                apply(eventId = "live-sold", items = listOf(101L to 1L))
-                apply(
+                applyOrderEvent(eventId = "live-sold", items = listOf(101L to 1L))
+                applyOrderEvent(
                     eventId = "live-canceled",
                     direction = SaleDirection.CANCELED,
                     paidAt = paidSoldAt,
                     items = listOf(101L to 2L),
                 )
                 liveBucketDuringRun = bucketScores(currentBucket())
-                duplicateOutcome = apply(eventId = "live-sold", items = listOf(101L to 1L))
+                duplicateOutcome = applyOrderEvent(eventId = "live-sold", items = listOf(101L to 1L))
             }
         }
 
@@ -114,8 +114,8 @@ class RankingRebuildIT : CatalogIntegrationTest() {
         duplicateOutcome shouldBe ApplyOutcome.DUPLICATE
         bucketScores(currentBucket()) shouldBe mapOf(101L to 4L)
         bucketScores(rankingPolicy.window.bucketOf(paidSoldAt)) shouldBe mapOf(101L to 3L)
-        apply(eventId = "live-sold", items = listOf(101L to 1L)) shouldBe ApplyOutcome.DUPLICATE
-        apply(eventId = "live-after", items = listOf(101L to 1L)) shouldBe ApplyOutcome.APPLIED
+        applyOrderEvent(eventId = "live-sold", items = listOf(101L to 1L)) shouldBe ApplyOutcome.DUPLICATE
+        applyOrderEvent(eventId = "live-after", items = listOf(101L to 1L)) shouldBe ApplyOutcome.APPLIED
         bucketScores(currentBucket()) shouldBe mapOf(101L to 5L)
     }
 
@@ -146,7 +146,7 @@ class RankingRebuildIT : CatalogIntegrationTest() {
     fun `재구축이 실패하면 임시 키와 진행 표시를 지우고 기존 점수는 그대로 두며 준비 상태도 만들지 않는다`() {
         order("a1", hoursAgo = 0, 101L to 3L)
         order("a2", hoursAgo = 1, 102L to 2L)
-        apply(items = listOf(999L to 7L))
+        applyOrderEvent(items = listOf(999L to 7L))
         orderStub.onSalesRequest = { requestNumber ->
             if (requestNumber == 3) {
                 orderStub.salesStatus = 500
@@ -165,7 +165,7 @@ class RankingRebuildIT : CatalogIntegrationTest() {
     @Test
     fun `교체 직전에 락을 잃으면 교체하지 않고 임시 키를 지운다`() {
         order("a1", hoursAgo = 0, 101L to 3L)
-        apply(items = listOf(999L to 7L))
+        applyOrderEvent(items = listOf(999L to 7L))
         orderStub.onSalesRequest = { requestNumber ->
             if (requestNumber == rankingPolicy.window.bucketCount) {
                 stringRedisTemplate.delete(RankingKeys.lock(RankingLockName.REBUILD))
@@ -187,9 +187,9 @@ class RankingRebuildIT : CatalogIntegrationTest() {
         order("a1", hoursAgo = 0, 101L to 3L)
         order("a2", hoursAgo = 2, 102L to 4L)
         order("a3", hoursAgo = 5, 103L to 5L)
-        apply(items = listOf(901L to 7L))
-        apply(paidAt = TestClock.instant().minus(Duration.ofHours(2)), items = listOf(902L to 8L))
-        apply(paidAt = TestClock.instant().minus(Duration.ofHours(5)), items = listOf(903L to 9L))
+        applyOrderEvent(items = listOf(901L to 7L))
+        applyOrderEvent(paidAt = TestClock.instant().minus(Duration.ofHours(2)), items = listOf(902L to 8L))
+        applyOrderEvent(paidAt = TestClock.instant().minus(Duration.ofHours(5)), items = listOf(903L to 9L))
         val buckets = rankingPolicy.window.bucketsAt(TestClock.instant())
         val liveBefore = buckets.associateWith { bucket -> bucketScores(bucket) }
         TestClock.advance(Duration.ofMinutes(1))
@@ -213,7 +213,7 @@ class RankingRebuildIT : CatalogIntegrationTest() {
         val repository = bean(RankingRebuildRepository::class.java)
         val rankingLock = bean(RankingLock::class.java)
         val buckets = rankingPolicy.window.bucketsAt(TestClock.instant())
-        apply(items = listOf(901L to 7L))
+        applyOrderEvent(items = listOf(901L to 7L))
         val firstToken = checkNotNull(rankingLock.acquire(RankingLockName.REBUILD, Duration.ofSeconds(30)))
         repository.begin(runId = "first-run", lockToken = firstToken) shouldBe true
         repository.addPage("first-run", buckets.last(), listOf(SoldItem(productId = 101L, quantity = 3L))) shouldBe true
@@ -264,7 +264,7 @@ class RankingRebuildIT : CatalogIntegrationTest() {
     fun `집계가 빈 버킷은 교체 때 대상 키를 지운다`() {
         order("a1", hoursAgo = 0, 101L to 3L)
         val emptyBucketAt = TestClock.instant().minus(Duration.ofHours(3))
-        apply(paidAt = emptyBucketAt, items = listOf(500L to 2L))
+        applyOrderEvent(paidAt = emptyBucketAt, items = listOf(500L to 2L))
         stringRedisTemplate.hasKey(RankingKeys.bucket(rankingPolicy.window.bucketOf(emptyBucketAt))) shouldBe true
 
         rebuildRankingService(RebuildRankingCommand()) shouldBe RebuildRankingResult.REBUILT
@@ -303,7 +303,7 @@ class RankingRebuildIT : CatalogIntegrationTest() {
         orderStub.onSalesRequest = { requestNumber ->
             if (requestNumber == 1) {
                 overlapped.forEach { stubOrder ->
-                    apply(
+                    applyOrderEvent(
                         eventId = "overlap-${stubOrder.attemptId}",
                         paidAt = stubOrder.approvedAt,
                         items = listOf(101L to 1L),

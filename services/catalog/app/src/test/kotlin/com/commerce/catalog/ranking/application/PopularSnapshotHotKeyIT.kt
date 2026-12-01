@@ -85,7 +85,7 @@ class PopularSnapshotHotKeyIT : CatalogIntegrationTest() {
         orderStub.product(101)
         orderStub.product(102)
         markReady()
-        apply(items = listOf(101L to 5L, 102L to 3L))
+        applyOrderEvent(items = listOf(101L to 5L, 102L to 3L))
         refreshPopularSnapshotService() shouldBe RefreshPopularSnapshotResult.REFRESHED
         orderStub.lookupRequests.clear()
         clearLocalCache()

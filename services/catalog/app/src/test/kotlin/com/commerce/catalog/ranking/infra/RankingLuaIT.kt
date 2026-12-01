@@ -25,9 +25,9 @@ class RankingLuaIT : CatalogIntegrationTest() {
     fun `같은 사건을 여러 번 받아도 점수는 한 번만 오른다`() {
         val eventId = UUID.randomUUID().toString()
 
-        apply(eventId = eventId, items = listOf(101L to 2L)) shouldBe ApplyOutcome.APPLIED
-        apply(eventId = eventId, items = listOf(101L to 2L)) shouldBe ApplyOutcome.DUPLICATE
-        apply(eventId = eventId, items = listOf(101L to 2L)) shouldBe ApplyOutcome.DUPLICATE
+        applyOrderEvent(eventId = eventId, items = listOf(101L to 2L)) shouldBe ApplyOutcome.APPLIED
+        applyOrderEvent(eventId = eventId, items = listOf(101L to 2L)) shouldBe ApplyOutcome.DUPLICATE
+        applyOrderEvent(eventId = eventId, items = listOf(101L to 2L)) shouldBe ApplyOutcome.DUPLICATE
 
         scores() shouldBe mapOf(101L to 2L)
     }
@@ -36,7 +36,7 @@ class RankingLuaIT : CatalogIntegrationTest() {
     fun `같은 사건을 동시에 반영해도 한 번만 오른다`() {
         val eventId = UUID.randomUUID().toString()
 
-        val outcomes = concurrently(8) { apply(eventId = eventId, items = listOf(101L to 3L, 102L to 1L)) }
+        val outcomes = concurrently(8) { applyOrderEvent(eventId = eventId, items = listOf(101L to 3L, 102L to 1L)) }
 
         outcomes.count { outcome -> outcome == ApplyOutcome.APPLIED } shouldBe 1
         outcomes.count { outcome -> outcome == ApplyOutcome.DUPLICATE } shouldBe 7
@@ -45,12 +45,12 @@ class RankingLuaIT : CatalogIntegrationTest() {
 
     @Test
     fun `취소가 결제보다 먼저 와도 부호 있는 증감을 보존해 결제가 오면 0으로 돌아온다`() {
-        apply(direction = SaleDirection.CANCELED, items = listOf(101L to 2L))
+        applyOrderEvent(direction = SaleDirection.CANCELED, items = listOf(101L to 2L))
 
         bucketScores(currentBucket()) shouldBe mapOf(101L to -2L)
         scores().shouldBeEmpty()
 
-        apply(direction = SaleDirection.SOLD, items = listOf(101L to 2L))
+        applyOrderEvent(direction = SaleDirection.SOLD, items = listOf(101L to 2L))
 
         bucketScores(currentBucket()) shouldBe mapOf(101L to 0L)
         scores().shouldBeEmpty()
@@ -58,12 +58,12 @@ class RankingLuaIT : CatalogIntegrationTest() {
 
     @Test
     fun `부분 취소는 취소한 상품과 수량만큼만 줄이고 남은 수량은 그대로다`() {
-        apply(items = listOf(101L to 5L, 102L to 3L))
-        apply(direction = SaleDirection.CANCELED, items = listOf(101L to 2L))
+        applyOrderEvent(items = listOf(101L to 5L, 102L to 3L))
+        applyOrderEvent(direction = SaleDirection.CANCELED, items = listOf(101L to 2L))
 
         scores() shouldBe mapOf(101L to 3L, 102L to 3L)
 
-        apply(direction = SaleDirection.CANCELED, items = listOf(101L to 3L, 102L to 3L))
+        applyOrderEvent(direction = SaleDirection.CANCELED, items = listOf(101L to 3L, 102L to 3L))
 
         scores().shouldBeEmpty()
     }
@@ -71,20 +71,21 @@ class RankingLuaIT : CatalogIntegrationTest() {
     @Test
     fun `취소는 주문이 결제된 버킷을 줄이고 창 밖 버킷의 취소는 건너뛴다`() {
         val paidAt = TestClock.instant().minus(Duration.ofHours(3))
-        apply(paidAt = paidAt, items = listOf(101L to 4L))
-        apply(direction = SaleDirection.CANCELED, paidAt = paidAt, items = listOf(101L to 1L))
+        applyOrderEvent(paidAt = paidAt, items = listOf(101L to 4L))
+        applyOrderEvent(direction = SaleDirection.CANCELED, paidAt = paidAt, items = listOf(101L to 1L))
 
         bucketScores(rankingPolicy.window.bucketOf(paidAt)) shouldBe mapOf(101L to 3L)
         bucketScores(currentBucket()).shouldBeEmpty()
 
         val outsideWindow = TestClock.instant().minus(Duration.ofHours(24))
-        apply(direction = SaleDirection.CANCELED, paidAt = outsideWindow, items = listOf(101L to 1L)) shouldBe
+        applyOrderEvent(direction = SaleDirection.CANCELED, paidAt = outsideWindow, items = listOf(101L to 1L)) shouldBe
             ApplyOutcome.EXPIRED_BUCKET
     }
 
     @Test
     fun `창을 벗어난 버킷의 사건은 키를 하나도 만들지 않고 건너뛴다`() {
-        val outcome = apply(paidAt = TestClock.instant().minus(Duration.ofHours(24)), items = listOf(101L to 1L))
+        val outcome =
+            applyOrderEvent(paidAt = TestClock.instant().minus(Duration.ofHours(24)), items = listOf(101L to 1L))
 
         outcome shouldBe ApplyOutcome.EXPIRED_BUCKET
         stringRedisTemplate.keys("${RankingKeys.PREFIX}*").shouldBeEmpty()
@@ -94,15 +95,15 @@ class RankingLuaIT : CatalogIntegrationTest() {
     fun `창의 가장 오래된 버킷은 받아들인다`() {
         val oldest = TestClock.instant().minus(Duration.ofHours(23))
 
-        apply(paidAt = oldest, items = listOf(101L to 1L)) shouldBe ApplyOutcome.APPLIED
+        applyOrderEvent(paidAt = oldest, items = listOf(101L to 1L)) shouldBe ApplyOutcome.APPLIED
 
         bucketScores(rankingPolicy.window.bucketOf(oldest)) shouldBe mapOf(101L to 1L)
     }
 
     @Test
     fun `랭킹 키는 모두 랭킹 접두와 만료 시각을 가지고 쿠폰 Redis에는 하나도 없다`() {
-        apply(items = listOf(101L to 1L))
-        apply(paidAt = TestClock.instant().minus(Duration.ofHours(5)), items = listOf(102L to 1L))
+        applyOrderEvent(items = listOf(101L to 1L))
+        applyOrderEvent(paidAt = TestClock.instant().minus(Duration.ofHours(5)), items = listOf(102L to 1L))
 
         val keys = stringRedisTemplate.keys("*").orEmpty()
 
@@ -117,7 +118,7 @@ class RankingLuaIT : CatalogIntegrationTest() {
     @Test
     fun `버킷과 중복 제거 키의 수명은 창을 벗어난 뒤 한 시간까지다`() {
         val eventId = UUID.randomUUID().toString()
-        apply(eventId = eventId, items = listOf(101L to 1L))
+        applyOrderEvent(eventId = eventId, items = listOf(101L to 1L))
         val untilExpiry = Duration.between(TestClock.instant(), rankingPolicy.window.expiresAt(currentBucket()))
 
         val bucketTtl = stringRedisTemplate.getExpire(RankingKeys.bucket(currentBucket()), TimeUnit.MILLISECONDS)
@@ -130,12 +131,12 @@ class RankingLuaIT : CatalogIntegrationTest() {
 
     @Test
     fun `시계가 조금 앞선 결제 시각은 현재 버킷에 반영하고 많이 앞서면 거절한다`() {
-        apply(paidAt = TestClock.instant().plus(Duration.ofMinutes(4)), items = listOf(101L to 1L))
+        applyOrderEvent(paidAt = TestClock.instant().plus(Duration.ofMinutes(4)), items = listOf(101L to 1L))
 
         bucketScores(currentBucket()) shouldBe mapOf(101L to 1L)
 
         shouldThrow<InvalidOrderSaleException> {
-            apply(paidAt = TestClock.instant().plus(Duration.ofMinutes(6)), items = listOf(102L to 1L))
+            applyOrderEvent(paidAt = TestClock.instant().plus(Duration.ofMinutes(6)), items = listOf(102L to 1L))
         }
         bucketScores(currentBucket()) shouldBe mapOf(101L to 1L)
     }
@@ -146,7 +147,7 @@ class RankingLuaIT : CatalogIntegrationTest() {
         stringRedisTemplate.opsForValue().set(RankingKeys.bucket(currentBucket()), "not-a-zset")
 
         shouldThrow<InvalidOrderSaleException> {
-            apply(eventId = eventId, items = listOf(101L to 1L, 102L to 1L))
+            applyOrderEvent(eventId = eventId, items = listOf(101L to 1L, 102L to 1L))
         }
 
         stringRedisTemplate.opsForValue().get(RankingKeys.bucket(currentBucket())) shouldBe "not-a-zset"
@@ -158,7 +159,7 @@ class RankingLuaIT : CatalogIntegrationTest() {
         val eventId = UUID.randomUUID().toString()
         stringRedisTemplate.opsForHash<String, String>().put(RankingKeys.applied(eventId), "field", "value")
 
-        shouldThrow<InvalidOrderSaleException> { apply(eventId = eventId, items = listOf(101L to 1L)) }
+        shouldThrow<InvalidOrderSaleException> { applyOrderEvent(eventId = eventId, items = listOf(101L to 1L)) }
 
         stringRedisTemplate.hasKey(RankingKeys.bucket(currentBucket())) shouldBe false
     }
@@ -167,15 +168,23 @@ class RankingLuaIT : CatalogIntegrationTest() {
     fun `수량이 1보다 작은 품목은 어떤 키도 쓰지 않고 거절한다`() {
         val eventId = UUID.randomUUID().toString()
 
-        shouldThrow<InvalidOrderSaleException> { apply(eventId = eventId, items = listOf(101L to 1L, 102L to 0L)) }
+        shouldThrow<InvalidOrderSaleException> {
+            applyOrderEvent(
+                eventId = eventId,
+                items = listOf(
+                    101L to 1L,
+                    102L to 0L,
+                ),
+            )
+        }
 
         stringRedisTemplate.keys("${RankingKeys.PREFIX}*").shouldBeEmpty()
     }
 
     @Test
     fun `후보 합산은 점수 내림차순이고 동률은 상품 ID 오름차순이며 점수가 0 이하인 상품은 뺀다`() {
-        apply(items = listOf(5L to 10L, 30L to 4L, 9L to 4L, 100L to 4L, 7L to 1L, 8L to 2L))
-        apply(direction = SaleDirection.CANCELED, items = listOf(8L to 2L))
+        applyOrderEvent(items = listOf(5L to 10L, 30L to 4L, 9L to 4L, 100L to 4L, 7L to 1L, 8L to 2L))
+        applyOrderEvent(direction = SaleDirection.CANCELED, items = listOf(8L to 2L))
 
         val candidates = bean(RankingBucketRepository::class.java)
             .topCandidates(rankingPolicy.window.bucketsAt(TestClock.instant()), 4)
@@ -186,9 +195,9 @@ class RankingLuaIT : CatalogIntegrationTest() {
 
     @Test
     fun `여러 버킷의 점수는 후보 합산에서 상품별로 더해진다`() {
-        apply(paidAt = TestClock.instant().minus(Duration.ofHours(2)), items = listOf(101L to 3L))
-        apply(paidAt = TestClock.instant().minus(Duration.ofHours(1)), items = listOf(101L to 4L, 102L to 6L))
-        apply(items = listOf(101L to 2L))
+        applyOrderEvent(paidAt = TestClock.instant().minus(Duration.ofHours(2)), items = listOf(101L to 3L))
+        applyOrderEvent(paidAt = TestClock.instant().minus(Duration.ofHours(1)), items = listOf(101L to 4L, 102L to 6L))
+        applyOrderEvent(items = listOf(101L to 2L))
 
         val candidates = bean(RankingBucketRepository::class.java)
             .topCandidates(rankingPolicy.window.bucketsAt(TestClock.instant()), 10)

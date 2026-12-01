@@ -167,7 +167,7 @@ abstract class CatalogIntegrationTest {
         return applicationContext.getBean(type)
     }
 
-    fun apply(
+    fun applyOrderEvent(
         eventId: String = UUID.randomUUID().toString(),
         direction: SaleDirection = SaleDirection.SOLD,
         paidAt: Instant? = TestClock.instant(),
