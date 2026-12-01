@@ -32,7 +32,7 @@ class AdmitWaitingRoomService(
                 passFor = waitingRoomPolicy.passFor,
             )
         } catch (exception: Exception) {
-            log.warn("admit {} failed: {}", event.templateId, exception.message)
+            log.warn("admit {} failed: {}", event.templateId, exception.javaClass.simpleName)
             return 0
         }
     }

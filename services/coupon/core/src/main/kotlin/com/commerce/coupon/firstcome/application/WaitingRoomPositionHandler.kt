@@ -6,19 +6,15 @@ import com.commerce.coupon.firstcome.application.exception.WaitingRoomNotFoundEx
 import com.commerce.coupon.firstcome.application.exception.WaitingRoomRecoveringException
 import com.commerce.coupon.firstcome.application.exception.WaitingRoomUnavailableException
 import com.commerce.coupon.firstcome.domain.WaitingRoomPolicy
-import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 
 @Component
 class WaitingRoomPositionHandler(private val waitingRoomPolicy: WaitingRoomPolicy) {
-    private val log = LoggerFactory.getLogger(javaClass)
-
     fun answer(templateId: Long, readPosition: () -> WaitingRoomQueue.Position): WaitingRoomResult {
         val position =
             try {
                 readPosition()
             } catch (exception: Exception) {
-                log.warn("waiting room unavailable: {}", exception.message)
                 throw WaitingRoomUnavailableException(exception)
             }
         return toResult(templateId = templateId, position = position)

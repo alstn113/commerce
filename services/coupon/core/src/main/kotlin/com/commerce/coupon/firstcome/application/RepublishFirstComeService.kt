@@ -60,7 +60,7 @@ class RepublishFirstComeService(
                 waitingRoom = event.waitingRoom,
             )
         } catch (exception: Exception) {
-            log.warn("first-come event {} rebuild failed: {}", templateId, exception.message)
+            log.warn("first-come event {} rebuild failed: {}", templateId, exception.javaClass.simpleName)
             return
         }
         brokenSinceByTemplateId.remove(templateId)
@@ -71,7 +71,11 @@ class RepublishFirstComeService(
         try {
             return firstComeGate.isOpen(templateId)
         } catch (exception: Exception) {
-            log.warn("first-come event {} gate check failed, treat as open: {}", templateId, exception.message)
+            log.warn(
+                "first-come event {} gate check failed, treat as open: {}",
+                templateId,
+                exception.javaClass.simpleName,
+            )
             return true
         }
     }
@@ -95,7 +99,12 @@ class RepublishFirstComeService(
             issueRequestPublisher.publish(command)
             return true
         } catch (exception: Exception) {
-            log.warn("republish t={} u={} failed: {}", command.templateId, command.userId, exception.message)
+            log.warn(
+                "republish t={} u={} failed: {}",
+                command.templateId,
+                command.userId,
+                exception.javaClass.simpleName,
+            )
             return false
         }
     }

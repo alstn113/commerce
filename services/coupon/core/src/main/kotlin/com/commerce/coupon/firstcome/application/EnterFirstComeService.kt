@@ -31,7 +31,6 @@ class EnterFirstComeService(
             try {
                 firstComeGate.enter(templateId = templateId, userId = userId, now = now)
             } catch (exception: Exception) {
-                log.warn("first-come gate unavailable: {}", exception.message)
                 throw FirstComeGateUnavailableException(exception)
             }
         when (entry) {
@@ -62,7 +61,6 @@ class EnterFirstComeService(
             try {
                 firstComeEntryRepository.find(templateId = templateId, userId = userId)
             } catch (exception: Exception) {
-                log.warn("first-come entry lookup failed t={} u={}: {}", templateId, userId, exception.message)
                 throw EntryAcceptUnavailableException(exception)
             }
         if (existing != null) {
@@ -75,12 +73,6 @@ class EnterFirstComeService(
         try {
             firstComeEntryRepository.accept(templateId = templateId, userId = userId, acceptedAt = now)
         } catch (exception: Exception) {
-            log.warn(
-                "first-come accept record failed t={} u={}, retry will resume: {}",
-                templateId,
-                userId,
-                exception.message,
-            )
             throw EntryAcceptUnavailableException(exception)
         }
         val issueCommand = IssueFirstComeCommand(templateId = templateId, userId = userId, requestedAt = now)
@@ -91,7 +83,7 @@ class EnterFirstComeService(
                 "issue queue failed t={} u={}, republish job will retry: {}",
                 templateId,
                 userId,
-                exception.message,
+                exception.javaClass.simpleName,
             )
         }
     }

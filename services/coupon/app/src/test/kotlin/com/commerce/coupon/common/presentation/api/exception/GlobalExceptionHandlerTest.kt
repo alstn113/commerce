@@ -4,13 +4,19 @@ import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
+import com.commerce.coupon.firstcome.application.EnterFirstComeService
+import com.commerce.coupon.firstcome.application.WaitingRoomPositionHandler
+import com.commerce.coupon.firstcome.application.dto.EnterFirstComeCommand
 import com.commerce.coupon.firstcome.application.exception.WaitingRoomUnavailableException
+import com.commerce.coupon.firstcome.domain.WaitingRoomPolicy
 import com.commerce.coupon.issue.presentation.api.dto.CreateTemplateRequest
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldNotContain
+import io.mockk.every
+import io.mockk.mockk
 import jakarta.validation.Valid
 import org.slf4j.LoggerFactory
 import org.springframework.dao.CannotAcquireLockException
@@ -27,9 +33,21 @@ import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.ResponseBody
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping
 import java.io.IOException
+import java.time.Clock
+import java.time.Duration
 
 class GlobalExceptionHandlerTest :
     DescribeSpec({
+        val enterFirstComeService = EnterFirstComeService(
+            firstComeGate = mockk { every { enter(any(), any(), any()) } throws IllegalStateException("redis detail") },
+            firstComeEntryRepository = mockk(),
+            issueRequestPublisher = mockk(),
+            clock = Clock.systemUTC(),
+        )
+        val waitingRoomPositionHandler = WaitingRoomPositionHandler(
+            WaitingRoomPolicy(admitPerSecond = 500, passFor = Duration.ofSeconds(60)),
+        )
+
         class Probe {
             @GetMapping("/probe/boom")
             @ResponseBody
@@ -47,6 +65,20 @@ class GlobalExceptionHandlerTest :
             @ResponseBody
             fun databaseDown(): String {
                 throw CannotAcquireLockException("lock wait timeout")
+            }
+
+            @PostMapping("/probe/gate-down")
+            @ResponseBody
+            fun gateDown(): String {
+                enterFirstComeService(EnterFirstComeCommand(templateId = 1, userId = 7))
+                return "ok"
+            }
+
+            @GetMapping("/probe/queue-down")
+            @ResponseBody
+            fun queueDown(): String {
+                waitingRoomPositionHandler.answer(templateId = 1) { throw IllegalStateException("redis detail") }
+                return "ok"
             }
 
             @GetMapping("/probe/size")
@@ -86,7 +118,7 @@ class GlobalExceptionHandlerTest :
         }
 
         fun eventsWhile(level: Level, block: () -> Unit): List<ILoggingEvent> {
-            val logger = LoggerFactory.getLogger(GlobalExceptionHandler::class.java) as Logger
+            val logger = LoggerFactory.getLogger("com.commerce.coupon") as Logger
             val appender = ListAppender<ILoggingEvent>().also { listAppender ->
                 listAppender.start()
                 logger.addAppender(listAppender)
@@ -143,6 +175,22 @@ class GlobalExceptionHandlerTest :
                 events shouldHaveSize 1
                 events.single().formattedMessage shouldBe "WaitingRoomUnavailableException -> QUEUE_UNAVAILABLE"
                 events.single().throwableProxy.className shouldBe WaitingRoomUnavailableException::class.java.name
+            }
+            it("Redis가 안 돼 503이 나가면 응모 서비스는 따로 남기지 않아 WARN이 한 줄이다") {
+                var result: Pair<Int, String>? = null
+                val events = eventsWhile(Level.WARN) { result = responseOf(post("/probe/gate-down")) }
+
+                result shouldBe (503 to """{"code":"GATE_UNAVAILABLE"}""")
+                events.map { event -> event.formattedMessage } shouldBe
+                    listOf("FirstComeGateUnavailableException -> GATE_UNAVAILABLE")
+            }
+            it("대기열을 못 읽어 503이 나가면 순번 조회는 따로 남기지 않아 WARN이 한 줄이다") {
+                var result: Pair<Int, String>? = null
+                val events = eventsWhile(Level.WARN) { result = responseOf(get("/probe/queue-down")) }
+
+                result shouldBe (503 to """{"code":"QUEUE_UNAVAILABLE"}""")
+                events.map { event -> event.formattedMessage } shouldBe
+                    listOf("WaitingRoomUnavailableException -> QUEUE_UNAVAILABLE")
             }
         }
 
