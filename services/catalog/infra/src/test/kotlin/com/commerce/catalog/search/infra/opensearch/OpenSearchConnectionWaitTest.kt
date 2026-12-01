@@ -14,6 +14,7 @@ import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
 import org.apache.hc.client5.http.impl.nio.PoolingAsyncClientConnectionManagerBuilder
 import org.apache.hc.core5.http.HttpHost
+import org.apache.hc.core5.reactor.IOReactorConfig
 import org.apache.hc.core5.util.Timeout
 import org.opensearch.client.json.jackson3.JacksonJsonpMapper
 import org.opensearch.client.opensearch.OpenSearchClient
@@ -56,14 +57,17 @@ class OpenSearchConnectionWaitTest :
                 .builder(HttpHost.create(uri))
                 .setMapper(JacksonJsonpMapper(openSearchObjectMapper()))
                 .setHttpClientConfigCallback { builder ->
-                    builder.setConnectionManager(
-                        PoolingAsyncClientConnectionManagerBuilder
-                            .create()
-                            .setMaxConnTotal(1)
-                            .setMaxConnPerRoute(1)
-                            .build(),
-                    )
-                }.setRequestConfigCallback { builder -> builder.setResponseTimeout(Timeout.ofSeconds(1)) }
+                    builder
+                        .setConnectionManager(
+                            PoolingAsyncClientConnectionManagerBuilder
+                                .create()
+                                .setMaxConnTotal(1)
+                                .setMaxConnPerRoute(1)
+                                .build(),
+                        ).setIOReactorConfig(
+                            IOReactorConfig.custom().setSelectInterval(Timeout.ofMilliseconds(50)).build(),
+                        )
+                }.setRequestConfigCallback { builder -> builder.setResponseTimeout(Timeout.ofMilliseconds(400)) }
                 .build(),
         )
         val properties = OpenSearchProperties(
