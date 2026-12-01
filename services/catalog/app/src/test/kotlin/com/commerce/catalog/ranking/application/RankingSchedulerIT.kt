@@ -28,8 +28,9 @@ class RankingSchedulerIT : CatalogIntegrationTest() {
         stringRedisTemplate.opsForZSet().add(RankingKeys.bucket(currentBucket), RankingKeys.member(101), 5.0)
         val rebuildGate = CountDownLatch(1)
         orderStub.onSalesRequest = { rebuildGate.await(GATE_TIMEOUT_SECONDS, TimeUnit.SECONDS) }
-        try {
-            startScheduledCatalog().use {
+        startScheduledCatalog().use {
+            // 왜: 재구축이 멈춘 채 컨텍스트를 닫으면 스케줄러 종료가 진행 중인 작업을 기다려 30초가 걸리므로 닫기 전에 푼다
+            try {
                 eventually { orderStub.salesRequests.size shouldBeGreaterThan 0 }
                 var firstBuiltAt = 0L
                 eventually {
@@ -38,9 +39,9 @@ class RankingSchedulerIT : CatalogIntegrationTest() {
                 }
 
                 eventually { builtAtMillis() shouldBeGreaterThan firstBuiltAt }
+            } finally {
+                rebuildGate.countDown()
             }
-        } finally {
-            rebuildGate.countDown()
         }
     }
 
@@ -93,7 +94,7 @@ class RankingSchedulerIT : CatalogIntegrationTest() {
 
     companion object {
         private const val GATE_TIMEOUT_SECONDS = 30L
-        private const val LEASE = "8s"
-        private const val OBSERVATION_MILLIS = 3_000L
+        private const val LEASE = "4s"
+        private const val OBSERVATION_MILLIS = 1_500L
     }
 }
