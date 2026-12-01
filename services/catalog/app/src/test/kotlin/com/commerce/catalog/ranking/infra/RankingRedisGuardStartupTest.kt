@@ -78,6 +78,7 @@ class RankingRedisGuardStartupTest {
     }
 
     private fun startCatalog(vararg arguments: String): ConfigurableApplicationContext {
+        CatalogIntegrationTest.createTopics()
         return SpringApplicationBuilder(CatalogApplication::class.java)
             .profiles("test")
             .run(

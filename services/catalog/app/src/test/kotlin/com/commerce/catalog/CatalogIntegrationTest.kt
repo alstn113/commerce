@@ -245,11 +245,16 @@ abstract class CatalogIntegrationTest {
                 .also { container -> container.start() }
         }
 
+        // 왜: 소비자를 띄우는 다른 시험이 먼저 돌면 브로커가 토픽을 파티션 1개로 자동 생성해 이 시험의 파티션 수 기대가 어긋남
+        fun createTopics() {
+            KafkaSupport.createTopic(ProductEventTopics.PRODUCT_EVENTS, PRODUCT_EVENT_PARTITIONS)
+            KafkaSupport.createTopic(RankingKafkaConfig.ORDER_EVENTS_TOPIC, ORDER_EVENT_PARTITIONS)
+        }
+
         @JvmStatic
         @DynamicPropertySource
         fun registerProperties(registry: DynamicPropertyRegistry) {
-            KafkaSupport.createTopic(ProductEventTopics.PRODUCT_EVENTS, PRODUCT_EVENT_PARTITIONS)
-            KafkaSupport.createTopic(RankingKafkaConfig.ORDER_EVENTS_TOPIC, ORDER_EVENT_PARTITIONS)
+            createTopics()
             registry.add("catalog.opensearch.uri") { Containers.openSearchUrl }
             registry.add("catalog.order.base-url") { orderStub.url }
             registry.add("catalog.ranking.order.base-url") { orderStub.url }
