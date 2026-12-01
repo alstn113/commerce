@@ -62,6 +62,7 @@ erDiagram
     orders ||--o{ order_units : "order_id"
     order_items ||--o{ order_units : "item_id"
     orders ||--o{ payment_attempts : "order_id"
+    orders ||--o{ order_cancel_requests : "order_id"
     payment_attempts ||--o{ pg_cancel_requests : "attempt_id"
 
     checkouts {
@@ -102,9 +103,14 @@ erDiagram
         기본키 idempotency_key
         참조 attempt_id
     }
+    order_cancel_requests {
+        기본키 id
+        유일 order_id_idempotency_key
+        외부 user_id
+    }
 ```
 
-주문서(`checkouts`)는 장바구니에서 고른 줄의 품목·단가·수량을 얼려 둔 기록(유효 30분, `OPEN` → `ORDERED`)이고 `checkout_items`가 줄입니다. 쿠폰은 잡지 않고 고른 쿠폰 id와 계산된 할인액만 저장합니다. `orders.checkout_id`가 유일 키라 주문서 하나에 주문은 하나이고, 이것이 결제하기의 멱등키입니다(`checkouts.order_id`는 읽기용 역참조). 만료 하루 뒤 정리 배치가 주문서를 지웁니다. `payment_attempts.id`는 PG 멱등키로도 쓰고, `orders.active_attempt_id`는 지금 진행 중인 시도입니다. `order_items.sku_id`·`product_id`는 주문 때의 `skus`·`products` ID이고, `order_units.canceled_at`이 NULL이면 활성 수량입니다.
+주문서(`checkouts`)는 장바구니에서 고른 줄의 품목·단가·수량을 얼려 둔 기록(유효 30분, `OPEN` → `ORDERED`)이고 `checkout_items`가 줄입니다. 쿠폰은 잡지 않고 고른 쿠폰 id와 계산된 할인액만 저장합니다. `orders.checkout_id`가 유일 키라 주문서 하나에 주문은 하나이고, 이것이 결제하기의 멱등키입니다(`checkouts.order_id`는 읽기용 역참조). 만료 하루 뒤 정리 배치가 주문서를 지웁니다. `payment_attempts.id`는 PG 멱등키로도 쓰고, `orders.active_attempt_id`는 지금 진행 중인 시도입니다. `order_items.sku_id`·`product_id`는 주문 때의 `skus`·`products` ID이고, `order_units.canceled_at`이 NULL이면 활성 수량입니다. `order_cancel_requests`는 고객의 취소 요청 하나(`Idempotency-Key`)가 고른 수량 행 ID(`unit_ids`), 요청 본문 지문(`fingerprint`), 끝난 뒤의 환불액(`refund_amount`)을 `(order_id, idempotency_key)` 유일 키로 남겨, 응답만 잃고 다시 온 같은 요청이 다음 수량을 또 환불하지 않게 합니다.
 
 outbox(coupon_commands·order_events·product_events):
 

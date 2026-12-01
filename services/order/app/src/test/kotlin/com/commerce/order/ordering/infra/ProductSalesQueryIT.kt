@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import java.time.Duration
 import java.time.Instant
+import java.util.UUID
 
 class ProductSalesQueryIT : OrderIntegrationTest() {
     @Autowired lateinit var productSalesRepository: ProductSalesRepository
@@ -184,6 +185,7 @@ class ProductSalesQueryIT : OrderIntegrationTest() {
             CancelOrderCommand(
                 orderId = orderId,
                 userId = userId,
+                idempotencyKey = UUID.randomUUID().toString(),
                 quantities = quantity?.let { count -> mapOf(units(orderId).first().itemId to count) },
                 fault = CancelFault.CUSTOMER,
             ),

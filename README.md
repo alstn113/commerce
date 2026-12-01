@@ -150,7 +150,7 @@ java -jar gateway-service.jar   # 업스트림은 gateway.upstream.<서비스>(�
 | `services/order/core/.../payment/application/PaymentPreparationHandler.kt`, `ConfirmPaymentService.kt` | 결제 사가의 준비(쿠폰 예약·시도)·승인(금액 대조, PENDING → PAYING) |
 | `services/order/core/.../payment/application/PaymentResultHandler.kt`, `services/order/core/.../reconciliation/application/ReconcilePaymentsService.kt` | PG 결과 반영과 대사 |
 | `services/order/core/.../payment/application/RelayCouponCommandsService.kt`, `outbox/application/RelayOrderEventsService.kt` | 쿠폰 명령의 Kafka 발행(결과 기한·재발행)과 주문 사건의 주문별 Kafka 발행 |
-| `services/order/core/.../cancel/application/CancelOrderService.kt`, `PgCancelHandler.kt` | 취소 의도 커밋, 주문 잠금 아래 PG 취소와 결과 반영, 마지막 수량에서 restore |
+| `services/order/core/.../cancel/application/CancelOrderService.kt`, `PgCancelHandler.kt` | 취소 의도 커밋(고객 요청별 `Idempotency-Key`로 고른 수량 행을 저장해 재요청이 같은 수량을 또 환불하지 않음), 주문 잠금 아래 PG 취소와 결과 반영, 마지막 수량에서 restore |
 | `services/order/core/.../ordering/application/ListOrdersService.kt`, `services/order/app/.../ordering/presentation/api/OrderController.kt` | 내 주문 목록: 토큰 소유자의 주문만 `before` 커서로 읽고(`user_id` 조건 고정), 대표 이름·줄 수·취소 카운터는 주문 행에 저장한 값을 읽음 |
 | `services/order/core/.../ordering/domain/Order.kt`, `services/order/core/.../payment/domain/service/DiscountAllocator.kt` | 주문 상태 판정과 할인 안분 |
 | `services/order/infra/.../payment/infra/tosspayments/TossPaymentsAdapter.kt` | 토스 오류 코드·조회 상태를 승인·최종 실패·결과 불명으로 변환 |

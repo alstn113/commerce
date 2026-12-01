@@ -23,6 +23,7 @@ import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import java.time.Duration
+import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -165,6 +166,7 @@ class TossPaymentsCircuitBreakerIT : OrderIntegrationTest() {
         val command = CancelOrderCommand(
             orderId = orderId,
             userId = BLOCKED_USER,
+            idempotencyKey = UUID.randomUUID().toString(),
             quantities = null,
             fault = CancelFault.CUSTOMER,
         )

@@ -16,6 +16,7 @@ import com.commerce.support.concurrently
 import com.commerce.support.eventually
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
+import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -320,6 +321,7 @@ class SkuAdminRaceIT : OrderIntegrationTest() {
                         CancelOrderCommand(
                             orderId = orderId,
                             userId = buyer,
+                            idempotencyKey = UUID.randomUUID().toString(),
                             quantities = items.reversed().associate { item -> item.itemId to 1 },
                             fault = CancelFault.CUSTOMER,
                         ),

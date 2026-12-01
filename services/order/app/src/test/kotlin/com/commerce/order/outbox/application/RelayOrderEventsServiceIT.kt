@@ -12,6 +12,7 @@ import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.time.Duration
+import java.util.UUID
 
 class RelayOrderEventsServiceIT : OrderIntegrationTest() {
     @Test
@@ -26,6 +27,7 @@ class RelayOrderEventsServiceIT : OrderIntegrationTest() {
             CancelOrderCommand(
                 orderId = firstOrderId,
                 userId = 1,
+                idempotencyKey = UUID.randomUUID().toString(),
                 quantities = null,
                 fault = CancelFault.CUSTOMER,
             ),

@@ -14,6 +14,7 @@ import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import java.time.Duration
+import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -213,6 +214,7 @@ class ListOrdersServiceIT : OrderIntegrationTest() {
             CancelOrderCommand(
                 orderId = paidOrderIds[1],
                 userId = 1,
+                idempotencyKey = UUID.randomUUID().toString(),
                 quantities = null,
                 fault = CancelFault.CUSTOMER,
             ),
@@ -250,6 +252,7 @@ class ListOrdersServiceIT : OrderIntegrationTest() {
                         CancelOrderCommand(
                             orderId = paidOrderIds[2],
                             userId = 1,
+                            idempotencyKey = UUID.randomUUID().toString(),
                             quantities = null,
                             fault = CancelFault.CUSTOMER,
                         ),

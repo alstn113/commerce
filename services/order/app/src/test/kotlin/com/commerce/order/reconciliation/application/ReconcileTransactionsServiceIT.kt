@@ -15,6 +15,7 @@ import io.kotest.matchers.string.shouldNotContain
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import java.time.Duration
+import java.util.UUID
 
 class ReconcileTransactionsServiceIT : OrderIntegrationTest() {
     @Autowired lateinit var reconcileTransactionsService: ReconcileTransactionsService
@@ -46,6 +47,7 @@ class ReconcileTransactionsServiceIT : OrderIntegrationTest() {
             CancelOrderCommand(
                 orderId = orderId,
                 userId = 1,
+                idempotencyKey = UUID.randomUUID().toString(),
                 quantities = mapOf(units(orderId).first().itemId to 1),
                 fault = CancelFault.CUSTOMER,
             ),
@@ -139,6 +141,7 @@ class ReconcileTransactionsServiceIT : OrderIntegrationTest() {
             CancelOrderCommand(
                 orderId = orderId,
                 userId = 1,
+                idempotencyKey = UUID.randomUUID().toString(),
                 quantities = mapOf(units(orderId).first().itemId to 1),
                 fault = CancelFault.CUSTOMER,
             ),

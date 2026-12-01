@@ -15,6 +15,7 @@ import org.springframework.boot.test.system.CapturedOutput
 import org.springframework.boot.test.system.OutputCaptureExtension
 import java.time.Duration
 import java.time.Instant
+import java.util.UUID
 
 class RelayCouponCommandsServiceIT : OrderIntegrationTest() {
     private data class OutboxState(
@@ -43,6 +44,7 @@ class RelayCouponCommandsServiceIT : OrderIntegrationTest() {
             CancelOrderCommand(
                 orderId = orderId,
                 userId = 1,
+                idempotencyKey = UUID.randomUUID().toString(),
                 quantities = null,
                 fault = CancelFault.CUSTOMER,
             ),

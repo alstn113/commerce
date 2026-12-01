@@ -6,6 +6,7 @@ import com.commerce.order.product.application.dto.NewSku
 import com.commerce.order.product.domain.SkuStatus
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
+import java.util.UUID
 
 class CartControllerApiTest : OrderIntegrationTest() {
     @Test
@@ -141,7 +142,10 @@ class CartControllerApiTest : OrderIntegrationTest() {
         items.map { item -> (item["skuId"] as Number).toLong() } shouldBe listOf(redMedium, blueMedium)
         items.map { item -> item["optionSummary"] } shouldBe listOf("색상: 빨강 / 사이즈: M", "색상: 파랑 / 사이즈: M")
         val redItemId = (items.first()["itemId"] as Number).toLong()
-        user.post("/api/v1/orders/$orderId/cancel", mapOf("quantities" to mapOf("$redItemId" to 1))).status shouldBe 200
+        user
+            .withHeader("Idempotency-Key", UUID.randomUUID().toString())
+            .post("/api/v1/orders/$orderId/cancel", mapOf("quantities" to mapOf("$redItemId" to 1)))
+            .status shouldBe 200
         skuStock(redMedium) shouldBe 5
         skuStock(blueMedium) shouldBe 4
     }

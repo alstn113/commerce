@@ -165,6 +165,19 @@ CREATE TABLE pg_cancel_requests (
     record_count    INT          NOT NULL DEFAULT 1
 );
 
+CREATE TABLE order_cancel_requests (
+    id              BIGINT AUTO_INCREMENT PRIMARY KEY,
+    order_id        BIGINT       NOT NULL,
+    user_id         BIGINT       NOT NULL,
+    idempotency_key VARCHAR(64)  NOT NULL,
+    fingerprint     VARCHAR(64)  NOT NULL,
+    unit_ids        TEXT         NOT NULL,
+    refund_amount   BIGINT       NULL,
+    created_at      DATETIME(6)  NOT NULL,
+    CONSTRAINT chk_order_cancel_requests_refund_amount CHECK (refund_amount IS NULL OR refund_amount >= 0),
+    UNIQUE KEY uk_order_cancel_requests_order_id_idempotency_key (order_id, idempotency_key)
+);
+
 CREATE TABLE coupon_commands (
     id              BIGINT AUTO_INCREMENT PRIMARY KEY,
     order_id        BIGINT       NOT NULL,

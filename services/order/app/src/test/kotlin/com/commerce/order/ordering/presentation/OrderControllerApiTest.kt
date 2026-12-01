@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test
 import java.time.Clock
 import java.time.Duration
 import java.util.Base64
+import java.util.UUID
 
 class OrderControllerApiTest : OrderIntegrationTest() {
     private fun cartSkuQuantities(user: Http): Map<Long, Int> {
@@ -102,7 +103,11 @@ class OrderControllerApiTest : OrderIntegrationTest() {
         val (orderId, _) = paidOrder(null, product(10_000) to 1)
         orderApi.asUser(1).get("/api/v1/orders/$orderId").status shouldBe 200
         orderApi.asUser(2).get("/api/v1/orders/$orderId").status shouldBe 404
-        orderApi.asUser(2).post("/api/v1/orders/$orderId/cancel", mapOf<String, Any?>()).status shouldBe 409
+        orderApi
+            .asUser(2)
+            .withHeader("Idempotency-Key", UUID.randomUUID().toString())
+            .post("/api/v1/orders/$orderId/cancel", mapOf<String, Any?>())
+            .status shouldBe 409
         orderStatus(orderId) shouldBe "PAID"
     }
 
@@ -116,9 +121,9 @@ class OrderControllerApiTest : OrderIntegrationTest() {
         TestClock.advance(Duration.ofDays(2))
         orderApi
             .withoutContract()
-            .asUser(
-                1,
-            ).post("/api/v1/orders/$orderId/cancel", mapOf("fault" to "SELLER"))
+            .asUser(1)
+            .withHeader("Idempotency-Key", UUID.randomUUID().toString())
+            .post("/api/v1/orders/$orderId/cancel", mapOf("fault" to "SELLER"))
             .status shouldBe
             200
         relayAll()

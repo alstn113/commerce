@@ -10,6 +10,7 @@ import com.commerce.support.TestClock
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import java.time.Duration
+import java.util.UUID
 
 class CancelHeldOrdersServiceIT : OrderIntegrationTest() {
     @Test
@@ -58,6 +59,7 @@ class CancelHeldOrdersServiceIT : OrderIntegrationTest() {
             CancelOrderCommand(
                 orderId = orderId,
                 userId = 1,
+                idempotencyKey = UUID.randomUUID().toString(),
                 quantities = mapOf(itemId to 1),
                 fault = CancelFault.CUSTOMER,
             ),
@@ -93,6 +95,7 @@ class CancelHeldOrdersServiceIT : OrderIntegrationTest() {
             CancelOrderCommand(
                 orderId = orderId,
                 userId = 1,
+                idempotencyKey = UUID.randomUUID().toString(),
                 quantities = mapOf(units(orderId).first().itemId to 1),
                 fault = CancelFault.CUSTOMER,
             ),
@@ -154,6 +157,7 @@ class CancelHeldOrdersServiceIT : OrderIntegrationTest() {
             CancelOrderCommand(
                 orderId = orderId,
                 userId = 1,
+                idempotencyKey = UUID.randomUUID().toString(),
                 quantities = mapOf(units(orderId).first().itemId to 1),
                 fault = CancelFault.CUSTOMER,
             ),
@@ -203,6 +207,7 @@ class CancelHeldOrdersServiceIT : OrderIntegrationTest() {
             CancelOrderCommand(
                 orderId = orderId,
                 userId = 1,
+                idempotencyKey = UUID.randomUUID().toString(),
                 quantities = mapOf(redItemId.itemId to 1),
                 fault = CancelFault.CUSTOMER,
             ),

@@ -14,6 +14,7 @@ import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.time.Duration
+import java.util.UUID
 
 class CouponCommandDeliveryIT : OrderIntegrationTest() {
     private val objectMapper = jacksonObjectMapper()
@@ -128,6 +129,7 @@ class CouponCommandDeliveryIT : OrderIntegrationTest() {
             CancelOrderCommand(
                 orderId = orderId,
                 userId = 1,
+                idempotencyKey = UUID.randomUUID().toString(),
                 quantities = null,
                 fault = fault,
             ),

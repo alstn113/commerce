@@ -11,6 +11,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import java.time.Duration
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.UUID
 
 class ReconcileSettlementsServiceIT : OrderIntegrationTest() {
     @Autowired lateinit var reconcileSettlementsService: ReconcileSettlementsService
@@ -32,6 +33,7 @@ class ReconcileSettlementsServiceIT : OrderIntegrationTest() {
             CancelOrderCommand(
                 orderId = orderId,
                 userId = 1,
+                idempotencyKey = UUID.randomUUID().toString(),
                 quantities = mapOf(units(orderId).first().itemId to 1),
                 fault = CancelFault.CUSTOMER,
             ),
@@ -100,6 +102,7 @@ class ReconcileSettlementsServiceIT : OrderIntegrationTest() {
             CancelOrderCommand(
                 orderId = orderId,
                 userId = 1,
+                idempotencyKey = UUID.randomUUID().toString(),
                 quantities = null,
                 fault = CancelFault.CUSTOMER,
             ),

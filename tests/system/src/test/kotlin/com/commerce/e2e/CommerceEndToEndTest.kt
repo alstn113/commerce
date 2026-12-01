@@ -6,6 +6,7 @@ import com.commerce.support.eventually
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import java.sql.DriverManager
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -287,10 +288,12 @@ class CommerceEndToEndTest {
         confirm(userId = userId, orderId = orderId, ready = readyOf(placed)).status shouldBe 200
         eventually { couponStatus(userId = userId, userCouponId = userCouponId) shouldBe "USED" }
 
-        val cancelResponse = clientOf(userId).post(
-            path = "/api/v1/orders/$orderId/cancel",
-            body = mapOf<String, Any?>(),
-        )
+        val cancelResponse = clientOf(userId)
+            .withHeader("Idempotency-Key", UUID.randomUUID().toString())
+            .post(
+                path = "/api/v1/orders/$orderId/cancel",
+                body = mapOf<String, Any?>(),
+            )
         cancelResponse.map["refund"] shouldBe 17_000
         val activeAttemptId = orderView(userId = userId, orderId = orderId)["activeAttemptId"] as String
         environment.fakePg.canceledAmount(activeAttemptId) shouldBe 17_000L
@@ -431,9 +434,9 @@ class CommerceEndToEndTest {
         items.map { item -> item["optionSummary"] } shouldBe listOf("색상: 빨강 / 사이즈: M", "색상: 파랑 / 사이즈: M")
         val redItemId = (items.first()["itemId"] as Number).toLong()
 
-        val canceled = clientOf(
-            userId,
-        ).post("/api/v1/orders/$orderId/cancel", mapOf("quantities" to mapOf("$redItemId" to 1)))
+        val canceled = clientOf(userId)
+            .withHeader("Idempotency-Key", UUID.randomUUID().toString())
+            .post("/api/v1/orders/$orderId/cancel", mapOf("quantities" to mapOf("$redItemId" to 1)))
 
         canceled.status shouldBe 200
         skuStock(redMedium) shouldBe 5

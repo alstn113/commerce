@@ -2,6 +2,7 @@ package com.commerce.e2e.steps
 
 import com.commerce.support.HttpResult
 import io.kotest.matchers.shouldBe
+import java.util.UUID
 
 class OrderSteps {
     fun checkout(account: Account, vararg products: Product): HttpResult {
@@ -59,10 +60,12 @@ class OrderSteps {
     }
 
     fun cancel(account: Account, orderId: Long, quantities: Map<Long, Int>? = null): Long {
-        val response = account.api.post(
-            path = "/api/v1/orders/$orderId/cancel",
-            body = mapOf("quantities" to quantities),
-        )
+        val response = account.api
+            .withHeader("Idempotency-Key", UUID.randomUUID().toString())
+            .post(
+                path = "/api/v1/orders/$orderId/cancel",
+                body = mapOf("quantities" to quantities),
+            )
         response.status shouldBe 200
         return (response.map["refund"] as Number).toLong()
     }

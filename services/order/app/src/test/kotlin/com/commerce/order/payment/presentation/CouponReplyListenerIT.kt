@@ -14,6 +14,7 @@ import org.junit.jupiter.params.provider.ValueSource
 import tools.jackson.databind.node.ObjectNode
 import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.time.Duration
+import java.util.UUID
 
 class CouponReplyListenerIT : OrderIntegrationTest() {
     private val objectMapper = jacksonObjectMapper()
@@ -250,6 +251,7 @@ class CouponReplyListenerIT : OrderIntegrationTest() {
                     CancelOrderCommand(
                         orderId = orderId,
                         userId = 1,
+                        idempotencyKey = UUID.randomUUID().toString(),
                         quantities = null,
                         fault = CancelFault.CUSTOMER,
                     ),

@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test
 import java.sql.DriverManager
 import java.time.Duration
 import java.time.Instant
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 class CatalogRankingEndToEndTest {
@@ -198,8 +199,10 @@ class CatalogRankingEndToEndTest {
     }
 
     private fun cancel(buyer: Http, orderId: Long, quantities: Map<Long, Int>?) {
-        buyer.post(path = "/api/v1/orders/$orderId/cancel", body = mapOf("quantities" to quantities)).status shouldBe
-            200
+        buyer
+            .withHeader("Idempotency-Key", UUID.randomUUID().toString())
+            .post(path = "/api/v1/orders/$orderId/cancel", body = mapOf("quantities" to quantities))
+            .status shouldBe 200
     }
 
     private fun signedUp(admin: Boolean): Http {

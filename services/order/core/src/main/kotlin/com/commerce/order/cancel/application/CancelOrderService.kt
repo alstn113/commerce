@@ -1,10 +1,13 @@
 package com.commerce.order.cancel.application
 
 import com.commerce.order.cancel.application.dto.CancelOrderCommand
+import com.commerce.order.cancel.application.dto.OrderCancelRequest
 import com.commerce.order.cancel.application.dto.PgCancelRequest
+import com.commerce.order.cancel.application.exception.IdempotencyKeyReusedException
 import com.commerce.order.cancel.application.exception.InvalidCancelQuantityException
 import com.commerce.order.cancel.application.exception.NothingToCancelException
 import com.commerce.order.cancel.application.exception.OrderNotCancelableException
+import com.commerce.order.cancel.domain.service.CancelRequestFingerprinter
 import com.commerce.order.cancel.domain.service.CancelUnitSelector
 import com.commerce.order.ordering.application.OrderEventRecorder
 import com.commerce.order.ordering.application.OrderRepository
@@ -28,6 +31,7 @@ class CancelOrderService(
     private val paymentAttemptRepository: PaymentAttemptRepository,
     private val skuRepository: SkuRepository,
     private val pgCancelHandler: PgCancelHandler,
+    private val orderCancelRequestRepository: OrderCancelRequestRepository,
     private val couponOutboxRepository: CouponOutboxRepository,
     private val orderEventRecorder: OrderEventRecorder,
     private val clock: Clock,
@@ -35,26 +39,42 @@ class CancelOrderService(
 ) {
     operator fun invoke(command: CancelOrderCommand): Long {
         val reason = command.fault.pgReason
-        val plannedUnitIds = checkNotNull(
+        val request = checkNotNull(
             transactionTemplate.execute {
                 recordCancelRequests(command = command, reason = reason)
             },
         )
-        val refund = transactionTemplate.execute {
+        val refund = request.refundAmount ?: transactionTemplate.execute {
             sendAndApply(
                 command = command,
                 reason = reason,
-                plannedUnitIds = plannedUnitIds,
+                plannedUnitIds = request.unitIds.toSet(),
             )
         }
         return refund ?: throw OrderNotCancelableException()
     }
 
-    private fun recordCancelRequests(command: CancelOrderCommand, reason: String): Set<Long> {
+    private fun recordCancelRequests(command: CancelOrderCommand, reason: String): OrderCancelRequest {
         val paidOrder = orderRepository.lockPaid(
             orderId = command.orderId,
             userId = command.userId,
-        ) ?: throw OrderNotCancelableException()
+        )
+        // 왜: 주문 행 잠금이 같은 키의 동시 요청을 직렬화하므로 잠근 뒤 조회하면 유일 제약에 부딪히지 않는다
+        val existing = orderCancelRequestRepository.find(
+            orderId = command.orderId,
+            userId = command.userId,
+            idempotencyKey = command.idempotencyKey,
+        )
+        val fingerprint = CancelRequestFingerprinter.fingerprint(command.quantities)
+        if (existing != null) {
+            if (existing.fingerprint != fingerprint) {
+                throw IdempotencyKeyReusedException()
+            }
+            return existing
+        }
+        if (paidOrder == null) {
+            throw OrderNotCancelableException()
+        }
         val activeUnits = orderRepository.activeUnits(command.orderId)
         val chosenUnits = CancelUnitSelector.select(
             active = activeUnits,
@@ -72,38 +92,50 @@ class CancelOrderService(
                     reason = reason,
                 )
             }
-        return chosenUnits.map { unit -> unit.id }.toSet()
+        val request = OrderCancelRequest(
+            orderId = command.orderId,
+            userId = command.userId,
+            idempotencyKey = command.idempotencyKey,
+            fingerprint = fingerprint,
+            unitIds = chosenUnits.map { unit -> unit.id },
+            refundAmount = null,
+        )
+        orderCancelRequestRepository.record(
+            request = request,
+            now = clock.instant(),
+        )
+        return request
     }
 
     private fun sendAndApply(command: CancelOrderCommand, reason: String, plannedUnitIds: Set<Long>): Long? {
         val paidOrder = orderRepository.lockPaid(
             orderId = command.orderId,
             userId = command.userId,
-        ) ?: throw OrderNotCancelableException()
+        )
+        // 왜: 같은 키의 다른 요청이 첫 트랜잭션과 이 트랜잭션 사이에 이미 끝냈을 수 있어 잠근 뒤 다시 본다
+        completedRefundOf(command)?.let { completedRefund -> return completedRefund }
+        if (paidOrder == null) {
+            throw OrderNotCancelableException()
+        }
         val activeUnits = orderRepository.activeUnits(command.orderId)
         val chosenUnits = activeUnits.filter { unit -> unit.id in plannedUnitIds }
         if (chosenUnits.size != plannedUnitIds.size) {
             pgCancelHandler.discardUnsent(plannedUnitIds.map { unitId -> cancelKey(unitId) })
             return null
         }
-        chosenUnits
-            .filter { unit -> unit.paid > 0 }
-            .forEach { unit ->
-                val request = recordUnitCancel(
-                    unit = unit,
-                    paidOrder = paidOrder,
-                    reason = reason,
-                )
-                pgCancelHandler.send(request)
-            }
+        sendUnitCancels(
+            units = chosenUnits,
+            paidOrder = paidOrder,
+            reason = reason,
+        )
         val refund = chosenUnits.sumOf { unit -> unit.paid }
         val now = clock.instant()
-        orderRepository.cancelUnits(
-            orderId = command.orderId,
+        applyUnitCancels(
+            command = command,
             units = chosenUnits,
+            refund = refund,
             now = now,
         )
-        restoreStock(chosenUnits)
         val canceledQuantities = chosenUnits
             .groupingBy { unit -> unit.productId }
             .eachCount()
@@ -133,6 +165,47 @@ class CancelOrderService(
             )
         }
         return refund
+    }
+
+    private fun completedRefundOf(command: CancelOrderCommand): Long? {
+        val request = orderCancelRequestRepository.find(
+            orderId = command.orderId,
+            userId = command.userId,
+            idempotencyKey = command.idempotencyKey,
+        )
+        return request?.refundAmount
+    }
+
+    private fun sendUnitCancels(units: List<OrderUnit>, paidOrder: PaidOrder, reason: String) {
+        units
+            .filter { unit -> unit.paid > 0 }
+            .forEach { unit ->
+                val request = recordUnitCancel(
+                    unit = unit,
+                    paidOrder = paidOrder,
+                    reason = reason,
+                )
+                pgCancelHandler.send(request)
+            }
+    }
+
+    private fun applyUnitCancels(
+        command: CancelOrderCommand,
+        units: List<OrderUnit>,
+        refund: Long,
+        now: Instant,
+    ) {
+        orderRepository.cancelUnits(
+            orderId = command.orderId,
+            units = units,
+            now = now,
+        )
+        orderCancelRequestRepository.complete(
+            orderId = command.orderId,
+            idempotencyKey = command.idempotencyKey,
+            refundAmount = refund,
+        )
+        restoreStock(units)
     }
 
     private fun completeCancel(

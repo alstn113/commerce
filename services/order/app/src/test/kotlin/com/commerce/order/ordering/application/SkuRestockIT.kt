@@ -12,6 +12,7 @@ import com.commerce.support.concurrently
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import java.time.Duration
+import java.util.UUID
 
 class SkuRestockIT : OrderIntegrationTest() {
     private data class RedAndBlue(val productId: Long, val redMedium: Long, val blueMedium: Long)
@@ -83,6 +84,7 @@ class SkuRestockIT : OrderIntegrationTest() {
             CancelOrderCommand(
                 orderId = orderId,
                 userId = 1,
+                idempotencyKey = UUID.randomUUID().toString(),
                 quantities = mapOf(redItemId to 1),
                 fault = CancelFault.CUSTOMER,
             ),
@@ -106,6 +108,7 @@ class SkuRestockIT : OrderIntegrationTest() {
             CancelOrderCommand(
                 orderId = orderId,
                 userId = 1,
+                idempotencyKey = UUID.randomUUID().toString(),
                 quantities = null,
                 fault = CancelFault.CUSTOMER,
             ),

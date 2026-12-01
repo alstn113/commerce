@@ -1,6 +1,7 @@
 package com.commerce.order.common.presentation.api.exception
 
 import com.commerce.order.cancel.application.exception.CancelNeedsReviewException
+import com.commerce.order.cancel.application.exception.IdempotencyKeyReusedException
 import com.commerce.order.cancel.application.exception.InvalidCancelQuantityException
 import com.commerce.order.cancel.application.exception.NothingToCancelException
 import com.commerce.order.cancel.application.exception.OrderNotCancelableException
@@ -60,6 +61,7 @@ fun errorTypeOf(exception: BaseException): ErrorType {
         is InvalidCancelQuantityException -> return ErrorType.BAD_CANCEL_QUANTITY
         is NothingToCancelException -> return ErrorType.NOTHING_TO_CANCEL
         is CancelNeedsReviewException -> return ErrorType.CANCEL_NEEDS_REVIEW
+        is IdempotencyKeyReusedException -> return ErrorType.IDEMPOTENCY_KEY_REUSED
         is PgUnavailableException -> return ErrorType.PG_UNAVAILABLE
         is InvalidOrderListQueryException -> return ErrorType.INVALID_ORDER_LIST_QUERY
         is OrderListTimeoutException -> return ErrorType.ORDER_LIST_TIMEOUT
