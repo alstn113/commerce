@@ -85,7 +85,7 @@ class ReconcilePaymentsService(
             }
             return
         }
-        paymentResultHandler.apply(
+        paymentResultHandler.applyOutcome(
             orderId = stuckAttempt.orderId,
             attemptId = stuckAttempt.id,
             outcome = outcome,

@@ -2,7 +2,7 @@ package com.commerce.order.cancel.application
 
 import com.commerce.order.cancel.application.dto.CancelOrderCommand
 import com.commerce.order.cancel.application.dto.PgCancelRequest
-import com.commerce.order.cancel.application.exception.BadCancelQuantityException
+import com.commerce.order.cancel.application.exception.InvalidCancelQuantityException
 import com.commerce.order.cancel.application.exception.NothingToCancelException
 import com.commerce.order.cancel.application.exception.OrderNotCancelableException
 import com.commerce.order.cancel.domain.service.CancelUnitSelector
@@ -59,7 +59,7 @@ class CancelOrderService(
         val chosenUnits = CancelUnitSelector.select(
             active = activeUnits,
             quantities = command.quantities,
-        ) ?: throw BadCancelQuantityException()
+        ) ?: throw InvalidCancelQuantityException()
         if (chosenUnits.isEmpty()) {
             throw NothingToCancelException()
         }

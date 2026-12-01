@@ -12,7 +12,7 @@ class HandlePaymentWebhookService(
     operator fun invoke(command: HandlePaymentWebhookCommand) {
         val attempt = paymentAttemptRepository.find(command.attemptId) ?: return
         val outcome = paymentGateway.outcomeOf(command.attemptId) ?: return
-        paymentResultHandler.apply(
+        paymentResultHandler.applyOutcome(
             orderId = attempt.orderId,
             attemptId = command.attemptId,
             outcome = outcome,

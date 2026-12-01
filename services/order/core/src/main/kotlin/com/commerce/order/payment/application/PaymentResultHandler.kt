@@ -28,7 +28,7 @@ class PaymentResultHandler(
     private val clock: Clock,
     private val transactionTemplate: TransactionTemplate,
 ) {
-    fun apply(orderId: Long, attemptId: String, outcome: PaymentOutcome) {
+    fun applyOutcome(orderId: Long, attemptId: String, outcome: PaymentOutcome) {
         if (outcome == PaymentOutcome.UNKNOWN) {
             return
         }

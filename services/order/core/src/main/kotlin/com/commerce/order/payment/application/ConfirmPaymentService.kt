@@ -63,7 +63,7 @@ class ConfirmPaymentService(
                 attemptId = command.attemptId,
             )
         }
-        paymentResultHandler.apply(
+        paymentResultHandler.applyOutcome(
             orderId = command.orderId,
             attemptId = command.attemptId,
             outcome = outcome,

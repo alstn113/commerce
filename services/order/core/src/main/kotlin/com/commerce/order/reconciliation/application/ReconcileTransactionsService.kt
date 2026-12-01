@@ -155,7 +155,7 @@ class ReconcileTransactionsService(
 
     private fun actOn(issue: ReconciliationIssue, attemptId: String, pgPayment: PgPayment?): String {
         if (issue == ReconciliationIssue.APPLY_APPROVAL) {
-            paymentResultHandler.apply(
+            paymentResultHandler.applyOutcome(
                 orderId = checkNotNull(paymentAttemptRepository.find(attemptId)).orderId,
                 attemptId = attemptId,
                 outcome = PaymentOutcome.APPROVED,

@@ -1,7 +1,7 @@
 package com.commerce.order.common.presentation.api.exception
 
-import com.commerce.order.cancel.application.exception.BadCancelQuantityException
 import com.commerce.order.cancel.application.exception.CancelNeedsReviewException
+import com.commerce.order.cancel.application.exception.InvalidCancelQuantityException
 import com.commerce.order.cancel.application.exception.NothingToCancelException
 import com.commerce.order.cancel.application.exception.OrderNotCancelableException
 import com.commerce.order.cart.application.exception.CartLimitExceededException
@@ -57,7 +57,7 @@ fun errorTypeOf(exception: BaseException): ErrorType {
         is AttemptInProgressException -> return ErrorType.ATTEMPT_IN_PROGRESS
         is AttemptNotFoundException -> return ErrorType.ATTEMPT_NOT_FOUND
         is OrderNotCancelableException -> return ErrorType.ORDER_NOT_CANCELABLE
-        is BadCancelQuantityException -> return ErrorType.BAD_CANCEL_QUANTITY
+        is InvalidCancelQuantityException -> return ErrorType.BAD_CANCEL_QUANTITY
         is NothingToCancelException -> return ErrorType.NOTHING_TO_CANCEL
         is CancelNeedsReviewException -> return ErrorType.CANCEL_NEEDS_REVIEW
         is PgUnavailableException -> return ErrorType.PG_UNAVAILABLE
