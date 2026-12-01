@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "USAGE_RESULT",
-  "description": "coupon이 명령을 처리한 결과입니다. order가 commandId로 coupon_commands 행을 찾아 조건부로 닫습니다. kind는 order의 다음 행동입니다: DONE이면 끝, RETRY(선행 상태 없음)이면 같은 명령을 다시 보내고, 나머지는 최종 거절(HTTP 400·404·409·422와 같은 뜻)입니다. 열린 모델입니다. 소비자(order)가 모르는 필드를 무시하므로 (`@JsonIgnoreProperties(ignoreUnknown = true)` 또는 Spring Boot ObjectMapper 기본값 — `ConsumerOpenModelIT`가 확인) additionalProperties를 막지 않습니다. 다만 type·kind는 enum으로 읽고 RESTORE의 DONE은 outcome이 허용 값이어야 하므로 값을 늘리는 것은 소비자 전환이 먼저입니다. 선택 필드를 더하는 것은 호환 변경이고, 필수 필드 추가·삭제·이름·타입·의미 변경은 `schemaVersion`을 올려 새 버전(v2 폴더)으로 냅니다.",
+  "description": "coupon이 명령을 처리한 결과입니다. order가 commandId로 coupon_commands 행을 찾아 조건부로 닫습니다. kind는 order의 다음 행동입니다: DONE이면 끝, RETRY(선행 상태 없음)이면 같은 명령을 다시 보내고, 나머지는 최종 거절(HTTP 400·404·409·422와 같은 뜻)입니다. 열린 모델입니다. 소비자(order)가 모르는 필드를 무시하므로 (`@JsonIgnoreProperties(ignoreUnknown = true)` 또는 Spring Boot ObjectMapper 기본값 — order의 `ConsumerOpenModelIT`가 확인) additionalProperties를 막지 않습니다. 다만 type·kind는 enum으로 읽고 RESTORE의 DONE은 outcome이 허용 값이어야 하므로 값을 늘리는 것은 소비자 전환이 먼저입니다. 선택 필드를 더하는 것은 호환 변경이고, 필수 필드 추가·삭제·이름·타입·의미 변경은 `schemaVersion`을 올려 새 버전(v2 폴더)으로 냅니다.",
   "type": "object",
   "required": [
     "schemaVersion",

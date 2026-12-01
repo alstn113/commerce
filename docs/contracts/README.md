@@ -14,7 +14,7 @@ python3 -m http.server 4001 -d docs
 | 계약 | 원본(`docs/contracts/`) | 지키는 시험 |
 |---|---|---|
 | 동기 HTTP API(서비스 6개) | `openapi/<서비스>.yaml`(OpenAPI 3.1.0): 경로·메서드·매개변수·요청 본문·성공과 오류 응답(상태 코드, 본문 모양, 오류 `code`)·보안 | **경로 일치**: 서비스마다 `<서비스>/app`의 `RouteContractTest`가 컨트롤러의 (메서드, 경로)와 계약을 두 방향으로 대조합니다(`/error`·`/dev/**`는 계약 밖). **응답·요청 일치**: API 시험의 모든 호출이 `Http`를 거치며, 서비스의 `<서비스>Api`는 `ApiContract`로 호출마다 계약을 확인합니다 |
-| Kafka 메시지(서비스 4개) | `asyncapi/<서비스>.yaml`(AsyncAPI 3.1.0, 서비스가 보내고 받는 연산만), 공유 조각 `asyncapi/shared.yaml`, 본문은 `schemas/<토픽>/v1/*.schema.json`(JSON Schema draft-07) | `MessageSchemaContractTest`: 시험 fixture를 스키마로 검증하고 채널 주소를 코드 상수와 대조합니다. `AsyncApiParityTest`: 서비스의 `@KafkaListener`(토픽·그룹)와 발행 토픽이 문서의 receive·send 연산과 같은지 봅니다. 소비자 서비스(`order`·`coupon`·`notification`·`catalog`)의 `ConsumerOpenModelIT`: 소비자가 모르는 필드를 무시하는지 확인합니다 |
+| Kafka 메시지(서비스 4개) | `asyncapi/<서비스>.yaml`(AsyncAPI 3.1.0, 서비스가 보내고 받는 연산만), 공유 조각 `asyncapi/shared.yaml`, 본문은 `schemas/<토픽>/v1/*.schema.json`(JSON Schema draft-07) | `MessageSchemaContractTest`: 시험 fixture를 스키마로 검증하고 채널 주소를 코드 상수와 대조합니다. `AsyncApiParityTest`: 서비스의 `@KafkaListener`(토픽·그룹)와 발행 토픽이 문서의 receive·send 연산과 같은지 봅니다. 소비자 서비스의 `ConsumerOpenModelIT`(`order`·`coupon`·`notification`)와 `ConsumerOpenModelTest`(`catalog`, Spring 컨텍스트 없는 단위 시험): 소비자가 모르는 필드를 무시하는지 확인합니다 |
 
 `tests/support/src/main/resources/contracts/<토픽>/v1/`의 JSON은 **시험 fixture**입니다(실제 메시지 예시이고 `Contracts.fixture`로 읽음). 계약 명세는 이 폴더(`docs/contracts/`)의 YAML·스키마이고, fixture는 명세를 통과하는지 시험으로 확인하는 입력일 뿐 원본이 아닙니다.
 
@@ -69,7 +69,7 @@ Spring MVC의 표준 오류도 같은 모양입니다: 없는 경로 404 `NOT_FO
 1. 스키마(`schemas/<토픽>/v1/`)와 필요하면 `asyncapi/<서비스>.yaml`을 먼저 바꿉니다. 채널은 보내는 서비스의 문서에 정의하고, 받는 서비스의 문서는 `$ref`로 가리킵니다.
 2. fixture(`tests/support/.../contracts/<토픽>/v1/`)를 더하거나 고칩니다. 구 생산자의 모양은 `legacy/`에 둡니다.
 3. 생산자·소비자 코드를 바꿉니다.
-4. `./gradlew :tests:system:test --tests '*MessageSchemaContractTest*' --tests '*AsyncApiParityTest*' --tests '*ConsumerOpenModelIT*'`와 바꾼 모듈의 시험을 돌립니다.
+4. `./gradlew :tests:system:test --tests '*MessageSchemaContractTest*' --tests '*AsyncApiParityTest*'`와, 소비자가 모르는 필드를 읽는지 보는 서비스 시험 `./gradlew :services:<소비자 서비스>:app:test --tests '*ConsumerOpenModel*'`, 바꾼 모듈의 시험을 돌립니다.
 
 ## 시험이 막지 못하는 것
 
