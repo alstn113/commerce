@@ -42,8 +42,10 @@ class SearchProductsService(
             if (cursor != null) {
                 throw InvalidCursorException("a search cursor cannot continue after falling back", exception)
             }
-            log.warn("search falls back to the database: {}", exception.reason)
-            return fallback(query, null, exception.reason, queryHash)
+            // 왜: 폴백까지 실패하면 503의 WARN 한 건을 GlobalExceptionHandler가 남기므로 폴백이 성공했을 때만 남김
+            val result = fallback(query, null, exception.reason, queryHash)
+            log.warn("search fell back to the database: {}", exception.reason)
+            return result
         }
     }
 
@@ -177,7 +179,10 @@ class SearchProductsService(
         val page = try {
             productFallbackSearcher.search(criteria, cursor?.productId, query.size)
         } catch (exception: ProductSourceUnavailableException) {
-            throw SearchUnavailableException("search and its database fallback are both unavailable", exception)
+            throw SearchUnavailableException(
+                "search ($reason) and its database fallback are both unavailable",
+                exception,
+            )
         }
         val nextCursor = page.nextBefore?.let { productId ->
             searchCursorCodec.encode(

@@ -3,7 +3,9 @@ package com.commerce.catalog.search.application
 import com.commerce.catalog.CatalogIntegrationTest
 import com.commerce.catalog.OrderStub.StubProduct
 import com.commerce.catalog.ProductEvents
+import com.commerce.catalog.common.presentation.api.exception.GlobalExceptionHandler
 import com.commerce.support.Containers
+import com.commerce.support.LogCapture
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldHaveSize
@@ -207,17 +209,24 @@ class SearchApiIT : CatalogIntegrationTest() {
     }
 
     @Test
-    fun `OpenSearch도 DB 폴백도 못 쓰면 검색 불가 503과 재시도 안내를 준다`() {
+    fun `OpenSearch도 DB 폴백도 못 쓰면 검색 불가 503과 재시도 안내를 주고 WARN 로그는 한 번만 남긴다`() {
         orderStub.searchStatus = 500
         val openSearch = Containers.openSearch
-        openSearch.dockerClient.pauseContainerCmd(openSearch.containerId).exec()
-        try {
-            val response = catalogApi.get("/api/v1/catalog/search?q=삼성전자")
+        LogCapture(SearchProductsService::class.java).use { serviceLog ->
+            LogCapture(GlobalExceptionHandler::class.java).use { handlerLog ->
+                openSearch.dockerClient.pauseContainerCmd(openSearch.containerId).exec()
+                try {
+                    val response = catalogApi.get("/api/v1/catalog/search?q=삼성전자")
 
-            response.status shouldBe 503
-            response.map["code"] shouldBe "SEARCH_UNAVAILABLE"
-        } finally {
-            openSearch.dockerClient.unpauseContainerCmd(openSearch.containerId).exec()
+                    response.status shouldBe 503
+                    response.map["code"] shouldBe "SEARCH_UNAVAILABLE"
+                } finally {
+                    openSearch.dockerClient.unpauseContainerCmd(openSearch.containerId).exec()
+                }
+
+                serviceLog.warnings.shouldBeEmpty()
+                handlerLog.warnings shouldHaveSize 1
+            }
         }
     }
 
