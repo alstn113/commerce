@@ -4,6 +4,7 @@ import net.javacrumbs.shedlock.core.LockProvider
 import net.javacrumbs.shedlock.provider.jdbctemplate.JdbcTemplateLockProvider
 import net.javacrumbs.shedlock.spring.annotation.EnableSchedulerLock
 import net.javacrumbs.shedlock.support.KeepAliveLockProvider
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.jdbc.core.JdbcTemplate
@@ -14,6 +15,7 @@ import javax.sql.DataSource
 @Configuration
 @EnableScheduling
 @EnableSchedulerLock(defaultLockAtMostFor = "PT30M")
+@ConditionalOnProperty("notification.jobs-enabled", havingValue = "true")
 class SchedulingConfig {
     // 왜: 배치가 lockAtMostFor보다 길어져도 절반마다 잠금을 연장해 다른 인스턴스가 시작하지 못하게 함(노드가 죽으면 연장이 멈춰 lockAtMostFor 뒤 풀림, 연장은 30초 이상만 지원)
     @Bean

@@ -3,12 +3,10 @@ package com.commerce.notification.presentation.scheduler
 import com.commerce.notification.application.DispatchNotificationsService
 import com.commerce.notification.application.PurgeNotificationsService
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
 
 @Component
-@ConditionalOnProperty("notification.jobs-enabled", havingValue = "true")
 class NotificationScheduler(
     private val dispatchNotificationsService: DispatchNotificationsService,
     private val purgeNotificationsService: PurgeNotificationsService,
