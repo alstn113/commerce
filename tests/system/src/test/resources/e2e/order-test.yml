@@ -1,5 +1,8 @@
 commerce:
   internal-service-token: test-internal-service-token
+  relay-lease: 3s
+  job-interval: PT1S
+  job-lock-at-least: PT0.5S
   product-sales:
     query-timeout: 2s
   product-read:
