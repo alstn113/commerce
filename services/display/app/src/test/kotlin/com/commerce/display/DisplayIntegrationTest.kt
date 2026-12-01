@@ -8,12 +8,10 @@ import com.commerce.support.Http
 import com.commerce.support.HttpResult
 import com.commerce.support.TestClock
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
-import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.BeforeEach
 import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.CompletableFuture
-import com.commerce.support.eventually as pollUntil
 
 abstract class DisplayIntegrationTest {
     val displayApi by lazy { Http(contract = ApiContract.of("display")) { DisplayEnv.url } }
@@ -140,23 +138,12 @@ abstract class DisplayIntegrationTest {
         return CompletableFuture.supplyAsync { call() }
     }
 
-    fun awaitElapsed(duration: Duration) {
-        val deadline = System.nanoTime() + duration.toNanos()
-        eventually(timeout = duration.plusSeconds(1)) { (System.nanoTime() >= deadline) shouldBe true }
-    }
-
     fun <T : Any> bean(type: Class<T>): T {
         return DisplayEnv.app.getBean(type)
-    }
-
-    fun eventually(timeout: Duration = Duration.ofSeconds(EVENTUAL_TIMEOUT_SECONDS), block: () -> Unit) {
-        pollUntil(timeout.toMillis(), POLL_INTERVAL_MILLIS, block)
     }
 
     companion object {
         const val PAGE_START_TEXT = "2026-11-25T00:00:00Z"
         const val PAGE_END_TEXT = "2036-12-31T00:00:00Z"
-        private const val EVENTUAL_TIMEOUT_SECONDS = 20L
-        private const val POLL_INTERVAL_MILLIS = 20L
     }
 }

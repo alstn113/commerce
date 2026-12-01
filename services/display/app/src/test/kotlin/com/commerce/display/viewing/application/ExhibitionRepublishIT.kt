@@ -8,6 +8,7 @@ import com.commerce.display.viewing.infra.cache.LocalExhibitionSnapshotCache
 import com.commerce.display.viewing.infra.redis.ExhibitionRedisKeys
 import com.commerce.support.Http
 import com.commerce.support.TestClock
+import com.commerce.support.eventually
 import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test

@@ -3,6 +3,7 @@ package com.commerce.display.viewing.application
 import com.commerce.display.DisplayIntegrationTest
 import com.commerce.display.SectionFixture
 import com.commerce.support.TestClock
+import com.commerce.support.eventually
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import java.time.Duration

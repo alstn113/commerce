@@ -7,6 +7,7 @@ import com.commerce.display.viewing.application.ViewingStatistics
 import com.commerce.display.viewing.domain.ViewingMetric
 import com.commerce.support.Http
 import com.commerce.support.TestClock
+import com.commerce.support.eventually
 import io.kotest.matchers.longs.shouldBeInRange
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test

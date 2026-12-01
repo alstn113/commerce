@@ -6,10 +6,10 @@ import com.commerce.display.DisplayIntegrationTest
 import com.commerce.display.SectionFixture
 import com.commerce.display.viewing.application.ViewingStatistics
 import com.commerce.display.viewing.domain.ViewingMetric
+import com.commerce.support.consistently
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
-import java.time.Duration
 
 class DisplayRedisOutageIT : DisplayIntegrationTest() {
     @AfterEach
@@ -36,10 +36,12 @@ class DisplayRedisOutageIT : DisplayIntegrationTest() {
         (statistics.countOf(ViewingMetric.CACHE_REQUESTS, "redis", "error") > errorsBefore) shouldBe true
 
         DisplayFaultEnv.resumeRedis(DisplayEnv.redis)
-        awaitElapsed(Duration.ofMillis(500))
-
-        orderStub.lookupRequests.size shouldBe 1
+        consistently(RECOVERY_WINDOW_MILLIS) { orderStub.lookupRequests.size shouldBe 1 }
         displayApi.get("/api/v1/display/exhibitions/$cold").status shouldBe 200
         orderStub.lookupRequests.size shouldBe 1
+    }
+
+    companion object {
+        private const val RECOVERY_WINDOW_MILLIS = 500L
     }
 }

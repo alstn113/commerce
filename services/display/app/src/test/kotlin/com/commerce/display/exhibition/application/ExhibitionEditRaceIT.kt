@@ -3,6 +3,7 @@ package com.commerce.display.exhibition.application
 import com.commerce.display.DisplayEnv
 import com.commerce.display.DisplayIntegrationTest
 import com.commerce.support.HttpResult
+import com.commerce.support.eventually
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import java.sql.Connection
