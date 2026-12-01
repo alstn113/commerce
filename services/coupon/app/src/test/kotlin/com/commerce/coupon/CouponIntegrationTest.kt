@@ -32,6 +32,8 @@ import org.springframework.test.context.DynamicPropertySource
     properties = [
         "coupon.jobs-enabled=false",
         "coupon.first-come.admit-per-second=3",
+        "coupon.kafka.consumer-backoff.initial=20ms",
+        "coupon.kafka.consumer-backoff.max=200ms",
     ],
 )
 @Import(TestBeans::class)

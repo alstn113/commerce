@@ -17,13 +17,17 @@ class IssueRequestKafkaConfig {
     private val deadLetterLog = LoggerFactory.getLogger("com.commerce.coupon.DeadLetter")
 
     @Bean
-    fun errorHandler(kafkaTemplate: KafkaTemplate<Any, Any>): DefaultErrorHandler {
+    fun errorHandler(
+        kafkaTemplate: KafkaTemplate<Any, Any>,
+        consumerBackoffProperties: ConsumerBackoffProperties,
+    ): DefaultErrorHandler {
         val deadLetterRecoverer =
             DeadLetterPublishingRecoverer(kafkaTemplate) { record, _ ->
                 TopicPartition("${record.topic()}$DEAD_LETTER_SUFFIX", ANY_PARTITION)
             }
-        val backOff = ExponentialBackOff(INITIAL_BACKOFF_MILLIS, BACKOFF_MULTIPLIER)
-        backOff.maxInterval = MAX_BACKOFF_MILLIS
+        val backOff =
+            ExponentialBackOff(consumerBackoffProperties.initial.toMillis(), consumerBackoffProperties.multiplier)
+        backOff.maxInterval = consumerBackoffProperties.max.toMillis()
         val errorHandler =
             DefaultErrorHandler(
                 { record, exception ->
@@ -52,8 +56,5 @@ class IssueRequestKafkaConfig {
         const val ISSUE_REQUESTS_GROUP = "coupon-issuer"
         const val DEAD_LETTER_SUFFIX = ".DLT"
         private const val ANY_PARTITION = -1
-        private const val INITIAL_BACKOFF_MILLIS = 500L
-        private const val BACKOFF_MULTIPLIER = 2.0
-        private const val MAX_BACKOFF_MILLIS = 30_000L
     }
 }

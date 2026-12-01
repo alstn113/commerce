@@ -9,14 +9,17 @@ import com.commerce.support.KafkaSupport
 import com.commerce.support.TestClock
 import com.commerce.support.eventually
 import io.kotest.matchers.ints.shouldBeGreaterThanOrEqual
+import io.kotest.matchers.longs.shouldBeGreaterThanOrEqual
 import io.kotest.matchers.longs.shouldBeLessThanOrEqual
 import io.kotest.matchers.shouldBe
+import io.micrometer.core.instrument.MeterRegistry
 import org.apache.kafka.clients.admin.AdminClient
 import org.apache.kafka.common.TopicPartition
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.MethodSource
+import org.springframework.beans.factory.annotation.Autowired
 import tools.jackson.databind.JsonNode
 import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.time.Duration
@@ -25,6 +28,8 @@ import java.util.concurrent.atomic.AtomicLong
 
 class UsageCommandListenerIT : CouponIntegrationTest() {
     private val objectMapper = jacksonObjectMapper()
+
+    @Autowired lateinit var meterRegistry: MeterRegistry
 
     private data class Reserved(val userCouponId: Long, val usageId: String)
 
@@ -76,8 +81,11 @@ class UsageCommandListenerIT : CouponIntegrationTest() {
 
             published.map { body -> objectMapper.readTree(body) } shouldBe
                 List(2) { expectedResult("CONFIRM-CONFIRMED", orderId, reserved) }
-            results.valuesWithin(orderId.toString(), Duration.ofSeconds(1)).size shouldBe 2
             usageUpdatedAt(reserved.usageId) shouldBe updatedAt
+
+            send(orderId, commandOf("RELEASE", orderId, reserved))
+            outcomesOf(results.valuesOf(orderId.toString(), count = 3)) shouldBe
+                listOf("CONFIRMED", "CONFIRMED", "ALREADY_CONFIRMED")
         }
         couponStatus(reserved.userCouponId) shouldBe "USED"
     }
@@ -193,8 +201,7 @@ class UsageCommandListenerIT : CouponIntegrationTest() {
                     committedCommandOffset(restore.partition()) shouldBe restore.offset() + 1
                 }
 
-                val published = results.valuesWithin(orderId.toString(), Duration.ofSeconds(1))
-                published.size shouldBe 2
+                val published = results.valuesOf(orderId.toString(), count = 2)
                 objectMapper.readTree(published.last()) shouldBe
                     expectedResult(
                         "RESTORE-COMPENSATED",
@@ -202,7 +209,11 @@ class UsageCommandListenerIT : CouponIntegrationTest() {
                         reserved,
                         compensationCouponId(reserved.usageId),
                     )
-                commands.valuesWithin(orderId.toString(), Duration.ofSeconds(1)) shouldBe listOf(restore.value())
+                val replay = commandOf("CONFIRM", orderId, reserved)
+                send(orderId, replay)
+                outcomesOf(results.valuesOf(orderId.toString(), count = 3)) shouldBe
+                    listOf("CONFIRMED", "COMPENSATED", "CONFIRMED")
+                commands.valuesOf(orderId.toString(), count = 2) shouldBe listOf(restore.value(), replay)
             }
         }
         commandLogCount(reserved.usageId, CommandSequence.FINISH) shouldBe 1
@@ -219,11 +230,15 @@ class UsageCommandListenerIT : CouponIntegrationTest() {
                 send(orderId, body)
 
                 deadLetters.valuesOf(orderId.toString(), count = 1) shouldBe listOf(body)
-                results.valuesWithin(orderId.toString(), Duration.ofSeconds(1)) shouldBe emptyList()
                 couponStatus(reserved.userCouponId) shouldBe "RESERVED"
 
                 send(orderId, commandOf("CONFIRM", orderId, reserved))
-                results.valuesOf(orderId.toString(), count = 1).size shouldBe 1
+                results
+                    .valuesOf(
+                        orderId.toString(),
+                        count = 1,
+                    ).map { published -> objectMapper.readTree(published) } shouldBe
+                    listOf(expectedResult("CONFIRM-CONFIRMED", orderId, reserved))
             }
         }
         couponStatus(reserved.userCouponId) shouldBe "USED"
@@ -322,23 +337,23 @@ class UsageCommandListenerIT : CouponIntegrationTest() {
     fun `쿠폰 DB가 잠깐 안 되면 결과 없이 재시도하고 복구되면 처리해 발행한다`() {
         val orderId = nextOrderId()
         val reserved = reserve(orderId)
+        val failedBefore = failedDeliveries()
         topicReader(RESULTS_TOPIC).use { results ->
-            topicReader(DEAD_LETTER_TOPIC).use { deadLetters ->
-                couponDatabase.sql("RENAME TABLE coupon_usages TO coupon_usages_down").update()
-                try {
-                    send(orderId, commandOf("CONFIRM", orderId, reserved))
+            couponDatabase.sql("RENAME TABLE coupon_usages TO coupon_usages_down").update()
+            try {
+                send(orderId, commandOf("CONFIRM", orderId, reserved))
 
-                    results.valuesWithin(orderId.toString(), Duration.ofSeconds(3)) shouldBe emptyList()
-                } finally {
-                    couponDatabase.sql("RENAME TABLE coupon_usages_down TO coupon_usages").update()
+                eventually(RECOVERY_TIMEOUT_MILLIS) {
+                    failedDeliveries() shouldBeGreaterThanOrEqual failedBefore + RETRIES_BEFORE_RECOVERY
                 }
-
-                val published = results.valuesOf(orderId.toString(), count = 1)
-
-                published.map { body -> objectMapper.readTree(body) } shouldBe
-                    listOf(expectedResult("CONFIRM-CONFIRMED", orderId, reserved))
-                deadLetters.valuesWithin(orderId.toString(), Duration.ofSeconds(1)) shouldBe emptyList()
+            } finally {
+                couponDatabase.sql("RENAME TABLE coupon_usages_down TO coupon_usages").update()
             }
+
+            val published = results.valuesOf(orderId.toString(), count = 1)
+
+            published.map { body -> objectMapper.readTree(body) } shouldBe
+                listOf(expectedResult("CONFIRM-CONFIRMED", orderId, reserved))
         }
         couponStatus(reserved.userCouponId) shouldBe "USED"
     }
@@ -355,6 +370,18 @@ class UsageCommandListenerIT : CouponIntegrationTest() {
 
             partitionCounts shouldBe mapOf(COMMANDS_TOPIC to 3, RESULTS_TOPIC to 3, DEAD_LETTER_TOPIC to 3)
         }
+    }
+
+    private fun failedDeliveries(): Long {
+        return meterRegistry
+            .find("spring.kafka.listener")
+            .tag("result", "failure")
+            .timers()
+            .sumOf { timer -> timer.count() }
+    }
+
+    private fun outcomesOf(published: List<String>): List<String> {
+        return published.map { body -> objectMapper.readTree(body)["outcome"].asString() }
     }
 
     private fun reserve(orderId: Long, templateId: Long = template()): Reserved {
@@ -460,6 +487,7 @@ class UsageCommandListenerIT : CouponIntegrationTest() {
         private const val COMMANDS_TOPIC = "coupon-usage-commands"
         private const val COMMANDS_GROUP = "coupon-usage"
         private const val RECOVERY_TIMEOUT_MILLIS = 60_000L
+        private const val RETRIES_BEFORE_RECOVERY = 3L
         private const val RESULTS_TOPIC = "coupon-usage-results"
         private const val DEAD_LETTER_TOPIC = "coupon-usage-commands.DLT"
         private const val FIXTURE_ORDER_ID = 55L
@@ -486,31 +514,9 @@ class UsageCommandListenerIT : CouponIntegrationTest() {
             return listOf(
                 Arguments.argumentSet("깨진 JSON", "{깨진 JSON"),
                 Arguments.argumentSet(
-                    "알 수 없는 type",
-                    """{"schemaVersion":1,"commandId":101,"type":"EXPIRE","orderId":55,"usageId":"a_1","data":{}}""",
-                ),
-                Arguments.argumentSet(
-                    "data 없음",
-                    """{"schemaVersion":1,"commandId":101,"type":"CONFIRM","orderId":55,"usageId":"a_1"}""",
-                ),
-                Arguments.argumentSet(
                     "type에 필요한 data 값 없음",
                     """{"schemaVersion":1,"commandId":101,"type":"RESTORE","orderId":55,"usageId":"a_1",""" +
                         """"data":{"fault":"SELLER"}}""",
-                ),
-                Arguments.argumentSet(
-                    "필수 필드 없음",
-                    """{"schemaVersion":1,"type":"CONFIRM","orderId":55,"usageId":"a_1","data":{"discountAmount":3000}}""",
-                ),
-                Arguments.argumentSet(
-                    "지원하지 않는 schemaVersion",
-                    """{"schemaVersion":2,"commandId":101,"type":"CONFIRM","orderId":55,"usageId":"a_1",""" +
-                        """"data":{"discountAmount":3000}}""",
-                ),
-                Arguments.argumentSet(
-                    "schemaVersion 없음",
-                    """{"commandId":101,"type":"CONFIRM","orderId":55,"usageId":"a_1",""" +
-                        """"data":{"discountAmount":3000}}""",
                 ),
             )
         }

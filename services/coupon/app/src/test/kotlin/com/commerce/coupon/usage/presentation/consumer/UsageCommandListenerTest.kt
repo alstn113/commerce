@@ -166,6 +166,39 @@ class UsageCommandListenerTest :
                 }
             }
 
+            it("RESTORE에 취소 완료 시각이 없으면 서비스도 발행도 ack도 없이 IllegalArgumentException을 던진다") {
+                val body =
+                    """{"schemaVersion":1,"commandId":101,"type":"RESTORE","orderId":55,"usageId":"a1_7",""" +
+                        """"data":{"fault":"SELLER"}}"""
+
+                shouldThrow<IllegalArgumentException> { listener.on(recordOf(body), acknowledgment) }
+
+                verify(exactly = 0) {
+                    restoreUsageService(any())
+                    usageResultPublisher.publish(any())
+                    acknowledgment.acknowledge()
+                }
+            }
+
+            it("RELEASE에 사유가 없으면 IllegalArgumentException을 던진다") {
+                val body =
+                    """{"schemaVersion":1,"commandId":102,"type":"RELEASE","orderId":55,"usageId":"a1_7","data":{}}"""
+
+                shouldThrow<IllegalArgumentException> { listener.on(recordOf(body), acknowledgment) }
+            }
+
+            it("commandId 같은 필수 필드가 없으면 서비스도 발행도 ack도 없이 JSON 예외를 던진다") {
+                val body = confirmBody.replace("\"commandId\":101,", "")
+
+                shouldThrow<JacksonException> { listener.on(recordOf(body), acknowledgment) }
+
+                verify(exactly = 0) {
+                    confirmUsageService(any())
+                    usageResultPublisher.publish(any())
+                    acknowledgment.acknowledge()
+                }
+            }
+
             it("지원하지 않는 schemaVersion은 서비스도 발행도 ack도 없이 예외를 던진다") {
                 val body = confirmBody.replace("\"schemaVersion\":1", "\"schemaVersion\":2")
 
