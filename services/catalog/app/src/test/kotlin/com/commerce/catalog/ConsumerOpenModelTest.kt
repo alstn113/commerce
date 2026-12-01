@@ -7,11 +7,14 @@ import io.kotest.assertions.throwables.shouldNotThrowAny
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.MethodSource
-import org.springframework.beans.factory.annotation.Autowired
-import tools.jackson.databind.ObjectMapper
+import tools.jackson.databind.DeserializationFeature
+import tools.jackson.module.kotlin.jacksonMapperBuilder
 
-class ConsumerOpenModelIT : CatalogIntegrationTest() {
-    @Autowired lateinit var objectMapper: ObjectMapper
+class ConsumerOpenModelTest {
+    // 왜: 운영 ObjectMapper는 모르는 필드를 허용하지만 메시지 모델의 열림이 설정에 가려지지 않도록 엄격하게 둠
+    private val objectMapper = jacksonMapperBuilder()
+        .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+        .build()
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("messages")
