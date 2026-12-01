@@ -98,6 +98,7 @@ class RestCouponClient(baseUrl: String, internalServiceToken: String) : CouponCl
                     JdkClientHttpRequestFactory(
                         HttpClient
                             .newBuilder()
+                            // 왜: 평문에서 HTTP/2는 폐기된 h2c 업그레이드뿐이라 1.1로 고정(architecture-edge.md 「HTTP 버전」)
                             .version(HttpClient.Version.HTTP_1_1)
                             .connectTimeout(CONNECT_TIMEOUT)
                             .build(),
