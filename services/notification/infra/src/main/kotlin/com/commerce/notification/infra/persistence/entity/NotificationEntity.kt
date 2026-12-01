@@ -4,7 +4,6 @@ import com.commerce.notification.application.dto.NotificationResult
 import com.commerce.notification.application.dto.PendingNotification
 import com.commerce.notification.domain.NotificationStatus
 import com.commerce.notification.domain.OrderEvent
-import jakarta.persistence.Column
 import jakarta.persistence.Entity
 import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
@@ -20,32 +19,19 @@ class NotificationEntity(
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     var id: Long? = null,
-    @Column(name = "event_id", nullable = false, length = 36)
     var eventId: String,
-    @Column(name = "user_id", nullable = false)
     var userId: Long,
-    @Column(name = "order_id", nullable = false)
     var orderId: Long,
-    @Column(nullable = false, length = 40)
     var type: String,
-    @Column(nullable = false, length = 500)
     var message: String,
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 10)
     var status: NotificationStatus,
-    @Column(nullable = false)
     var attempts: Int = 0,
-    @Column(name = "next_attempt_at", nullable = false)
     var nextAttemptAt: Instant,
-    @Column(name = "lease_token", length = 36)
     var leaseToken: String? = null,
-    @Column(name = "lease_until")
     var leaseUntil: Instant? = null,
-    @Column(name = "sent_at")
     var sentAt: Instant? = null,
-    @Column(name = "last_error", length = 200)
     var lastError: String? = null,
-    @Column(name = "occurred_at")
     var occurredAt: Instant? = null,
 ) {
     fun toPending(): PendingNotification {
