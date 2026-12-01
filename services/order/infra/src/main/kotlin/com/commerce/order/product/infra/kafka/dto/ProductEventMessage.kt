@@ -18,7 +18,7 @@ data class ProductEventMessage(
 
         fun of(eventId: String, event: ProductEvent, occurredAt: Instant): ProductEventMessage {
             return ProductEventMessage(
-                type = ProductEventType.of(event),
+                type = ProductEventType.from(event),
                 eventId = eventId,
                 productId = event.snapshot.product.id,
                 version = event.snapshot.product.version,

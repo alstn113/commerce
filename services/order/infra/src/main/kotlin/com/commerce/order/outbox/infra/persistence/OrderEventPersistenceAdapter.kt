@@ -33,7 +33,7 @@ class OrderEventPersistenceAdapter(
     ) {
         val message = OrderEventMessage(
             eventId = UUID.randomUUID().toString(),
-            type = OrderEventType.of(event),
+            type = OrderEventType.from(event),
             orderId = orderId,
             userId = userId,
             occurredAt = occurredAt,

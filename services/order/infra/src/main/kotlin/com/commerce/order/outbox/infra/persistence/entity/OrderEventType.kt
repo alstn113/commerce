@@ -12,7 +12,7 @@ enum class OrderEventType {
     ;
 
     companion object {
-        fun of(event: OrderEvent): OrderEventType {
+        fun from(event: OrderEvent): OrderEventType {
             return when (event) {
                 is OrderEvent.Paid -> ORDER_PAID
                 OrderEvent.PaymentFailed -> PAYMENT_FAILED

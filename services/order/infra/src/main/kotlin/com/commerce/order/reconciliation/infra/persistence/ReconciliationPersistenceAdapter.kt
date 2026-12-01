@@ -37,7 +37,7 @@ class ReconciliationPersistenceAdapter(
 
     override fun addItem(runId: Long, item: ReconciliationItem, now: Instant) {
         entityManager.persist(
-            ReconciliationItemEntity.from(
+            ReconciliationItemEntity.of(
                 runId = runId,
                 item = item,
                 now = now,

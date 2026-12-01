@@ -9,7 +9,7 @@ enum class ProductEventType {
     ;
 
     companion object {
-        fun of(event: ProductEvent): ProductEventType {
+        fun from(event: ProductEvent): ProductEventType {
             return when (event) {
                 is ProductEvent.Created -> PRODUCT_CREATED
                 is ProductEvent.Updated -> PRODUCT_UPDATED

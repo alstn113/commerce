@@ -30,7 +30,7 @@ class ReconciliationItemEntity(
         const val VALUE_MAX_LENGTH = 500
         const val ACTION_MAX_LENGTH = 200
 
-        fun from(runId: Long, item: ReconciliationItem, now: Instant): ReconciliationItemEntity {
+        fun of(runId: Long, item: ReconciliationItem, now: Instant): ReconciliationItemEntity {
             return ReconciliationItemEntity(
                 runId = runId,
                 attemptId = item.attemptId,

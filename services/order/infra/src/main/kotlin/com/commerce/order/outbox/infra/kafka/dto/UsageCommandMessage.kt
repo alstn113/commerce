@@ -26,7 +26,7 @@ data class UsageCommandMessage(
     companion object {
         const val SCHEMA_VERSION = 1
 
-        fun from(
+        fun of(
             commandId: Long,
             orderId: Long,
             usageId: String,

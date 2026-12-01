@@ -23,7 +23,7 @@ class KafkaCouponCommandPublisher(
     ) {
         val key = orderId.toString()
         val body = objectMapper.writeValueAsString(
-            UsageCommandMessage.from(
+            UsageCommandMessage.of(
                 commandId = commandId,
                 orderId = orderId,
                 usageId = usageId,
