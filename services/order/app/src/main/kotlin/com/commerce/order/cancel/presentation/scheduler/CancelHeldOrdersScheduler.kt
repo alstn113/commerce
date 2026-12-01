@@ -9,8 +9,12 @@ import org.springframework.stereotype.Component
 @Component
 @WorkerOnly
 class CancelHeldOrdersScheduler(private val cancelHeldOrdersService: CancelHeldOrdersService) {
-    @Scheduled(fixedDelay = 10_000)
-    @SchedulerLock(name = "order-job:hold", lockAtMostFor = "PT1M", lockAtLeastFor = "PT5S")
+    @Scheduled(fixedDelayString = "\${commerce.job-interval:PT10S}")
+    @SchedulerLock(
+        name = "order-job:hold",
+        lockAtMostFor = "PT1M",
+        lockAtLeastFor = "\${commerce.job-lock-at-least:PT5S}",
+    )
     fun run() {
         cancelHeldOrdersService()
     }

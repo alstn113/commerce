@@ -2,7 +2,7 @@ package com.commerce.order.payment.application
 
 import com.commerce.order.outbox.application.CouponCommandPublisher
 import com.commerce.order.outbox.application.CouponOutboxRepository
-import com.commerce.order.outbox.application.LEASE
+import com.commerce.order.outbox.application.RelayPolicy
 import com.commerce.order.outbox.application.dto.ClaimedCouponCommand
 import com.commerce.order.outbox.domain.backoffSeconds
 import org.slf4j.LoggerFactory
@@ -16,6 +16,7 @@ class RelayCouponCommandsService(
     private val couponOutboxRepository: CouponOutboxRepository,
     private val couponCommandPublisher: CouponCommandPublisher,
     private val clock: Clock,
+    private val relayPolicy: RelayPolicy,
     private val transactionTemplate: TransactionTemplate,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -28,7 +29,7 @@ class RelayCouponCommandsService(
                 couponOutboxRepository.claim(
                     limit = BATCH_SIZE,
                     now = now,
-                    leaseUntil = now.plus(LEASE),
+                    leaseUntil = now.plus(relayPolicy.lease),
                     token = token,
                 )
             },
@@ -71,7 +72,7 @@ class RelayCouponCommandsService(
 
     private fun awaitResult(claimed: ClaimedCouponCommand, token: String) {
         alertAfterManyAttempts(claimed, "awaiting final result")
-        val waitSeconds = backoffSeconds(claimed.attempts).coerceAtLeast(LEASE.seconds)
+        val waitSeconds = backoffSeconds(claimed.attempts).coerceAtLeast(relayPolicy.lease.seconds)
         couponOutboxRepository.awaitResult(
             id = claimed.id,
             token = token,

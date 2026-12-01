@@ -6,6 +6,7 @@ import com.commerce.order.common.application.PaymentPolicy
 import com.commerce.order.common.infra.clock.SystemMonotonicClock
 import com.commerce.order.ordering.application.OrderListPolicy
 import com.commerce.order.ordering.application.ProductSalesPolicy
+import com.commerce.order.outbox.application.RelayPolicy
 import com.commerce.order.outbox.infra.coupon.CouponClient
 import com.commerce.order.outbox.infra.coupon.RestCouponClient
 import com.commerce.order.outbox.infra.coupon.config.CouponDiscountProperties
@@ -38,6 +39,11 @@ class OrderConfig {
     @ConditionalOnMissingBean
     fun monotonicClock(): MonotonicClock {
         return SystemMonotonicClock()
+    }
+
+    @Bean
+    fun relayPolicy(commerceProperties: CommerceProperties): RelayPolicy {
+        return RelayPolicy(lease = commerceProperties.relayLease)
     }
 
     @Bean

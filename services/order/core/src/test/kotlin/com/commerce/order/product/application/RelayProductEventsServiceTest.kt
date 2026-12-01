@@ -2,7 +2,7 @@ package com.commerce.order.product.application
 
 import com.commerce.order.common.application.FakeMonotonicClock
 import com.commerce.order.common.application.UnacknowledgedFuture
-import com.commerce.order.outbox.application.LEASE
+import com.commerce.order.outbox.application.RelayPolicy
 import com.commerce.order.product.application.dto.ClaimedProductEvent
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.comparables.shouldBeLessThan
@@ -23,6 +23,7 @@ import java.util.concurrent.CompletableFuture
 class RelayProductEventsServiceTest :
     DescribeSpec({
         val now = Instant.parse("2026-11-26T03:00:00Z")
+        val relayPolicy = RelayPolicy(lease = Duration.ofSeconds(30))
         val productEventRepository = mockk<ProductEventRepository>(relaxed = true)
         val productEventPublisher = mockk<ProductEventPublisher>()
         val monotonicClock = FakeMonotonicClock()
@@ -30,6 +31,7 @@ class RelayProductEventsServiceTest :
             productEventRepository = productEventRepository,
             productEventPublisher = productEventPublisher,
             clock = Clock.fixed(now, ZoneOffset.UTC),
+            relayPolicy = relayPolicy,
             monotonicClock = monotonicClock,
             transactionTemplate = TransactionTemplate(mockk<PlatformTransactionManager>(relaxed = true)),
         )
@@ -40,7 +42,7 @@ class RelayProductEventsServiceTest :
                 productEventRepository.claim(
                     limit = RelayProductEventsService.BATCH_SIZE,
                     now = now,
-                    leaseUntil = now.plus(LEASE),
+                    leaseUntil = now.plus(relayPolicy.lease),
                     token = capture(token),
                 )
             } returns (1..count).map { id ->
@@ -78,7 +80,7 @@ class RelayProductEventsServiceTest :
                 (4L..7L).forEach { id ->
                     verify { productEventRepository.retry(id, token.captured, now.plusSeconds(1)) }
                 }
-                monotonicClock.elapsed() shouldBeLessThan LEASE
+                monotonicClock.elapsed() shouldBeLessThan relayPolicy.lease
             }
 
             it("브로커가 죽어 publish가 예외를 던지면 남은 사건은 보내지 않고 이미 보낸 사건만 완료로 기록한다") {
@@ -110,7 +112,7 @@ class RelayProductEventsServiceTest :
                 (1L..7L).forEach { id ->
                     verify { productEventRepository.retry(id, token.captured, now.plusSeconds(1)) }
                 }
-                monotonicClock.elapsed() shouldBeLessThan LEASE
+                monotonicClock.elapsed() shouldBeLessThan relayPolicy.lease
             }
         }
     })

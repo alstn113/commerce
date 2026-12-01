@@ -1,7 +1,7 @@
 package com.commerce.order.product.application
 
 import com.commerce.order.common.application.MonotonicClock
-import com.commerce.order.outbox.application.LEASE
+import com.commerce.order.outbox.application.RelayPolicy
 import com.commerce.order.outbox.domain.backoffSeconds
 import com.commerce.order.product.application.dto.ClaimedProductEvent
 import org.slf4j.LoggerFactory
@@ -17,6 +17,7 @@ class RelayProductEventsService(
     private val productEventRepository: ProductEventRepository,
     private val productEventPublisher: ProductEventPublisher,
     private val clock: Clock,
+    private val relayPolicy: RelayPolicy,
     private val monotonicClock: MonotonicClock,
     private val transactionTemplate: TransactionTemplate,
 ) {
@@ -30,7 +31,7 @@ class RelayProductEventsService(
                 productEventRepository.claim(
                     limit = BATCH_SIZE,
                     now = now,
-                    leaseUntil = now.plus(LEASE),
+                    leaseUntil = now.plus(relayPolicy.lease),
                     token = token,
                 )
             },

@@ -7,6 +7,7 @@ import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock
 import org.junit.jupiter.api.Test
+import org.springframework.context.ConfigurableApplicationContext
 import org.springframework.scheduling.annotation.Scheduled
 import java.time.Duration
 
@@ -35,16 +36,28 @@ class SchedulerLockAnnotationTest {
             )
             locks.forEach { lock ->
                 (Duration.parse(lock.lockAtMostFor) >= KEEP_ALIVE_MINIMUM) shouldBe true
-                (Duration.parse(lock.lockAtMostFor) > Duration.parse(lock.lockAtLeastFor)) shouldBe true
+                (Duration.parse(lock.lockAtMostFor) > Duration.parse(resolve(context, lock.lockAtLeastFor))) shouldBe
+                    true
             }
             scheduled
                 .filter { method ->
-                    method.getAnnotation(Scheduled::class.java).fixedDelay in 1L..SHORT_INTERVAL_MILLIS
+                    fixedDelayMillis(context, method.getAnnotation(Scheduled::class.java)) in 1L..SHORT_INTERVAL_MILLIS
                 }.forEach { method ->
                     val lock = method.getAnnotation(SchedulerLock::class.java)
                     (Duration.parse(lock.lockAtMostFor) <= SHORT_INTERVAL_MAXIMUM) shouldBe true
                 }
         }
+    }
+
+    private fun resolve(context: ConfigurableApplicationContext, value: String): String {
+        return context.environment.resolvePlaceholders(value)
+    }
+
+    private fun fixedDelayMillis(context: ConfigurableApplicationContext, scheduled: Scheduled): Long {
+        if (scheduled.fixedDelayString.isBlank()) {
+            return scheduled.fixedDelay
+        }
+        return Duration.parse(resolve(context, scheduled.fixedDelayString)).toMillis()
     }
 
     private companion object {

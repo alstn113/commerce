@@ -9,8 +9,12 @@ import org.springframework.stereotype.Component
 @Component
 @WorkerOnly
 class ReconcilePaymentsScheduler(private val reconcilePaymentsService: ReconcilePaymentsService) {
-    @Scheduled(fixedDelay = 10_000)
-    @SchedulerLock(name = "order-job:reconcile", lockAtMostFor = "PT1M", lockAtLeastFor = "PT5S")
+    @Scheduled(fixedDelayString = "\${commerce.job-interval:PT10S}")
+    @SchedulerLock(
+        name = "order-job:reconcile",
+        lockAtMostFor = "PT1M",
+        lockAtLeastFor = "\${commerce.job-lock-at-least:PT5S}",
+    )
     fun run() {
         repeat(MAX_ROUNDS) {
             if (reconcilePaymentsService() != ReconcilePaymentsService.BATCH_SIZE) {

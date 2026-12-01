@@ -16,6 +16,7 @@ class RelayOrderEventsService(
     private val orderEventRepository: OrderEventRepository,
     private val eventPublisher: EventPublisher,
     private val clock: Clock,
+    private val relayPolicy: RelayPolicy,
     private val monotonicClock: MonotonicClock,
     private val transactionTemplate: TransactionTemplate,
 ) {
@@ -29,7 +30,7 @@ class RelayOrderEventsService(
                 orderEventRepository.claim(
                     limit = BATCH_SIZE,
                     now = now,
-                    leaseUntil = now.plus(LEASE),
+                    leaseUntil = now.plus(relayPolicy.lease),
                     token = token,
                 )
             },
