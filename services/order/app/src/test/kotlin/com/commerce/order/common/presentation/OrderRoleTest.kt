@@ -16,6 +16,7 @@ import com.commerce.support.runDefinitionsOnly
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainAll
+import io.kotest.matchers.collections.shouldNotContain
 import org.junit.jupiter.api.Test
 import org.springframework.context.ConfigurableApplicationContext
 
@@ -43,6 +44,13 @@ class OrderRoleTest {
         runOrder("--spring.profiles.active=worker").use { context ->
             context.backgroundTypes() shouldContainAll BACKGROUNDS
             context.controllerTypes().shouldBeEmpty()
+        }
+    }
+
+    @Test
+    fun `jobs-enabled가 false이면 스케줄링 설정이 뜨지 않아 스케줄러가 있어도 돌지 않는다`() {
+        runOrder("--commerce.jobs-enabled=false").use { context ->
+            context.backgroundTypes() shouldNotContain SchedulingConfig::class.java
         }
     }
 
