@@ -23,6 +23,8 @@ interface PaymentAttemptRepository {
 
     fun find(id: String): PaymentAttempt?
 
+    fun findPaymentKey(id: String): String?
+
     fun move(
         id: String,
         from: Set<AttemptStatus>,

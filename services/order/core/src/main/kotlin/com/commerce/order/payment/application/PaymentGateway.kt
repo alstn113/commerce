@@ -10,7 +10,8 @@ import java.time.LocalDate
 interface PaymentGateway {
     fun confirm(paymentKey: String, attemptId: String, amount: Long): PaymentOutcome
 
-    fun outcomeOf(attemptId: String): PaymentOutcome?
+    // 왜: 결제위젯 키로는 orderId 조회를 못 하므로 paymentKey로 조회하고, 다른 결제를 가리키면(orderId 불일치) 모름으로 본다
+    fun outcomeOf(paymentKey: String, attemptId: String): PaymentOutcome?
 
     fun cancel(
         paymentKey: String,

@@ -169,6 +169,12 @@ open class FakeTossPayments(private val clock: Clock, private val latency: Durat
         return payment.toResponse()
     }
 
+    override fun getByPaymentKey(paymentKey: String): PaymentLookupResponse? {
+        val payment = paymentsByOrderId.values.firstOrNull { found -> found.paymentKey == paymentKey } ?: return null
+        expire(payment)
+        return payment.toResponse()
+    }
+
     @Synchronized
     override fun cancel(
         paymentKey: String,

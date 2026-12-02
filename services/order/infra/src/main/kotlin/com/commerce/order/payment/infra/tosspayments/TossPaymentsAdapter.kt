@@ -52,8 +52,18 @@ class TossPaymentsAdapter(
         return PaymentOutcome.UNKNOWN
     }
 
-    override fun outcomeOf(attemptId: String): PaymentOutcome? {
-        return ofStatus(tossPaymentsClient.getByOrderId(attemptId)?.status)
+    override fun outcomeOf(paymentKey: String, attemptId: String): PaymentOutcome? {
+        val payment = tossPaymentsClient.getByPaymentKey(paymentKey) ?: return null
+        if (payment.orderId != attemptId) {
+            log.warn(
+                "tosspayments lookup paymentKey={} belongs to order={}, expected {}",
+                paymentKey,
+                payment.orderId,
+                attemptId,
+            )
+            return null
+        }
+        return ofStatus(payment.status)
     }
 
     override fun cancel(

@@ -134,6 +134,14 @@ class FaultyTossPayments(clock: Clock) : FakeTossPayments(clock) {
         return super.getByOrderId(orderId)
     }
 
+    override fun getByPaymentKey(paymentKey: String): PaymentLookupResponse? {
+        lookups.incrementAndGet()
+        if (down || lookupDown) {
+            throw PgTimeoutException()
+        }
+        return super.getByPaymentKey(paymentKey)
+    }
+
     override fun transactions(from: Instant, to: Instant): List<TransactionResponse> {
         if (down) {
             throw PgTimeoutException()

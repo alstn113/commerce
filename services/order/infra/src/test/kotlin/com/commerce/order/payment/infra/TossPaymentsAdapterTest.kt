@@ -111,11 +111,16 @@ class TossPaymentsAdapterTest :
                     "IN_PROGRESS" to null,
                     "READY" to null,
                 ).forEach { (status, expected) ->
-                    every { tossPaymentsClient.getByOrderId("a1") } returns payment(status)
-                    tossPaymentAdapter.outcomeOf("a1") shouldBe expected
+                    every { tossPaymentsClient.getByPaymentKey("pk") } returns payment(status)
+                    tossPaymentAdapter.outcomeOf(paymentKey = "pk", attemptId = "a1") shouldBe expected
                 }
-                every { tossPaymentsClient.getByOrderId("a1") } returns null
-                tossPaymentAdapter.outcomeOf("a1") shouldBe null
+                every { tossPaymentsClient.getByPaymentKey("pk") } returns null
+                tossPaymentAdapter.outcomeOf(paymentKey = "pk", attemptId = "a1") shouldBe null
+            }
+
+            it("paymentKey가 다른 주문의 결제를 가리키면 결과를 쓰지 않고 모름으로 본다") {
+                every { tossPaymentsClient.getByPaymentKey("pk") } returns payment("DONE")
+                tossPaymentAdapter.outcomeOf(paymentKey = "pk", attemptId = "other-attempt") shouldBe null
             }
         }
     })

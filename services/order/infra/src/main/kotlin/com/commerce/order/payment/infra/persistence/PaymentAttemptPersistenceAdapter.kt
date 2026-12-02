@@ -67,6 +67,10 @@ class PaymentAttemptPersistenceAdapter(
         return paymentAttemptJpaRepository.findByIdOrNull(id)?.toDomain()
     }
 
+    override fun findPaymentKey(id: String): String? {
+        return paymentAttemptJpaRepository.findByIdOrNull(id)?.paymentKey
+    }
+
     override fun move(
         id: String,
         from: Set<AttemptStatus>,

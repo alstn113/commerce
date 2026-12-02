@@ -16,6 +16,8 @@ interface TossPaymentsClient {
 
     fun getByOrderId(orderId: String): PaymentLookupResponse?
 
+    fun getByPaymentKey(paymentKey: String): PaymentLookupResponse?
+
     fun cancel(
         paymentKey: String,
         cancelReason: String,
