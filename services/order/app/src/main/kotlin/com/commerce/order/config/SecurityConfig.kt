@@ -46,6 +46,7 @@ class SecurityConfig {
             authorizeHttpRequests {
                 authorize("/internal/**", internalServiceAuthorizationManager)
                 authorize(HttpMethod.POST, "/api/v1/webhooks/toss", permitAll)
+                authorize(HttpMethod.GET, "/api/v1/admin/products", hasRole(ADMIN_ROLE))
                 authorize(HttpMethod.GET, "/api/v1/products", permitAll)
                 authorize(HttpMethod.GET, "/api/v1/products/*", permitAll)
                 authorize(HttpMethod.POST, "/api/v1/products", hasRole(ADMIN_ROLE))

@@ -1,6 +1,7 @@
 package com.commerce.order.outbox.infra
 
 import com.commerce.order.FaultyCouponClient.Mode
+import com.commerce.order.FaultyCouponClient.Operation
 import com.commerce.order.OrderIntegrationTest
 import com.commerce.order.payment.application.dto.PayResult
 import com.commerce.order.payment.application.dto.PreparePaymentCommand
@@ -22,7 +23,7 @@ class CouponCircuitBreakerIT : OrderIntegrationTest() {
         val failingOrders = (1..FAILURES_TO_OPEN).map { index -> orderFor(index.toLong()) }
         couponCircuitBreaker.reset()
         failingOrders.forEachIndexed { index, orderId ->
-            faultyCouponClient.fail("/reserve", Mode.FAIL_BEFORE)
+            faultyCouponClient.fail(operation = Operation.RESERVE, mode = Mode.FAIL_BEFORE)
             prepareWithCoupon(orderId = orderId, userId = index + 1L).code shouldBe "COUPON_UNAVAILABLE"
         }
         couponCircuitBreaker.state shouldBe CircuitBreaker.State.OPEN

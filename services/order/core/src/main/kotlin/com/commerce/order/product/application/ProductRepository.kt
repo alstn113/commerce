@@ -2,6 +2,7 @@ package com.commerce.order.product.application
 
 import com.commerce.order.product.domain.Product
 import com.commerce.order.product.domain.ProductSearchCondition
+import com.commerce.order.product.domain.ProductStatus
 import java.time.Instant
 
 interface ProductRepository {
@@ -22,6 +23,8 @@ interface ProductRepository {
     fun findAll(productIds: Collection<Long>): List<Product>
 
     fun findOnSale(category: String?, before: Long?, limit: Int): List<Product>
+
+    fun findForAdministration(status: ProductStatus?, before: Long?, limit: Int): List<Product>
 
     fun scan(afterId: Long, limit: Int): List<Product>
 

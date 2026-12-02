@@ -9,6 +9,10 @@
 | 경계 규칙 | `tests/system/…/system/support/`(서비스 클래스를 읽기만 하고 앱을 띄우지 않음) | `ArchitectureTest`(ArchUnit, 동결 없이 엄격하게)가 계층 방향·서비스 경계·배치·유스케이스 모양·이름과 파일을, `CodeRuleTest`가 소스 텍스트 모양(주석·본문·Controller 형태·SQL)을 확인합니다. 새 서비스는 `ArchitectureTest`의 서비스 목록에 넣어야 계층·경계 규칙에 들어가고, 이름·파일·대기 규칙은 gateway·`tests:support`·모든 모듈의 main·test 클래스까지 읽습니다(`:tests:system:test`가 각 모듈의 `classes`·`testClasses`에 의존). |
 | E2E | `tests/system/…/e2e/`, `./gradlew e2eTest` | `e2eTest`가 서비스 bootJar를 모두 만들고, `E2eEnv`가 각각을 별도 프로세스(`ServiceProcess`, `test` 프로필, 로그 `tests/system/build/e2e-<이름>.log`)로 띄웁니다: gateway(일반, 제한이 엄격한 앞문, Redis에 닿지 않는 앞문 세 대)·user·쿠폰·알림·catalog와 주문 서버 둘(첫째는 모든 역할로 gateway 뒤에서 일하고, 둘째는 `api` 프로필로 gateway 없이 동시 주문 시험이 직접 부름)·display 서버 둘. 가입 → 로그인 → 주문 → 결제 → 쿠폰 → 알림을 gateway 앞문으로 HTTP만 써서 확인하고(`e2e/steps/`의 단계 객체), 가짜 PG는 주문 서버의 `/dev/toss/**`(`FakePg`), SQL fixture는 JDBC로 다룹니다. 쿠폰 서비스를 멈췄다 켜는 시험(`CouponCommandDeliveryEndToEndTest`)과 관리 포트(`ManagementPortEndToEndTest`, 서비스마다 `--management.server.port`)·user 토큰 모양(`UserTokenEndToEndTest`)도 여기서 봅니다 |
 
+## 단언의 범위
+
+반환값, 저장 상태, 외부 요청과 이벤트 중 요구사항이 정한 결과를 단언합니다. 호출 횟수와 순서는 중복 승인 방지, 같은 행의 잠금 순서, 외부 장애 시 미전송처럼 그 자체가 계약일 때 검증합니다. 확인하려는 부수 효과를 이름과 단언에 구체적으로 드러냅니다.
+
 ## 시간·경합·공유 상태
 
 | 규칙 | 검사 방법 |

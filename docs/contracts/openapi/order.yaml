@@ -1157,6 +1157,71 @@ paths:
           $ref: "#/components/responses/InternalServerError"
         '503':
           $ref: "#/components/responses/ServiceUnavailable"
+  /api/v1/admin/products:
+    get:
+      summary: 관리자 상품 목록
+      description: 운영자가 판매 중·판매 중지 상품을 최신 등록순으로 조회합니다. 항목은 상품 요약이며 SKU는 상세에서 조회합니다.
+      operationId: listAdminProducts
+      tags:
+      - product-controller
+      security:
+      - userJwt:
+        - ADMIN
+      parameters:
+      - in: query
+        name: status
+        required: false
+        schema:
+          type: string
+          enum: [ON_SALE, SUSPENDED]
+      - in: query
+        name: before
+        required: false
+        schema:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          maximum: 50
+          minimum: 1
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminProductPageResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '500':
+          $ref: "#/components/responses/InternalServerError"
+        '503':
+          description: |-
+            PRODUCT_READ_BUSY: 상품 조회가 몰려 받지 못했습니다.
+            PRODUCT_READ_TIMEOUT: 상품 조회가 시간 안에 끝나지 않았습니다.
+            SERVICE_UNAVAILABLE: 일시적으로 쓸 수 없습니다.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                properties:
+                  code:
+                    type: string
+                    enum:
+                    - PRODUCT_READ_BUSY
+                    - PRODUCT_READ_TIMEOUT
+                    - SERVICE_UNAVAILABLE
   /api/v1/products:
     get:
       summary: 상품 목록
@@ -3098,6 +3163,32 @@ components:
             $ref: "#/components/schemas/ProductSkuResponse"
         soldOut:
           type: boolean
+    AdminProductPageResponse:
+      type: object
+      required: [items, nextBefore]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [productId, name, category, price, status]
+            properties:
+              productId:
+                type: integer
+                format: int64
+              name:
+                type: string
+              category:
+                type: string
+              price:
+                type: integer
+                format: int64
+              status:
+                type: string
+                enum: [ON_SALE, SUSPENDED]
+        nextBefore:
+          type: [integer, "null"]
+          format: int64
     ProductListResponse:
       type: object
       required:

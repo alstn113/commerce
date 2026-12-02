@@ -2,6 +2,7 @@ package com.commerce.catalog.search.application
 
 import com.commerce.catalog.common.application.exception.ProductSourceUnavailableException
 import com.commerce.catalog.common.domain.ProductStatus
+import com.commerce.catalog.search.application.dto.FallbackSearchQuery
 import com.commerce.catalog.search.application.dto.SearchProductsQuery
 import com.commerce.catalog.search.application.exception.InvalidCursorException
 import com.commerce.catalog.search.application.exception.ProductSearchUnavailableException
@@ -192,10 +193,23 @@ class SearchProductsServiceTest :
                 val fixture = Fixture()
                 every { fixture.productSearcher.search(any(), null, 30) } throws
                     ProductSearchUnavailableException(FallbackReason.TIMEOUT)
-                every { fixture.productFallbackSearcher.search(any(), null, 20) } returns
+                val request = query(maxPrice = 20_000).copy(
+                    category = "cat-001",
+                    minPrice = 1_000,
+                    sort = SearchSort.PRICE_ASC,
+                )
+                val fallbackQuery = FallbackSearchQuery(
+                    keyword = "노트북",
+                    category = "cat-001",
+                    minPrice = 1_000,
+                    maxPrice = 20_000,
+                    before = null,
+                    size = 20,
+                )
+                every { fixture.productFallbackSearcher.search(fallbackQuery) } returns
                     FallbackPage(items = listOf(snapshot(9)), nextBefore = 9)
 
-                val result = fixture.service(query())
+                val result = fixture.service(request)
 
                 result.source shouldBe SearchSource.DATABASE
                 result.degraded shouldBe true
@@ -204,7 +218,7 @@ class SearchProductsServiceTest :
                 result.items.single().verified shouldBe true
                 val cursor = searchCursorCodec.decode(
                     checkNotNull(result.nextCursor),
-                    searchCursorCodec.hashOf(query()),
+                    searchCursorCodec.hashOf(request),
                 )
                 cursor.source shouldBe SearchSource.DATABASE
                 cursor.productId shouldBe 9
@@ -224,7 +238,7 @@ class SearchProductsServiceTest :
                 shouldThrow<InvalidCursorException> {
                     fixture.service(query(cursor = searchCursorCodec.encode(cursor)))
                 }
-                verify(exactly = 0) { fixture.productFallbackSearcher.search(any(), any(), any()) }
+                verify(exactly = 0) { fixture.productFallbackSearcher.search(any()) }
             }
 
             it("검색이 아직 안 되면 폴백 커서는 DB에서 이어 받는다") {
@@ -237,7 +251,9 @@ class SearchProductsServiceTest :
                 )
                 every { fixture.productSearcher.search(any(), null, 1) } throws
                     ProductSearchUnavailableException(FallbackReason.CIRCUIT_OPEN)
-                every { fixture.productFallbackSearcher.search(any(), 9L, 20) } returns
+                every {
+                    fixture.productFallbackSearcher.search(match { query -> query.before == 9L && query.size == 20 })
+                } returns
                     FallbackPage(items = listOf(snapshot(8)), nextBefore = null)
 
                 val result = fixture.service(query(cursor = searchCursorCodec.encode(cursor)))
@@ -261,7 +277,7 @@ class SearchProductsServiceTest :
 
                 shouldThrow<InvalidCursorException> { fixture.service(query(cursor = forged)) }
 
-                verify(exactly = 0) { fixture.productFallbackSearcher.search(any(), any(), any()) }
+                verify(exactly = 0) { fixture.productFallbackSearcher.search(any()) }
             }
 
             it("검색이 정상이면 검색 커서로 계속 이어 받는다") {
@@ -279,7 +295,7 @@ class SearchProductsServiceTest :
 
                 result.source shouldBe SearchSource.SEARCH
                 result.items.map { item -> item.productId } shouldBe listOf(4L, 3L)
-                verify(exactly = 0) { fixture.productFallbackSearcher.search(any(), any(), any()) }
+                verify(exactly = 0) { fixture.productFallbackSearcher.search(any()) }
             }
 
             it("한 글자 검색어나 검색어가 없는 요청은 폴백에서 빈 결과와 안내를 준다") {
@@ -295,14 +311,14 @@ class SearchProductsServiceTest :
                     result.degraded shouldBe true
                     result.notice shouldBe SearchNotice.QUERY_TOO_SHORT_FOR_FALLBACK
                 }
-                verify(exactly = 0) { fixture.productFallbackSearcher.search(any(), any(), any()) }
+                verify(exactly = 0) { fixture.productFallbackSearcher.search(any()) }
             }
 
             it("폴백도 못 쓰면 검색 불가로 거절한다") {
                 val fixture = Fixture()
                 every { fixture.productSearcher.search(any(), null, 30) } throws
                     ProductSearchUnavailableException(FallbackReason.ERROR)
-                every { fixture.productFallbackSearcher.search(any(), null, 20) } throws
+                every { fixture.productFallbackSearcher.search(any()) } throws
                     ProductSourceUnavailableException("busy")
 
                 shouldThrow<SearchUnavailableException> { fixture.service(query()) }

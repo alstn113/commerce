@@ -102,7 +102,13 @@ class GatewayRoutesTest :
                 readRoute.predicates.map { predicate -> predicate.name to predicate.args.values.toList() } shouldBe
                     listOf(
                         "Method" to listOf("GET"),
-                        "Path" to listOf("/api/v1/products", "/api/v1/products/*", "/api/v1/products/*/skus"),
+                        "Path" to
+                            listOf(
+                                "/api/v1/products",
+                                "/api/v1/products/*",
+                                "/api/v1/products/*/skus",
+                                "/api/v1/admin/products",
+                            ),
                     )
                 createRoute.predicates.map { predicate -> predicate.name to predicate.args.values.toList() } shouldBe
                     listOf(

@@ -1,6 +1,7 @@
 package com.commerce.order.checkout.presentation
 
-import com.commerce.order.FaultyCouponClient
+import com.commerce.order.FaultyCouponClient.Mode
+import com.commerce.order.FaultyCouponClient.Operation
 import com.commerce.order.OrderIntegrationTest
 import com.commerce.order.outbox.infra.coupon.CouponAdapter
 import com.commerce.order.product.application.dto.ChangeSkuCommand
@@ -95,7 +96,7 @@ class CheckoutControllerApiTest : OrderIntegrationTest() {
         val user = orderApi.asUser(1)
         cartAdd(user, sku, 1)
         issued(template(), 1)
-        faultyCouponClient.fail("discounts", FaultyCouponClient.Mode.FAIL_BEFORE)
+        faultyCouponClient.fail(operation = Operation.DISCOUNTS, mode = Mode.FAIL_BEFORE)
 
         val response = createCheckout(user, sku)
 
@@ -226,7 +227,7 @@ class CheckoutControllerApiTest : OrderIntegrationTest() {
         val coupon = issued(template(), 1)
         val checkoutId = checkoutIdOf(createCheckout(user, sku))
         user.put("/api/v1/checkouts/$checkoutId/coupon", mapOf("userCouponId" to coupon)).status shouldBe 200
-        faultyCouponClient.fail("discounts", FaultyCouponClient.Mode.FAIL_BEFORE)
+        faultyCouponClient.fail(operation = Operation.DISCOUNTS, mode = Mode.FAIL_BEFORE)
 
         val cleared = user.put("/api/v1/checkouts/$checkoutId/coupon", mapOf("userCouponId" to null))
 
@@ -263,7 +264,7 @@ class CheckoutControllerApiTest : OrderIntegrationTest() {
         cartAdd(user, sku, 1)
         val coupon = issued(template(), 1)
         val checkoutId = checkoutIdOf(createCheckout(user, sku))
-        faultyCouponClient.fail("discounts", FaultyCouponClient.Mode.FAIL_BEFORE)
+        faultyCouponClient.fail(operation = Operation.DISCOUNTS, mode = Mode.FAIL_BEFORE)
 
         val response = user.put("/api/v1/checkouts/$checkoutId/coupon", mapOf("userCouponId" to coupon))
 

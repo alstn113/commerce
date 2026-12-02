@@ -45,15 +45,17 @@ class CouponAdapter(
         finalOrderAmount: Long,
     ): ReserveResult {
         val response = try {
-            post(
-                path = "/internal/v1/coupons/$userCouponId/reserve",
-                body = ReserveCouponRequest(
-                    orderId = orderId,
-                    paymentAttemptId = attemptId,
-                    userId = userId,
-                    finalOrderAmount = finalOrderAmount,
-                ),
-            )
+            circuitBreaker.executeSupplier {
+                couponClient.reserve(
+                    userCouponId = userCouponId,
+                    request = ReserveCouponRequest(
+                        orderId = orderId,
+                        paymentAttemptId = attemptId,
+                        userId = userId,
+                        finalOrderAmount = finalOrderAmount,
+                    ),
+                )
+            }
         } catch (ignored: CallNotPermittedException) {
             return ReserveResult.NotSent
         } catch (ignored: CouponUnavailableException) {
@@ -79,7 +81,7 @@ class CouponAdapter(
         val response = try {
             discountBulkhead.executeSupplier {
                 circuitBreaker.executeSupplier {
-                    couponClient.getDiscounts("/internal/v1/coupons/discounts?userId=$userId&orderAmount=$orderAmount")
+                    couponClient.getDiscounts(userId = userId, orderAmount = orderAmount)
                 }
             }
         } catch (ignored: BulkheadFullException) {
@@ -107,10 +109,6 @@ class CouponAdapter(
                 )
             },
         )
-    }
-
-    private fun post(path: String, body: Any): ResponseEntity<CouponUsageResponse> {
-        return circuitBreaker.executeSupplier { couponClient.post(path, body) }
     }
 
     private fun bodyOf(response: ResponseEntity<CouponUsageResponse>): CouponUsageResponse {

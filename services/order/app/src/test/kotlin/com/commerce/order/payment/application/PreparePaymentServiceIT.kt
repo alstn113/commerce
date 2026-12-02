@@ -2,6 +2,7 @@ package com.commerce.order.payment.application
 
 import com.commerce.order.CouponSimulator
 import com.commerce.order.FaultyCouponClient.Mode
+import com.commerce.order.FaultyCouponClient.Operation
 import com.commerce.order.OrderIntegrationTest
 import com.commerce.order.payment.application.dto.PreparePaymentCommand
 import com.commerce.support.Http
@@ -40,7 +41,7 @@ class PreparePaymentServiceIT : OrderIntegrationTest() {
             userId = 1,
         )
         val orderId = orderOf(1, product(20_000) to 1)
-        faultyCouponClient.fail("/reserve", Mode.FAIL_BEFORE)
+        faultyCouponClient.fail(operation = Operation.RESERVE, mode = Mode.FAIL_BEFORE)
         preparePaymentService(
             PreparePaymentCommand(
                 orderId = orderId,
@@ -63,7 +64,7 @@ class PreparePaymentServiceIT : OrderIntegrationTest() {
             userId = 1,
         )
         val orderId = orderOf(1, product(20_000) to 1)
-        faultyCouponClient.fail("/reserve", Mode.LOSE_RESPONSE)
+        faultyCouponClient.fail(operation = Operation.RESERVE, mode = Mode.LOSE_RESPONSE)
         preparePaymentService(
             PreparePaymentCommand(
                 orderId = orderId,
@@ -83,7 +84,7 @@ class PreparePaymentServiceIT : OrderIntegrationTest() {
             userId = 1,
         )
         val orderId = orderOf(1, product(20_000) to 1)
-        faultyCouponClient.fail("/reserve", Mode.FAIL_BEFORE)
+        faultyCouponClient.fail(operation = Operation.RESERVE, mode = Mode.FAIL_BEFORE)
         val prepared = preparePaymentService(
             PreparePaymentCommand(
                 orderId = orderId,

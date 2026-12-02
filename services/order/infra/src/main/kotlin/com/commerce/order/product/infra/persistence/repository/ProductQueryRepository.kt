@@ -67,6 +67,20 @@ class ProductQueryRepository(
             .map { tuple -> tuple.toProduct() }
     }
 
+    fun findForAdministration(status: ProductStatus?, before: Long?, limit: Int): List<Product> {
+        val statusCondition = status?.let { value -> product.status.eq(value) }
+            ?: product.status.ne(ProductStatus.DELETED)
+        return selectProducts()
+            .where(
+                statusCondition,
+                before?.let { value -> product.id.lt(value) },
+            ).orderBy(product.id.desc())
+            .limit(limit.toLong())
+            .withTimeout(productReadPolicy.lookupQueryTimeout)
+            .fetch()
+            .map { tuple -> tuple.toProduct() }
+    }
+
     fun scan(afterId: Long, limit: Int): List<Product> {
         return selectProducts()
             .where(product.id.gt(afterId))

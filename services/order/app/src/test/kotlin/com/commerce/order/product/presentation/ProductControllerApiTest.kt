@@ -218,6 +218,41 @@ class ProductControllerApiTest : OrderIntegrationTest() {
         orderApi.get("/api/v1/products?size=50").status shouldBe 200
     }
 
+    @Test
+    fun `관리자 목록은 인증과 관리자 권한을 요구한다`() {
+        orderApi.get("/api/v1/admin/products").status shouldBe 401
+        orderApi.asUser(1).get("/api/v1/admin/products").status shouldBe 403
+    }
+
+    @Test
+    fun `관리자 목록은 판매 중지 상품을 포함하고 상태 필터와 커서를 적용한다`() {
+        val admin = orderApi.asAdmin()
+        val ids = (1..5).map { index -> product(1_000L * index) }
+        admin.patch("/api/v1/products/${ids[1]}", mapOf("status" to "SUSPENDED")).status shouldBe 200
+        admin.patch("/api/v1/products/${ids[3]}", mapOf("status" to "SUSPENDED")).status shouldBe 200
+        admin.delete("/api/v1/products/${ids[4]}").status shouldBe 204
+
+        val first = admin.get("/api/v1/admin/products?status=SUSPENDED&size=1")
+        val second = admin.get("/api/v1/admin/products?status=SUSPENDED&size=1&before=${first.map["nextBefore"]}")
+
+        productIdsOf(first) shouldBe listOf(ids[3])
+        productIdsOf(second) shouldBe listOf(ids[1])
+        second.map["nextBefore"] shouldBe null
+        productIdsOf(admin.get("/api/v1/admin/products")) shouldBe listOf(ids[3], ids[2], ids[1], ids[0])
+        productIdsOf(admin.get("/api/v1/admin/products?status=ON_SALE")) shouldBe listOf(ids[2], ids[0])
+        orderApi.get("/api/v1/products/${ids[3]}").status shouldBe 404
+        admin.patch("/api/v1/products/${ids[3]}", mapOf("status" to "ON_SALE")).status shouldBe 200
+        orderApi.get("/api/v1/products/${ids[3]}").status shouldBe 200
+    }
+
+    @Test
+    fun `관리자 목록은 지원하지 않는 상태와 커서 및 크기 범위를 거절한다`() {
+        val admin = orderApi.asAdmin()
+        admin.get("/api/v1/admin/products?status=DELETED").status shouldBe 400
+        admin.get("/api/v1/admin/products?before=0").status shouldBe 400
+        admin.get("/api/v1/admin/products?size=51").status shouldBe 400
+    }
+
     private fun productIdsOf(response: HttpResult): List<Long> {
         return (response.map["items"] as List<*>).map { item -> ((item as Map<*, *>)["productId"] as Number).toLong() }
     }

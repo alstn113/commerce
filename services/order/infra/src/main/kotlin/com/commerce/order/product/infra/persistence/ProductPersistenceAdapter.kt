@@ -77,6 +77,15 @@ class ProductPersistenceAdapter(
     }
 
     @Transactional(readOnly = true)
+    override fun findForAdministration(status: ProductStatus?, before: Long?, limit: Int): List<Product> {
+        return productQueryRepository.findForAdministration(
+            status = status,
+            before = before,
+            limit = limit,
+        )
+    }
+
+    @Transactional(readOnly = true)
     override fun scan(afterId: Long, limit: Int): List<Product> {
         return productQueryRepository.scan(
             afterId = afterId,

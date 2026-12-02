@@ -38,7 +38,8 @@ class CouponAdapterTest :
         )
 
         fun respond(status: Int, body: CouponUsageResponse) {
-            every { couponClient.post(any(), any()) } returns ResponseEntity.status(status).body(body)
+            every { couponClient.reserve(userCouponId = any(), request = any()) } returns
+                ResponseEntity.status(status).body(body)
         }
 
         fun reserve(): ReserveResult {
@@ -59,7 +60,8 @@ class CouponAdapterTest :
                 reserve() shouldBe ReserveResult.Refused(status = 409, reason = "COUPON_HELD")
                 respond(status = 503, body = CouponUsageResponse())
                 reserve() shouldBe ReserveResult.Unknown
-                every { couponClient.post(any(), any()) } throws CouponUnavailableException()
+                every { couponClient.reserve(userCouponId = any(), request = any()) } throws
+                    CouponUnavailableException()
                 reserve() shouldBe ReserveResult.Unknown
             }
         }
@@ -80,9 +82,9 @@ class CouponAdapterTest :
                 ),
             )
 
-            it("200은 계산된 쿠폰 목록이고 사용자와 금액을 질의로 보낸다") {
+            it("200은 해당 사용자와 주문 금액에 적용할 수 있는 쿠폰 목록이다") {
                 every {
-                    couponClient.getDiscounts("/internal/v1/coupons/discounts?userId=7&orderAmount=20000")
+                    couponClient.getDiscounts(userId = 7, orderAmount = 20_000)
                 } returns ResponseEntity.ok(body)
 
                 httpCouponAdapter.calculate(userId = 7, orderAmount = 20_000) shouldBe
@@ -103,13 +105,14 @@ class CouponAdapterTest :
             }
 
             it("4xx·5xx·응답 없음은 모두 계산할 수 없음으로 본다") {
-                every { couponClient.getDiscounts(any()) } returns
+                every { couponClient.getDiscounts(userId = any(), orderAmount = any()) } returns
                     ResponseEntity.status(400).body(CouponDiscountsResponse())
                 httpCouponAdapter.calculate(userId = 7, orderAmount = 20_000) shouldBe DiscountCalculation.Unavailable
-                every { couponClient.getDiscounts(any()) } returns
+                every { couponClient.getDiscounts(userId = any(), orderAmount = any()) } returns
                     ResponseEntity.status(503).body(CouponDiscountsResponse())
                 httpCouponAdapter.calculate(userId = 7, orderAmount = 20_000) shouldBe DiscountCalculation.Unavailable
-                every { couponClient.getDiscounts(any()) } throws CouponUnavailableException()
+                every { couponClient.getDiscounts(userId = any(), orderAmount = any()) } throws
+                    CouponUnavailableException()
                 httpCouponAdapter.calculate(userId = 7, orderAmount = 20_000) shouldBe DiscountCalculation.Unavailable
             }
 
@@ -122,7 +125,7 @@ class CouponAdapterTest :
                     bulkheadRegistry = BulkheadRegistry.ofDefaults(),
                     couponDiscountProperties = CouponDiscountProperties(),
                 )
-                every { couponClient.getDiscounts(any()) } returns ResponseEntity.ok(body)
+                every { couponClient.getDiscounts(userId = any(), orderAmount = any()) } returns ResponseEntity.ok(body)
 
                 openAdapter.calculate(userId = 7, orderAmount = 20_000) shouldBe DiscountCalculation.Unavailable
                 registry.circuitBreaker(CouponAdapter.CIRCUIT_BREAKER).state shouldBe CircuitBreaker.State.OPEN
@@ -139,7 +142,7 @@ class CouponAdapterTest :
                 )
                 val inside = CountDownLatch(1)
                 val release = CountDownLatch(1)
-                every { slowClient.getDiscounts(any()) } answers {
+                every { slowClient.getDiscounts(userId = any(), orderAmount = any()) } answers {
                     inside.countDown()
                     release.await(10, TimeUnit.SECONDS)
                     ResponseEntity.ok(body)
@@ -152,7 +155,7 @@ class CouponAdapterTest :
 
                 limitedAdapter.calculate(userId = 8, orderAmount = 20_000) shouldBe DiscountCalculation.Unavailable
 
-                verify(exactly = 1) { slowClient.getDiscounts(any()) }
+                verify(exactly = 1) { slowClient.getDiscounts(userId = any(), orderAmount = any()) }
                 release.countDown()
                 holding.get(10, TimeUnit.SECONDS).shouldBeInstanceOf<DiscountCalculation.Calculated>()
                 limitedAdapter

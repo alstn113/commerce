@@ -2,6 +2,7 @@ package com.commerce.order.outbox.infra.coupon
 
 import com.commerce.order.outbox.infra.coupon.dto.CouponDiscountsResponse
 import com.commerce.order.outbox.infra.coupon.dto.CouponUsageResponse
+import com.commerce.order.outbox.infra.coupon.dto.ReserveCouponRequest
 import org.slf4j.LoggerFactory
 import org.springframework.http.ResponseEntity
 import org.springframework.http.client.JdkClientHttpRequestFactory
@@ -16,16 +17,16 @@ class RestCouponClient(baseUrl: String, internalServiceToken: String) : CouponCl
     private val restClient = restClientOf(baseUrl, internalServiceToken, READ_TIMEOUT)
     private val discountsRestClient = restClientOf(baseUrl, internalServiceToken, DISCOUNTS_READ_TIMEOUT)
 
-    override fun post(path: String, body: Any): ResponseEntity<CouponUsageResponse> {
+    override fun reserve(userCouponId: Long, request: ReserveCouponRequest): ResponseEntity<CouponUsageResponse> {
         try {
             val response = restClient
                 .post()
-                .uri(path)
-                .body(body)
-                .exchange { _, clientResponse ->
+                .uri("/internal/v1/coupons/{userCouponId}/reserve", userCouponId)
+                .body(request)
+                .exchange { clientRequest, clientResponse ->
                     ResponseEntity
                         .status(clientResponse.statusCode)
-                        .body(readBody(path, clientResponse))
+                        .body(readBody(clientRequest.uri.rawPath, clientResponse))
                 }
             return checkNotNull(response)
         } catch (exception: ResourceAccessException) {
@@ -33,15 +34,20 @@ class RestCouponClient(baseUrl: String, internalServiceToken: String) : CouponCl
         }
     }
 
-    override fun getDiscounts(path: String): ResponseEntity<CouponDiscountsResponse> {
+    override fun getDiscounts(userId: Long, orderAmount: Long): ResponseEntity<CouponDiscountsResponse> {
         try {
             val response = discountsRestClient
                 .get()
-                .uri(path)
-                .exchange { _, clientResponse ->
+                .uri { builder ->
+                    builder
+                        .path("/internal/v1/coupons/discounts")
+                        .queryParam("userId", userId)
+                        .queryParam("orderAmount", orderAmount)
+                        .build()
+                }.exchange { clientRequest, clientResponse ->
                     ResponseEntity
                         .status(clientResponse.statusCode)
-                        .body(readDiscounts(path, clientResponse))
+                        .body(readDiscounts(clientRequest.uri.rawPath, clientResponse))
                 }
             return checkNotNull(response)
         } catch (exception: ResourceAccessException) {

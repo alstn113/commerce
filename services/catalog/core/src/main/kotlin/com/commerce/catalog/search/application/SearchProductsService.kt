@@ -1,6 +1,7 @@
 package com.commerce.catalog.search.application
 
 import com.commerce.catalog.common.application.exception.ProductSourceUnavailableException
+import com.commerce.catalog.search.application.dto.FallbackSearchQuery
 import com.commerce.catalog.search.application.dto.SearchProductsQuery
 import com.commerce.catalog.search.application.dto.SearchProductsResult
 import com.commerce.catalog.search.application.exception.InvalidCursorException
@@ -169,15 +170,16 @@ class SearchProductsService(
                 notice = SearchNotice.QUERY_TOO_SHORT_FOR_FALLBACK,
             )
         }
-        val criteria = SearchCriteria(
+        val fallbackQuery = FallbackSearchQuery(
             keyword = keyword,
             category = query.category,
             minPrice = query.minPrice,
             maxPrice = query.maxPrice,
-            sort = SearchSort.NEWEST,
+            before = cursor?.productId,
+            size = query.size,
         )
         val page = try {
-            productFallbackSearcher.search(criteria, cursor?.productId, query.size)
+            productFallbackSearcher.search(fallbackQuery)
         } catch (exception: ProductSourceUnavailableException) {
             throw SearchUnavailableException(
                 "search ($reason) and its database fallback are both unavailable",

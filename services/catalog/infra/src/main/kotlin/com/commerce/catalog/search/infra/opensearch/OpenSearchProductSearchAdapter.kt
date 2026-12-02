@@ -181,7 +181,9 @@ class OpenSearchProductSearchAdapter(
         }
         val primary = cursor.primary ?: throw InvalidCursorException("cursor has no sort value")
         val primaryValue = if (sort == SearchSort.RELEVANCE) {
-            FieldValue.of(primary.toDoubleOrNull() ?: throw InvalidCursorException("cursor has an invalid score"))
+            val score = primary.toDoubleOrNull()?.takeIf(Double::isFinite)
+                ?: throw InvalidCursorException("cursor has an invalid score")
+            FieldValue.of(score)
         } else {
             FieldValue.of(primary.toLongOrNull() ?: throw InvalidCursorException("cursor has an invalid price"))
         }

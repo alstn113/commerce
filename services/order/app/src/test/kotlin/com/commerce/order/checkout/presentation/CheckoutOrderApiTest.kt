@@ -1,7 +1,8 @@
 package com.commerce.order.checkout.presentation
 
 import com.commerce.order.CouponSimulator
-import com.commerce.order.FaultyCouponClient
+import com.commerce.order.FaultyCouponClient.Mode
+import com.commerce.order.FaultyCouponClient.Operation
 import com.commerce.order.OrderIntegrationTest
 import com.commerce.support.Http
 import com.commerce.support.HttpResult
@@ -229,7 +230,7 @@ class CheckoutOrderApiTest : OrderIntegrationTest() {
         val coupon = issued(template(value = 3_000), 1)
         val checkoutId = idOf(checkoutOf(user, sku), "checkoutId")
         user.put("/api/v1/checkouts/$checkoutId/coupon", mapOf("userCouponId" to coupon)).status shouldBe 200
-        faultyCouponClient.fail("/reserve", FaultyCouponClient.Mode.FAIL_BEFORE)
+        faultyCouponClient.fail(operation = Operation.RESERVE, mode = Mode.FAIL_BEFORE)
 
         val unavailable = placeOrder(user, checkoutId, expectedAmount = 7_000)
 

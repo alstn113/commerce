@@ -8,13 +8,13 @@ import com.commerce.order.payment.presentation.api.DevController
 import com.commerce.order.payment.presentation.api.PaymentController
 import com.commerce.order.payment.presentation.consumer.CouponReplyListener
 import com.commerce.order.product.presentation.api.InternalProductController
+import com.commerce.order.product.presentation.api.ProductAdminController
 import com.commerce.order.product.presentation.api.ProductController
 import com.commerce.order.product.presentation.scheduler.RelayProductEventsScheduler
 import com.commerce.support.backgroundTypes
 import com.commerce.support.controllerTypes
 import com.commerce.support.runDefinitionsOnly
 import io.kotest.matchers.collections.shouldBeEmpty
-import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.collections.shouldNotContain
 import org.junit.jupiter.api.Test
@@ -34,7 +34,10 @@ class OrderRoleTest {
     @Test
     fun `api 프로필이면 컨트롤러만 뜨고 스케줄러와 Kafka 소비자는 없다`() {
         runOrder("--spring.profiles.active=api").use { context ->
-            context.controllerTypes() shouldContain OrderController::class.java
+            context.controllerTypes() shouldContainAll listOf(
+                OrderController::class.java,
+                ProductAdminController::class.java,
+            )
             context.backgroundTypes().shouldBeEmpty()
         }
     }
@@ -61,6 +64,7 @@ class OrderRoleTest {
                 PaymentController::class.java,
                 DevController::class.java,
                 ProductController::class.java,
+                ProductAdminController::class.java,
                 InternalProductController::class.java,
             )
             context.backgroundTypes() shouldContainAll BACKGROUNDS

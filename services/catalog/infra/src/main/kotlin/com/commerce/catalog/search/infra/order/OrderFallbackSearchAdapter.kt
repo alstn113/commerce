@@ -5,9 +5,9 @@ import com.commerce.catalog.common.infra.order.GuardedOrderCall
 import com.commerce.catalog.common.infra.order.OrderProductClient
 import com.commerce.catalog.common.infra.order.config.OrderProductProperties
 import com.commerce.catalog.search.application.ProductFallbackSearcher
+import com.commerce.catalog.search.application.dto.FallbackSearchQuery
 import com.commerce.catalog.search.domain.FallbackPage
 import com.commerce.catalog.search.domain.ProductSnapshot
-import com.commerce.catalog.search.domain.SearchCriteria
 import io.github.resilience4j.bulkhead.BulkheadRegistry
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import org.springframework.stereotype.Component
@@ -31,15 +31,15 @@ class OrderFallbackSearchAdapter(
         maxConcurrent = orderProductProperties.maxConcurrentFallbacks,
     )
 
-    override fun search(criteria: SearchCriteria, before: Long?, size: Int): FallbackPage {
+    override fun search(query: FallbackSearchQuery): FallbackPage {
         val response = guardedOrderCall.execute {
             orderProductClient.search(
-                keyword = checkNotNull(criteria.keyword) { "fallback search needs a keyword" },
-                category = criteria.category,
-                minPrice = criteria.minPrice,
-                maxPrice = criteria.maxPrice,
-                before = before,
-                size = size,
+                keyword = query.keyword,
+                category = query.category,
+                minPrice = query.minPrice,
+                maxPrice = query.maxPrice,
+                before = query.before,
+                size = query.size,
             )
         }
         return FallbackPage(

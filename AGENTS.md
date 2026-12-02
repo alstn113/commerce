@@ -7,7 +7,8 @@
 ## 먼저 지킬 것
 
 - **기존 코드 모양을 따라 쓰지 않습니다.** 고치지 않은 위반이 남아 있을 수 있으니 규칙 문서를 기준으로 씁니다.
-- 이름은 줄이지 않고, 함수는 `{ return }` 블록 본문으로 씁니다. 주석은 `// 왜:` 한 줄 예외만 허용합니다. 파일에는 최상위 타입을 하나만 둡니다([코드 작성](.claude/rules/code-style.md)).
+- 새 계층이나 인터페이스는 어떤 정책, 트랜잭션, 변환 또는 외부 의존성을 맡는지 확인하고 추가합니다. 판단 기준은 [아키텍처](.claude/rules/architecture.md#책임과-확장점)에 둡니다.
+- 이름은 [도메인 용어와 코드 작성 규칙](.claude/rules/code-style.md)을 따르고, 함수는 `{ return }` 블록 본문으로 씁니다. 주석은 `// 왜:` 한 줄 예외만 허용합니다. 파일에는 최상위 타입을 하나만 둡니다([코드 작성](.claude/rules/code-style.md)).
 - **HTTP·메시지 모양의 원본은 `docs/contracts/`의 계약입니다.** API나 메시지를 바꾸면 계약 YAML을 먼저 고치고 코드를 맞춥니다. 어긋나면 `RouteContractTest`·API 시험·`AsyncApiParityTest`가 실패합니다([API·메시지 계약](.claude/rules/contracts.md)).
 - Controller는 `Request`·`Params`를 `Command`·`Query`로 만들어 Service에 넘깁니다([DTO·폴더 배치](.claude/rules/dto.md)).
 - 나가는 쪽 인터페이스는 `application/` 바로 아래에 두고, `port` 패키지와 `XxxPort` 이름은 쓰지 않습니다. 이름은 `PaymentGateway`·`MessageSender`·`EventPublisher`처럼 역할을 말하게 짓습니다([DTO·폴더 배치](.claude/rules/dto.md)).
