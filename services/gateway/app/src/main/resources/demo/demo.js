@@ -195,16 +195,26 @@ function reportError(name, error) {
 }
 
 function toggleLoop(name, button, run, millis) {
-  if (loops[name]) {
-    clearInterval(loops[name]);
-    delete loops[name];
-    button.textContent = button.dataset.label;
+  const loop = (loops[name] ??= { enabled: false, running: false });
+  loop.enabled = !loop.enabled;
+  button.textContent = loop.enabled ? '멈추기' : button.dataset.label;
+  if (!loop.enabled) {
+    clearTimeout(loop.timer);
     return;
   }
-  const tick = () => run().catch((error) => reportError(name, error));
-  button.textContent = '멈추기';
+  if (loop.running) return;
+  const tick = async () => {
+    loop.running = true;
+    try {
+      await run();
+    } catch (error) {
+      reportError(name, error);
+    } finally {
+      loop.running = false;
+      if (loop.enabled) loop.timer = setTimeout(tick, millis);
+    }
+  };
   tick();
-  loops[name] = setInterval(tick, millis);
 }
 
 async function retryTooMany(call) {
@@ -252,16 +262,20 @@ function closeMenu() {
 }
 
 async function refreshCart() {
-  if (!state.token) return null;
-  const result = await api('GET', '/api/v1/cart');
+  const token = state.token;
+  if (!token) return null;
+  const result = await api('GET', '/api/v1/cart', undefined, { token });
+  if (token !== state.token) return null;
   if (result.status === 200 && Array.isArray(result.json)) state.cartCount = result.json.length;
   renderBadges();
   return result;
 }
 
 async function refreshNotifications() {
-  if (!state.token) return null;
-  const result = await api('GET', '/api/v1/users/me/notifications');
+  const token = state.token;
+  if (!token) return null;
+  const result = await api('GET', '/api/v1/users/me/notifications', undefined, { token });
+  if (token !== state.token) return null;
   if (Array.isArray(result.json)) state.notifTotal = result.json.length;
   renderBadges();
   checkWatch('notification', result);
@@ -270,40 +284,62 @@ async function refreshNotifications() {
 
 // 결제·취소 뒤 알림이 올 때까지 잠깐(최대 15초) 알림을 다시 불러 머리줄 개수를 맞춘다
 async function pollNotifications(known, label) {
+  const token = state.token;
+  if (!token) return;
   startWatch('notification', label, (result) => Array.isArray(result.json) && result.json.length > known);
-  for (let round = 0; round < 15 && watches.notification; round++) {
+  const watch = watches.notification;
+  for (let round = 0; round < 15 && watches.notification === watch; round++) {
     await sleep(1000);
+    if (token !== state.token || watches.notification !== watch) return;
     await refreshNotifications();
   }
-  if (!watches.notification) toast(`${label}했습니다`, { href: '#/notifications', label: '알림 보기' });
+  if (token === state.token && !watches.notification) toast(`${label}했습니다`, { href: '#/notifications', label: '알림 보기' });
 }
 
 // ---- 0 로그인 ----
 
 let loginProductChoice;
+let shopperSession = 0;
+
+function resetShopper() {
+  shopperSession++;
+  state.gen++;
+  Object.assign(state, {
+    token: null, who: '로그인 안 함', cartCount: 0, notifTotal: 0, notifSeen: 0,
+    order: null, checkout: null, payment: null, result: null, cancelPlan: null,
+  });
+  state.unpicked.clear();
+  delete watches.notification;
+  loginProductChoice = null;
+}
 
 async function login(name) {
   const account = ACCOUNTS[name];
   const selectedSku = view.querySelector('input[name=sku]:checked');
   const productChoice = selectedSku ? { hash: location.hash, skuId: selectedSku.value, quantity: $('pdp-qty').value } : null;
-  state.token = null; // 전환이 실패해도 이전 계정의 권한이 남아 결과를 거꾸로 읽지 않게 먼저 비운다
-  state.who = '로그인 안 함';
-  Object.assign(state, { cartCount: 0, notifTotal: 0, notifSeen: 0, checkout: null, payment: null, result: null });
-  state.unpicked.clear();
+  const hadShopper = Boolean(state.token);
+  resetShopper();
+  const session = shopperSession;
+  if (hadShopper && SHOPPER_PAGES.has(currentPage)) setView(null);
   renderUser('로그인 중');
   const result = await api('POST', '/api/v1/auth/tokens', account, { token: null, who: name });
-  if (result.status !== 200) {
+  if (session !== shopperSession) return;
+  if (result.status !== 200 || !result.json?.accessToken) {
     renderUser();
+    loginProductChoice = productChoice;
+    route();
     toast(`로그인하지 못했습니다. ${errorText(result)}`, { kind: 'bad' });
     return;
   }
   state.token = result.json.accessToken;
   state.who = name;
   renderUser();
-  closeMenu();
-  await Promise.all([refreshCart(), refreshNotifications()]);
   loginProductChoice = productChoice;
-  route(); // 로그인이 필요했던 화면을 다시 그린다
+  route();
+  await Promise.all([
+    currentPage === 'cart' ? null : refreshCart(),
+    currentPage === 'notifications' ? null : refreshNotifications(),
+  ]);
 }
 
 function needLogin() {
@@ -338,6 +374,7 @@ async function health() {
 
 const PURCHASE_LABELS = ['장바구니', '주문·결제', '주문 완료'];
 const PURCHASE_STAGES = new Map([['cart', 0], ['checkout', 1], ['pay', 1], ['result', 1]]);
+const SHOPPER_PAGES = new Set(['cart', 'checkout', 'pay', 'result', 'orders', 'me', 'my-coupons', 'notifications']);
 let currentPage = '';
 
 function purchaseProgress() {
@@ -367,30 +404,70 @@ function skeletonCards(count, layout = 'grid') {
   return `<div class="${layout}">${card.repeat(count)}</div>`;
 }
 
-function loadingView() {
+function skeletonLayout(page) {
   const heading = '<div class="skeleton-line skeleton-heading"></div>';
   const lines = '<div class="skeleton-line"></div><div class="skeleton-line short"></div>';
   const columns = `<div class="cols"><div class="panel skeleton-panel">${lines.repeat(3)}</div><div class="summary skeleton-panel">${lines.repeat(2)}</div></div>`;
-  const layouts = {
-    exhibitions: `<div class="hero skeleton-hero">${lines}</div><section class="block">${heading}${skeletonCards(6)}</section>`,
-    product: `<div class="pdp"><div class="skeleton-thumb"></div><div class="skeleton-panel">${heading}${lines.repeat(3)}</div></div>`,
-    cart: heading + columns,
-    me: accountView(),
-    checkout: `<div class="skeleton-line short"></div>${heading}${columns}`,
-  };
-  const content = Object.hasOwn(layouts, currentPage) ? layouts[currentPage] : `${heading}<div class="panel skeleton-panel">${lines.repeat(4)}</div>`;
-  return `<div class="view-loading" role="status" aria-label="불러오는 중"><div aria-hidden="true">${content}</div></div>`;
+  switch (page) {
+    case 'exhibitions':
+      return `<div class="hero exhibition-hero">${lines}</div><section class="block">${heading}${skeletonCards(6)}</section>`;
+    case 'product':
+      return `<div class="pdp"><div class="skeleton-thumb"></div><div class="skeleton-panel">${heading}${lines.repeat(3)}</div></div>`;
+    case 'cart':
+    case 'checkout':
+      return `${page === 'checkout' ? '<div class="checkout-back skeleton-back"><div class="skeleton-line"></div></div>' : ''}${heading}${columns}`;
+    case 'me':
+      return accountView();
+    case 'coupons':
+    case 'coupon':
+    case 'event':
+    case 'my-coupons': {
+      const offer = page !== 'my-coupons';
+      const action = offer
+        ? '<div class="coupon-offer-button skeleton-line"></div><div class="coupon-offer-status"></div>'
+        : '<div class="skeleton-line short"></div>';
+      const card = `<div class="coupon-card${offer ? ' coupon-offer' : ''}"><div class="coupon-card-main"><div class="coupon-card-details">${lines}</div></div><div class="coupon-card-side">${action}</div></div>`;
+      return `<div class="coupon-page">${heading}<div class="coupon-rows">${card.repeat(2)}</div></div>`;
+    }
+    case 'orders':
+      return heading + `<div class="order-card"><div class="grow">${lines}</div></div>`.repeat(3);
+    case 'notifications':
+      return heading + `<div class="panel">${`<div class="notice-item"><div class="grow">${lines}</div></div>`.repeat(3)}</div>`;
+    default:
+      return `${heading}<div class="panel skeleton-panel">${lines.repeat(4)}</div>`;
+  }
+}
+
+function loadingView() {
+  return `<div class="view-loading" role="status" aria-label="불러오는 중"><div aria-hidden="true">${skeletonLayout(currentPage)}</div></div>`;
+}
+
+function buttonProgress(label) {
+  return `<span class="button-label">${esc(label)}</span><span class="spin loading-delayed" aria-hidden="true"></span>`;
 }
 const empty = (title, text = '', extra = '') => `<div class="empty">${icon('box')}<h2>${esc(title)}</h2><p>${esc(text)}</p>${extra}</div>`;
 const alive = (my) => my === state.gen; // 화면을 그리는 중에 다른 화면으로 가면 늦게 온 응답과 반복 호출을 버린다
 
-const PAGES = { '': pageHome, search: pageSearch, products: pageProducts, product: pageProduct, exhibitions: pageExhibition, cart: pageCart, checkout: pageCheckout, pay: pagePg, result: pageResult, orders: pageOrders, me: pageMe, event: pageEvent, notifications: pageNotifications, admin: pageAdmin };
+const PAGES = {
+  '': pageHome, search: pageSearch, products: pageProducts, product: pageProduct, exhibitions: pageExhibition, cart: pageCart,
+  checkout: pageCheckout, pay: pagePg, result: pageResult, orders: pageOrders, me: pageMe, 'my-coupons': pageMyCoupons,
+  coupons: pageCoupons,
+  coupon: (my, [id]) => pageCoupons(my, ['normal', id]),
+  event: (my, [id]) => pageCoupons(my, ['first', id ?? $('first-id').value]),
+  notifications: pageNotifications, admin: pageAdmin,
+};
 
 let checkoutExpiryTimer;
+let previousRouteHash;
 function route() {
   clearTimeout(checkoutExpiryTimer);
+  if (couponDialog.open) couponDialog.close();
   closeMenu();
-  const [name, ...args] = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
+  const hash = location.hash;
+  const [requested, ...args] = hash.replace(/^#\/?/, '').split('/').map((part) => {
+    try { return decodeURIComponent(part); } catch { return part; }
+  });
+  const name = Object.hasOwn(PAGES, requested) ? requested : '';
   currentPage = name;
   const my = ++state.gen;
   const isAdmin = name === 'admin';
@@ -402,9 +479,10 @@ function route() {
     else link.removeAttribute('aria-current');
   });
   document.querySelectorAll('.cats a').forEach((link) => link.classList.toggle('on', link.dataset.route === (name === 'search' ? 'products' : name || 'home')));
-  window.scrollTo(0, 0);
+  if (previousRouteHash !== hash) window.scrollTo(0, 0);
+  previousRouteHash = hash;
   state.home = null;
-  (PAGES[name] || pageHome)(my, args).catch((error) => {
+  PAGES[name](my, args).catch((error) => {
     if (alive(my)) setView(empty('화면을 그리지 못했습니다', String(error.message || error)));
     reportError(`화면 ${name || 'home'}`, error);
   });
@@ -486,8 +564,16 @@ async function fetchHome(tag, onPart) {
 function paint(id, signature, html) {
   const holder = $(id);
   if (!holder || holder.dataset.sig === signature) return false;
+  const previousStrip = holder.querySelector('.strip');
+  const scroll = previousStrip?.scrollLeft;
+  const focused = document.activeElement;
+  const focusHref = focused?.matches('a[href]') && holder.contains(focused) ? focused.getAttribute('href') : null;
   holder.dataset.sig = signature;
   holder.innerHTML = html;
+  holder.removeAttribute('aria-busy');
+  const strip = holder.querySelector('.strip');
+  if (strip && scroll) strip.scrollLeft = scroll;
+  if (focusHref) [...holder.querySelectorAll('a[href]')].find((link) => link.getAttribute('href') === focusHref)?.focus({ preventScroll: true });
   return true;
 }
 
@@ -561,12 +647,11 @@ function announceChanges(prev, data, moves, productChanged) {
 }
 
 async function pageHome(my) {
-  const offer = '<div class="promo" id="home-offer"><div><b>오픈 기념 선착순 쿠폰</b><p>입장 순서가 되면 쿠폰을 받을 수 있어요.</p></div><a class="btn primary" href="#/event">쿠폰 받으러 가기</a></div>';
-  const placeholder = (count, layout) => `<div class="loading-delayed" aria-hidden="true"><div class="skeleton-line skeleton-heading"></div>${skeletonCards(count, layout)}</div>`;
-  setView(`<div id="home-banner"><div class="hero skeleton-hero"><div class="skeleton-line loading-delayed"></div></div></div><section class="block" id="home-popular">${placeholder(4, 'strip')}</section><div id="home-offer-slot">${$('first-id').value ? offer : ''}</div><section class="block" id="home-all">${placeholder(8, 'grid')}</section>`);
-  demoSetup.then(() => {
-    if (alive(my) && $('first-id').value && !$('home-offer')) $('home-offer-slot').innerHTML = offer;
-  });
+  const offer = '<div class="promo"><div><b>쿠폰 모음</b><p>지금 받을 수 있는 할인 혜택을 확인해 보세요.</p></div><a class="btn primary" href="#/coupons">쿠폰 둘러보기</a></div>';
+  const placeholder = (count, layout) => `<div class="loading-delayed" aria-hidden="true"><div class="block-head"><div class="skeleton-line skeleton-heading"></div></div>${skeletonCards(count, layout)}</div>`;
+  setView(`<div id="home-banner" aria-busy="true"><div class="hero skeleton-hero"><div class="skeleton-line loading-delayed"></div></div></div>
+    ${offer}<section class="block" id="home-popular" aria-busy="true">${placeholder(4, 'strip')}</section>
+    <section class="block" id="home-all" aria-busy="true">${placeholder(8, 'grid')}</section>`);
   const loaded = {};
   let displayed;
   await fetchHome(undefined, (part, value) => {
@@ -621,9 +706,9 @@ async function pageSearch(my, [keyword = '', category = '']) {
     return `<a class="btn sm${name === category ? ' primary' : ''}" href="#/products${namePath}"${name === category ? ' aria-current="page"' : ''}>${esc(name || '전체')}</a>`;
   }).join('');
   if (!$('listing-content') || Boolean($('listing-filters')) !== browsing) {
-    setView(`<div class="listing-heading"><h1 class="page-title" id="listing-title">${esc(title)}</h1><span id="listing-spinner" class="spin loading-delayed" role="status" aria-label="상품 불러오는 중" hidden></span></div>
+    setView(`<div class="listing-heading"><h1 class="page-title" id="listing-title">${esc(title)}</h1><span class="listing-progress"><span id="listing-spinner" class="spin loading-delayed" role="status" aria-label="상품 불러오는 중" hidden></span></span></div>
       ${keyword ? '' : `<nav class="listing-filters" id="listing-filters" aria-label="상품 카테고리">${filters}</nav>`}
-      <div id="listing-content"><div class="view-loading loading-delayed" aria-hidden="true">${skeletonCards(category ? 6 : LIST_PAGE_SIZE)}</div></div>`);
+      <div id="listing-content"><div class="view-loading" aria-hidden="true">${skeletonCards(category ? 6 : LIST_PAGE_SIZE)}</div></div>`);
   } else {
     $('listing-title').textContent = title;
     $('listing-filters')?.querySelectorAll('a').forEach((link) => {
@@ -644,7 +729,7 @@ async function pageSearch(my, [keyword = '', category = '']) {
   const items = result.json?.items ?? [];
   listing.innerHTML = `${result.status !== 200 ? empty(keyword ? '검색 결과를 불러오지 못했습니다' : '상품 목록을 불러오지 못했습니다', errorText(result))
       : `<div class="grid" id="listing-items">${items.map((item) => card(item)).join('')}</div>${items.length || result.json?.nextCursor ? '' : empty(keyword ? '검색 결과가 없습니다' : '등록된 상품이 없습니다', keyword ? '검색어를 바꿔 보세요.' : '다른 카테고리도 둘러보세요.')}`}
-    <div class="listing-pages"${result.json?.nextCursor ? '' : ' hidden'}><button type="button" id="listing-more" class="btn button-progress"><span class="button-label">상품 더 보기</span><span class="spin loading-delayed" aria-hidden="true"></span></button></div>`;
+    <div class="listing-pages"${result.json?.nextCursor ? '' : ' hidden'}><button type="button" id="listing-more" class="btn button-progress">${buttonProgress('상품 더 보기')}</button></div>`;
   let cursor = result.json?.nextCursor;
   const button = $('listing-more');
   button.addEventListener('click', async () => {
@@ -716,7 +801,7 @@ async function pageProduct(my, [id]) {
     <fieldset${optionNames.length ? '' : ' hidden'}><legend>${esc(optionNames.at(-1) ?? '옵션')}</legend><div class="opts sku-choices" id="pdp-skus"></div></fieldset>
     <fieldset><legend>수량</legend><div class="qty"><button type="button" data-do="pdpQty" data-delta="-1" aria-label="수량 줄이기">−</button><input id="pdp-qty" type="number" value="1" min="1" max="99" aria-label="수량"><button type="button" data-do="pdpQty" data-delta="1" aria-label="수량 늘리기">+</button></div></fieldset>
     <div class="total-row"><span>총 상품금액</span><b id="pdp-total">-</b></div>
-    <button class="btn primary lg block" id="pdp-add" data-do="cartAdd">장바구니 담기</button>
+    <button class="btn primary lg block button-progress" id="pdp-add" data-do="cartAdd">${buttonProgress('장바구니 담기')}</button>
   </div></div>`);
   const renderChoices = (value, preferredSize) => {
     const choices = optionNames.length === 2 ? skuGroups.get(value) ?? [] : skus;
@@ -735,8 +820,9 @@ async function pageProduct(my, [id]) {
 
 function updatePdp() {
   const sku = document.querySelector('input[name=sku]:checked');
-  $('pdp-add').disabled = !sku;
-  $('pdp-add').textContent = sku ? '장바구니 담기' : '품절';
+  const addButton = $('pdp-add');
+  addButton.disabled = !sku || addButton.getAttribute('aria-busy') === 'true';
+  addButton.querySelector('.button-label').textContent = sku ? '장바구니 담기' : '품절';
   if (!sku) {
     const first = document.querySelector('input[name=sku]');
     $('pdp-price').textContent = first ? won(first.dataset.price) : '품절';
@@ -921,7 +1007,7 @@ async function pageCart(my) {
     <b class="line-amount">${won(line.price * line.quantity)}</b>
     <button class="icon-btn" data-do="cartRemove" data-sku="${line.skuId}" aria-label="${esc(line.name)} 빼기">${icon('x')}</button>
   </div>`).join('')}</section>
-  <aside class="summary"><h2>주문 예상 금액</h2><div class="sum-row"><span>선택한 상품</span><span><b id="cart-picked">0</b>개</span></div><div class="sum-row total"><span>상품금액</span><b id="cart-sum">0원</b></div><button class="btn primary lg block" id="cart-buy" data-do="checkoutCreate">구매하기</button></aside></div>`);
+  <aside class="summary"><h2>주문 예상 금액</h2><div class="sum-row"><span>선택한 상품</span><span><b id="cart-picked">0</b>개</span></div><div class="sum-row total"><span>상품금액</span><b id="cart-sum">0원</b></div><button class="btn primary lg block button-progress" id="cart-buy" data-do="checkoutCreate">${buttonProgress('구매하기')}</button></aside></div>`);
   updateCartSummary();
 }
 
@@ -929,7 +1015,8 @@ function updateCartSummary() {
   const picked = [...document.querySelectorAll('.cart-pick:checked')];
   $('cart-picked').textContent = picked.length;
   $('cart-sum').textContent = won(picked.reduce((sum, box) => sum + Number(box.dataset.amount), 0));
-  $('cart-buy').disabled = picked.length === 0;
+  const button = $('cart-buy');
+  button.disabled = picked.length === 0 || button.getAttribute('aria-busy') === 'true';
 }
 
 // ---- 주문서(체크아웃) ----
@@ -974,7 +1061,7 @@ function renderCheckout() {
       <div class="sum-row"><span>상품금액</span><span>${won(sheet.totalAmount)}</span></div>
       <div class="sum-row"><span>쿠폰 할인</span><span>${sheet.discountAmount ? `-${won(sheet.discountAmount)}` : '0원'}</span></div>
       <div class="sum-row total"><span>최종 결제금액</span><b>${won(sheet.payAmount)}</b></div>
-      <button class="btn primary lg block" data-do="checkoutPay"${payable ? '' : ' disabled'}>결제하기</button>
+      <button class="btn primary lg block button-progress" data-do="checkoutPay"${payable ? '' : ' disabled'}>${buttonProgress('결제하기')}</button>
     </aside></div>`);
 }
 
@@ -984,12 +1071,12 @@ function goPayment(payment) {
   location.hash = '#/pay';
 }
 
-// 결제 준비만 다시 한다: 결제가 거절된 뒤, 또는 주문은 만들어졌는데 쿠폰 거절 등으로 준비가 실패한 뒤
-async function prepareAgain(orderId) {
-  const coupon = state.checkout?.selectedUserCouponId ?? null;
-  const result = await api('POST', `/api/v1/orders/${orderId}/payments/prepare`, { userCouponId: coupon });
+async function prepareOrderPayment(orderId, userCouponId, payment = {}) {
+  const my = state.gen;
+  const result = await api('POST', `/api/v1/orders/${orderId}/payments/prepare`, { userCouponId });
+  if (!alive(my)) return;
   if (result.status === 200 && result.json?.attemptId && Number.isFinite(result.json.amount)) {
-    goPayment({ ...state.payment, orderId, attemptId: result.json.attemptId, amount: result.json.amount });
+    goPayment({ ...payment, orderId, attemptId: result.json.attemptId, amount: result.json.amount });
     return;
   }
   toast(errorText(result), { kind: 'bad' });
@@ -1089,6 +1176,7 @@ async function watchOrder(my) {
     await sleep(1500);
     if (!alive(my)) return;
     const result = await api('GET', `/api/v1/orders/${orderId}`);
+    if (!alive(my)) return;
     const status = result.json?.status;
     if (status === 'PAID') { state.result = { kind: 'paid', text: '' }; break; }
     if (status === 'CANCELED' || status === 'EXPIRED') { state.result = { kind: 'error', text: `주문이 ${ORDER_STATUS[status][0]} 상태가 되었습니다` }; break; }
@@ -1139,13 +1227,13 @@ async function pageOrder(my, id) {
   const cancelable = order.status === 'PAID';
   const left = (item) => order.units.filter((unit) => unit.itemId === item.itemId && !unit.canceled).length;
   setView(`<p class="sub"><a href="#/orders">주문 내역</a> / 주문번호 ${order.orderId}</p><h1 class="page-title">주문 상세 <span class="badge ${kind}">${label}</span></h1>
-    <section class="panel"><table class="tbl"><thead><tr><th>상품</th><th class="num">단가</th><th class="num">구매</th><th class="num">취소됨</th>${cancelable ? '<th class="num">취소할 수량</th>' : ''}</tr></thead><tbody>
+    <section class="panel"><div class="table-scroll order-products" role="region" aria-label="주문 상품" tabindex="0"><table class="tbl"><thead><tr><th scope="col">상품</th><th scope="col" class="num">단가</th><th scope="col" class="num">구매</th><th scope="col" class="num">취소됨</th>${cancelable ? '<th scope="col" class="num">취소할 수량</th>' : ''}</tr></thead><tbody>
     ${order.items.map((item) => `<tr><td><b>${esc(item.productName)}</b><br><span class="sub">${esc(item.optionSummary)}</span></td><td class="num">${won(item.unitPrice)}</td><td class="num">${item.quantity}</td><td class="num">${item.quantity - left(item)}</td>${cancelable ? `<td class="num"><input class="cancel-qty" type="number" min="0" max="${left(item)}" value="0" data-item="${item.itemId}" aria-label="${esc(item.productName)} 취소할 수량"${left(item) ? '' : ' disabled'}></td>` : ''}</tr>`).join('')}
-    </tbody></table>
+    </tbody></table></div>
     <div class="sum-row"><span>상품금액</span><span>${won(order.totalAmount)}</span></div>${orderSums(order)}
     ${cancelable ? '<div class="actions-row"><button class="btn" data-do="cancelAsk" data-mode="part">선택한 수량 취소</button><button class="btn" data-do="cancelAsk" data-mode="all">전체 취소</button></div><div id="cancel-confirm" class="confirm-bar" hidden></div>' : pendingActions(order)}
     </section>
-    <section class="panel" style="margin-top:16px"><h2 class="section-title">결제 내역</h2>${(order.attempts ?? []).length ? `<table class="tbl"><tbody>${order.attempts.map((attempt) => `<tr><td>카드 결제</td><td>${esc(ATTEMPT_STATUS[attempt.status] ?? attempt.status)}</td><td class="num">${attempt.amount == null ? '-' : won(attempt.amount)}</td></tr>`).join('')}</tbody></table>` : '<p class="sub">결제 시도가 없습니다.</p>'}</section>`);
+    <section class="panel order-payment"><h2 class="section-title" id="order-payment-title">결제 내역</h2>${(order.attempts ?? []).length ? `<div class="table-scroll" role="region" aria-labelledby="order-payment-title" tabindex="0"><table class="tbl"><tbody>${order.attempts.map((attempt) => `<tr><td>카드 결제</td><td>${esc(ATTEMPT_STATUS[attempt.status] ?? attempt.status)}</td><td class="num">${attempt.amount == null ? '-' : won(attempt.amount)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="sub">결제 시도가 없습니다.</p>'}</section>`);
 }
 
 // 취소 요청마다 Idempotency-Key를 새로 만든다. 응답을 못 받은(연결 실패·5xx) 요청을 다시 누를 때만 같은 키·같은 본문으로 다시 보낸다
@@ -1157,97 +1245,233 @@ function cancelKeyFor(signature) {
 
 // ---- 이벤트(선착순 쿠폰) ----
 
-const ev = { rank0: 0 };
-const firstPath = (suffix) => `/api/v1/coupon-templates/${idOf('first-id')}${suffix}`;
-const EVENT_STEPS = ['대기열 참가', '순번 대기', '응모', '결과'];
-
-async function pollFirst(path, keepWaiting, pollMillis, onTick) {
-  for (let round = 0; round < 120; round++) {
-    const result = await api('GET', path);
-    onTick(result);
-    if (!keepWaiting(result) || !$('first-auto').checked) return result;
-    await sleep(pollMillis(result));
-  }
-  return null;
-}
-
-function paintEvent(step, body) {
-  const root = $('event-root');
-  if (!root) return;
-  root.innerHTML = `<ol class="stepper">${EVENT_STEPS.map((label, at) => `<li class="${at < step ? 'done' : at === step ? 'on' : ''}">${at + 1}. ${label}</li>`).join('')}</ol><div class="event-body">${body}</div>`;
-}
-
-const eventWait = (json) => {
-  const rank = json.rank ?? ev.rank0;
-  ev.rank0 = Math.max(ev.rank0, rank);
-  const percent = ev.rank0 ? Math.max(4, Math.round(((ev.rank0 - rank) / ev.rank0) * 100)) : 90; // 순번(rank)은 0부터라 내 앞에 있는 사람 수다
-  paintEvent(1, `<h2>순서를 기다리는 중입니다</h2><div class="bar" role="progressbar" aria-valuenow="${percent}" aria-valuemin="0" aria-valuemax="100"><i style="width:${percent}%"></i></div><p class="big">내 앞에 ${rank}명</p><p class="sub">${json.etaSeconds != null ? `예상 대기 약 ${json.etaSeconds}초 · ` : ''}${$('first-auto').checked ? '자동으로 순번을 확인하고 있어요' : ''}</p>${$('first-auto').checked ? '' : '<button class="btn" data-do="queuePosition">순번 새로고침</button>'}`);
-};
-
-const eventAdmitted = (json) => paintEvent(2, `<h2>입장했습니다</h2><p class="sub">${json.passSeconds != null ? `${json.passSeconds}초 안에 ` : '지금 '}응모해 주세요.</p><button class="btn primary lg" data-do="firstEnter">쿠폰 응모하기</button>`);
-const eventPending = () => paintEvent(3, `<span class="spin"></span><h2>응모를 접수했어요</h2><p class="sub">쿠폰을 발급하는 중입니다…</p>${$('first-auto').checked ? '' : '<button class="btn" data-do="firstResult">결과 확인</button>'}`);
-const eventIdle = (note = '') => paintEvent(0, `<h2>선착순 쿠폰을 받아 가세요</h2><p class="sub">${esc(note) || '대기열에 입장해 순서를 기다렸다가, 입장하면 응모합니다.'}</p><button class="btn primary lg" data-do="queueJoin">대기열 입장하기</button>`);
-const eventDone = (kind, title, text, extra = '') => paintEvent(3, `<div class="result" style="padding:0;margin:0 auto"><div class="mark ${kind}" style="margin:0 auto 4px">${icon(kind === 'ok' ? 'check' : 'alert')}</div></div><h2>${esc(title)}</h2><p class="sub">${esc(text)}</p>${extra}`);
-
-async function eventResult(json) {
-  if (json?.status !== 'ISSUED') { eventDone('bad', '아쉽지만 쿠폰을 받지 못했어요', '쿠폰이 모두 소진되었습니다.'); return; }
-  eventDone('ok', '쿠폰이 발급되었습니다', '주문서에서 쓸 수 있어요.');
-  const coupons = await showCoupons().catch((error) => { reportError('내 쿠폰', error); return []; });
-  const mine = coupons.find((coupon) => coupon.userCouponId === json.userCouponId);
-  if (mine) eventDone('ok', '쿠폰이 발급되었습니다', `${mine.name}(${couponBenefit(mine)})을 받았습니다. ${String(mine.expiresAt).slice(0, 10)}까지 주문서에서 쓸 수 있어요.`);
-}
-
-async function followEntry(my) {
-  eventPending();
-  const last = await pollFirst(firstPath('/entries/me'), (result) => alive(my) && result.json?.status === 'PENDING', () => 500, () => {});
-  if (alive(my) && last?.json?.status && last.json.status !== 'PENDING') eventResult(last.json);
-}
-
-async function followQueue(my, first) {
-  const tick = (result) => {
-    if (!alive(my)) return;
-    if (result.json?.status === 'ADMITTED') eventAdmitted(result.json);
-    else if (result.json?.status === 'WAITING') eventWait(result.json);
-  };
-  tick(first);
-  if (first.json?.status === 'WAITING') await pollFirst(firstPath('/queue/me'), (result) => alive(my) && result.json?.status === 'WAITING', (result) => result.json.pollAfterMs || 1000, tick);
-}
+const couponTemplatePath = (templateId) => `/api/v1/coupon-templates/${templateId}`;
+const couponDialog = $('coupon-dialog');
+let couponDialogCard;
+const couponSeeds = {};
+const CREATED_COUPONS_KEY = 'commerce-demo-created-coupons';
+let createdCoupons = [];
+try {
+  const saved = JSON.parse(sessionStorage.getItem(CREATED_COUPONS_KEY));
+  if (Array.isArray(saved)) createdCoupons = saved.filter((offer) => offer?.kind === 'first' && Number.isSafeInteger(offer.templateId) && offer.templateId > 0);
+} catch { /* 저장소에 접근할 수 없어도 현재 탭에서 쿠폰을 확인할 수 있습니다 */ }
 
 const COUPON_STATUS = { ISSUED: ['사용 가능', 'ok'], RESERVED: ['결제에 쓰는 중', 'warn'], USED: ['사용 완료', ''], EXPIRED: ['기간 만료', ''] };
-const couponBenefit = (coupon) => {
-  const off = coupon.discountType === 'RATE' ? `${coupon.discountValue}% 할인${coupon.maxDiscount ? `(최대 ${won(coupon.maxDiscount)})` : ''}` : `${won(coupon.discountValue)} 할인`;
-  return coupon.minOrderAmount > 0 ? `${off} · ${won(coupon.minOrderAmount)} 이상 구매 시` : off;
-};
 
-async function showCoupons() {
+async function pageMyCoupons(my) {
+  if (!needLoginPage()) return;
+  setView(null);
+  const token = state.token;
   const result = await api('GET', '/api/v1/users/me/coupons');
-  const holder = $('coupon-box');
-  const coupons = Array.isArray(result.json) ? result.json : [];
-  if (!holder) return coupons;
-  holder.innerHTML = `<h2 class="section-title">내 쿠폰 ${coupons.length}장</h2>${coupons.length ? `<div class="tickets">${coupons.map((coupon) => {
+  if (!alive(my) || token !== state.token) return;
+  const heading = '<h1 class="page-title">내 쿠폰</h1>';
+  if (result.status !== 200 || !Array.isArray(result.json)) {
+    setView(`<div class="coupon-page">${heading}${empty('쿠폰 목록을 불러오지 못했습니다', errorText(result), '<button type="button" class="btn" data-do="reloadView">다시 시도</button>')}</div>`);
+    return;
+  }
+  const tickets = result.json.map((coupon) => {
     const [label, kind] = COUPON_STATUS[coupon.status] ?? [coupon.status, ''];
-    return `<div class="ticket">${icon('ticket')}<div><b>${esc(coupon.name)}</b><span class="sub">${esc(couponBenefit(coupon))} · ${esc(String(coupon.expiresAt).slice(0, 10))}까지${coupon.source === 'COMPENSATION' ? ' · 보상 쿠폰' : ''}</span></div><span class="badge ${kind}">${esc(label)}</span></div>`;
-  }).join('')}</div>` : '<p class="sub">받은 쿠폰이 없습니다.</p>'}`;
-  return coupons;
+    const discount = coupon.discountType === 'RATE' ? `${coupon.discountValue}% 할인` : `${won(coupon.discountValue)} 할인`;
+    const terms = [];
+    if (coupon.discountType === 'RATE' && coupon.maxDiscount) terms.push(`최대 ${won(coupon.maxDiscount)} 할인`);
+    if (coupon.minOrderAmount > 0) terms.push(`${won(coupon.minOrderAmount)} 이상 구매 시`);
+    return `<article class="coupon-card">
+      <div class="coupon-card-main"><span class="coupon-card-mark">${icon('ticket')}</span><div class="coupon-card-details">
+        <p class="coupon-card-amount">${esc(discount)}</p>
+        <h2>${esc(coupon.name)}</h2>
+        ${terms.length ? `<p class="coupon-card-meta">${esc(terms.join(' · '))}</p>` : ''}
+        <p class="coupon-card-meta">${esc(String(coupon.expiresAt).slice(0, 10))}까지${coupon.source === 'COMPENSATION' ? ' · 보상 쿠폰' : ''}</p>
+      </div></div>
+      <div class="coupon-card-side"><span class="badge ${kind}">${esc(label)}</span></div>
+    </article>`;
+  });
+  const contents = tickets.length
+    ? `<div class="coupon-rows">${tickets.join('')}</div>`
+    : empty('받은 쿠폰이 없습니다', '지금 받을 수 있는 쿠폰을 둘러보세요.', '<a class="btn" href="#/coupons">쿠폰 둘러보기</a>');
+  setView(`<div class="coupon-page">${heading}${contents}</div>`);
 }
 
-async function pageEvent(my) {
-  if (!needLoginPage()) return;
-  if (!$('first-id').value) await demoSetup;
+function couponOffer(kind, templateId) {
+  if (kind === 'first') {
+    const created = createdCoupons.find((offer) => offer.templateId === templateId);
+    if (created) return created;
+  }
+  const firstCome = kind === 'first';
+  if (templateId === couponSeeds[kind]) {
+    return { kind, templateId, name: firstCome ? '오픈 기념 선착순 쿠폰' : '첫 구매 할인 쿠폰', discountValue: firstCome ? 1000 : 3000 };
+  }
+  return { kind, templateId, name: firstCome ? '선착순 쿠폰' : '일반 할인 쿠폰' };
+}
+
+async function pageCoupons(my, [selectedKind, selectedId]) {
+  setView(null);
+  await demoSetup;
   if (!alive(my)) return;
-  const id = Number($('first-id').value);
-  if (!(id > 0)) { setView(empty('진행 중인 이벤트가 없습니다', '새 이벤트가 열리면 이곳에서 확인할 수 있습니다.')); return; }
-  setView(`<section class="event-hero"><h1>선착순 쿠폰 이벤트</h1><p>대기열에 입장해 순서를 기다리고, 입장하면 응모하세요. 수량이 모두 소진되면 마감됩니다.</p></section><section class="panel" style="margin-top:20px" id="event-root"></section><section class="block" id="coupon-box"></section>`);
-  ev.rank0 = 0;
-  eventIdle();
-  showCoupons().catch((error) => reportError('내 쿠폰', error));
-  // 새로 열어도 서버에 있는 내 진행 상태에서 이어 간다
-  const entry = await api('GET', firstPath('/entries/me'));
-  if (!alive(my)) return;
-  if (entry.json?.status === 'ISSUED' || entry.json?.status === 'REJECTED') { eventResult(entry.json); return; }
-  if (entry.json?.status === 'PENDING') { await followEntry(my); return; }
-  const queue = await api('GET', firstPath('/queue/me'));
-  if (alive(my) && ['WAITING', 'ADMITTED'].includes(queue.json?.status)) await followQueue(my, queue);
+
+  const offers = [];
+  for (const kind of ['normal', 'first']) {
+    const ids = new Set([couponSeeds[kind], Number($(`${kind}-id`).value)]);
+    if (selectedKind === kind) ids.add(Number(selectedId));
+    if (kind === 'first') createdCoupons.forEach((offer) => ids.add(offer.templateId));
+    for (const id of ids) {
+      if (Number.isSafeInteger(id) && id > 0) offers.push(couponOffer(kind, id));
+    }
+  }
+  const cards = offers.map((offer) => {
+    const firstCome = offer.kind === 'first';
+    const id = `coupon-${offer.kind}-${offer.templateId}`;
+    return `<article class="coupon-card coupon-offer" id="${id}" data-template-id="${offer.templateId}" data-kind="${offer.kind}">
+      <div class="coupon-card-main"><span class="coupon-card-mark">${icon('ticket')}</span><div class="coupon-card-details">
+        ${offer.discountValue ? `<p class="coupon-card-amount">${won(offer.discountValue)} 할인</p>` : ''}
+        <h2 id="${id}-name" tabindex="-1">${esc(offer.name)}</h2>
+        <p class="coupon-card-meta">${firstCome ? '선착순 · 수량 소진 시 마감' : '주문서에서 사용'}</p>
+      </div></div>
+      <div class="coupon-card-side">
+        <button class="btn primary coupon-offer-button" type="button" data-do="claimCoupon" aria-haspopup="dialog" aria-describedby="${id}-name">쿠폰 받기</button>
+        <a class="btn coupon-offer-button coupon-wallet-link" href="#/my-coupons" hidden>쿠폰함으로 가기</a>
+        <p class="coupon-offer-status" role="status"></p>
+      </div>
+    </article>`;
+  });
+  setView(`<div class="coupon-page"><h1 class="page-title">쿠폰 모음</h1>${cards.length ? `<div class="coupon-rows">${cards.join('')}</div>` : empty('지금 받을 수 있는 쿠폰이 없습니다')}</div>`);
+
+  const selectedCard = $(`coupon-${selectedKind}-${Number(selectedId)}`);
+  if (selectedCard) selectedCard.querySelector('button').focus();
+  if (!state.token || !cards.length) return;
+
+  const token = state.token;
+  const owned = await api('GET', '/api/v1/users/me/coupons');
+  if (!alive(my) || token !== state.token || owned.status !== 200 || !Array.isArray(owned.json)) return;
+  const ownedIds = new Set(owned.json.filter((coupon) => coupon.source !== 'COMPENSATION').map((coupon) => coupon.templateId));
+  view.querySelectorAll('.coupon-offer').forEach((card) => {
+    if (ownedIds.has(Number(card.dataset.templateId)) && !card.querySelector('button').disabled) couponReceived(card, true);
+  });
+}
+
+function paintCoupon(card, label, message, disabled = false) {
+  const button = card.querySelector('button');
+  button.textContent = label;
+  button.disabled = disabled;
+  card.querySelector('.coupon-offer-status').textContent = message;
+}
+
+function paintCouponDialog(card, phase, title, description) {
+  if (card !== couponDialogCard) return;
+  const received = phase === 'issued' || phase === 'owned';
+  couponDialog.dataset.phase = phase;
+  show('coupon-dialog-title', title);
+  show('coupon-dialog-description', description);
+  $('coupon-dialog-wallet').hidden = !received;
+  $('coupon-dialog-dismiss').hidden = received;
+}
+
+function openCouponDialog(card) {
+  couponDialogCard = card;
+  paintCouponDialog(card, 'pending', '쿠폰을 준비하고 있어요', card.querySelector('h2').textContent);
+  couponDialog.showModal();
+}
+
+couponDialog.addEventListener('close', () => {
+  if (couponDialog.open) return;
+  const card = couponDialogCard;
+  couponDialogCard = null;
+  if (!card?.isConnected || document.activeElement !== document.body) return;
+  const control = card.querySelector('.coupon-wallet-link:not([hidden]), button:enabled') ?? card.querySelector('h2');
+  control.focus({ preventScroll: true });
+});
+
+function couponReceived(card, alreadyIssued = false) {
+  const button = card.querySelector('button');
+  const hadFocus = document.activeElement === button;
+  const wallet = card.querySelector('.coupon-wallet-link');
+  button.hidden = true;
+  wallet.hidden = false;
+  card.querySelector('.coupon-offer-status').textContent = '';
+  if (hadFocus) wallet.focus({ preventScroll: true });
+  if (!couponDialog.open) return;
+  const title = alreadyIssued ? '이미 받은 쿠폰이에요' : '쿠폰을 받았어요!';
+  const detail = card.querySelector('.coupon-card-amount')?.textContent ?? card.querySelector('h2').textContent;
+  paintCouponDialog(card, alreadyIssued ? 'owned' : 'issued', title, detail);
+}
+
+function couponUnavailable(card, result) {
+  const code = result.json?.code;
+  if (code === 'SOLD_OUT') {
+    paintCoupon(card, '소진됨', '준비된 쿠폰이 모두 소진됐습니다.', true);
+    if (couponDialog.open) paintCouponDialog(card, 'unavailable', '쿠폰이 모두 소진됐어요', '다른 쿠폰도 둘러보세요.');
+  } else if (['TEMPLATE_NOT_FOUND', 'NOT_FIRST_COME', 'USE_FIRST_COME_ENTRY'].includes(code)) {
+    paintCoupon(card, '받을 수 없음', '현재 받을 수 없는 쿠폰입니다.', true);
+    if (couponDialog.open) paintCouponDialog(card, 'unavailable', '쿠폰을 받을 수 없어요', '현재 받을 수 있는 쿠폰을 둘러보세요.');
+  } else {
+    const message = code === 'NOT_ADMITTED' ? '입장 시간이 지났습니다. 다시 시도해 주세요.' : errorText(result);
+    paintCoupon(card, '다시 시도', message);
+    if (couponDialog.open) paintCouponDialog(card, 'unavailable', '쿠폰을 받지 못했어요', message);
+  }
+}
+
+async function pollCoupon(active, path, first, pending, wait) {
+  let result = first;
+  for (let round = 0; round < 120 && active() && result.status === 200 && result.json?.status === pending; round++) {
+    await sleep(wait(result.json));
+    if (!active()) return result;
+    result = await api('GET', path, undefined, { tag: 'auto' });
+  }
+  return result;
+}
+
+async function claimFirstComeCoupon(card, base, active) {
+  const entryPath = `${base}/entries/me`;
+  let entry = await api('GET', entryPath);
+  if (!active()) return;
+  if (entry.status !== 200) {
+    couponUnavailable(card, entry);
+    return;
+  }
+  const alreadyIssued = entry.json?.status === 'ISSUED';
+  if (entry.json?.status === 'NONE') {
+    const joined = await api('POST', `${base}/queue`);
+    if (!active()) return;
+    if (joined.json?.code !== 'NO_WAITING_ROOM') {
+      const queue = await pollCoupon(active, `${base}/queue/me`, joined, 'WAITING', (status) => status.pollAfterMs || 1000);
+      if (!active()) return;
+      if (queue.status === 200 && queue.json?.status === 'WAITING') {
+        paintCoupon(card, '발급 상태 확인', '버튼을 눌러 발급 상태를 확인해 주세요.');
+        if (couponDialog.open) paintCouponDialog(card, 'pending', '조금 더 시간이 걸리고 있어요', '창을 닫고 발급 상태를 다시 확인할 수 있어요.');
+        return;
+      }
+      if (queue.status !== 200 || queue.json?.status !== 'ADMITTED') {
+        couponUnavailable(card, queue.status === 200 ? { json: { code: 'NOT_ADMITTED' } } : queue);
+        return;
+      }
+    }
+
+    const accepted = await api('POST', `${base}/entries`);
+    if (!active()) return;
+    if (accepted.status !== 202 && accepted.json?.code !== 'ALREADY_ENTERED') {
+      couponUnavailable(card, accepted);
+      return;
+    }
+    entry = await api('GET', entryPath);
+    if (!active()) return;
+  }
+
+  const result = await pollCoupon(active, entryPath, entry, 'PENDING', () => 500);
+  if (!active()) return;
+  if (result.status !== 200) {
+    couponUnavailable(card, result);
+    return;
+  }
+  switch (result.json?.status) {
+    case 'ISSUED':
+      couponReceived(card, alreadyIssued);
+      break;
+    case 'REJECTED':
+      couponUnavailable(card, { json: { code: 'SOLD_OUT' } });
+      break;
+    default:
+      paintCoupon(card, '발급 상태 확인', '버튼을 눌러 발급 상태를 다시 확인할 수 있습니다.');
+      if (couponDialog.open) paintCouponDialog(card, 'pending', '조금 더 시간이 걸리고 있어요', '창을 닫고 발급 상태를 다시 확인할 수 있어요.');
+  }
 }
 
 // ---- 알림 ----
@@ -1459,23 +1683,32 @@ async function crowdMember(number, stamp) {
   const account = { email: `demo-crowd-${stamp}-${number}@commerce.local`, password: PASSWORD };
   await retryTooMany(() => api('POST', '/api/v1/users', { ...account, name: who }, { token: null, who }));
   const logged = await retryTooMany(() => api('POST', '/api/v1/auth/tokens', account, { token: null, who }));
-  return { who, token: logged.json?.accessToken };
+  return { who, token: logged.status === 200 ? logged.json?.accessToken ?? null : null };
 }
 
 async function crowdEnter(member, base, tag) {
+  if (!member.token) return { who: member.who, queue: '건너뜀', entry: '건너뜀', outcome: '로그인 실패' };
   const call = (method, path) => retryTooMany(() => api(method, path, undefined, { token: member.token, who: member.who, tag }));
   let queue = await call('POST', `${base}/queue`);
-  for (let round = 0; round < 60 && queue.json?.status === 'WAITING'; round++) {
+  for (let round = 0; round < 60 && queue.status === 200 && queue.json?.status === 'WAITING'; round++) {
     await sleep(queue.json.pollAfterMs || 1000);
     queue = await call('GET', `${base}/queue/me`);
   }
+  const admitted = queue.status === 200 && queue.json?.status === 'ADMITTED';
+  const noWaitingRoom = queue.status === 404 && queue.json?.code === 'NO_WAITING_ROOM';
+  if (!admitted && !noWaitingRoom) {
+    const outcome = queue.status === 200 ? '입장하지 못함' : errorText(queue);
+    return { who: member.who, queue: brief(queue), entry: '건너뜀', outcome };
+  }
   const entered = await call('POST', `${base}/entries`);
   let outcome = entered.json?.code ?? entered.status;
-  for (let round = 0; round < 30 && entered.status === 202; round++) {
-    const result = await call('GET', `${base}/entries/me`);
-    outcome = result.json?.status;
-    if (outcome === 'ISSUED' || outcome === 'REJECTED') break;
-    await sleep(700);
+  if (entered.status === 202 || entered.json?.code === 'ALREADY_ENTERED') {
+    for (let round = 0; round < 30; round++) {
+      const result = await call('GET', `${base}/entries/me`);
+      outcome = result.status === 200 ? result.json?.status : errorText(result);
+      if (outcome !== 'PENDING') break;
+      if (round < 29) await sleep(700);
+    }
   }
   return { who: member.who, queue: brief(queue), entry: entered.status, outcome };
 }
@@ -1487,7 +1720,7 @@ const actions = {
   reloadView: () => route(),
   login: (button) => login(button.dataset.account),
   logout() {
-    Object.assign(state, { token: null, who: '로그인 안 함', cartCount: 0, notifTotal: 0, notifSeen: 0, checkout: null, payment: null, result: null });
+    resetShopper();
     renderUser();
     closeMenu();
     route();
@@ -1519,15 +1752,28 @@ const actions = {
     input.value = Math.min(99, Math.max(1, (Number(input.value) || 1) + Number(button.dataset.delta)));
     updatePdp();
   },
-  async cartAdd() {
+  async cartAdd(button) {
     if (needLogin()) return;
+    if (button.disabled) return;
     const sku = document.querySelector('input[name=sku]:checked');
     if (!sku) { toast('옵션을 골라 주세요', { kind: 'bad' }); return; }
-    const result = await api('POST', `/api/v1/cart/items/${sku.value}`, { quantity: Math.max(1, Number($('pdp-qty').value) || 1) });
-    if (result.status !== 200) { toast(errorText(result), { kind: 'bad' }); return; }
-    toast('장바구니에 담았습니다', { href: '#/cart', label: '장바구니 보기' });
-    view.dispatchEvent(new Event('cart:item-added'));
-    await refreshCart();
+    const token = state.token;
+    const my = state.gen;
+    button.disabled = true;
+    button.setAttribute('aria-busy', 'true');
+    try {
+      const result = await api('POST', `/api/v1/cart/items/${sku.value}`, { quantity: Math.max(1, Number($('pdp-qty').value) || 1) });
+      if (token !== state.token) return;
+      if (result.status !== 200) { toast(errorText(result), { kind: 'bad' }); return; }
+      toast('장바구니에 담았습니다', { href: '#/cart', label: '장바구니 보기' });
+      if (alive(my)) view.dispatchEvent(new Event('cart:item-added'));
+      await refreshCart();
+    } finally {
+      if (alive(my) && button.isConnected) {
+        button.removeAttribute('aria-busy');
+        updatePdp();
+      }
+    }
   },
   async cartQty(button) {
     const row = button.closest('.line');
@@ -1556,13 +1802,16 @@ const actions = {
 
   // 구매하기 → 주문서 → 결제하기
   async checkoutCreate(button) {
+    if (button.disabled) return;
     const skuIds = [...document.querySelectorAll('.cart-pick:checked')].map((box) => Number(box.value));
     if (!skuIds.length) { toast('구매할 상품을 골라 주세요', { kind: 'bad' }); return; }
     button.disabled = true;
+    button.setAttribute('aria-busy', 'true');
     const my = state.gen;
     const result = await api('POST', '/api/v1/checkouts', { skuIds });
     if (!alive(my)) return;
     if (!result.json?.checkoutId) {
+      button.removeAttribute('aria-busy');
       updateCartSummary();
       toast(errorText(result), { kind: 'bad' });
       return;
@@ -1602,8 +1851,10 @@ const actions = {
       if (button.isConnected) button.disabled = state.checkout?.status !== 'OPEN' || Date.parse(state.checkout.expiresAt) <= Date.now();
     }
   },
-  async checkoutPay() {
+  async checkoutPay(button) {
+    if (button.disabled) return;
     view.querySelectorAll('input[name=coupon], [data-do=checkoutPay], [data-do=couponIssue]').forEach((control) => { control.disabled = true; });
+    button.setAttribute('aria-busy', 'true');
     const my = state.gen;
     const sheet = state.checkout;
     if (sheet.status !== 'OPEN' || Date.parse(sheet.expiresAt) <= Date.now()) { renderCheckout(); return; }
@@ -1620,15 +1871,13 @@ const actions = {
     renderCheckout();
   },
   pgPay,
-  retryPay: () => prepareAgain(state.payment.orderId),
+  retryPay: () => prepareOrderPayment(state.payment.orderId, state.checkout?.selectedUserCouponId ?? null, state.payment),
   async resumePay() { // 주문 상세의 결제 대기 주문: 준비된 시도가 있으면 그대로 결제창으로, 없으면 쿠폰 없이 다시 준비
     const order = state.order;
     const ready = readyAttempt(order);
     state.checkout = { items: order.items.map((item) => ({ name: item.productName })) }; // 결제창의 상품 이름용
     if (ready) { goPayment({ orderId: order.orderId, attemptId: ready.attemptId, amount: ready.amount }); return; }
-    const result = await api('POST', `/api/v1/orders/${order.orderId}/payments/prepare`, { userCouponId: null });
-    if (result.status === 200 && result.json?.attemptId && Number.isFinite(result.json.amount)) { goPayment({ orderId: order.orderId, attemptId: result.json.attemptId, amount: result.json.amount }); return; }
-    toast(errorText(result), { kind: 'bad' });
+    await prepareOrderPayment(order.orderId, null);
   },
 
   // 취소
@@ -1657,49 +1906,90 @@ const actions = {
     if (alive(my)) await pageOrder(my, orderId);
   },
 
-  // 선착순 쿠폰
-  async queueJoin() {
+  // 쿠폰 받기
+  async claimCoupon(button) {
+    if (button.disabled || button.hidden || couponDialog.open) return;
+    if (needLogin()) return;
+    const card = button.closest('.coupon-offer');
     const my = state.gen;
-    const result = await api('POST', firstPath('/queue'));
-    if (result.json?.status === 'WAITING' || result.json?.status === 'ADMITTED') { ev.rank0 = result.json.rank ?? 0; await followQueue(my, result); return; }
-    eventDone('bad', errorText(result), '다음 이벤트를 기다려 주세요.');
+    const token = state.token;
+    const active = () => alive(my) && card.isConnected && token === state.token;
+    const base = couponTemplatePath(card.dataset.templateId);
+    openCouponDialog(card);
+    paintCoupon(card, '발급 중', '', true);
+
+    if (card.dataset.kind === 'first') {
+      await claimFirstComeCoupon(card, base, active);
+      return;
+    }
+    const result = await api('POST', `${base}/issue`);
+    if (!active()) return;
+    if (result.status === 200 || result.json?.code === 'ALREADY_ISSUED') {
+      couponReceived(card, result.status !== 200);
+    } else {
+      couponUnavailable(card, result);
+    }
   },
-  async queuePosition() {
+  async restartFirstCome(button) {
+    if (button.disabled) return;
+    const quantity = $('first-quantity');
+    if (!quantity.validity.valid) {
+      show('first-out', '발급 수량을 1장 이상의 정수로 입력해 주세요.');
+      quantity.focus();
+      return;
+    }
+    const maxIssueCount = quantity.valueAsNumber;
     const my = state.gen;
-    const result = await api('GET', firstPath('/queue/me'));
-    await followQueue(my, result);
+    const link = $('first-open');
+    button.disabled = true;
+    quantity.disabled = true;
+    show('first-out', '쿠폰을 만들고 있어요.');
+    try {
+      const name = `데모 선착순 ${clock()}`;
+      const result = await opsApi('POST', '/api/v1/coupon-templates', {
+        name,
+        discountType: 'FIXED', discountValue: 1000, minOrderAmount: 0, maxIssueCount, validDays: 30, firstCome: true, waitingRoom: true,
+      });
+      const templateId = result.json?.templateId;
+      if (result.status !== 200 || !Number.isSafeInteger(templateId) || templateId <= 0) {
+        show('first-out', `쿠폰을 만들지 못했어요. ${result.status === 200 ? '쿠폰 번호를 확인할 수 없어요.' : errorText(result)}`);
+        return;
+      }
+      $('first-id').value = templateId;
+      createdCoupons = [...createdCoupons, { kind: 'first', templateId, name, discountValue: 1000, maxIssueCount }];
+      try { sessionStorage.setItem(CREATED_COUPONS_KEY, JSON.stringify(createdCoupons)); } catch { /* 저장이 막혀도 현재 탭에서 계속 볼 수 있습니다 */ }
+      show('first-out', `선착순 쿠폰 ${maxIssueCount.toLocaleString('ko-KR')}장을 준비했습니다. 쿠폰 번호 ${templateId}`);
+      const target = `#/coupons/first/${templateId}`;
+      link.href = target;
+      link.hidden = false;
+      if (alive(my)) {
+        if (!dev.wide.matches) devSet(false);
+        location.hash = target;
+      }
+    } finally {
+      button.disabled = false;
+      quantity.disabled = false;
+    }
   },
-  async firstEnter() {
-    const my = state.gen;
-    const result = await api('POST', firstPath('/entries'));
-    if (result.status === 202) { await followEntry(my); return; }
-    if (result.json?.code === 'ALREADY_ENTERED') { await followEntry(my); return; }
-    eventDone('bad', errorText(result), result.json?.code === 'NOT_ADMITTED' ? '대기열에서 입장한 뒤 응모해 주세요.' : '다음 이벤트를 기다려 주세요.');
+  openCreatedCoupon() {
+    if (!dev.wide.matches) devSet(false);
   },
-  async firstResult() {
-    const result = await api('GET', firstPath('/entries/me'));
-    if (result.json?.status === 'PENDING') eventPending();
-    else eventResult(result.json);
-  },
-  async firstCreate() {
-    const result = await opsApi('POST', '/api/v1/coupon-templates', {
-      name: `데모 선착순 ${clock()}`,
-      discountType: 'FIXED', discountValue: 1000, minOrderAmount: 0, maxIssueCount: idOf('first-quantity'), validDays: 30, firstCome: true, waitingRoom: true,
-    });
-    show('first-out', brief(result));
-    if (result.json?.templateId) $('first-id').value = result.json.templateId;
-  },
-  async crowd() {
-    const base = firstPath('');
+  async crowd(button) {
+    const base = couponTemplatePath(idOf('first-id'));
     const count = Math.min(idOf('crowd-count'), 20);
     const stamp = Date.now();
-    show('crowd-out', `사용자 ${count}명을 만드는 중…`);
-    const members = [];
-    for (let number = 1; number <= count; number++) members.push(await crowdMember(number, stamp));
-    show('crowd-out', '동시에 응모하는 중…');
-    const rows = await Promise.all(members.map((member) => crowdEnter(member, base)));
-    const issued = rows.filter((row) => row.outcome === 'ISSUED').length;
-    show('crowd-out', `${count}명 중 발급 ${issued}명, 나머지 ${count - issued}명\n${rows.map((row) => `${row.who}: 대기열 ${row.queue} → 응모 ${row.entry} → ${row.outcome}`).join('\n')}`);
+    button.disabled = true;
+    try {
+      show('crowd-out', `사용자 ${count}명을 만드는 중…`);
+      const members = [];
+      for (let number = 1; number <= count; number++) members.push(await crowdMember(number, stamp));
+      show('crowd-out', '동시에 응모하는 중…');
+      const rows = await Promise.all(members.map((member) => crowdEnter(member, base)));
+      const issued = rows.filter((row) => row.outcome === 'ISSUED').length;
+      show('crowd-out', `${count}명 중 발급 ${issued}명, 나머지 ${count - issued}명\n${rows.map((row) => `${row.who}: 대기열 ${row.queue} → 응모 ${row.entry} → ${row.outcome}`).join('\n')}`);
+    } finally {
+      button.disabled = false;
+    }
   },
 
   // 전시(admin이 바꾸고 손님이 반복해서 봅니다)
@@ -2003,9 +2293,13 @@ function devInit() {
 
   const handle = $('dev-resize');
   const resize = (px) => { dev.width = devWidth(Math.min(px, innerWidth - 520)); devApply(); };
-  handle.addEventListener('pointerdown', (event) => { handle.setPointerCapture(event.pointerId); document.documentElement.classList.add('dev-drag'); });
+  handle.addEventListener('pointerdown', (event) => {
+    if (!event.isPrimary || event.button !== 0) return;
+    handle.setPointerCapture(event.pointerId);
+    document.documentElement.classList.add('dev-drag');
+  });
   handle.addEventListener('pointermove', (event) => { if (handle.hasPointerCapture(event.pointerId)) resize(innerWidth - event.clientX); });
-  handle.addEventListener('pointerup', () => { document.documentElement.classList.remove('dev-drag'); devSave(); });
+  handle.addEventListener('lostpointercapture', () => { document.documentElement.classList.remove('dev-drag'); devSave(); });
   handle.addEventListener('keydown', (event) => {
     const step = { ArrowLeft: 16, ArrowRight: -16 }[event.key];
     if (!step) return;
@@ -2035,12 +2329,19 @@ async function loadDemoSetup() {
   for (const field of ['first', 'normal', 'exhibition']) {
     const input = $(`${field}-id`);
     const value = result.json[field];
-    if (!input.value && Number.isSafeInteger(value) && value > 0) input.value = value;
+    if (!Number.isSafeInteger(value) || value <= 0) continue;
+    if (field !== 'exhibition') couponSeeds[field] = value;
+    if (!input.value) input.value = value;
   }
 }
 
 const params = new URLSearchParams(location.search);
-if (params.get('first')) $('first-id').value = params.get('first');
+const latestCoupon = createdCoupons.at(-1);
+const firstTemplateId = params.get('first') || latestCoupon?.templateId;
+if (firstTemplateId) $('first-id').value = firstTemplateId;
+if (Number.isInteger(latestCoupon?.maxIssueCount) && latestCoupon.maxIssueCount > 0) {
+  $('first-quantity').value = latestCoupon.maxIssueCount;
+}
 if (params.get('normal')) $('normal-id').value = params.get('normal');
 if (params.get('exhibition')) $('exhibition-id').value = params.get('exhibition');
 const demoSetup = loadDemoSetup();

@@ -58,6 +58,7 @@
           </details>
           <hr>
           <a href="#/orders">주문 내역</a>
+          <a href="#/my-coupons" data-needs-login hidden>내 쿠폰</a>
           <a href="#/me" data-needs-login hidden>내 정보 보기</a>
           <button type="button" data-do="logout" data-needs-login>로그아웃</button>
         </div>
@@ -145,8 +146,10 @@
       <p class="pane-what">선착순 쿠폰을 만들거나 전시를 수정·공개할 수 있습니다. 검색용 상품도 등록할 수 있습니다. 운영자 계정으로 자동 로그인해 처리하므로 지금 쇼핑 중인 계정은 그대로입니다.</p>
       <p id="ops-who" class="hint">운영자: 아직 로그인 전(처음 누를 때 로그인)</p>
       <h3>선착순 쿠폰</h3>
-      <p class="row">수량 <input id="first-quantity" type="number" value="3" min="1" aria-label="선착순 수량"> <button type="button" class="btn sm" data-do="firstCreate">새 선착순 템플릿 만들기</button></p>
-      <p id="first-out" class="out"></p>
+      <p class="row"><label for="first-quantity">발급 수량</label> <input id="first-quantity" type="number" value="3" min="1" max="2147483647" required> <button type="button" class="btn sm" data-do="restartFirstCome">선착순 다시 시작</button></p>
+      <p class="hint">이 수량으로 새 선착순 이벤트를 엽니다.</p>
+      <p id="first-out" class="out" role="status"></p>
+      <a id="first-open" class="btn sm primary" data-do="openCreatedCoupon" hidden>쿠폰 받으러 가기</a>
       <h3>전시</h3>
       <p class="row">
         <button type="button" class="btn sm" data-do="exList">전시 목록</button>
@@ -189,7 +192,6 @@
       <label class="field"><span>선착순 쿠폰 템플릿 id</span><input id="first-id" type="number" min="1"></label>
       <label class="field"><span>일반 쿠폰 템플릿 id</span><input id="normal-id" type="number" min="1"></label>
       <label class="field"><span>기획전 id</span><input id="exhibition-id" type="number" min="1"></label>
-      <p><label><input id="first-auto" type="checkbox" checked> 쿠폰 대기열·응모 결과를 자동으로 반복 확인</label></p>
       <h3>서비스 상태</h3>
       <p class="hint">토큰 없이 서비스마다 가벼운 요청을 하나씩 보냅니다. 응답 코드가 500 미만이면 살아 있다고 봅니다.</p>
       <p class="row"><button type="button" class="btn sm" data-do="health">확인</button></p>
@@ -198,6 +200,24 @@
   </div>
 </aside>
 <div class="dev-scrim" data-do="devClose" aria-hidden="true"></div>
+
+<dialog id="coupon-dialog" class="coupon-dialog" aria-labelledby="coupon-dialog-title">
+  <form method="dialog">
+    <button class="icon-btn coupon-dialog-close" type="submit" aria-label="쿠폰 안내 닫기" autofocus><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
+  </form>
+  <div class="coupon-reveal" aria-hidden="true">
+    <span class="coupon-reveal-ticket"><svg class="i"><use href="#i-ticket"/></svg></span>
+    <span class="coupon-reveal-pocket"></span>
+  </div>
+  <div class="coupon-dialog-message" role="status" aria-atomic="true">
+    <h2 id="coupon-dialog-title"></h2>
+    <p id="coupon-dialog-description"></p>
+  </div>
+  <form method="dialog" class="coupon-dialog-actions">
+    <button class="btn lg block" id="coupon-dialog-dismiss" type="submit">닫기</button>
+    <a class="btn primary lg block" id="coupon-dialog-wallet" href="#/my-coupons" hidden>쿠폰함으로 가기</a>
+  </form>
+</dialog>
 
 <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
 

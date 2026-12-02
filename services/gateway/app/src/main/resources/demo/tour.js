@@ -45,7 +45,7 @@ const TOUR_STEPS = [
     gotoLabel: '상품 다시 고르기',
     target: () => [tourControl('cartAdd')],
     done: () => tour.cartAdded || tourRoute('#/cart'),
-    act: () => actions.cartAdd(),
+    act: () => actions.cartAdd(tourControl('cartAdd')),
     actLabel: '담기',
   },
   {
@@ -109,7 +109,10 @@ const TOUR_STEPS = [
   },
 ];
 
-const tour = { on: false, at: 0, cartAdded: false, frame: 0, scrolled: false, waitSince: 0, rect: '', goBack: false, busy: null };
+const tour = { on: false, at: 0, cartAdded: false, frame: 0, waitTimer: 0, scrolled: false, waitElapsed: false, rect: '', goBack: false, busy: null };
+
+const tourLayout = new ResizeObserver(scheduleTourTick);
+const tourChanges = new MutationObserver(scheduleTourTick);
 
 function tourEls() {
   document.body.insertAdjacentHTML('beforeend', `<div id="tour-spot" class="tour-spot" hidden></div><div id="tour-dim" class="tour-dim" hidden></div>
@@ -125,14 +128,18 @@ function tourEls() {
 
 function tourGo(index, back = false) {
   tour.at = Math.max(0, Math.min(TOUR_STEPS.length - 1, index));
-  tour.enteredAt = performance.now();
   tour.cartAdded = false;
   tour.goBack = back;
   tour.scrolled = false;
-  tour.waitSince = performance.now();
   tour.rect = '';
   const step = TOUR_STEPS[tour.at];
   if (step.skipIfDone && !back && step.done?.()) { tourGo(tour.at + 1); return; }
+  clearTimeout(tour.waitTimer);
+  tour.waitElapsed = false;
+  tour.waitTimer = setTimeout(() => {
+    tour.waitElapsed = true;
+    scheduleTourTick();
+  }, 1500);
   $('tour-pos').textContent = tour.at === 0 ? '둘러보기' : `${tour.at} / ${TOUR_STEPS.length - 1}`;
   $('tour-fill').style.width = `${(tour.at / (TOUR_STEPS.length - 1)) * 100}%`;
   $('tour-title').textContent = step.title;
@@ -146,37 +153,60 @@ function tourGo(index, back = false) {
   $('tour-next').classList.toggle('ghost', !step.next);
   $('tour-card').hidden = false;
   $('tour-title').focus({ preventScroll: true });
+  scheduleTourTick();
 }
 
 function tourStart() {
   closeMenu();
   tour.on = true;
+  const header = document.querySelector('.top');
+  const site = document.querySelector('.site');
+  [header, view, $('tour-card')].forEach((element) => tourLayout.observe(element));
+  const options = { childList: true, subtree: true, attributeFilter: ['hidden', 'disabled', 'inert', 'aria-disabled', 'aria-busy'] };
+  [header, view].forEach((element) => tourChanges.observe(element, options));
+  tourChanges.observe(site, { attributeFilter: ['inert'] });
   tourGo(0);
-  cancelAnimationFrame(tour.frame);
-  tour.frame = requestAnimationFrame(tourTick);
 }
 
 function tourStop() {
   tour.on = false;
   cancelAnimationFrame(tour.frame);
+  tour.frame = 0;
+  clearTimeout(tour.waitTimer);
+  tourLayout.disconnect();
+  tourChanges.disconnect();
   ['tour-card', 'tour-spot', 'tour-dim'].forEach((id) => { $(id).hidden = true; });
   $('tour-launch').focus();
 }
 
-// 매 프레임: 밝힐 곳을 다시 찾아(화면이 비동기로 그려지고 홈은 4초마다 다시 그려진다) 자리를 맞추고, 단계가 끝났는지 본다
+function scheduleTourTick() {
+  if (tour.on && !tour.frame) tour.frame = requestAnimationFrame(tourTick);
+}
+
+function tourTargets(step) {
+  return step.target?.().filter((element) => element?.isConnected && !element.closest('[inert], [aria-busy="true"]') && element.getClientRects().length) ?? [];
+}
+
+function tourActionDisabled(target) {
+  return !target || target.disabled || target.getAttribute('aria-disabled') === 'true';
+}
+
 function tourTick() {
+  tour.frame = 0;
   if (!tour.on) return;
-  tour.frame = requestAnimationFrame(tourTick);
   const step = TOUR_STEPS[tour.at];
   const completed = step.done?.();
   if (!completed) tour.goBack = false;
   const routeOk = !step.route || step.route();
   if (!tour.goBack && completed) { tourGo(tour.at + 1); return; }
-  const els = routeOk && step.target ? step.target().filter((el) => el?.isConnected && el.getClientRects().length) : [];
+  const els = routeOk ? tourTargets(step) : [];
   let note = '';
   if (!routeOk && step.goto) note = '이 단계로 이동해 주세요.';
-  else if (step.target && !els.length && performance.now() - tour.waitSince > 1500) note = step.missing ?? '화면을 그리는 중입니다…';
-  $('tour-act').disabled = Boolean(tour.busy === step || (step.act && routeOk && (!els.length || els[0].disabled)));
+  else if (step.target && !els.length && tour.waitElapsed) {
+    const loading = view.getAttribute('aria-busy') === 'true' || view.querySelector('[aria-busy="true"]');
+    note = loading ? '화면을 불러오는 중입니다…' : step.missing ?? '화면을 준비하고 있습니다…';
+  }
+  $('tour-act').disabled = Boolean(tour.busy || (step.act && routeOk && tourActionDisabled(els[0])));
   tourNote(note, !routeOk && step.goto);
   tourPlace(els);
 }
@@ -241,14 +271,17 @@ Object.assign(actions, {
   tourPrev: () => tourGo(tour.at - 1, true),
   tourNext: () => (TOUR_STEPS[tour.at].next === '끝내기' ? tourStop() : tourGo(tour.at + 1)),
   async tourAct(button) {
+    if (tour.busy) return;
     const step = TOUR_STEPS[tour.at];
     if (!step.route || step.route()) {
+      if (!step.act || tourActionDisabled(tourTargets(step)[0])) return;
       tour.busy = step;
       button.disabled = true;
       try {
         await step.act();
       } finally {
         tour.busy = null;
+        scheduleTourTick();
       }
     } else if (step.goto) {
       location.hash = step.goto;
@@ -257,7 +290,13 @@ Object.assign(actions, {
 });
 
 tourEls();
-view.addEventListener('cart:item-added', () => { tour.cartAdded = true; });
+view.addEventListener('cart:item-added', () => {
+  tour.cartAdded = true;
+  scheduleTourTick();
+});
+window.addEventListener('hashchange', scheduleTourTick);
+window.addEventListener('resize', scheduleTourTick);
+window.addEventListener('scroll', scheduleTourTick, { capture: true, passive: true });
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && tour.on && !event.defaultPrevented) tourStop();
 });
