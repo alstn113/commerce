@@ -13,7 +13,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import javax.sql.DataSource
 
-@Configuration
+@Configuration(proxyBeanMethods = false)
 @WorkerOnly
 @EnableScheduling
 @EnableSchedulerLock(defaultLockAtMostFor = "PT1M")

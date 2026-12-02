@@ -27,49 +27,49 @@ class EnterFirstComeService(
         val templateId = command.templateId
         val userId = command.userId
         val now = clock.instant()
-        val entry =
+        val decision =
             try {
                 firstComeGate.enter(templateId = templateId, userId = userId, now = now)
             } catch (exception: Exception) {
                 throw FirstComeGateUnavailableException(exception)
             }
-        when (entry) {
-            FirstComeGate.Entry.NOT_FIRST_COME -> {
+        when (decision) {
+            FirstComeGate.Decision.NOT_FIRST_COME -> {
                 throw NotFirstComeException(templateId)
             }
 
-            FirstComeGate.Entry.SOLD_OUT -> {
+            FirstComeGate.Decision.SOLD_OUT -> {
                 throw CouponSoldOutException(templateId)
             }
 
-            FirstComeGate.Entry.NOT_ADMITTED -> {
+            FirstComeGate.Decision.NOT_ADMITTED -> {
                 throw NotAdmittedException(templateId = templateId, userId = userId)
             }
 
-            FirstComeGate.Entry.ALREADY -> {
-                resumeAccept(templateId = templateId, userId = userId, now = now)
+            FirstComeGate.Decision.SLOT_ALREADY_CLAIMED -> {
+                recoverMissingAcceptance(templateId = templateId, userId = userId, now = now)
             }
 
-            FirstComeGate.Entry.WON -> {
-                accept(templateId = templateId, userId = userId, now = now)
+            FirstComeGate.Decision.SLOT_CLAIMED -> {
+                acceptAndRequestIssuance(templateId = templateId, userId = userId, now = now)
             }
         }
     }
 
-    private fun resumeAccept(templateId: Long, userId: Long, now: Instant) {
-        val existing =
+    private fun recoverMissingAcceptance(templateId: Long, userId: Long, now: Instant) {
+        val recordedEntry =
             try {
                 firstComeEntryRepository.find(templateId = templateId, userId = userId)
             } catch (exception: Exception) {
                 throw EntryAcceptUnavailableException(exception)
             }
-        if (existing != null) {
+        if (recordedEntry != null) {
             throw AlreadyEnteredException(templateId = templateId, userId = userId)
         }
-        accept(templateId = templateId, userId = userId, now = now)
+        acceptAndRequestIssuance(templateId = templateId, userId = userId, now = now)
     }
 
-    private fun accept(templateId: Long, userId: Long, now: Instant) {
+    private fun acceptAndRequestIssuance(templateId: Long, userId: Long, now: Instant) {
         try {
             firstComeEntryRepository.accept(templateId = templateId, userId = userId, acceptedAt = now)
         } catch (exception: Exception) {

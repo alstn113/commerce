@@ -3,6 +3,7 @@ package com.commerce.order.payment.application
 import com.commerce.order.ordering.application.OrderEventRecorder
 import com.commerce.order.ordering.application.OrderRepository
 import com.commerce.order.outbox.application.CouponOutboxRepository
+import com.commerce.order.outbox.domain.CouponCommandReference
 import com.commerce.order.outbox.domain.CouponCommandType
 import com.commerce.order.outbox.domain.CouponReply
 import com.commerce.order.outbox.domain.RejectKind
@@ -34,12 +35,18 @@ class ReceiveCouponReplyServiceTest :
             clock = Clock.fixed(now, ZoneOffset.UTC),
         )
 
-        fun commandOf(type: CouponCommandType, reply: CouponReply): ReceiveCouponReplyCommand {
-            return ReceiveCouponReplyCommand(
+        fun referenceOf(type: CouponCommandType): CouponCommandReference {
+            return CouponCommandReference(
                 commandId = 5,
                 orderId = 7,
                 usageId = "a_9",
                 type = type,
+            )
+        }
+
+        fun commandOf(type: CouponCommandType, reply: CouponReply): ReceiveCouponReplyCommand {
+            return ReceiveCouponReplyCommand(
+                reference = referenceOf(type),
                 reply = reply,
             )
         }
@@ -47,10 +54,7 @@ class ReceiveCouponReplyServiceTest :
         fun stubFinish(done: Boolean, finished: Boolean, type: CouponCommandType) {
             every {
                 couponOutboxRepository.finish(
-                    id = 5,
-                    orderId = 7,
-                    usageId = "a_9",
-                    type = type,
+                    reference = referenceOf(type),
                     done = done,
                     result = any(),
                 )
@@ -178,10 +182,7 @@ class ReceiveCouponReplyServiceTest :
                 every { couponOutboxRepository.attemptsOf(5) } returns 3
                 every {
                     couponOutboxRepository.postpone(
-                        id = 5,
-                        orderId = 7,
-                        usageId = "a_9",
-                        type = CouponCommandType.RESTORE,
+                        reference = referenceOf(CouponCommandType.RESTORE),
                         nextAttemptAt = now.plusSeconds(8),
                         why = "RETRY CONFIRM_PENDING",
                     )
@@ -193,10 +194,7 @@ class ReceiveCouponReplyServiceTest :
 
                 verify(exactly = 1) {
                     couponOutboxRepository.postpone(
-                        id = 5,
-                        orderId = 7,
-                        usageId = "a_9",
-                        type = CouponCommandType.RESTORE,
+                        reference = referenceOf(CouponCommandType.RESTORE),
                         nextAttemptAt = now.plusSeconds(8),
                         why = "RETRY CONFIRM_PENDING",
                     )

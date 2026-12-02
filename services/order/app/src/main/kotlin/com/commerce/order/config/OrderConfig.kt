@@ -18,7 +18,7 @@ import org.springframework.context.annotation.Configuration
 import org.springframework.context.annotation.Profile
 import java.time.Clock
 
-@Configuration
+@Configuration(proxyBeanMethods = false)
 class OrderConfig {
     @Bean
     @ConditionalOnMissingBean
@@ -27,7 +27,6 @@ class OrderConfig {
     }
 
     @Bean
-    @ConditionalOnMissingBean
     fun monotonicClock(): MonotonicClock {
         return SystemMonotonicClock()
     }

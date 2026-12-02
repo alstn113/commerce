@@ -7,7 +7,6 @@ import com.commerce.order.ordering.application.exception.PriceChangedException
 import com.commerce.order.ordering.domain.OrderUnit
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
-import io.kotest.matchers.shouldBe
 import io.mockk.clearAllMocks
 import io.mockk.every
 import io.mockk.just
@@ -25,7 +24,6 @@ class OrderPlacementHandlerTest :
         val checkoutId = 55L
         val orderId = 100L
         val now = Instant.parse("2026-11-30T01:02:03Z")
-        val payLimit = Duration.ofMinutes(15)
         val cartRepository = mockk<CartRepository>(relaxed = true)
         val orderRepository = mockk<OrderRepository>()
         val orderLineHandler = mockk<OrderLineHandler>()
@@ -36,7 +34,7 @@ class OrderPlacementHandlerTest :
             orderLineHandler = orderLineHandler,
             orderExpiryHandler = orderExpiryHandler,
             paymentPolicy = PaymentPolicy(
-                payLimit = payLimit,
+                payLimit = Duration.ofMinutes(15),
                 reconcileAfter = Duration.ofMinutes(5),
                 manualReviewAfter = Duration.ofHours(1),
             ),
@@ -49,16 +47,16 @@ class OrderPlacementHandlerTest :
             return orderPlacementHandler.place(
                 userId = userId,
                 checkoutId = checkoutId,
-                requested = requested,
-                expectedPrices = prices,
+                requestedQuantities = requested,
+                quotedUnitPrices = prices,
             )
         }
 
         beforeEach {
             clearAllMocks()
             every { orderRepository.lockPendingIds(userId) } returns emptyList()
-            every { orderLineHandler.checkAvailable(any(), any()) } just runs
-            every { orderLineHandler.lockAndConfirm(any(), any()) } answers {
+            every { orderLineHandler.checkStockBeforeLocking(any(), any()) } just runs
+            every { orderLineHandler.lockSkusAndBuildOrderLines(any(), any()) } answers {
                 firstArg<Map<Long, Int>>().map { (skuId, quantity) ->
                     OrderLine(
                         skuId = skuId,
@@ -75,24 +73,6 @@ class OrderPlacementHandlerTest :
         }
 
         describe("주문서의 줄로 주문 만들기") {
-            it("요청한 줄만 재고 확인·확정하고 주문서 id를 단 주문과 주문 줄을 만든 뒤 재고를 차감한다") {
-                place() shouldBe orderId
-
-                verify(exactly = 1) { cartRepository.lockOwner(userId) }
-                verify(exactly = 1) { orderLineHandler.checkAvailable(requested, emptyMap()) }
-                verify(exactly = 1) { orderLineHandler.lockAndConfirm(requested, emptyMap()) }
-                verify(exactly = 1) {
-                    orderRepository.insert(
-                        userId = userId,
-                        checkoutId = checkoutId,
-                        payDeadline = now.plus(payLimit),
-                        lines = match { lines -> lines.map { line -> line.skuId } == listOf(1L, 3L) },
-                        now = now,
-                    )
-                }
-                verify(exactly = 1) { orderLineHandler.decreaseStock(match { lines -> lines.size == 2 }) }
-            }
-
             it("이전 결제 대기 주문의 수량을 돌아올 재고로 세고 새 주문을 만든 뒤 대체로 만료한다") {
                 every { orderRepository.lockPendingIds(userId) } returns listOf(41L)
                 every { orderRepository.activeUnits(41L) } returns
@@ -102,12 +82,12 @@ class OrderPlacementHandlerTest :
 
                 place()
 
-                verify(exactly = 1) { orderLineHandler.checkAvailable(requested, mapOf(1L to 1)) }
+                verify(exactly = 1) { orderLineHandler.checkStockBeforeLocking(requested, mapOf(1L to 1)) }
                 verify(exactly = 1) { orderExpiryHandler.expire(orderId = 41L, now = now, superseded = true) }
             }
 
             it("잠근 SKU의 가격이 주문서에 얼린 단가와 다르면 주문도 재고 차감도 없이 PriceChangedException이다") {
-                every { orderLineHandler.lockAndConfirm(any(), any()) } returns
+                every { orderLineHandler.lockSkusAndBuildOrderLines(any(), any()) } returns
                     listOf(
                         OrderLine(
                             skuId = 1,

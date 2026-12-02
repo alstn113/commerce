@@ -6,6 +6,7 @@ import com.commerce.order.cart.application.dto.AddCartItemCommand
 import com.commerce.order.cart.application.dto.CartQuery
 import com.commerce.order.cart.application.dto.ChangeCartItemQuantityCommand
 import com.commerce.order.common.domain.CancelFault
+import com.commerce.order.ordering.application.exception.OutOfStockException
 import com.commerce.order.product.application.dto.NewSku
 import com.commerce.support.TestClock
 import com.commerce.support.concurrently
@@ -24,6 +25,7 @@ class SkuRestockIT : OrderIntegrationTest() {
                 NewSku(price = 12_000, stock = stock, firstOptionValue = "파랑", secondOptionValue = "M"),
             ),
         )
+        check(created.productId !in created.skuIds)
         return RedAndBlue(
             productId = created.productId,
             redMedium = created.skuIds[0],
@@ -39,14 +41,6 @@ class SkuRestockIT : OrderIntegrationTest() {
                 quantity = quantity,
             ),
         )
-    }
-
-    @Test
-    fun `상품 id와 SKU id는 서로 다른 값이다`() {
-        val (productId, redMedium, blueMedium) = redAndBlue()
-
-        listOf(redMedium, blueMedium).forEach { skuId -> (skuId != productId) shouldBe true }
-        (redMedium < blueMedium) shouldBe true
     }
 
     @Test
@@ -201,6 +195,9 @@ class SkuRestockIT : OrderIntegrationTest() {
         }
 
         results.count { result -> result.isSuccess } shouldBe 5
+        results.mapNotNull { result -> result.exceptionOrNull() }.forEach { failure ->
+            failure.javaClass shouldBe OutOfStockException::class.java
+        }
         skuStock(redMedium) shouldBe 0
         orderDatabase
             .sql("SELECT COUNT(*) FROM order_units WHERE sku_id = ?")

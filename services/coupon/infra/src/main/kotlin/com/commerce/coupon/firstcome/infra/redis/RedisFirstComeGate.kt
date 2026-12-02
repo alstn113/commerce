@@ -1,7 +1,7 @@
 package com.commerce.coupon.firstcome.infra.redis
 
 import com.commerce.coupon.common.application.FirstComeGate
-import com.commerce.coupon.common.application.FirstComeGate.Entry
+import com.commerce.coupon.common.application.FirstComeGate.Decision
 import org.springframework.data.redis.core.StringRedisTemplate
 import org.springframework.data.redis.core.script.DefaultRedisScript
 import org.springframework.stereotype.Component
@@ -99,7 +99,7 @@ class RedisFirstComeGate(private val stringRedisTemplate: StringRedisTemplate, p
         return takenCount == 0L || stringRedisTemplate.hasKey(FirstComeRedisKeys.entries(templateId)) == true
     }
 
-    override fun enter(templateId: Long, userId: Long, now: Instant): Entry {
+    override fun enter(templateId: Long, userId: Long, now: Instant): Decision {
         val reply =
             stringRedisTemplate.execute(
                 enterScript,
@@ -113,11 +113,11 @@ class RedisFirstComeGate(private val stringRedisTemplate: StringRedisTemplate, p
                 now.toEpochMilli().toString(),
             )
         return when (reply) {
-            "WON" -> Entry.WON
-            "NOT_ADMITTED" -> Entry.NOT_ADMITTED
-            "ALREADY" -> Entry.ALREADY
-            "SOLD_OUT" -> Entry.SOLD_OUT
-            else -> Entry.NOT_FIRST_COME
+            "WON" -> Decision.SLOT_CLAIMED
+            "NOT_ADMITTED" -> Decision.NOT_ADMITTED
+            "ALREADY" -> Decision.SLOT_ALREADY_CLAIMED
+            "SOLD_OUT" -> Decision.SOLD_OUT
+            else -> Decision.NOT_FIRST_COME
         }
     }
 

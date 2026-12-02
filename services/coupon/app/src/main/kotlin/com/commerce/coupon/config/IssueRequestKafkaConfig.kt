@@ -12,7 +12,7 @@ import tools.jackson.core.JacksonException
 import java.time.format.DateTimeParseException
 import com.commerce.coupon.firstcome.infra.kafka.ISSUE_REQUESTS_TOPIC as PUBLISHED_ISSUE_REQUESTS_TOPIC
 
-@Configuration
+@Configuration(proxyBeanMethods = false)
 class IssueRequestKafkaConfig {
     private val deadLetterLog = LoggerFactory.getLogger("com.commerce.coupon.DeadLetter")
 

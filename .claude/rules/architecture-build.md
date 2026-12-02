@@ -14,7 +14,7 @@ paths:
 
 | convention plugin (`build-logic/src/main/kotlin/`) | 붙는 것 |
 |---|---|
-| `commerce.kotlin` | Kotlin·JDK 25, Boot BOM, Spotless, detekt(기준선은 `config/detekt/baseline/<모듈 경로>.xml`), kotlin-reflect, Kotest·MockK, 시험 공통 시스템 속성 |
+| `commerce.kotlin` | Kotlin·JDK 25, Boot BOM, Spotless, detekt, kotlin-reflect, Kotest·MockK, 시험 공통 시스템 속성 |
 | `commerce.core` | `commerce.kotlin` + spring-context·tx, SLF4J |
 | `commerce.infra` | `commerce.kotlin` + 같은 서비스의 `core`, jackson-module-kotlin |
 | `commerce.app` | `commerce.kotlin` + Boot 플러그인, 같은 서비스의 `core`·`infra`, webmvc, Actuator(+Prometheus 레지스트리는 런타임만), jackson-module-kotlin, `<서비스>-service.jar` |

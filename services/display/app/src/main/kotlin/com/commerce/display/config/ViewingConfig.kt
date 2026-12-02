@@ -4,7 +4,7 @@ import com.commerce.display.viewing.application.ViewingPolicy
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 
-@Configuration
+@Configuration(proxyBeanMethods = false)
 class ViewingConfig {
     @Bean
     fun viewingPolicy(viewingProperties: ViewingProperties): ViewingPolicy {

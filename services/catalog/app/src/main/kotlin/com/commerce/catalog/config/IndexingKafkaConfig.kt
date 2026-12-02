@@ -8,7 +8,7 @@ import org.springframework.kafka.listener.ContainerProperties
 import org.springframework.kafka.listener.DefaultErrorHandler
 import org.springframework.util.backoff.ExponentialBackOff
 
-@Configuration
+@Configuration(proxyBeanMethods = false)
 class IndexingKafkaConfig {
     @Bean
     fun indexingKafkaListenerContainerFactory(

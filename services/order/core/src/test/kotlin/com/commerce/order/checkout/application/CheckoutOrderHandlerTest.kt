@@ -82,8 +82,8 @@ class CheckoutOrderHandlerTest :
                     orderPlacementHandler.place(
                         userId = userId,
                         checkoutId = checkoutId,
-                        requested = mapOf(1L to 2, 3L to 1),
-                        expectedPrices = mapOf(1L to 1_000L, 3L to 1_500L),
+                        requestedQuantities = mapOf(1L to 2, 3L to 1),
+                        quotedUnitPrices = mapOf(1L to 1_000L, 3L to 1_500L),
                     )
                 }
                 verify(exactly = 1) { checkoutRepository.markOrdered(checkoutId, orderId) }

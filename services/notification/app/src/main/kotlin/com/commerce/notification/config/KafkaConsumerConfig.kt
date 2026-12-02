@@ -12,7 +12,7 @@ import org.springframework.kafka.listener.DefaultErrorHandler
 import org.springframework.util.backoff.ExponentialBackOff
 import tools.jackson.core.JacksonException
 
-@Configuration
+@Configuration(proxyBeanMethods = false)
 class KafkaConsumerConfig {
     private val deadLetterLog = LoggerFactory.getLogger("com.commerce.notification.DeadLetter")
 

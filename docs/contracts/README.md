@@ -25,7 +25,7 @@ python3 -m http.server 4001 --bind 127.0.0.1 -d docs
 | 선착순 쿠폰 응모에 `202` 응답 | 서버가 발급 요청을 접수했습니다. `GET /api/v1/coupon-templates/{templateId}/entries/me`로 발급 결과를 조회합니다. |
 | 주문 취소 응답을 받기 전에 연결이 끊김 | 같은 `Idempotency-Key`와 같은 본문으로 다시 요청하면 처음 처리한 환불액을 받습니다. |
 
-[주문 계약](openapi/order.yaml)과 [쿠폰 계약](openapi/coupon.yaml)에 요청 예외와 오류 코드가 있습니다. 서비스 간 `/internal/v1/**` 요청은 `X-Internal-Service-Token`으로 인증합니다. [인증과 gateway 경계](../../.claude/rules/architecture-edge.md)
+[주문 계약](openapi/order.yaml)과 [쿠폰 계약](openapi/coupon.yaml)에 요청 예외와 오류 코드가 있습니다. 상품 목록과 상세 정보는 누구나 조회할 수 있습니다. 운영자용 상품 목록(`GET /api/v1/admin/products`)과 SKU 재고 조회(`GET /api/v1/products/{productId}/skus`)는 JWT의 `roles`에 `ADMIN`이 있어야 합니다. 서비스 간 `/internal/v1/**` 요청은 `X-Internal-Service-Token`으로 인증합니다. [인증과 gateway 경계](../../.claude/rules/architecture-edge.md)
 
 ## Kafka 메시지를 바꿀 때
 

@@ -12,7 +12,7 @@ import org.springframework.util.backoff.ExponentialBackOff
 import tools.jackson.core.JacksonException
 import java.time.format.DateTimeParseException
 
-@Configuration
+@Configuration(proxyBeanMethods = false)
 class UsageKafkaConfig {
     private val deadLetterLog = LoggerFactory.getLogger("com.commerce.order.DeadLetter")
 

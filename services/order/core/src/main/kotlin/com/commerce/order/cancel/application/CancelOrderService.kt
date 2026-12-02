@@ -41,11 +41,11 @@ class CancelOrderService(
         val reason = command.fault.pgReason
         val request = checkNotNull(
             transactionTemplate.execute {
-                recordCancelRequests(command = command, reason = reason)
+                recordCancellationPlan(command = command, reason = reason)
             },
         )
         val refund = request.refundAmount ?: transactionTemplate.execute {
-            sendAndApply(
+            refundAndRecordCancellation(
                 command = command,
                 reason = reason,
                 plannedUnitIds = request.unitIds.toSet(),
@@ -54,7 +54,7 @@ class CancelOrderService(
         return refund ?: throw OrderNotCancelableException()
     }
 
-    private fun recordCancelRequests(command: CancelOrderCommand, reason: String): OrderCancelRequest {
+    private fun recordCancellationPlan(command: CancelOrderCommand, reason: String): OrderCancelRequest {
         val paidOrder = orderRepository.lockPaid(
             orderId = command.orderId,
             userId = command.userId,
@@ -107,7 +107,11 @@ class CancelOrderService(
         return request
     }
 
-    private fun sendAndApply(command: CancelOrderCommand, reason: String, plannedUnitIds: Set<Long>): Long? {
+    private fun refundAndRecordCancellation(
+        command: CancelOrderCommand,
+        reason: String,
+        plannedUnitIds: Set<Long>,
+    ): Long? {
         val paidOrder = orderRepository.lockPaid(
             orderId = command.orderId,
             userId = command.userId,

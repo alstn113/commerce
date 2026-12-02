@@ -32,10 +32,10 @@ class UsageResultMessageTest :
                     .readValue(fixture("CONFIRM-CONFIRMED"), UsageResultMessage::class.java)
                     .toCommand()
 
-                command.commandId shouldBe 101
-                command.orderId shouldBe 55
-                command.usageId shouldBe "c4b1e1b0-7c53-4a3a-8d0e-0f6f4a5b2c11_9"
-                command.type shouldBe CouponCommandType.CONFIRM
+                command.reference.commandId shouldBe 101
+                command.reference.orderId shouldBe 55
+                command.reference.usageId shouldBe "c4b1e1b0-7c53-4a3a-8d0e-0f6f4a5b2c11_9"
+                command.reference.type shouldBe CouponCommandType.CONFIRM
                 command.reply shouldBe
                     CouponReply.Done(result = "CONFIRMED", compensationCouponId = null, expiresAt = null)
             }

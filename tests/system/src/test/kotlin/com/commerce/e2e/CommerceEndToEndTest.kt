@@ -4,6 +4,7 @@ import com.commerce.support.Http
 import com.commerce.support.HttpResult
 import com.commerce.support.eventually
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import org.junit.jupiter.api.Test
 import java.sql.DriverManager
 import java.util.UUID
@@ -139,6 +140,22 @@ class CommerceEndToEndTest {
         }
     }
 
+    private fun movePaymentDeadlineToPast(orderId: Long) {
+        DriverManager.getConnection(environment.url("order_db"), "root", "root").use { connection ->
+            connection
+                .prepareStatement(
+                    """
+                    UPDATE orders
+                    SET pay_deadline = UTC_TIMESTAMP(6) - INTERVAL 1 SECOND
+                    WHERE id = ? AND status = 'PENDING'
+                    """.trimIndent(),
+                ).use { statement ->
+                    statement.setLong(1, orderId)
+                    statement.executeUpdate() shouldBe 1
+                }
+        }
+    }
+
     private fun consistent() {
         eventually {
             val consistency = Http { environment.orderUrls.first() }.get("/dev/consistency").map
@@ -213,8 +230,12 @@ class CommerceEndToEndTest {
         eventually {
             orderView(userId = userId, orderId = orderId)["status"] shouldBe "PAID"
             couponStatus(userId = userId, userCouponId = userCouponId) shouldBe "USED"
-            notifications(userId).map { notification -> notification["type"] to notification["status"] } shouldBe
-                listOf("ORDER_PAID" to "SENT")
+            val sentNotifications = notifications(userId)
+            sentNotifications.size shouldBe 1
+            val notification = sentNotifications.single()
+            notification["type"] shouldBe "ORDER_PAID"
+            notification["status"] shouldBe "SENT"
+            (notification["message"] as String) shouldContain "17000원"
         }
         stock(productId) shouldBe 9
         consistent()
@@ -294,6 +315,7 @@ class CommerceEndToEndTest {
                 path = "/api/v1/orders/$orderId/cancel",
                 body = mapOf<String, Any?>(),
             )
+        cancelResponse.status shouldBe 200
         cancelResponse.map["refund"] shouldBe 17_000
         val activeAttemptId = orderView(userId = userId, orderId = orderId)["activeAttemptId"] as String
         environment.fakePg.canceledAmount(activeAttemptId) shouldBe 17_000L
@@ -379,6 +401,8 @@ class CommerceEndToEndTest {
         )
         stock(productId) shouldBe 0
         couponStatus(userId = userId, userCouponId = userCouponId) shouldBe "RESERVED"
+
+        movePaymentDeadlineToPast(orderId)
 
         eventually(timeoutMillis = SCHEDULED_BATCH_TIMEOUT_MILLIS) {
             orderView(userId = userId, orderId = orderId)["status"] shouldBe "EXPIRED"

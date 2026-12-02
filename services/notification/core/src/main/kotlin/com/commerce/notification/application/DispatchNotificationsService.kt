@@ -22,30 +22,30 @@ class DispatchNotificationsService(
     private val log = LoggerFactory.getLogger(javaClass)
 
     operator fun invoke(): Int {
-        val token = UUID.randomUUID().toString()
+        val leaseToken = UUID.randomUUID().toString()
         val leaseUntil = clock.instant().plus(LEASE)
-        val claimed = transactionTemplate.execute {
+        val claimedNotifications = transactionTemplate.execute {
             notificationRepository.claim(
                 limit = BATCH_SIZE,
                 now = clock.instant(),
                 leaseUntil = leaseUntil,
-                token = token,
+                token = leaseToken,
             )
-        } ?: emptyList()
-        for (notification in claimed) {
+        }
+        for (notification in claimedNotifications) {
             if (clock.instant().plus(SEND_TIMEOUT).isAfter(leaseUntil)) {
                 break
             }
             if (RetryPolicy.isExpired(notification.occurredAt, clock.instant())) {
-                dropExpired(notification, token)
+                dropExpired(notification, leaseToken)
                 continue
             }
-            dispatch(notification, token)
+            dispatch(notification, leaseToken)
         }
-        return claimed.size
+        return claimedNotifications.size
     }
 
-    private fun dropExpired(notification: PendingNotification, token: String) {
+    private fun dropExpired(notification: PendingNotification, leaseToken: String) {
         val now = clock.instant()
         log.warn(
             "notification {} dropped: {} old, not sent",
@@ -54,14 +54,14 @@ class DispatchNotificationsService(
         )
         notificationRepository.markFailed(
             id = notification.id,
-            token = token,
+            token = leaseToken,
             status = NotificationStatus.DEAD,
             nextAttemptAt = now,
             error = EXPIRED_ERROR,
         )
     }
 
-    private fun dispatch(notification: PendingNotification, token: String) {
+    private fun dispatch(notification: PendingNotification, leaseToken: String) {
         val failure = try {
             messageSender.send(
                 userId = notification.userId,
@@ -70,17 +70,17 @@ class DispatchNotificationsService(
             )
             null
         } catch (ignored: MessageVendorUnavailableException) {
-            postpone(notification, token)
+            postpone(notification, leaseToken)
             return
         } catch (exception: Exception) {
             exception
         }
-        val recorded = if (failure == null) {
-            notificationRepository.markSent(id = notification.id, token = token, now = clock.instant())
+        val resultRecorded = if (failure == null) {
+            notificationRepository.markSent(id = notification.id, token = leaseToken, now = clock.instant())
         } else {
-            markFailed(notification = notification, token = token, failure = failure)
+            markFailed(notification = notification, leaseToken = leaseToken, failure = failure)
         }
-        if (!recorded) {
+        if (!resultRecorded) {
             log.warn(
                 "notification {} lease lost before recording (sent={}): another dispatcher may send it again",
                 notification.id,
@@ -89,15 +89,15 @@ class DispatchNotificationsService(
         }
     }
 
-    private fun postpone(notification: PendingNotification, token: String) {
+    private fun postpone(notification: PendingNotification, leaseToken: String) {
         notificationRepository.postpone(
             id = notification.id,
-            token = token,
+            token = leaseToken,
             nextAttemptAt = clock.instant().plus(RetryPolicy.backoff(notification.attempts)),
         )
     }
 
-    private fun markFailed(notification: PendingNotification, token: String, failure: Exception): Boolean {
+    private fun markFailed(notification: PendingNotification, leaseToken: String, failure: Exception): Boolean {
         val next = retryPolicy.afterFailure(notification.attempts)
         if (next == NotificationStatus.DEAD) {
             log.error(
@@ -109,7 +109,7 @@ class DispatchNotificationsService(
         }
         return notificationRepository.markFailed(
             id = notification.id,
-            token = token,
+            token = leaseToken,
             status = next,
             nextAttemptAt = clock.instant().plus(RetryPolicy.backoff(notification.attempts)),
             error = (failure.message ?: UNKNOWN_ERROR).take(LAST_ERROR_MAX_LENGTH),

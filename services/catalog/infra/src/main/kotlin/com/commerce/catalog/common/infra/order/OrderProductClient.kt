@@ -4,6 +4,7 @@ import com.commerce.catalog.common.application.exception.ProductSourceUnavailabl
 import com.commerce.catalog.common.infra.order.dto.OrderProductScanResponse
 import com.commerce.catalog.common.infra.order.dto.OrderProductSearchResponse
 import com.commerce.catalog.common.infra.order.dto.OrderProductsResponse
+import com.commerce.catalog.search.application.dto.FallbackSearchQuery
 import java.time.Duration
 
 class OrderProductClient(
@@ -39,27 +40,20 @@ class OrderProductClient(
         }
     }
 
-    fun search(
-        keyword: String,
-        category: String?,
-        minPrice: Long?,
-        maxPrice: Long?,
-        before: Long?,
-        size: Int,
-    ): OrderProductSearchResponse {
+    fun search(query: FallbackSearchQuery): OrderProductSearchResponse {
         return http.get(OrderProductSearchResponse::class.java) { builder ->
             builder.path("/internal/v1/products/search").queryParam("q", "{keyword}")
-            if (category != null) {
+            if (query.category != null) {
                 builder.queryParam("category", "{category}")
             }
-            minPrice?.let { value -> builder.queryParam("minPrice", value) }
-            maxPrice?.let { value -> builder.queryParam("maxPrice", value) }
-            before?.let { value -> builder.queryParam("before", value) }
-            builder.queryParam("size", size)
+            query.minPrice?.let { value -> builder.queryParam("minPrice", value) }
+            query.maxPrice?.let { value -> builder.queryParam("maxPrice", value) }
+            query.before?.let { value -> builder.queryParam("before", value) }
+            builder.queryParam("size", query.size)
             builder.build(
                 buildMap {
-                    put("keyword", keyword)
-                    category?.let { value -> put("category", value) }
+                    put("keyword", query.keyword)
+                    query.category?.let { value -> put("category", value) }
                 },
             )
         }

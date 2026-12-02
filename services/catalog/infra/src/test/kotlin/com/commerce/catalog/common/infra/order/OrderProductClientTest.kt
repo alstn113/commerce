@@ -1,6 +1,7 @@
 package com.commerce.catalog.common.infra.order
 
 import com.commerce.catalog.common.application.exception.ProductSourceUnavailableException
+import com.commerce.catalog.search.application.dto.FallbackSearchQuery
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import io.kotest.assertions.throwables.shouldThrow
@@ -74,7 +75,16 @@ class OrderProductClientTest :
             it("재확인·스캔·검색 응답 fixture를 읽고 서비스 토큰을 싣는다") {
                 val lookup = client().lookup(listOf(101, 102))
                 val scan = client().scan(afterId = 0, size = 1_000)
-                val search = client().search("스마트워치", null, null, null, null, 20)
+                val search = client().search(
+                    FallbackSearchQuery(
+                        keyword = "스마트워치",
+                        category = null,
+                        minPrice = null,
+                        maxPrice = null,
+                        before = null,
+                        size = 20,
+                    ),
+                )
 
                 lookup.items.map { item -> item.productId } shouldBe listOf(101L, 102L)
                 lookup.items.first().stock shouldBe 12
@@ -85,10 +95,20 @@ class OrderProductClientTest :
                 tokens.toSet() shouldBe setOf("service-token")
                 queries.first() shouldBe "ids=101,102"
                 queries[1] shouldBe "afterId=0&size=1000"
+                queries[2].split("&").map { it.substringBefore("=") }.toSet() shouldBe setOf("q", "size")
             }
 
             it("검색어의 예약 문자는 인코딩되어 하나의 q 값으로만 전달된다") {
-                client().search("a&size=1 b+c", "cat-001", 100, 900, 55, 20)
+                client().search(
+                    FallbackSearchQuery(
+                        keyword = "a&size=1 b+c",
+                        category = "cat-001",
+                        minPrice = 100,
+                        maxPrice = 900,
+                        before = 55,
+                        size = 20,
+                    ),
+                )
 
                 val query = queries.single()
                 query.contains("q=a%26size%3D1%20b%2Bc") shouldBe true

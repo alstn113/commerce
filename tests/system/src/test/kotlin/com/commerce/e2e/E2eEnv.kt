@@ -190,7 +190,6 @@ object E2eEnv {
             "--spring.datasource.url=${url("order_db")}",
             "--spring.kafka.bootstrap-servers=${kafka.bootstrapServers}",
             "--commerce.coupon-base-url=$couponUrl",
-            "--commerce.pay-limit=20s",
             "--commerce.reconcile-after=2s",
             "--commerce.relay-workers=2",
             "--spring.security.oauth2.resourceserver.jwt.jwk-set-uri=$jwkSetUri",

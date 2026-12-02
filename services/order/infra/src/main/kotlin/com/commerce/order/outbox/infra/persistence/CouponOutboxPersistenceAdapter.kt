@@ -3,7 +3,7 @@ package com.commerce.order.outbox.infra.persistence
 import com.commerce.order.outbox.application.CouponOutboxRepository
 import com.commerce.order.outbox.application.dto.ClaimedCouponCommand
 import com.commerce.order.outbox.domain.CouponCommand
-import com.commerce.order.outbox.domain.CouponCommandType
+import com.commerce.order.outbox.domain.CouponCommandReference
 import com.commerce.order.outbox.infra.coupon.dto.CouponUsageRequest
 import com.commerce.order.outbox.infra.persistence.entity.CouponCommandEntity
 import com.commerce.order.outbox.infra.persistence.entity.CouponCommandStatus
@@ -116,42 +116,22 @@ class CouponOutboxPersistenceAdapter(
         )
     }
 
-    override fun finish(
-        id: Long,
-        orderId: Long,
-        usageId: String,
-        type: CouponCommandType,
-        done: Boolean,
-        result: String,
-    ): Boolean {
+    override fun finish(reference: CouponCommandReference, done: Boolean, result: String): Boolean {
         val status = if (done) {
             CouponCommandStatus.DONE
         } else {
             CouponCommandStatus.FAILED
         }
         return couponCommandQueryRepository.finish(
-            id = id,
-            orderId = orderId,
-            usageId = usageId,
-            command = type.column,
+            reference = reference,
             status = status,
             result = result.take(RESULT_MAX_LENGTH),
         )
     }
 
-    override fun postpone(
-        id: Long,
-        orderId: Long,
-        usageId: String,
-        type: CouponCommandType,
-        nextAttemptAt: Instant,
-        why: String,
-    ): Boolean {
+    override fun postpone(reference: CouponCommandReference, nextAttemptAt: Instant, why: String): Boolean {
         return couponCommandQueryRepository.postpone(
-            id = id,
-            orderId = orderId,
-            usageId = usageId,
-            command = type.column,
+            reference = reference,
             nextAttemptAt = nextAttemptAt,
             why = why.take(RESULT_MAX_LENGTH),
         )

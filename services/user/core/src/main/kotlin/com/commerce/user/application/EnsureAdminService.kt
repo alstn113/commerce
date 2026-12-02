@@ -16,11 +16,13 @@ class EnsureAdminService(
 ) {
     operator fun invoke(command: RegisterUserCommand): EnsureAdminResult {
         val email = Email.of(command.email)
-        if (userRepository.findByEmail(email) == null && insertAdmin(email, command)) {
+        val currentUser = userRepository.findByEmail(email)
+        if (currentUser == null && insertAdmin(email, command)) {
             return EnsureAdminResult.CREATED
         }
-        val existing = checkNotNull(userRepository.findByEmail(email)) { "admin email vanished" }
-        if (existing.role == UserRole.ADMIN) {
+        // 왜: 조회 직후 다른 요청이 같은 이메일을 먼저 등록할 수 있음
+        val existingUser = currentUser ?: checkNotNull(userRepository.findByEmail(email)) { "admin email vanished" }
+        if (existingUser.role == UserRole.ADMIN) {
             return EnsureAdminResult.ALREADY_ADMIN
         }
         return EnsureAdminResult.EXISTING_USER_NOT_PROMOTED

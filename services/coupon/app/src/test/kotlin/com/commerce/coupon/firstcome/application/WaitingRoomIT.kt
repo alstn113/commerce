@@ -91,13 +91,18 @@ class WaitingRoomIT : CouponIntegrationTest() {
     }
 
     @Test
-    fun `매진되면 줄 서기는 409이고 입장도 멈춘다`() {
+    fun `쿠폰이 소진되면 새 참가와 기존 참가자의 순번 조회가 409이고 입장도 멈춘다`() {
         val templateId = template(maxIssue = 1, firstCome = true, waitingRoom = true)
         join(templateId, 1)
         join(templateId, 2)
         admit() shouldBe 1
         enter(templateId, 1).status shouldBe 202
-        join(templateId, 3).map["code"] shouldBe "SOLD_OUT"
+        val newJoin = join(templateId, 3)
+        newJoin.status shouldBe 409
+        newJoin.map["code"] shouldBe "SOLD_OUT"
+        val waitingCustomer = myPosition(templateId, 2)
+        waitingCustomer.status shouldBe 409
+        waitingCustomer.map["code"] shouldBe "SOLD_OUT"
         passAdmitLockOfThisSecond(templateId)
         admit() shouldBe 0
     }

@@ -11,7 +11,7 @@ import org.springframework.security.oauth2.core.OAuth2TokenValidator
 import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.security.web.SecurityFilterChain
 
-@Configuration
+@Configuration(proxyBeanMethods = false)
 class SecurityConfig {
     @Bean
     fun securityFilterChain(http: HttpSecurity, unauthorizedEntryPoint: UnauthorizedEntryPoint): SecurityFilterChain {

@@ -111,19 +111,16 @@ class GetExhibitionService(
     }
 
     private fun requestDueRefresh(snapshot: ExhibitionSnapshot, confirmation: HeadConfirmation) {
-        if (snapshot.version < confirmation.head.contentVersion) {
-            assembleExhibitionHandler.refreshInBackground(
-                snapshot.exhibitionId,
-                AssemblyTrigger.VERSION,
-                confirmation.head.contentVersion,
-            )
-        } else if (!confirmation.now.isBefore(snapshot.softUntil.plus(jitterOf(snapshot)))) {
-            assembleExhibitionHandler.refreshInBackground(
-                snapshot.exhibitionId,
-                AssemblyTrigger.SOFT,
-                confirmation.head.contentVersion,
-            )
+        val trigger = when {
+            snapshot.version < confirmation.head.contentVersion -> AssemblyTrigger.VERSION
+            !confirmation.now.isBefore(snapshot.softUntil.plus(jitterOf(snapshot))) -> AssemblyTrigger.SOFT
+            else -> return
         }
+        assembleExhibitionHandler.refreshInBackground(
+            exhibitionId = snapshot.exhibitionId,
+            trigger = trigger,
+            minVersion = confirmation.head.contentVersion,
+        )
     }
 
     private fun jitterOf(snapshot: ExhibitionSnapshot): Duration {

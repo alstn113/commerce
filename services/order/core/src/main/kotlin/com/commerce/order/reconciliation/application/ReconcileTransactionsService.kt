@@ -82,34 +82,24 @@ class ReconcileTransactionsService(
         val candidates =
             (pgTransactions.map { transaction -> transaction.attemptId } + internallyApproved + internallyCanceled)
                 .toSortedSet()
-        val ledgers = paymentAttemptRepository.ledgers(candidates)
-        val pgApproved = pgTransactions
-            .filter { transaction -> transaction.kind == PgTransaction.Kind.APPROVE }
-            .associate { transaction -> transaction.attemptId to transaction.amount }
-        val pgCanceled = pgTransactions
-            .filter { transaction -> transaction.kind == PgTransaction.Kind.CANCEL }
-            .map { transaction -> transaction.attemptId }
-            .toSet()
+        val needsDetail = attemptsNeedingDetail(
+            candidates = candidates,
+            pgTransactions = pgTransactions,
+            internallyCanceled = internallyCanceled,
+        )
         val issues = mutableMapOf<ReconciliationIssue, Int>()
         var failed = 0
-        candidates
-            .filter { attemptId ->
-                Reconciliation.needsDetail(
-                    internalPayment = ledgers[attemptId],
-                    pgApprovedAmount = pgApproved[attemptId],
-                    hadCancel = attemptId in pgCanceled || attemptId in internallyCanceled,
-                )
-            }.forEach { attemptId ->
-                try {
-                    val issue = checkOne(runId, attemptId)
-                    if (issue != null) {
-                        issues.merge(issue, 1, Int::plus)
-                    }
-                } catch (exception: Exception) {
-                    failed++
-                    log.warn("reconcile {} failed, next round", attemptId, exception)
+        needsDetail.forEach { attemptId ->
+            try {
+                val issue = checkOne(runId, attemptId)
+                if (issue != null) {
+                    issues.merge(issue, 1, Int::plus)
                 }
+            } catch (exception: Exception) {
+                failed++
+                log.warn("reconcile {} failed, next round", attemptId, exception)
             }
+        }
         if (failed > 0) {
             log.error("ALERT reconcile run {} left {} attempts unchecked; window stays open", runId, failed)
         } else {
@@ -126,6 +116,28 @@ class ReconcileTransactionsService(
             checked = candidates.size,
             issues = issues,
         )
+    }
+
+    private fun attemptsNeedingDetail(
+        candidates: Set<String>,
+        pgTransactions: List<PgTransaction>,
+        internallyCanceled: Set<String>,
+    ): List<String> {
+        val ledgers = paymentAttemptRepository.ledgers(candidates)
+        val pgApproved = pgTransactions
+            .filter { transaction -> transaction.kind == PgTransaction.Kind.APPROVE }
+            .associate { transaction -> transaction.attemptId to transaction.amount }
+        val pgCanceled = pgTransactions
+            .filter { transaction -> transaction.kind == PgTransaction.Kind.CANCEL }
+            .map { transaction -> transaction.attemptId }
+            .toSet()
+        return candidates.filter { attemptId ->
+            Reconciliation.needsDetail(
+                internalPayment = ledgers[attemptId],
+                pgApprovedAmount = pgApproved[attemptId],
+                hadCancel = attemptId in pgCanceled || attemptId in internallyCanceled,
+            )
+        }
     }
 
     private fun checkOne(runId: Long, attemptId: String): ReconciliationIssue? {

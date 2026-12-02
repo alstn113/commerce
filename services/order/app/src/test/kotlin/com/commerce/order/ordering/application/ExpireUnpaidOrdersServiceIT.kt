@@ -75,7 +75,7 @@ class ExpireUnpaidOrdersServiceIT : OrderIntegrationTest() {
     }
 
     @Test
-    fun `결제창을 떠난 주문은 만료하며 쿠폰을 풀고 재고를 되돌린다`() {
+    fun `승인하지 않은 주문은 결제 기한에 만료되고 쿠폰과 재고가 돌아온다`() {
         val productId = product(20_000, stock = 1)
         val userCouponId = issued(
             templateId = template(),
@@ -89,7 +89,12 @@ class ExpireUnpaidOrdersServiceIT : OrderIntegrationTest() {
                 userCouponId = userCouponId,
             ),
         )
-        TestClock.advance(Duration.ofMinutes(16))
+        TestClock.advance(Duration.ofMinutes(15).minusSeconds(1))
+
+        expireUnpaidOrdersService() shouldBe 0
+        orderStatus(orderId) shouldBe "PENDING"
+
+        TestClock.advance(Duration.ofSeconds(1))
 
         expireUnpaidOrdersService() shouldBe 1
         orderStatus(orderId) shouldBe "EXPIRED"

@@ -10,7 +10,7 @@ import org.springframework.security.config.annotation.web.invoke
 import org.springframework.security.config.http.SessionCreationPolicy
 import org.springframework.security.web.SecurityFilterChain
 
-@Configuration
+@Configuration(proxyBeanMethods = false)
 class SecurityConfig {
     @Bean
     fun securityFilterChain(

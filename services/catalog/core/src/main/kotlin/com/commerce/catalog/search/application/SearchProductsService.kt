@@ -60,26 +60,29 @@ class SearchProductsService(
         val candidates = productSearcher.search(criteria, cursor, limit)
         val snapshots = confirm(candidates)
         val items = mutableListOf<SearchedProduct>()
-        var examined = 0
-        var lastExamined: SearchCandidate? = null
+        var examinedCount = 0
         for (candidate in candidates) {
             if (items.size == query.size) {
                 break
             }
-            examined += 1
-            lastExamined = candidate
-            toItem(candidate, snapshots, criteria)?.let { item -> items += item }
+            examinedCount += 1
+            val item = toItem(candidate, snapshots, criteria) ?: continue
+            items += item
         }
-        val reachedEnd = examined == candidates.size && candidates.size < limit
-        val nextCursor = lastExamined?.takeUnless { reachedEnd }?.let { candidate ->
+        val hasMoreCandidates = examinedCount < candidates.size || candidates.size >= limit
+        // 왜: 후보가 모두 걸러진 페이지도 다음 조회에서 같은 후보를 건너뛰어야 함
+        val lastExaminedCandidate = candidates.getOrNull(examinedCount - 1)
+        val nextCursor = if (hasMoreCandidates && lastExaminedCandidate != null) {
             searchCursorCodec.encode(
                 SearchCursor(
                     source = SearchSource.SEARCH,
                     queryHash = queryHash,
-                    primary = candidate.primarySortValue,
-                    productId = candidate.productId,
+                    primary = lastExaminedCandidate.primarySortValue,
+                    productId = lastExaminedCandidate.productId,
                 ),
             )
+        } else {
+            null
         }
         return SearchProductsResult(
             items = items,

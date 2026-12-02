@@ -2,13 +2,12 @@ package com.commerce.notification.config
 
 import com.commerce.notification.domain.RetryPolicy
 import com.commerce.notification.infra.sender.FakeMessageVendorClient
-import com.commerce.notification.infra.sender.MessageVendorClient
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import java.time.Clock
 
-@Configuration
+@Configuration(proxyBeanMethods = false)
 class NotificationConfig {
     @Bean
     @ConditionalOnMissingBean
@@ -17,8 +16,7 @@ class NotificationConfig {
     }
 
     @Bean
-    @ConditionalOnMissingBean
-    fun messageVendorClient(): MessageVendorClient {
+    fun messageVendorClient(): FakeMessageVendorClient {
         return FakeMessageVendorClient()
     }
 

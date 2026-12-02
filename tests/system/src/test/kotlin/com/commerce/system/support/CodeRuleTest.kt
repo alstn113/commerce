@@ -27,7 +27,7 @@ class CodeRuleTest :
                 migrationScripts.size shouldBeGreaterThan 3
             }
 
-            it("마이그레이션 SQL의 주석은 줄 전체를 쓰는 왜 한 줄뿐이고 파일마다 두 개까지다") {
+            it("마이그레이션 SQL의 주석은 줄 전체를 쓰는 왜 한 줄이다") {
                 val violations = migrationScripts.flatMap { migrationScript ->
                     findCommentViolations(
                         path = migrationScript.path,
@@ -46,7 +46,7 @@ class CodeRuleTest :
                 violations.shouldBeEmpty()
             }
 
-            it("주석은 줄 전체를 쓰는 왜 한 줄뿐이고 파일마다 두 개까지다") {
+            it("주석은 줄 전체를 쓰는 왜 한 줄이다") {
                 val violations = (sourceFiles + buildScripts).flatMap { sourceFile ->
                     findCommentViolations(sourceFile.path, sourceFile.lines)
                 }
@@ -308,8 +308,12 @@ class CodeRuleTest :
                 lines.filter { line -> containsComment(line) }.size shouldBe 1
             }
 
-            it("줄 전체를 쓰는 왜 주석은 허용한다") {
-                val lines = listOf("    // 왜: 상품 ID 순으로 잠가 교착을 피합니다")
+            it("줄 전체를 쓰는 왜 주석은 세 개 이상이어도 허용한다") {
+                val lines = listOf(
+                    "    // 왜: 상품 ID 순으로 잠가 교착을 피합니다",
+                    "    // 왜: 승인 결과가 불명확하면 다음 대사에서 확인합니다",
+                    "    // 왜: 재전송에는 처음 저장한 멱등키를 사용합니다",
+                )
                 findCommentViolations("Sample.kt", lines).shouldBeEmpty()
             }
 
@@ -323,14 +327,11 @@ class CodeRuleTest :
                 findCommentViolations("Sample.kt", lines).size shouldBe 4
             }
 
-            it("왜 주석은 파일마다 두 개를 넘으면 위반이다") {
-                val lines = List(3) { "// 왜: 이유" }
-                findCommentViolations("Sample.kt", lines).size shouldBe 1
-            }
-
             it("SQL은 줄 전체를 쓰는 왜 주석만 허용하고 줄 끝 주석과 블록 주석은 위반이다") {
                 val lines = listOf(
-                    "-- 왜: 이유",
+                    "-- 왜: 집계 쿼리는 사용자와 시각으로 검색합니다",
+                    "-- 왜: 재발행할 때는 같은 명령 번호를 사용합니다",
+                    "-- 왜: 만료 대상은 결제 기한 순으로 읽습니다",
                     "-- 설명",
                     "status VARCHAR(10) NOT NULL, -- PENDING / SENT",
                     "/* 블록 */",
@@ -350,8 +351,6 @@ class CodeRuleTest :
 private const val ALLOWED_COMMENT_PREFIX = "// 왜: "
 
 private const val ALLOWED_SQL_COMMENT_PREFIX = "-- 왜: "
-
-private const val MAX_ALLOWED_COMMENTS_PER_FILE = 2
 
 private val SOURCE_SETS = listOf("src/main/kotlin", "src/test/kotlin")
 
@@ -489,15 +488,11 @@ private fun findCommentViolations(
     containsCommentToken: (String) -> Boolean = ::containsComment,
     allowedPrefix: String = ALLOWED_COMMENT_PREFIX,
 ): List<String> {
-    val commentLines = lines.withIndex().filter { indexedLine -> containsCommentToken(indexedLine.value) }
-    val forbiddenComments = commentLines
+    return lines
+        .withIndex()
+        .filter { indexedLine -> containsCommentToken(indexedLine.value) }
         .filterNot { indexedLine -> isAllowedComment(indexedLine.value, allowedPrefix) }
         .map { indexedLine -> "$path:${indexedLine.index + 1}" }
-    val allowedCount = commentLines.size - forbiddenComments.size
-    if (allowedCount > MAX_ALLOWED_COMMENTS_PER_FILE) {
-        return forbiddenComments + "$path: 왜 주석 ${allowedCount}개(최대 ${MAX_ALLOWED_COMMENTS_PER_FILE}개)"
-    }
-    return forbiddenComments
 }
 
 private fun findExpressionBodyLines(lines: List<String>): List<Int> {

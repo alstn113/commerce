@@ -1,5 +1,6 @@
 package com.commerce.order.payment.presentation.consumer.dto
 
+import com.commerce.order.outbox.domain.CouponCommandReference
 import com.commerce.order.outbox.domain.CouponCommandType
 import com.commerce.order.outbox.domain.CouponReply
 import com.commerce.order.outbox.domain.RejectKind
@@ -28,10 +29,12 @@ data class UsageResultMessage(
 
     fun toCommand(): ReceiveCouponReplyCommand {
         return ReceiveCouponReplyCommand(
-            commandId = commandId,
-            orderId = orderId,
-            usageId = usageId,
-            type = type,
+            reference = CouponCommandReference(
+                commandId = commandId,
+                orderId = orderId,
+                usageId = usageId,
+                type = type,
+            ),
             reply = toReply(),
         )
     }

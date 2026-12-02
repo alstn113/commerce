@@ -16,7 +16,7 @@ import org.springframework.security.oauth2.jwt.JwtValidators
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder
 import org.springframework.security.web.SecurityFilterChain
 
-@Configuration
+@Configuration(proxyBeanMethods = false)
 class SecurityConfig {
     @Bean
     fun securityFilterChain(http: HttpSecurity, unauthorizedEntryPoint: UnauthorizedEntryPoint): SecurityFilterChain {

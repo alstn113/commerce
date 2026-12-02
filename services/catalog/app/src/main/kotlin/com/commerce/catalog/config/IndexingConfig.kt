@@ -5,7 +5,7 @@ import com.commerce.catalog.indexing.infra.kafka.config.IndexingProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 
-@Configuration
+@Configuration(proxyBeanMethods = false)
 class IndexingConfig {
     @Bean
     fun indexingPolicy(indexingProperties: IndexingProperties): IndexingPolicy {

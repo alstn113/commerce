@@ -84,22 +84,7 @@ class ReconcileSettlementsService(
             to = to,
             now = clock.instant(),
         )
-        var mismatched = 0
-        settlements
-            .filter { settlement -> !settlement.payOutConsistent }
-            .forEach { settlement ->
-                mismatched++
-                addItem(
-                    runId = runId,
-                    item = ReconciliationItem(
-                        attemptId = settlement.attemptId,
-                        issue = ReconciliationIssue.PAYOUT_INCONSISTENT,
-                        internalSnapshot = "-",
-                        pgSnapshot = settlement.toString(),
-                        action = MANUAL_REVIEW_ACTION,
-                    ),
-                )
-            }
+        var mismatched = recordPayoutMismatches(runId, settlements)
         val pgNetByAttempt = settlements
             .groupBy { settlement -> settlement.attemptId }
             .mapValues { (_, attemptSettlements) -> attemptSettlements.sumOf { settlement -> settlement.amount } }
@@ -113,33 +98,58 @@ class ReconcileSettlementsService(
             val pgNet = pgNetByAttempt[attemptId] ?: 0
             if (internalNet != pgNet) {
                 mismatched++
-                log.error("ALERT settlement {} {} internal={} pg={}", soldDate, attemptId, internalNet, pgNet)
-                addItem(
+                recordNetMismatch(
                     runId = runId,
-                    item = ReconciliationItem(
-                        attemptId = attemptId,
-                        issue = ReconciliationIssue.SETTLEMENT_MISMATCH,
-                        internalSnapshot = "$internalNet",
-                        pgSnapshot = "$pgNet",
-                        action = MANUAL_REVIEW_ACTION,
-                    ),
+                    soldDate = soldDate,
+                    attemptId = attemptId,
+                    internalNet = internalNet,
+                    pgNet = pgNet,
                 )
             }
         }
-        val result = summarize(
+        return finishRun(
             runId = runId,
             checked = attemptIds.size,
             mismatched = mismatched,
             settlements = settlements,
         )
-        reconciliationRepository.finishRun(
+    }
+
+    private fun recordPayoutMismatches(runId: Long, settlements: List<PgSettlement>): Int {
+        val mismatches = settlements.filter { settlement -> !settlement.payOutConsistent }
+        for (settlement in mismatches) {
+            addItem(
+                runId = runId,
+                item = ReconciliationItem(
+                    attemptId = settlement.attemptId,
+                    issue = ReconciliationIssue.PAYOUT_INCONSISTENT,
+                    internalSnapshot = "-",
+                    pgSnapshot = settlement.toString(),
+                    action = MANUAL_REVIEW_ACTION,
+                ),
+            )
+        }
+        return mismatches.size
+    }
+
+    private fun recordNetMismatch(
+        runId: Long,
+        soldDate: LocalDate,
+        attemptId: String,
+        internalNet: Long,
+        pgNet: Long,
+    ) {
+        log.error("ALERT settlement {} {} internal={} pg={}", soldDate, attemptId, internalNet, pgNet)
+        addItem(
             runId = runId,
-            checked = attemptIds.size,
-            mismatched = mismatched,
-            summary = "amount=${result.amount} fees=${result.fees} payOut=${result.payOut}",
-            now = clock.instant(),
+            item = ReconciliationItem(
+                attemptId = attemptId,
+                issue = ReconciliationIssue.SETTLEMENT_MISMATCH,
+                internalSnapshot = "$internalNet",
+                pgSnapshot = "$pgNet",
+                action = MANUAL_REVIEW_ACTION,
+            ),
         )
-        return result
     }
 
     private fun hasInternalNet(attemptIds: List<String>, from: Instant, to: Instant): Boolean {
@@ -160,13 +170,13 @@ class ReconcileSettlementsService(
         )
     }
 
-    private fun summarize(
+    private fun finishRun(
         runId: Long,
         checked: Int,
         mismatched: Int,
         settlements: List<PgSettlement>,
     ): SettlementReconciliationResult {
-        return SettlementReconciliationResult(
+        val result = SettlementReconciliationResult(
             runId = runId,
             checked = checked,
             mismatched = mismatched,
@@ -174,6 +184,14 @@ class ReconcileSettlementsService(
             fees = settlements.sumOf { settlement -> settlement.fees },
             payOut = settlements.sumOf { settlement -> settlement.payOut },
         )
+        reconciliationRepository.finishRun(
+            runId = runId,
+            checked = checked,
+            mismatched = mismatched,
+            summary = "amount=${result.amount} fees=${result.fees} payOut=${result.payOut}",
+            now = clock.instant(),
+        )
+        return result
     }
 
     companion object {

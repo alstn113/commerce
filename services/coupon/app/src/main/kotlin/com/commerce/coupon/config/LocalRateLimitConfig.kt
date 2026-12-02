@@ -9,7 +9,7 @@ import org.springframework.web.servlet.HandlerInterceptor
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer
 
-@Configuration
+@Configuration(proxyBeanMethods = false)
 class LocalRateLimitConfig(firstComeProperties: FirstComeProperties) : WebMvcConfigurer {
     private val limiter = FixedWindowLimiter(firstComeProperties.localLimitPerSecond)
 

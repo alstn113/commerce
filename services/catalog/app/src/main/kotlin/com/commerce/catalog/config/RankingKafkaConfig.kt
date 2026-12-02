@@ -15,7 +15,7 @@ import org.springframework.kafka.listener.DefaultErrorHandler
 import org.springframework.util.backoff.ExponentialBackOff
 import tools.jackson.core.JacksonException
 
-@Configuration
+@Configuration(proxyBeanMethods = false)
 class RankingKafkaConfig {
     private val deadLetterLog = LoggerFactory.getLogger("com.commerce.catalog.ranking.DeadLetter")
 

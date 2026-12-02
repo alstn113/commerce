@@ -21,7 +21,7 @@
 | app | `presentation/api/exception/` | 서비스 공통 Advice, 오류 분류와 매핑, 401 본문을 쓰는 `UnauthorizedEntryPoint`. 서비스 공통 예외와 같은 `common` 생략 기준을 적용합니다. | 예외 매핑 테스트, API 테스트 |
 | app | `presentation/scheduler/`, `presentation/consumer/`, `presentation/event/` | 스케줄러(`XxxScheduler`), 브로커 소비자, 서비스 내부 이벤트를 받을 때의 진입점. 수신 본문은 `presentation/consumer/dto/`의 `XxxMessage`입니다. | `ArchitectureTest`(스케줄러·소비자 위치·모듈 배치), 통합 테스트 |
 
-한 폴더의 `.kt` 파일은 15개까지를 탐색 기준으로 삼습니다. 넘으면 같이 바뀌는 업무별로 나눌지 리뷰에서 판단합니다. 계층·계약 폴더는 파일이 하나여도 둘 수 있습니다.
+같은 이유로 함께 바뀌는 코드는 묶고, 변경 이유가 뚜렷이 다른 기능은 하위 패키지로 나눕니다. 계층과 계약을 드러내는 폴더는 파일이 하나여도 둘 수 있습니다.
 
 ## 이름과 변환
 

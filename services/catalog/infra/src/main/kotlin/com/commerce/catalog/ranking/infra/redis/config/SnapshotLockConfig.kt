@@ -6,7 +6,7 @@ import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.data.redis.core.StringRedisTemplate
 
-@Configuration
+@Configuration(proxyBeanMethods = false)
 class SnapshotLockConfig {
     @Bean
     fun lockProvider(stringRedisTemplate: StringRedisTemplate): LockProvider {

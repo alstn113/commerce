@@ -12,27 +12,32 @@ import org.springframework.stereotype.Component
 
 @Component
 class OrderLineHandler(private val skuRepository: SkuRepository, private val productRepository: ProductRepository) {
-    fun checkAvailable(requested: Map<Long, Int>, returning: Map<Long, Int>) {
+    fun checkStockBeforeLocking(requestedQuantities: Map<Long, Int>, stockFromPendingOrders: Map<Long, Int>) {
         requireFulfillable(
-            requested = requested,
-            skus = skuRepository.findAll(requested.keys).associateBy { sku -> sku.id },
-            returning = returning,
+            requestedQuantities = requestedQuantities,
+            skus = skuRepository.findAll(requestedQuantities.keys).associateBy { sku -> sku.id },
+            stockFromPendingOrders = stockFromPendingOrders,
         )
     }
 
-    fun lockAndConfirm(requested: Map<Long, Int>, returning: Map<Long, Int>): List<OrderLine> {
+    fun lockSkusAndBuildOrderLines(
+        requestedQuantities: Map<Long, Int>,
+        stockFromPendingOrders: Map<Long, Int>,
+    ): List<OrderLine> {
+        val skuIdsToLock = (stockFromPendingOrders.keys + requestedQuantities.keys).toSortedSet()
         val lockedSkus = skuRepository
-            .lockAll((returning.keys + requested.keys).toSortedSet())
+            .lockAll(skuIdsToLock)
             .associateBy { sku -> sku.id }
         requireFulfillable(
-            requested = requested,
+            requestedQuantities = requestedQuantities,
             skus = lockedSkus,
-            returning = returning,
+            stockFromPendingOrders = stockFromPendingOrders,
         )
+        val productIds = requestedQuantities.keys.map { skuId -> lockedSkus.getValue(skuId).productId }
         val products = productRepository
-            .findAll(requested.keys.map { skuId -> lockedSkus.getValue(skuId).productId })
+            .findAll(productIds)
             .associateBy { product -> product.id }
-        return requested.map { (skuId, quantity) ->
+        return requestedQuantities.map { (skuId, quantity) ->
             val sku = lockedSkus.getValue(skuId)
             val product = products.getValue(sku.productId)
             OrderLine(
@@ -58,11 +63,15 @@ class OrderLineHandler(private val skuRepository: SkuRepository, private val pro
         }
     }
 
-    private fun requireFulfillable(requested: Map<Long, Int>, skus: Map<Long, Sku>, returning: Map<Long, Int>) {
+    private fun requireFulfillable(
+        requestedQuantities: Map<Long, Int>,
+        skus: Map<Long, Sku>,
+        stockFromPendingOrders: Map<Long, Int>,
+    ) {
         val availability = StockAvailabilityPolicy.check(
-            requested = requested,
+            requested = requestedQuantities,
             skus = skus,
-            returning = returning,
+            returning = stockFromPendingOrders,
         )
         when (availability) {
             Availability.AVAILABLE -> return

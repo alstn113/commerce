@@ -5,17 +5,15 @@ import com.commerce.user.infra.token.JwtAccessTokenAdapter
 import com.nimbusds.jose.jwk.JWKSet
 import com.nimbusds.jose.jwk.source.ImmutableJWKSet
 import com.nimbusds.jose.proc.SecurityContext
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.security.oauth2.jwt.JwtEncoder
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder
 import java.time.Clock
 
-@Configuration
+@Configuration(proxyBeanMethods = false)
 class UserConfig {
     @Bean
-    @ConditionalOnMissingBean
     fun clock(): Clock {
         return Clock.systemUTC()
     }

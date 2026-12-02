@@ -17,7 +17,7 @@ class EnterFirstComeServiceTest :
         val command = EnterFirstComeCommand(templateId = 1, userId = 7)
         val winningGate =
             mockk<FirstComeGate> {
-                every { enter(templateId = 1, userId = 7, now = any()) } returns FirstComeGate.Entry.WON
+                every { enter(templateId = 1, userId = 7, now = any()) } returns FirstComeGate.Decision.SLOT_CLAIMED
             }
 
         describe("선착순 응모: 202의 기준은 DB 접수 기록") {

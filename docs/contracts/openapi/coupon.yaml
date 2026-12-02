@@ -355,6 +355,19 @@ paths:
                     enum:
                     - NO_WAITING_ROOM
                     - TEMPLATE_NOT_FOUND
+        '409':
+          description: 'SOLD_OUT: 모두 소진됐습니다.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                properties:
+                  code:
+                    type: string
+                    enum:
+                    - SOLD_OUT
         '500':
           $ref: "#/components/responses/InternalServerError"
         '503':

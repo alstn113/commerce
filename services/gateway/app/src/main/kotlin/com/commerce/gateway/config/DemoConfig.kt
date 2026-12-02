@@ -18,7 +18,7 @@ import reactor.core.publisher.Mono
 import reactor.core.scheduler.Schedulers
 import java.net.URI
 
-@Configuration
+@Configuration(proxyBeanMethods = false)
 @Profile("local")
 class DemoConfig {
     @Bean
@@ -56,9 +56,8 @@ class DemoConfig {
     @Bean
     fun demoFakePaymentRoutes(
         builder: RouteLocatorBuilder,
-        gatewayUpstreamProperties: GatewayUpstreamProperties,
+        @Value("\${gateway.upstream.order}") orderUpstream: String,
     ): RouteLocator {
-        val orderUpstream = gatewayUpstreamProperties.order
         return builder
             .routes()
             .route("demo-fake-payment-key") { predicates ->

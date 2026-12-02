@@ -35,8 +35,8 @@ class CheckoutOrderHandler(
         val orderId = orderPlacementHandler.place(
             userId = command.userId,
             checkoutId = checkout.id,
-            requested = checkout.items.associate { item -> item.skuId to item.quantity },
-            expectedPrices = checkout.items.associate { item -> item.skuId to item.unitPrice },
+            requestedQuantities = checkout.items.associate { item -> item.skuId to item.quantity },
+            quotedUnitPrices = checkout.items.associate { item -> item.skuId to item.unitPrice },
         )
         check(checkoutRepository.markOrdered(checkoutId = checkout.id, orderId = orderId)) {
             "checkout ${checkout.id} was ordered by another transaction"

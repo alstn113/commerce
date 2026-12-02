@@ -10,7 +10,7 @@ import org.opensearch.client.transport.httpclient5.ApacheHttpClient5TransportBui
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 
-@Configuration
+@Configuration(proxyBeanMethods = false)
 class OpenSearchClientConfig {
     @Bean
     fun openSearchTransport(openSearchProperties: OpenSearchProperties): ApacheHttpClient5Transport {

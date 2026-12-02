@@ -33,14 +33,7 @@ class OrderFallbackSearchAdapter(
 
     override fun search(query: FallbackSearchQuery): FallbackPage {
         val response = guardedOrderCall.execute {
-            orderProductClient.search(
-                keyword = query.keyword,
-                category = query.category,
-                minPrice = query.minPrice,
-                maxPrice = query.maxPrice,
-                before = query.before,
-                size = query.size,
-            )
+            orderProductClient.search(query)
         }
         return FallbackPage(
             items = response.items.map { product ->

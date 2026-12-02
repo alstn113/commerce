@@ -3,6 +3,7 @@ package com.commerce.order.payment.application
 import com.commerce.order.ordering.application.OrderEventRecorder
 import com.commerce.order.ordering.application.OrderRepository
 import com.commerce.order.outbox.application.CouponOutboxRepository
+import com.commerce.order.outbox.domain.CouponCommandReference
 import com.commerce.order.outbox.domain.CouponCommandType
 import com.commerce.order.outbox.domain.CouponReply
 import com.commerce.order.outbox.domain.RejectKind
@@ -29,50 +30,47 @@ class ReceiveCouponReplyService(
     @Transactional
     operator fun invoke(command: ReceiveCouponReplyCommand) {
         when (val reply = command.reply) {
-            is CouponReply.Done -> recordDone(command, reply)
-            is CouponReply.RetryLater -> postpone(command, reply)
-            is CouponReply.Rejected -> recordRejected(command, reply)
+            is CouponReply.Done -> recordDone(command.reference, reply)
+            is CouponReply.RetryLater -> postpone(command.reference, reply)
+            is CouponReply.Rejected -> recordRejected(command.reference, reply)
         }
     }
 
-    private fun recordDone(command: ReceiveCouponReplyCommand, reply: CouponReply.Done) {
+    private fun recordDone(reference: CouponCommandReference, reply: CouponReply.Done) {
         val finished = couponOutboxRepository.finish(
-            id = command.commandId,
-            orderId = command.orderId,
-            usageId = command.usageId,
-            type = command.type,
+            reference = reference,
             done = true,
             result = "OK ${reply.result ?: ""}",
         )
         if (!finished) {
-            logIgnored(command)
+            logIgnored(reference)
             return
         }
-        when (command.type) {
+        when (reference.type) {
             CouponCommandType.RELEASE -> paymentAttemptRepository.moveByUsage(
-                usageId = command.usageId,
+                usageId = reference.usageId,
                 from = AttemptStatus.RELEASING,
                 to = AttemptStatus.CLOSED,
                 now = clock.instant(),
             )
 
-            CouponCommandType.RESTORE -> recordRestored(command, reply)
+            CouponCommandType.RESTORE -> recordRestored(reference, reply)
 
             CouponCommandType.CONFIRM -> Unit
         }
     }
 
-    private fun recordRestored(command: ReceiveCouponReplyCommand, reply: CouponReply.Done) {
+    private fun recordRestored(reference: CouponCommandReference, reply: CouponReply.Done) {
         orderRepository.updateCouponResult(
-            orderId = command.orderId,
+            orderId = reference.orderId,
             result = reply.result,
         )
         if (reply.result != RestoreResult.COMPENSATED.name) {
             return
         }
         orderEventRecorder.record(
-            orderId = command.orderId,
-            userId = orderRepository.findUserId(command.orderId),
+            orderId = reference.orderId,
+            userId = orderRepository.findUserId(reference.orderId),
             event = OrderEvent.CouponCompensated(
                 couponId = checkNotNull(reply.compensationCouponId),
                 expiresAt = checkNotNull(reply.expiresAt),
@@ -80,24 +78,21 @@ class ReceiveCouponReplyService(
         )
     }
 
-    private fun recordRejected(command: ReceiveCouponReplyCommand, reply: CouponReply.Rejected) {
+    private fun recordRejected(reference: CouponCommandReference, reply: CouponReply.Rejected) {
         val finished = couponOutboxRepository.finish(
-            id = command.commandId,
-            orderId = command.orderId,
-            usageId = command.usageId,
-            type = command.type,
+            reference = reference,
             done = false,
             result = "${reply.reason} ${reply.detail}",
         )
         if (!finished) {
-            logIgnored(command)
+            logIgnored(reference)
             return
         }
-        if (command.type == CouponCommandType.CONFIRM && reply.kind == RejectKind.UNPROCESSABLE) {
-            orderRepository.hold(command.orderId)
-        } else if (command.type == CouponCommandType.RELEASE) {
+        if (reference.type == CouponCommandType.CONFIRM && reply.kind == RejectKind.UNPROCESSABLE) {
+            orderRepository.hold(reference.orderId)
+        } else if (reference.type == CouponCommandType.RELEASE) {
             paymentAttemptRepository.moveByUsage(
-                usageId = command.usageId,
+                usageId = reference.usageId,
                 from = AttemptStatus.RELEASING,
                 to = AttemptStatus.MANUAL_REVIEW,
                 now = clock.instant(),
@@ -105,37 +100,34 @@ class ReceiveCouponReplyService(
         }
         log.error(
             "ALERT outbox {} {} rejected order={} usage={} {} {}",
-            command.commandId,
-            command.type,
-            command.orderId,
-            command.usageId,
+            reference.commandId,
+            reference.type,
+            reference.orderId,
+            reference.usageId,
             reply.reason,
             reply.detail,
         )
     }
 
-    private fun postpone(command: ReceiveCouponReplyCommand, reply: CouponReply.RetryLater) {
-        val attempts = couponOutboxRepository.attemptsOf(command.commandId) ?: 0
+    private fun postpone(reference: CouponCommandReference, reply: CouponReply.RetryLater) {
+        val attempts = couponOutboxRepository.attemptsOf(reference.commandId) ?: 0
         val postponed = couponOutboxRepository.postpone(
-            id = command.commandId,
-            orderId = command.orderId,
-            usageId = command.usageId,
-            type = command.type,
+            reference = reference,
             nextAttemptAt = clock.instant().plusSeconds(backoffSeconds(attempts)),
             why = reply.why,
         )
         if (!postponed) {
-            logIgnored(command)
+            logIgnored(reference)
         }
     }
 
-    private fun logIgnored(command: ReceiveCouponReplyCommand) {
+    private fun logIgnored(reference: CouponCommandReference) {
         log.info(
             "outbox {} {} order={} usage={} has no open row for this result, ignored",
-            command.commandId,
-            command.type,
-            command.orderId,
-            command.usageId,
+            reference.commandId,
+            reference.type,
+            reference.orderId,
+            reference.usageId,
         )
     }
 }

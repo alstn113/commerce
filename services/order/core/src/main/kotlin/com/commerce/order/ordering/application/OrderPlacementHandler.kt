@@ -21,25 +21,25 @@ class OrderPlacementHandler(
     fun place(
         userId: Long,
         checkoutId: Long,
-        requested: Map<Long, Int>,
-        expectedPrices: Map<Long, Long>,
+        requestedQuantities: Map<Long, Int>,
+        quotedUnitPrices: Map<Long, Long>,
     ): Long {
         cartRepository.lockOwner(userId)
         val now = clock.instant()
         val pendingOrderIds = orderRepository.lockPendingIds(userId)
-        val returningQuantities = pendingOrderIds
+        val stockFromPendingOrders = pendingOrderIds
             .flatMap { pendingOrderId -> orderRepository.activeUnits(pendingOrderId) }
             .groupingBy { unit -> unit.skuId }
             .eachCount()
-        orderLineHandler.checkAvailable(
-            requested = requested,
-            returning = returningQuantities,
+        orderLineHandler.checkStockBeforeLocking(
+            requestedQuantities = requestedQuantities,
+            stockFromPendingOrders = stockFromPendingOrders,
         )
-        val orderLines = orderLineHandler.lockAndConfirm(
-            requested = requested,
-            returning = returningQuantities,
+        val orderLines = orderLineHandler.lockSkusAndBuildOrderLines(
+            requestedQuantities = requestedQuantities,
+            stockFromPendingOrders = stockFromPendingOrders,
         )
-        if (orderLines.any { line -> line.price != expectedPrices[line.skuId] }) {
+        if (orderLines.any { line -> line.price != quotedUnitPrices[line.skuId] }) {
             throw PriceChangedException()
         }
         val orderId = orderRepository.insert(

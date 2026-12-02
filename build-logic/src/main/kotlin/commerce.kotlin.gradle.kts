@@ -50,7 +50,6 @@ spotless {
 
 detekt {
     config.setFrom(rootProject.file("config/detekt/detekt.yml"))
-    baseline = rootProject.file("config/detekt/baseline/${path.removePrefix(":").replace(':', '-')}.xml")
 }
 
 tasks.withType<dev.detekt.gradle.Detekt>().configureEach {

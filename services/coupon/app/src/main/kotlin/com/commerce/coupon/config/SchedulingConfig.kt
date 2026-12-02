@@ -12,7 +12,7 @@ import org.springframework.scheduling.annotation.EnableScheduling
 import java.util.concurrent.Executors
 import javax.sql.DataSource
 
-@Configuration
+@Configuration(proxyBeanMethods = false)
 @WorkerOnly
 @EnableScheduling
 @EnableSchedulerLock(defaultLockAtMostFor = "PT1M")

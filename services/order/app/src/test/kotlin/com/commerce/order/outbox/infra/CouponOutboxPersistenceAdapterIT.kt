@@ -3,6 +3,7 @@ package com.commerce.order.outbox.infra
 import com.commerce.order.OrderIntegrationTest
 import com.commerce.order.outbox.application.CouponOutboxRepository
 import com.commerce.order.outbox.domain.CouponCommand
+import com.commerce.order.outbox.domain.CouponCommandReference
 import com.commerce.order.outbox.domain.CouponCommandType
 import com.commerce.order.toTimestamp
 import com.commerce.support.TestClock
@@ -166,10 +167,12 @@ class CouponOutboxPersistenceAdapterIT : OrderIntegrationTest() {
         done: Boolean = true,
     ): Boolean {
         return couponOutboxRepository.finish(
-            id = id,
-            orderId = orderId,
-            usageId = usageId,
-            type = type,
+            reference = CouponCommandReference(
+                commandId = id,
+                orderId = orderId,
+                usageId = usageId,
+                type = type,
+            ),
             done = done,
             result = "OK",
         )
@@ -177,10 +180,12 @@ class CouponOutboxPersistenceAdapterIT : OrderIntegrationTest() {
 
     private fun postpone(id: Long, usageId: String = USAGE_ID): Boolean {
         return couponOutboxRepository.postpone(
-            id = id,
-            orderId = ORDER_ID,
-            usageId = usageId,
-            type = CouponCommandType.CONFIRM,
+            reference = CouponCommandReference(
+                commandId = id,
+                orderId = ORDER_ID,
+                usageId = usageId,
+                type = CouponCommandType.CONFIRM,
+            ),
             nextAttemptAt = TestClock.instant().plusSeconds(1),
             why = "RETRY",
         )

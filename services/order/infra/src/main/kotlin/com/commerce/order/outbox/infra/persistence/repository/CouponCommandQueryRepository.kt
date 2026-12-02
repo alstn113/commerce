@@ -1,7 +1,9 @@
 package com.commerce.order.outbox.infra.persistence.repository
 
+import com.commerce.order.outbox.domain.CouponCommandReference
 import com.commerce.order.outbox.infra.persistence.entity.CouponCommandStatus
 import com.commerce.order.outbox.infra.persistence.entity.QCouponCommandEntity
+import com.querydsl.core.types.dsl.BooleanExpression
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
 import java.time.Instant
@@ -49,37 +51,20 @@ class CouponCommandQueryRepository(private val queryFactory: JPAQueryFactory) {
         return updated == 1L
     }
 
-    fun finish(
-        id: Long,
-        orderId: Long,
-        usageId: String,
-        command: String,
-        status: CouponCommandStatus,
-        result: String,
-    ): Boolean {
+    fun finish(reference: CouponCommandReference, status: CouponCommandStatus, result: String): Boolean {
         val updated = queryFactory
             .update(entry)
             .set(entry.status, status)
             .set(entry.lastResult, result)
             .setNull(entry.leaseToken)
             .where(
-                entry.id.eq(id),
-                entry.orderId.eq(orderId),
-                entry.usageId.eq(usageId),
-                entry.command.eq(command),
+                matchesCommand(reference),
                 entry.status.`in`(CouponCommandStatus.SENDING, CouponCommandStatus.PENDING),
             ).execute()
         return updated == 1L
     }
 
-    fun postpone(
-        id: Long,
-        orderId: Long,
-        usageId: String,
-        command: String,
-        nextAttemptAt: Instant,
-        why: String,
-    ): Boolean {
+    fun postpone(reference: CouponCommandReference, nextAttemptAt: Instant, why: String): Boolean {
         val updated = queryFactory
             .update(entry)
             .set(entry.status, CouponCommandStatus.PENDING)
@@ -87,13 +72,18 @@ class CouponCommandQueryRepository(private val queryFactory: JPAQueryFactory) {
             .set(entry.lastResult, why)
             .setNull(entry.leaseToken)
             .where(
-                entry.id.eq(id),
-                entry.orderId.eq(orderId),
-                entry.usageId.eq(usageId),
-                entry.command.eq(command),
+                matchesCommand(reference),
                 entry.status.eq(CouponCommandStatus.SENDING),
             ).execute()
         return updated == 1L
+    }
+
+    private fun matchesCommand(reference: CouponCommandReference): BooleanExpression {
+        return entry.id
+            .eq(reference.commandId)
+            .and(entry.orderId.eq(reference.orderId))
+            .and(entry.usageId.eq(reference.usageId))
+            .and(entry.command.eq(reference.type.column))
     }
 
     fun attemptsOf(id: Long): Int? {

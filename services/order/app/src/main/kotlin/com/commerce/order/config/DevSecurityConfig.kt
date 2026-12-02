@@ -10,7 +10,7 @@ import org.springframework.security.config.http.SessionCreationPolicy
 import org.springframework.security.web.SecurityFilterChain
 
 // 왜: 가짜 PG를 만지는 /dev는 local·test 프로필에서만 열어야 해서 운영 보안 설정과 따로 둠
-@Configuration
+@Configuration(proxyBeanMethods = false)
 @Profile("local", "test")
 class DevSecurityConfig {
     @Bean
