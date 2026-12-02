@@ -1,5 +1,6 @@
 package com.commerce.coupon.common.application
 
+import com.commerce.coupon.common.application.dto.OwnedCoupon
 import com.commerce.coupon.common.application.dto.ReservableCoupon
 import com.commerce.coupon.common.application.dto.UsableCoupon
 import com.commerce.coupon.common.domain.CouponSource
@@ -42,5 +43,5 @@ interface UserCouponRepository {
         to: UserCouponStatus,
     ): Boolean
 
-    fun listByUser(userId: Long): List<UserCoupon>
+    fun listByUser(userId: Long): List<OwnedCoupon>
 }

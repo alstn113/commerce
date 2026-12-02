@@ -934,18 +934,37 @@ components:
     UserCouponResponse:
       type: object
       required:
+      - discountType
+      - discountValue
       - expiresAt
+      - minOrderAmount
+      - name
       - source
       - status
       - templateId
       - userCouponId
       properties:
+        discountType:
+          type: string
+        discountValue:
+          type: integer
+          format: int64
         expiresAt:
           type: string
         holderAttemptId:
           type:
           - string
           - 'null'
+        maxDiscount:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        minOrderAmount:
+          type: integer
+          format: int64
+        name:
+          type: string
         source:
           type: string
         status:

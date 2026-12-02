@@ -9,4 +9,9 @@ data class UserCouponResult(
     val holderAttemptId: String?,
     val expiresAt: Instant,
     val source: String,
+    val name: String,
+    val discountType: String,
+    val discountValue: Long,
+    val maxDiscount: Long?,
+    val minOrderAmount: Long,
 )

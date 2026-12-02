@@ -13,6 +13,4 @@ interface UserCouponJpaRepository : JpaRepository<UserCouponEntity, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select coupon from UserCouponEntity coupon where coupon.id = :id")
     fun findForUpdate(id: Long): UserCouponEntity?
-
-    fun findAllByUserIdOrderById(userId: Long): List<UserCouponEntity>
 }

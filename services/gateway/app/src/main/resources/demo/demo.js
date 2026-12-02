@@ -21,6 +21,9 @@ const PROBES = {
 };
 const UNAVAILABLE = { PRODUCT_DELETED: '판매 종료', PRODUCT_SUSPENDED: '판매 중지', SKU_DELETED: '판매 종료', SKU_SUSPENDED: '판매 중지', OUT_OF_STOCK: '품절' };
 const ORDER_STATUS = { PENDING: ['결제 대기', 'warn'], PAYING: ['결제 중', 'warn'], PAID: ['결제 완료', 'ok'], HOLD: ['확인 중', 'warn'], CANCELED: ['취소됨', 'bad'], EXPIRED: ['만료', ''] };
+const ATTEMPT_STATUS = { RESERVING: '결제 준비 중', READY: '결제 대기', PAYING: '승인 요청 중', UNKNOWN: '결과 확인 중', APPROVED: '승인됨', RELEASING: '취소 처리 중', CLOSED: '종료', CANCELED: '승인 취소됨', MANUAL_REVIEW: '담당자 확인 중' };
+const NOTICE_TYPE = { ORDER_PAID: '결제 완료', PAYMENT_FAILED: '결제 실패', ORDER_PARTIALLY_CANCELED: '부분 취소', ORDER_CANCELED: '주문 취소', ORDER_EXPIRED: '주문 만료', COUPON_COMPENSATED: '보상 쿠폰' };
+const NOTICE_STATUS = { PENDING: '보내는 중', SENDING: '보내는 중', SENT: '보냄', DEAD: '보내지 못함' };
 const MESSAGES = {
   OUT_OF_STOCK: '재고가 부족합니다', SKU_UNAVAILABLE: '판매 중이 아닌 상품이 있습니다', CART_LIMIT_EXCEEDED: '장바구니 한도를 넘었습니다',
   CART_EMPTY: '구매할 상품을 골라 주세요', CHECKOUT_PRICE_CHANGED: '가격이 바뀌었습니다. 장바구니에서 다시 구매하기를 눌러 주세요', CHECKOUT_AMOUNT_MISMATCH: '결제 금액이 달라졌습니다. 주문서를 다시 확인해 주세요',
@@ -722,7 +725,7 @@ async function pageOrder(my, id) {
     <div class="sum-row"><span>상품금액</span><span>${won(order.totalAmount)}</span></div><div class="sum-row"><span>쿠폰 할인</span><span>${order.discountAmount ? `-${won(order.discountAmount)}` : '0원'}</span></div><div class="sum-row total"><span>결제 금액</span><b>${won(order.paidAmount)}</b></div>
     ${cancelable ? '<div class="actions-row"><button class="btn" data-do="cancelAsk" data-mode="part">선택한 수량 취소</button><button class="btn" data-do="cancelAsk" data-mode="all">전체 취소</button></div><div id="cancel-confirm" class="confirm-bar" hidden></div>' : '<p class="sub" style="margin-top:12px">취소할 수 있는 상태가 아닙니다.</p>'}
     </section>
-    <section class="panel" style="margin-top:16px"><h2 class="section-title">결제 내역</h2>${(order.attempts ?? []).length ? `<table class="tbl"><tbody>${order.attempts.map((attempt) => `<tr><td class="sub">${esc(attempt.attemptId)}</td><td>${esc(attempt.status)}</td><td class="num">${attempt.amount == null ? '-' : won(attempt.amount)}</td></tr>`).join('')}</tbody></table>` : '<p class="sub">결제 시도가 없습니다.</p>'}</section>`);
+    <section class="panel" style="margin-top:16px"><h2 class="section-title">결제 내역</h2>${(order.attempts ?? []).length ? `<table class="tbl"><tbody>${order.attempts.map((attempt) => `<tr><td class="sub" title="${esc(attempt.attemptId)}">시도 ${esc(String(attempt.attemptId).slice(0, 8))}</td><td>${esc(ATTEMPT_STATUS[attempt.status] ?? attempt.status)}</td><td class="num">${attempt.amount == null ? '-' : won(attempt.amount)}</td></tr>`).join('')}</tbody></table>` : '<p class="sub">결제 시도가 없습니다.</p>'}</section>`);
 }
 
 // 취소 요청마다 Idempotency-Key를 새로 만든다. 응답을 못 받은(연결 실패·5xx) 요청을 다시 누를 때만 같은 키·같은 본문으로 다시 보낸다
@@ -766,9 +769,12 @@ const eventPending = () => paintEvent(3, `<span class="spin"></span><h2>응모�
 const eventIdle = (note = '') => paintEvent(0, `<h2>선착순 쿠폰을 받아 가세요</h2><p class="sub">${esc(note) || '대기열에 입장해 순서를 기다렸다가, 입장하면 응모합니다.'}</p><button class="btn primary lg" data-do="queueJoin">대기열 입장하기</button>`);
 const eventDone = (kind, title, text, extra = '') => paintEvent(3, `<div class="result" style="padding:0;margin:0 auto"><div class="mark ${kind}" style="margin:0 auto 4px">${icon(kind === 'ok' ? 'check' : 'alert')}</div></div><h2>${esc(title)}</h2><p class="sub">${esc(text)}</p>${extra}`);
 
-function eventResult(json) {
-  if (json?.status === 'ISSUED') { eventDone('ok', '쿠폰이 발급되었습니다', `쿠폰 ${json.userCouponId ?? ''}을 받았습니다. 주문서에서 쓸 수 있어요.`); showCoupons().catch((error) => reportError('내 쿠폰', error)); }
-  else eventDone('bad', '아쉽지만 쿠폰을 받지 못했어요', '쿠폰이 모두 소진되었습니다.');
+async function eventResult(json) {
+  if (json?.status !== 'ISSUED') { eventDone('bad', '아쉽지만 쿠폰을 받지 못했어요', '쿠폰이 모두 소진되었습니다.'); return; }
+  eventDone('ok', '쿠폰이 발급되었습니다', '주문서에서 쓸 수 있어요.');
+  const coupons = await showCoupons().catch((error) => { reportError('내 쿠폰', error); return []; });
+  const mine = coupons.find((coupon) => coupon.userCouponId === json.userCouponId);
+  if (mine) eventDone('ok', '쿠폰이 발급되었습니다', `${mine.name}(${couponBenefit(mine)})을 받았습니다. ${String(mine.expiresAt).slice(0, 10)}까지 주문서에서 쓸 수 있어요.`);
 }
 
 async function followEntry(my) {
@@ -787,12 +793,22 @@ async function followQueue(my, first) {
   if (first.json?.status === 'WAITING') await pollFirst(firstPath('/queue/me'), (result) => alive(my) && result.json?.status === 'WAITING', (result) => result.json.pollAfterMs || 1000, tick);
 }
 
+const COUPON_STATUS = { ISSUED: ['사용 가능', 'ok'], RESERVED: ['결제에 쓰는 중', 'warn'], USED: ['사용 완료', ''], EXPIRED: ['기간 만료', ''] };
+const couponBenefit = (coupon) => {
+  const off = coupon.discountType === 'RATE' ? `${coupon.discountValue}% 할인${coupon.maxDiscount ? `(최대 ${won(coupon.maxDiscount)})` : ''}` : `${won(coupon.discountValue)} 할인`;
+  return coupon.minOrderAmount > 0 ? `${off} · ${won(coupon.minOrderAmount)} 이상 구매 시` : off;
+};
+
 async function showCoupons() {
   const result = await api('GET', '/api/v1/users/me/coupons');
   const holder = $('coupon-box');
-  if (!holder) return;
   const coupons = Array.isArray(result.json) ? result.json : [];
-  holder.innerHTML = `<h2 class="section-title">내 쿠폰 ${coupons.length}장</h2>${coupons.length ? `<div class="tickets">${coupons.map((coupon) => `<div class="ticket">${icon('ticket')}<div><b>쿠폰 ${coupon.userCouponId}</b><span class="sub">템플릿 ${coupon.templateId} · ${esc(coupon.source)} · 만료 ${esc(String(coupon.expiresAt).slice(0, 10))}</span></div><span class="badge ${coupon.status === 'AVAILABLE' ? 'ok' : ''}">${esc(coupon.status)}</span></div>`).join('')}</div>` : '<p class="sub">받은 쿠폰이 없습니다.</p>'}`;
+  if (!holder) return coupons;
+  holder.innerHTML = `<h2 class="section-title">내 쿠폰 ${coupons.length}장</h2>${coupons.length ? `<div class="tickets">${coupons.map((coupon) => {
+    const [label, kind] = COUPON_STATUS[coupon.status] ?? [coupon.status, ''];
+    return `<div class="ticket">${icon('ticket')}<div><b>${esc(coupon.name)}</b><span class="sub">${esc(couponBenefit(coupon))} · ${esc(String(coupon.expiresAt).slice(0, 10))}까지${coupon.source === 'COMPENSATION' ? ' · 보상 쿠폰' : ''}</span></div><span class="badge ${kind}">${esc(label)}</span></div>`;
+  }).join('')}</div>` : '<p class="sub">받은 쿠폰이 없습니다.</p>'}`;
+  return coupons;
 }
 
 async function pageEvent(my) {
@@ -823,7 +839,7 @@ async function pageNotifications(my) {
   state.notifSeen = state.notifTotal;
   renderBadges();
   const items = [...result.json].sort((a, b) => b.id - a.id);
-  setView(`<h1 class="page-title">알림</h1>${items.length ? `<section class="panel">${items.map((item) => `<div class="notice-item">${icon('bell')}<div class="grow"><p>${esc(item.message)}</p><p class="sub">${esc(item.type)} · ${esc(item.status)}${item.orderId ? ` · <a href="#/orders/${item.orderId}">주문 ${item.orderId}</a>` : ''}</p></div></div>`).join('')}</section>` : empty('새 알림이 없습니다', '결제나 취소가 끝나면 여기에 알림이 옵니다.')}`);
+  setView(`<h1 class="page-title">알림</h1>${items.length ? `<section class="panel">${items.map((item) => `<div class="notice-item">${icon('bell')}<div class="grow"><p>${esc(item.message)}</p><p class="sub">${esc(NOTICE_TYPE[item.type] ?? item.type)} · ${esc(NOTICE_STATUS[item.status] ?? item.status)}${item.orderId ? ` · <a href="#/orders/${item.orderId}">주문 ${item.orderId}</a>` : ''}</p></div></div>`).join('')}</section>` : empty('새 알림이 없습니다', '결제나 취소가 끝나면 여기에 알림이 옵니다.')}`);
 }
 
 // ---- 다른 사람들 활동(봇): 브라우저 안에서 실제 gateway API를 부른다 ----

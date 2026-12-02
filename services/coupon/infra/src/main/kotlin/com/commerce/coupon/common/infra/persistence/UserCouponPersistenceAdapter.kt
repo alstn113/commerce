@@ -1,6 +1,7 @@
 package com.commerce.coupon.common.infra.persistence
 
 import com.commerce.coupon.common.application.UserCouponRepository
+import com.commerce.coupon.common.application.dto.OwnedCoupon
 import com.commerce.coupon.common.application.dto.ReservableCoupon
 import com.commerce.coupon.common.application.dto.UsableCoupon
 import com.commerce.coupon.common.domain.CouponSource
@@ -91,7 +92,7 @@ class UserCouponPersistenceAdapter(
         return userCouponQueryRepository.move(userCouponId = userCouponId, attemptId = attemptId, from = from, to = to)
     }
 
-    override fun listByUser(userId: Long): List<UserCoupon> {
-        return userCouponJpaRepository.findAllByUserIdOrderById(userId).map { coupon -> coupon.toDomain() }
+    override fun listByUser(userId: Long): List<OwnedCoupon> {
+        return userCouponQueryRepository.listByUser(userId)
     }
 }

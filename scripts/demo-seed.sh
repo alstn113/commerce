@@ -117,8 +117,8 @@ if [ -n "$seeded" ] && [ -f "$STATE" ]; then
   NORMAL_ID=$(sed -n 's/^NORMAL_TEMPLATE_ID=//p' "$STATE")
 fi
 if [ -z "$FIRST_ID" ] || [ -z "$NORMAL_ID" ]; then
-  FIRST_ID=$(create_template '데모 선착순' 1000 3 true)
-  NORMAL_ID=$(create_template '데모 일반' 3000 100000 false)
+  FIRST_ID=$(create_template '오픈 기념 선착순 쿠폰' 1000 3 true)
+  NORMAL_ID=$(create_template '첫 구매 할인 쿠폰' 3000 100000 false)
   printf 'FIRST_COME_TEMPLATE_ID=%s\nNORMAL_TEMPLATE_ID=%s\n' "$FIRST_ID" "$NORMAL_ID" > "$STATE"
 fi
 

@@ -1,5 +1,6 @@
 package com.commerce.coupon.common.infra.persistence.repository
 
+import com.commerce.coupon.common.application.dto.OwnedCoupon
 import com.commerce.coupon.common.application.dto.ReservableCoupon
 import com.commerce.coupon.common.application.dto.UsableCoupon
 import com.commerce.coupon.common.domain.DiscountPolicy
@@ -69,6 +70,36 @@ class UserCouponQueryRepository(private val jpaQueryFactory: JPAQueryFactory) {
                     templateId = checkNotNull(tuple.get(coupon.templateId)),
                     name = checkNotNull(tuple.get(template.name)),
                     expiresAt = checkNotNull(tuple.get(coupon.expiresAt)),
+                    discountPolicy =
+                    DiscountPolicy(
+                        type = checkNotNull(tuple.get(template.discountType)),
+                        value = checkNotNull(tuple.get(template.discountValue)),
+                        maxDiscount = tuple.get(template.maxDiscount),
+                        minOrderAmount = checkNotNull(tuple.get(template.minOrderAmount)),
+                    ),
+                )
+            }
+    }
+
+    fun listByUser(userId: Long): List<OwnedCoupon> {
+        return jpaQueryFactory
+            .select(
+                coupon,
+                template.name,
+                template.discountType,
+                template.discountValue,
+                template.maxDiscount,
+                template.minOrderAmount,
+            ).from(coupon)
+            .join(template)
+            .on(template.id.eq(coupon.templateId))
+            .where(coupon.userId.eq(userId))
+            .orderBy(coupon.id.asc())
+            .fetch()
+            .map { tuple ->
+                OwnedCoupon(
+                    coupon = checkNotNull(tuple.get(coupon)).toDomain(),
+                    name = checkNotNull(tuple.get(template.name)),
                     discountPolicy =
                     DiscountPolicy(
                         type = checkNotNull(tuple.get(template.discountType)),

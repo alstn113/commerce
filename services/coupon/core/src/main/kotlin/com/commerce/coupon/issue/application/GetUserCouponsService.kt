@@ -11,7 +11,8 @@ import java.time.Clock
 class GetUserCouponsService(private val userCouponRepository: UserCouponRepository, private val clock: Clock) {
     operator fun invoke(query: UserCouponsQuery): List<UserCouponResult> {
         val now = clock.instant()
-        return userCouponRepository.listByUser(query.userId).map { coupon ->
+        return userCouponRepository.listByUser(query.userId).map { owned ->
+            val coupon = owned.coupon
             UserCouponResult(
                 userCouponId = coupon.id,
                 templateId = coupon.templateId,
@@ -19,6 +20,11 @@ class GetUserCouponsService(private val userCouponRepository: UserCouponReposito
                 holderAttemptId = coupon.holderAttemptId,
                 expiresAt = coupon.expiresAt,
                 source = coupon.source.name,
+                name = owned.name,
+                discountType = owned.discountPolicy.type,
+                discountValue = owned.discountPolicy.value,
+                maxDiscount = owned.discountPolicy.maxDiscount,
+                minOrderAmount = owned.discountPolicy.minOrderAmount,
             )
         }
     }
