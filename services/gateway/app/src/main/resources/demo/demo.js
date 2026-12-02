@@ -617,7 +617,7 @@ function pagePg() {
     <div class="fake-card"><small>테스트 카드</small>4111 ···· ···· 1111<small>일시불</small></div>
     <p class="pg-note">다음 승인 결과: <b id="pg-fault">${esc(pgFaultLabel())}</b> (개발 도구에서 바꿉니다)</p>
     <button class="btn primary lg block" data-do="pgPay">${won(pay.amount)} 결제</button>
-    <div class="actions-row"><a class="btn ghost block" href="#/checkout/${pay.checkoutId ?? ''}">주문서로 돌아가기</a></div>
+    <div class="actions-row">${pay.checkoutId ? `<a class="btn ghost block" href="#/checkout/${pay.checkoutId}">주문서로 돌아가기</a>` : `<a class="btn ghost block" href="#/orders/${pay.orderId}">주문 상세로 돌아가기</a>`}</div>
   </div></div>`);
   return Promise.resolve();
 }
@@ -708,6 +708,22 @@ async function pageOrders(my, [id]) {
   }).join('') : empty('주문 내역이 없습니다', '첫 주문을 해 보세요.', '<a class="btn primary" href="#/">쇼핑하러 가기</a>')}`);
 }
 
+const readyAttempt = (order) => (order.attempts ?? []).find((attempt) => attempt.status === 'READY');
+// 결제 전에는 쿠폰 할인이 준비된 결제 시도 금액에만 들어 있으므로 그 차이를 「결제 때 적용」으로 보여 준다
+function orderSums(order) {
+  const ready = order.status === 'PENDING' ? readyAttempt(order) : null;
+  const discount = order.discountAmount || (ready ? order.totalAmount - ready.amount : 0);
+  const pay = ready ? ready.amount : order.paidAmount;
+  return `<div class="sum-row"><span>쿠폰 할인${ready && discount ? '(결제 때 적용)' : ''}</span><span>${discount ? `-${won(discount)}` : '0원'}</span></div><div class="sum-row total"><span>${order.status === 'PENDING' ? '결제할 금액' : '결제 금액'}</span><b>${won(pay)}</b></div>`;
+}
+
+// 결제 대기 주문: 결제를 이어 가거나, 두면 결제 시한(15분)에 자동 만료되어 재고가 돌아간다는 것을 보여 준다
+function pendingActions(order) {
+  if (order.status === 'PAYING') return '<div class="notice" style="margin-top:12px">결제 승인 결과를 확인하는 중입니다. 확정되면 이 화면에 반영됩니다.</div>';
+  if (order.status !== 'PENDING') return '<p class="sub" style="margin-top:12px">취소할 수 있는 상태가 아닙니다.</p>';
+  return `<div class="notice" style="margin-top:12px">아직 결제하지 않은 주문입니다. 결제하지 않으면 결제 시한(주문 후 15분)이 지나 자동으로 취소되고 재고가 돌아갑니다.</div><div class="actions-row"><button class="btn primary" data-do="resumePay">결제 계속하기</button></div>`;
+}
+
 async function pageOrder(my, id) {
   setView(loading());
   const result = await api('GET', `/api/v1/orders/${id}`);
@@ -722,8 +738,8 @@ async function pageOrder(my, id) {
     <section class="panel"><table class="tbl"><thead><tr><th>상품</th><th class="num">단가</th><th class="num">구매</th><th class="num">취소됨</th>${cancelable ? '<th class="num">취소할 수량</th>' : ''}</tr></thead><tbody>
     ${order.items.map((item) => `<tr><td><b>${esc(item.productName)}</b><br><span class="sub">${esc(item.optionSummary)}</span></td><td class="num">${won(item.unitPrice)}</td><td class="num">${item.quantity}</td><td class="num">${item.quantity - left(item)}</td>${cancelable ? `<td class="num"><input class="cancel-qty" type="number" min="0" max="${left(item)}" value="0" data-item="${item.itemId}" aria-label="${esc(item.productName)} 취소할 수량"${left(item) ? '' : ' disabled'}></td>` : ''}</tr>`).join('')}
     </tbody></table>
-    <div class="sum-row"><span>상품금액</span><span>${won(order.totalAmount)}</span></div><div class="sum-row"><span>쿠폰 할인</span><span>${order.discountAmount ? `-${won(order.discountAmount)}` : '0원'}</span></div><div class="sum-row total"><span>결제 금액</span><b>${won(order.paidAmount)}</b></div>
-    ${cancelable ? '<div class="actions-row"><button class="btn" data-do="cancelAsk" data-mode="part">선택한 수량 취소</button><button class="btn" data-do="cancelAsk" data-mode="all">전체 취소</button></div><div id="cancel-confirm" class="confirm-bar" hidden></div>' : '<p class="sub" style="margin-top:12px">취소할 수 있는 상태가 아닙니다.</p>'}
+    <div class="sum-row"><span>상품금액</span><span>${won(order.totalAmount)}</span></div>${orderSums(order)}
+    ${cancelable ? '<div class="actions-row"><button class="btn" data-do="cancelAsk" data-mode="part">선택한 수량 취소</button><button class="btn" data-do="cancelAsk" data-mode="all">전체 취소</button></div><div id="cancel-confirm" class="confirm-bar" hidden></div>' : pendingActions(order)}
     </section>
     <section class="panel" style="margin-top:16px"><h2 class="section-title">결제 내역</h2>${(order.attempts ?? []).length ? `<table class="tbl"><tbody>${order.attempts.map((attempt) => `<tr><td class="sub" title="${esc(attempt.attemptId)}">시도 ${esc(String(attempt.attemptId).slice(0, 8))}</td><td>${esc(ATTEMPT_STATUS[attempt.status] ?? attempt.status)}</td><td class="num">${attempt.amount == null ? '-' : won(attempt.amount)}</td></tr>`).join('')}</tbody></table>` : '<p class="sub">결제 시도가 없습니다.</p>'}</section>`);
 }
@@ -1162,6 +1178,15 @@ const actions = {
   },
   pgPay,
   retryPay: () => prepareAgain(state.payment.orderId),
+  async resumePay() { // 주문 상세의 결제 대기 주문: 준비된 시도가 있으면 그대로 결제창으로, 없으면 쿠폰 없이 다시 준비
+    const order = state.order;
+    const ready = readyAttempt(order);
+    state.checkout = { items: order.items.map((item) => ({ name: item.productName })) }; // 결제창의 상품 이름용
+    if (ready) { goPayment({ orderId: order.orderId, attemptId: ready.attemptId, amount: ready.amount }); return; }
+    const result = await api('POST', `/api/v1/orders/${order.orderId}/payments/prepare`, { userCouponId: null });
+    if (result.json?.attemptId) { goPayment({ orderId: order.orderId, attemptId: result.json.attemptId, amount: result.json.amount }); return; }
+    toast(errorText(result), { kind: 'bad' });
+  },
 
   // 취소
   cancelAsk(button) {
