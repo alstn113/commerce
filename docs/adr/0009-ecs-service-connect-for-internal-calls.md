@@ -13,7 +13,7 @@ date: 2026-11-30
 
 - gateway는 `lb://<서비스>`와 정적 인스턴스 목록(`simple` 디스커버리)으로 업스트림을 가리켰습니다. 인스턴스를 찾는 척만 하는 설정이었고 헬스 체크가 없어 죽은 인스턴스도 몫을 받았습니다([알려진 한계](../../.claude/rules/architecture-edge.md#알려진-한계)).
 - 05의 첫 초안은 서비스마다 내부 로드밸런서를 두고 그 주소를 업스트림에 적는 것이었습니다.
-- 동기 내부 호출은 gateway → 서비스 6개, order → coupon(reserve), catalog·display → order(`/internal/**`), order·coupon·notification·display → user(JWKS)입니다([02](../architecture/02-containers.md) 3절). 서비스 사이 클라이언트(order·catalog·display)는 원래 주소 하나(`base-url`)만 받았고 목록은 gateway에만 있었습니다.
+- 동기 내부 호출은 gateway → 서비스 6개, order → coupon(쿠폰 예약·할인액 조회), catalog·display → order(`/internal/**`), order·coupon·notification·display → user(JWKS)입니다([02](../architecture/02-containers.md) 3절). 서비스 사이 클라이언트(order·catalog·display)는 원래 주소 하나(`base-url`)만 받았고 목록은 gateway에만 있었습니다.
 
 ## 결정 기준 (Decision Drivers)
 
@@ -22,18 +22,18 @@ date: 2026-11-30
 - 서비스마다 로드밸런서를 늘리지 않을 것
 - 앱이 정한 타임아웃(gateway 30초)을 바꾸지 않고, 결제 승인 POST에 앱이 모르는 재시도가 끼지 않을 것
 
-## 고려한 선택지 (Considered Options)
+## 고려한 선택지
 
-- **A. ECS Service Connect.** 좋음: 짧은 이름과 표준 포트, 프록시가 라운드 로빈·실패 연결 회피·연결 재시도를 맡고 추가 요금이 없음(프록시 자원은 태스크가 나눠 씀). 나쁨: 태스크마다 사이드카가 붙고 부르는 쪽이 모두 같은 네임스페이스에 가입해야 함.
-- **B. 서비스별 내부 ALB.** 좋음: 사이드카가 없고 네임스페이스 가입 없이 어디서든 부를 수 있음, 능동 헬스 체크 `[판단]`. 나쁨: 서비스마다(이 설계는 6개) 로드밸런서와 리스너·보안 그룹을 만들고, 호출마다 홉이 하나 늘며, 요금표를 열지 않아 비용은 비교하지 못함.
-- **C. Cloud Map DNS만(ECS 서비스 디스커버리).** 좋음: 프록시 없이 태스크로 바로 가서 지연이 낮고 서비스마다 보안 그룹을 따로 줌. 나쁨: 재시도와 연결 실패 처리를 앱이 해야 하고 DNS 캐시 때문에 사라진 태스크로 갈 수 있음.
-- **D. VPC Lattice.** 좋음: 클러스터·VPC·계정을 넘는 연결, IAM 인증 정책, 경로·헤더 라우팅. 나쁨: 대상 그룹 등 새 리소스가 늘고, 이 저장소는 클러스터·VPC가 하나라 얻는 것이 적음 `[판단]`. 요금표를 열지 않음.
+| 방식 | 판단 근거 |
+|---|---|
+| ECS Service Connect | 앱은 서비스 이름과 포트만 알면 되고 프록시가 인스턴스를 선택합니다. 별도 서비스 요금은 없지만 같은 네임스페이스에 가입해야 하며, 사이드카가 태스크 자원을 사용합니다. |
+| 서비스별 내부 ALB | 호출자는 사이드카 없이 연결할 수 있고 ALB가 대상의 상태를 검사합니다. 이 설계에서는 내부 ALB 6개와 리스너·보안 그룹을 관리해야 합니다. |
+| Cloud Map DNS | 태스크에 직접 연결할 수 있습니다. 다만 DNS에 이미 사라진 태스크가 남을 수 있어 앱이 연결 실패와 재시도를 처리해야 합니다. |
+| VPC Lattice | 여러 VPC·계정·클러스터에 걸쳐 라우팅하고 IAM 인증 정책을 적용할 수 있습니다. 현재 가정은 단일 VPC·클러스터라 대상 그룹을 추가해 얻는 이득이 작습니다. |
 
 ## 결정 (Decision Outcome)
 
-고른 선택지: "A". 이유: 앱은 주소 하나만 알면 되고 인스턴스 선택·실패 회피·재시도가 프록시 설정으로 끝나며, 로드밸런서를 서비스 수만큼 늘리지 않습니다. B는 서비스가 늘수록 로드밸런서가 늘고, C는 재시도와 실패 처리를 앱에 되돌려 주며, D는 지금 필요한 범위(단일 VPC)를 넘습니다. 근거 문서는 [05의 출처 14~21](../architecture/05-deployment-aws.md#4-출처--모두-aws-공식-문서)입니다.
-
-구성은 05 「서비스 사이 호출」이 정본이고 요약은 아래와 같습니다.
+AWS 배포안에서는 ECS Service Connect를 사용하고 공개 ALB는 gateway 앞에만 둡니다. 서비스별 내부 ALB를 운영하거나 각 앱이 인스턴스를 찾도록 만들지 않아도 되기 때문입니다. 세부 구성과 근거는 [AWS 배포 설계](../architecture/05-deployment-aws.md)에 있습니다.
 
 - 네임스페이스 하나. 받는 서비스(user·order-api·coupon-api·notification·catalog-api·display)는 client-server로 엔드포인트를 만들고, gateway와 catalog-worker는 client입니다. order-worker·coupon-worker는 내부 HTTP를 부르지 않아 가입하지 않습니다 `[판단]`.
 - 앱 변경: gateway의 `lb://`·정적 인스턴스 목록·`spring-cloud-starter-loadbalancer`를 지우고 서비스마다 `gateway.upstream.<서비스>` 주소 하나로 바꿨습니다(기본값은 로컬 포트, ECS에서는 `GATEWAY_UPSTREAM_ORDER=http://order:8080`처럼 덮어씀). order·catalog·display의 내부 클라이언트 설정은 이미 주소 하나여서 키를 바꾸지 않고 값만 배포 설정이 정합니다.
@@ -53,30 +53,8 @@ date: 2026-11-30
 
 `accepted`로 올리는 조건은 셋입니다. ① gateway와 order-api를 같은 네임스페이스에 올려 `http://order:8080`으로 주문 API가 응답함 ② 결제 승인 같은 30초 안팎 요청이 프록시 타임아웃에 잘리지 않고, 응답 5xx가 재시도되지 않음을 직접 확인함 ③ 사이드카를 포함한 태스크 크기를 정함([05](../architecture/05-deployment-aws.md)). 로컬에서는 `GatewayRoutesTest`가 라우트마다 어느 `gateway.upstream.*` 주소로 가는지, `GatewayApiTest` 등이 주소를 실행 인수로 받아 스텁으로 보내는지 지킵니다.
 
-## 선택지별 장단점 (Pros and Cons of the Options)
-
-### A. ECS Service Connect
-
-- 좋음: ECS 문서가 서비스끼리 잇는 방법으로 권하고(출처 19), 앱이 표준 DNS 이름 조회로 부르면 앱을 고치지 않아도 됩니다. 같은 AZ 우선 라우팅이 기본이지만 엔드포인트가 AZ 수의 2배 이상일 때만 동작해 이 배치(서비스당 2개)에서는 꺼집니다(출처 17).
-- 나쁨: 위 「나쁜 점」. 프록시 TLS를 쓰려면 AWS Private CA가 필요하고 `awsvpc`에서만 됩니다(출처 18).
-
-### B. 서비스별 내부 ALB
-
-- 좋음: 호출하는 쪽이 어디든 같은 방식으로 부릅니다. ECS 문서는 인터넷에서 오는 연결에는 로드밸런서를 권하고, 서비스끼리는 로드밸런서 없는 방법(Service Connect 권장)을 안내합니다(출처 19).
-- 나쁨: 서비스마다 로드밸런서를 만들고 관리합니다. 서비스가 늘면 같이 늘어납니다.
-
-### C. Cloud Map DNS만
-
-- 좋음: 태스크로 직접 가는 가장 짧은 경로이고 서비스마다 보안 그룹을 따로 줄 수 있습니다(출처 19).
-- 나쁨: 재시도와 연결 실패 처리를 앱이 해야 하고, DNS 레코드가 캐시되는 동안 없어진 태스크로 갈 수 있습니다(출처 19). gateway는 `Retry` 필터가 없고 업스트림 하나만 알아 이 부담을 지기 어렵습니다.
-
-### D. VPC Lattice
-
-- 좋음: 대상 그룹에 태스크를 등록해 교차 클러스터·VPC·계정 연결, IAM 인증 정책, 경로·헤더 기반 라우팅을 얻습니다(출처 21).
-- 나쁨: 지금은 단일 클러스터·VPC이고 인증은 서비스 토큰·JWT가 이미 맡아 쓸 이유가 약합니다 `[판단]`.
-
 ## 한계와 더 볼 것 (More Information)
 
-- AWS에 올리지 않았고, 출처 14~21은 문서를 읽은 것이지 동작을 확인한 것이 아닙니다. 프록시 타임아웃·재시도·TLS와 Netty의 이름 해석(`http://order:8080`)은 올려서 확인할 항목입니다.
-- 비용은 요금표를 열지 않아 B·D와 비교하지 않았습니다(A는 추가 요금이 없다고 문서가 적음, 출처 14).
-- 코드 위치: gateway 설정 `services/gateway/app/src/main/resources/application.yml`(`gateway.upstream`), 로컬 데모 라우트 `DemoConfig`, 시험 환경 `GatewayEnv`·`E2eEnv`.
+- 같은 AZ로 우선 라우팅하려면 AZ 수의 두 배만큼 엔드포인트가 필요합니다. 설계 당시에는 서비스당 태스크가 2개여서 이 조건을 충족하지 못했습니다. 프록시 TLS에는 AWS Private CA와 `awsvpc` 네트워크 모드가 필요합니다. [배포 설계의 출처 17·18](../architecture/05-deployment-aws.md#4-출처--aws-공식-문서와-라이브러리-문서)
+- AWS에서 프록시 동작과 Netty의 이름 해석을 검증하거나, 내부 ALB·VPC Lattice와 비용을 비교하지 않았습니다.
+- 로컬 업스트림 설정은 [gateway 설정 파일](../../services/gateway/app/src/main/resources/application.yml)에 있습니다. `GatewayEnv`와 `E2eEnv`가 시험에 쓸 주소를 지정합니다.

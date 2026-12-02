@@ -2,17 +2,15 @@
 
 [← 아키텍처 안내](README.md) · [이전: 03 런타임](03-runtime.md) · [다음: 05 AWS 배포 →](05-deployment-aws.md)
 
-> **결론:** 서비스마다 자기 MySQL 스키마(`order_db`·`coupon_db`·`notification_db`·`user_db`·`display_db`)를 소유하고, catalog는 DB 없이 OpenSearch·Redis만 갖습니다. **외래 키는 한 개도 없고**(잠금 순서 때문에 일부러), 서비스 사이는 ID 값·Kafka 사건·내부 HTTP 읽기로만 참조합니다. 아래 ERD의 `참조`·`외부`는 물리 제약이 아니라 **논리 참조**입니다.
+order·coupon·notification·user·display는 각자의 MySQL 스키마를 관리합니다. catalog는 OpenSearch와 Redis에 검색·랭킹 데이터를 보관합니다. 서비스 간에는 ID나 API·이벤트로 데이터를 참조합니다.
 
-**이 문서가 답하는 질문:** 어떤 데이터가 어느 서비스의 원본이고, 서비스 사이는 무엇으로 이어지며, Redis·OpenSearch에는 무엇을 두나.
-
-스키마의 정본은 `services/<서비스>/infra/src/main/resources/db/migration/V1__init.sql`입니다(배포 전이라 새 마이그레이션을 쌓지 않고 `V1`을 직접 고칩니다). 전 컬럼은 그 파일을 보고, 여기에는 테이블·키·논리 참조 컬럼만 둡니다. 외래 키를 두지 않는 이유는 `order` 스키마 맨 위 주석과 [아키텍처 규칙](../../.claude/rules/architecture.md#트랜잭션과-영속성)(자식 행을 쓸 때 부모에 공유 잠금이 걸려 잠금 순서가 어긋남)입니다. 서비스가 서로의 데이터 저장소를 직접 읽지 않는 점은 [database-per-service](https://docs.aws.amazon.com/prescriptive-guidance/latest/modernization-data-persistence/database-per-service.html)의 정의와 같습니다.
+표와 ERD는 데이터 소유권과 논리적 관계를 보여 줍니다. 실제 컬럼과 제약은 각 서비스의 `infra/src/main/resources/db/migration/V1__init.sql`에 있습니다. 물리적 외래 키를 생략한 이유는 [잠금 순서와 영속성 규칙](../../.claude/rules/architecture.md#트랜잭션과-영속성)에 있습니다.
 
 ## 1. 서비스별 소유 — 원본은 한 곳, 파생은 잃어도 복구
 
 | 서비스 | 원본(system of record) | 파생·캐시(잃어도 복구) |
 |---|---|---|
-| order | 상품·SKU(재고·가격), 장바구니, 주문·결제 시도·PG 취소 요청, outbox 3종, 대사 기록 | 없음 |
+| order | 상품·SKU(재고·가격), 장바구니, 주문서, 주문·결제 시도·PG 취소 요청, outbox 3종, 대사 기록 | 없음 |
 | coupon | 쿠폰 템플릿·발급·사용·명령 기록·선착순 응모(DB가 원장) | Redis 선착순 판정(거름망) |
 | notification | 알림, 수신 기록(inbox) | – |
 | user | 사용자 계정(BCrypt 해시) | – |
@@ -110,7 +108,9 @@ erDiagram
     }
 ```
 
-주문서(`checkouts`)는 장바구니에서 고른 줄의 품목·단가·수량을 얼려 둔 기록(유효 30분, `OPEN` → `ORDERED`)이고 `checkout_items`가 줄입니다. 쿠폰은 잡지 않고 고른 쿠폰 id와 계산된 할인액만 저장합니다. `orders.checkout_id`가 유일 키라 주문서 하나에 주문은 하나이고, 이것이 결제하기의 멱등키입니다(`checkouts.order_id`는 읽기용 역참조). 만료 하루 뒤 정리 배치가 주문서를 지웁니다. `payment_attempts.id`는 PG 멱등키로도 쓰고, `orders.active_attempt_id`는 지금 진행 중인 시도입니다. `order_items.sku_id`·`product_id`는 주문 때의 `skus`·`products` ID이고, `order_units.canceled_at`이 NULL이면 활성 수량입니다. `order_cancel_requests`는 고객의 취소 요청 하나(`Idempotency-Key`)가 고른 수량 행 ID(`unit_ids`), 요청 본문 지문(`fingerprint`), 끝난 뒤의 환불액(`refund_amount`)을 `(order_id, idempotency_key)` 유일 키로 남겨, 응답만 잃고 다시 온 같은 요청이 다음 수량을 또 환불하지 않게 합니다.
+- **주문서.** `checkouts`와 `checkout_items`에 담은 품목·단가·수량은 30분간 유효합니다. 선택한 쿠폰의 ID와 예상 할인액만 저장하고, 사용 예약은 결제하기에서 처리합니다. `orders.checkout_id`의 유일 제약이 한 주문서에서 주문이 두 번 생기는 것을 막습니다. `checkouts.order_id`는 주문을 다시 찾을 때 씁니다. 정리 배치는 만료 후 하루가 지난 주문서를 지웁니다.
+- **결제.** `orders.active_attempt_id`가 진행 중인 결제 시도를 가리킵니다. PG 승인 요청의 멱등키는 `payment_attempts.id`입니다.
+- **취소.** `order_items`에 주문 당시의 SKU·상품 ID를 남기고, `order_units.canceled_at`으로 개별 수량의 취소를 기록합니다. `order_cancel_requests`는 요청마다 선택한 수량(`unit_ids`), 본문 지문(`fingerprint`), 처리 후 환불액(`refund_amount`)을 보관합니다. `(order_id, idempotency_key)`가 유일하므로 응답을 잃고 같은 요청을 다시 보내도 다음 수량을 중복 환불하지 않습니다.
 
 outbox(coupon_commands·order_events·product_events):
 

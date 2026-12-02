@@ -2,15 +2,11 @@
 
 [← 아키텍처 안내](README.md) · [이전: 01 컨텍스트](01-context.md) · [다음: 03 런타임 →](03-runtime.md)
 
-> **결론:** 배포 단위는 **jar 7개 / 실행 단위 10개(api·worker 분리 포함)**입니다. jar는 gateway·user·order·coupon·notification·catalog·display이고, order·coupon·catalog는 같은 jar를 `api`와 `worker`로 나눠 띄웁니다. 서비스는 각자 저장소를 소유하고 서로의 모듈에 의존하지 않으며, **서비스 사이 동기 호출은 order → coupon `reserve`와 catalog·display → order 읽기뿐이고 나머지는 Kafka 토픽 5개**입니다.
-
-**이 문서가 답하는 질문:** 무엇이 따로 배포되고, 누가 어떤 저장소·토픽을 소유하며, 누가 누구를 부르나.
+서비스 7개는 각각 별도의 jar로 배포합니다. 로컬에서는 서비스마다 프로세스 하나를 띄웁니다. order·coupon·catalog의 API와 worker를 분리하면 실행 단위가 10개입니다.
 
 ## 1. 구성도 — 동기 호출은 두 종류, 나머지는 Kafka 토픽 5개
 
-그림을 동기 HTTP와 Kafka 둘로 나눴고, 저장소는 그림에서 빼서 2절 표에 두었습니다. 포트는 루트 [README](../../README.md#서비스포트토픽)를 봅니다.
-
-**(가) 동기 HTTP: gateway와 서비스 호출.** 화살표는 모두 HTTP입니다. gateway는 바깥 요청을 서비스 6개로 라우팅하고, 서비스끼리는 `/internal` 호출 둘뿐입니다(order → coupon `reserve`, catalog·display → order 읽기). **gateway는 요청 제한 카운터를 coupon의 Redis에 함께 씁니다(소유는 coupon).** order·coupon·notification·display는 JWT 검증을 위해 user의 [JWKS](README.md#2-용어--이-문서들에-자주-나오는-말)를 읽지만 선이 많아 생략했습니다.
+**동기 HTTP 호출.** order는 주문서를 보여 줄 때 coupon에서 할인액을 조회하고, 구매자가 쿠폰을 선택해 결제하면 사용을 예약합니다. catalog와 display는 order에서 상품 원본을 읽습니다. JWT 검증에 필요한 user의 공개 키(JWKS) 조회는 그림에서 생략했습니다. 포트는 [서비스별 포트 표](../../README.md#서비스포트토픽)에서 확인할 수 있습니다.
 
 ```mermaid
 flowchart TB
@@ -27,16 +23,17 @@ flowchart TB
 
     client --> gw
     gw --> user & order & coupon & notif & catalog & display
-    order -->|"POST /internal/v1/coupons/<br/>{id}/reserve"| coupon
+    order -->|"할인 조회 · 사용 예약"| coupon
     catalog -->|"/internal 읽기"| order
     display -->|"/internal 읽기"| order
-    order <-->|"승인·조회 / 웹훅"| pg
+    order -->|"승인·조회·취소"| pg
+    pg -.->|"웹훅"| gw
     notif -->|"발송"| vendor
 
     classDef ext stroke-dasharray: 4 3
 ```
 
-**(나) Kafka 토픽: 누가 누구에게 발행하나.** 점선은 Kafka입니다. C4 권고에 따라 브로커를 상자 하나로 그리지 않고 화살표에 `via 토픽명`을 적었습니다([C4: 큐와 토픽](https://c4model.com/abstractions/queues-and-topics)은 토픽을 컨테이너로 그리는 방법과 `via` 표기를 둘 다 인정합니다). 소비 그룹·계약 파일은 4절 표입니다.
+**Kafka 메시지.** 화살표는 발행 서비스에서 소비 서비스로 향합니다. 키와 소비 그룹은 4절 표에 있습니다.
 
 ```mermaid
 flowchart LR
@@ -77,7 +74,7 @@ flowchart LR
 |---|---|---|
 | gateway | 서비스 6개(`gateway.upstream.<서비스>` 주소 하나씩) | 클라이언트 |
 | user | – | 클라이언트, 다른 서비스의 JWKS 조회 |
-| order | coupon `POST /internal/v1/coupons/{id}/reserve`(3초 기한, [서킷](README.md#2-용어--이-문서들에-자주-나오는-말) `coupon`), 결제 PG(서킷 `tosspayments`) | 클라이언트, PG [웹훅](README.md#2-용어--이-문서들에-자주-나오는-말), catalog·display의 `/internal/**`(서비스 토큰) |
+| order | coupon 할인 조회(`GET /internal/v1/coupons/discounts`, 읽기 제한 시간 1초), 쿠폰 예약(`POST /internal/v1/coupons/{id}/reserve`, 3초), 결제 PG | 클라이언트, PG [웹훅](README.md#2-용어--이-문서들에-자주-나오는-말), catalog·display의 `/internal/**`(서비스 토큰) |
 | coupon | – | 클라이언트, order의 `/internal/**`(서비스 토큰) |
 | notification | 업체(서킷 `message-vendor`) | 클라이언트 |
 | catalog | order `/internal/v1/products`·`/internal/v1/products/scan`·`/internal/v1/products/search`·`/internal/v1/product-sales`(서킷 `order-confirm`·`order-ranking`), OpenSearch | 클라이언트 |
@@ -99,10 +96,4 @@ flowchart LR
 
 ## 5. 저장소 버전과 도구 — 버전의 정본은 시험 이미지
 
-| 저장소 | 쓰는 것 | 버전의 정본 |
-|---|---|---|
-| MySQL | JPA(order·coupon·notification은 Querydsl 추가), Flyway(서비스마다 `V1__init.sql`) | `tests/images.properties`의 `mysql:8.4.13.1`(Aurora MySQL 8.4가 있음) |
-| Kafka | 발행 `acks=all`·[멱등](README.md#2-용어--이-문서들에-자주-나오는-말) 프로듀서, 수동 ack 소비 | `tests/images.properties`의 `apache/kafka:4.1.1`(MSK가 4.1.x 지원) |
-| Redis 호환(Valkey) | 쿠폰·요청 제한(6379), 랭킹(6380, `noeviction`), 전시(6381, `allkeys-lru`) | `tests/images.properties`의 `valkey/valkey:9.0.8-alpine3.24`(ElastiCache Valkey 9.0, 해시 필드 만료는 9.0부터) |
-| OpenSearch | nori 분석기, 별칭 `products`·`products-visible` | `tests/images.properties`의 3.9.0(OpenSearch Service 지원 최신), 클라이언트 `opensearch-java` 3.10.0은 유지 |
-| 앱 | Kotlin 2.3.21, Spring Boot 4.1.3, JDK 25 툴체인 | `gradle/libs.versions.toml` |
+로컬·통합 테스트의 이미지 버전은 [tests/images.properties](../../tests/images.properties), 앱과 클라이언트 버전은 [Gradle 버전 목록](../../gradle/libs.versions.toml)에서 관리합니다. AWS 배포 시 확인해야 할 엔진 호환성과 플러그인은 [배포 초안](05-deployment-aws.md)에 정리했습니다.

@@ -2,11 +2,9 @@
 
 [← 아키텍처 안내](README.md) · [이전: 04 데이터](04-data.md) · [다음: 06 횡단 관심사 →](06-crosscutting.md)
 
-> **결론:** **AWS에 배포한 적이 없고, 이 문서는 「놓는다면」의 설계 초안입니다.** 기본값은 실행 단위 10개를 모두 ECS on Fargate의 프라이빗 서브넷에 2대 이상(2 AZ에 나눠) 두고(ALB → gateway가 유일한 입구, 서비스 사이 호출은 서비스별 내부 LB 없이 ECS Service Connect 이름으로, [ADR 0009](../adr/0009-ecs-service-connect-for-internal-calls.md)), 데이터는 Aurora MySQL·MSK·ElastiCache·OpenSearch Service 관리형으로 두는 것입니다([ADR 0006](../adr/0006-aws-compute-ecs-fargate.md), `proposed`). 시험의 엔진 버전은 AWS 지원 범위에 맞춰 두었고(Valkey 9.0·OpenSearch 3.9·MySQL 8.4·Kafka 4.1, 3절 표의 「지원 확인」), 가장 큰 모호함은 실제 PG 연결 코드가 없다는 것, 헬스 체크·지표 수집 경로가 아직 없다는 것, AWS에 올려 보지 않아 TLS·권한·nori 패키지 연결을 모른다는 것입니다.
+서울 리전에서 운영한다고 가정한 배포 초안입니다. 외부 요청은 ALB와 gateway를 거치고, 앱은 두 가용 영역의 프라이빗 서브넷에 둡니다. [ECS on Fargate](../adr/0006-aws-compute-ecs-fargate.md)와 [Service Connect](../adr/0009-ecs-service-connect-for-internal-calls.md)는 모두 제안 단계입니다.
 
-**이 문서가 답하는 질문:** 서비스와 저장소를 AWS의 무엇에 어떻게 놓나, 로컬과 무엇이 다르며 무엇을 아직 모르나.
-
-표기: 공식 문서로 확인한 것은 「확인」이고 근거는 4절 출처 번호(출처 N)로 적습니다. 내가 정한 선택은 `[판단]`, AWS에 올려 보지 않았거나 문서를 열지 않아 모르는 것은 「미확인」입니다. 리전은 서울(ap-northeast-2) 가정 `[판단]`입니다.
+AWS에서 실행해 검증한 구성은 없습니다. 3절에서 실제 PG 연동, 헬스 체크, 저장소 연결에 필요한 작업을 확인할 수 있습니다. 표의 「지원 확인」은 공급자 문서에서 확인한 기능이고, `[판단]`은 이 프로젝트의 설계 선택입니다.
 
 ## 1. 배치도 — 앱은 프라이빗 서브넷의 Fargate, 바깥 입구는 ALB 하나
 
@@ -78,7 +76,7 @@ ECS on Fargate를 고른 이유와 EKS 등과의 비교는 [ADR 0006](../adr/000
 | 서비스 | api(HTTP만) | worker(스케줄러·Kafka 소비자만) | 시작 개수 | 이유 |
 |---|---|---|---|---|
 | order | 결제·주문·상품 API, 내부 읽기 API | [릴레이](README.md#2-용어--이-문서들에-자주-나오는-말) 3종, [대사](README.md#2-용어--이-문서들에-자주-나오는-말)·만료·보류 취소·사건 정리, 쿠폰 결과 소비자 | api 2 / worker 2 | 릴레이는 [임대](README.md#2-용어--이-문서들에-자주-나오는-말)로 나누고 대사류는 ShedLock이라 worker를 늘려도 일이 겹치지 않음. 소비자는 2대여야 한 대가 내려가도 이어받음 |
-| coupon | 발급·reserve·응모 API | 명령 소비자, 선착순 소비자, 입장 배치, 재발행 배치 | api 2 / worker 2 | 입장(1초)·재발행(30초)·정리 배치는 ShedLock(MySQL)이라 worker가 여러 대여도 한 곳만 돎. 입장 배치가 겹치면 입장 속도가 worker 수만큼 곱해짐 |
+| coupon | 발급·할인 조회·사용 예약·선착순 접수 | 명령 소비자, 선착순 소비자, 입장 배치, 재발행 배치 | api 2 / worker 2 | 입장(1초)·재발행(30초)·정리 배치는 ShedLock(MySQL)이라 worker가 여러 대여도 한 곳만 돎. 입장 배치가 겹치면 입장 속도가 worker 수만큼 곱해짐 |
 | catalog | 검색·인기 API | 색인·랭킹 소비자, 재색인·재구축·스냅샷 갱신 | api 2 / worker 2 | 재색인은 ShedLock 임대 하나 + 새 인덱스 이중 쓰기라 worker가 몇 대여도 맞음([ADR 0010](../adr/0010-reindex-with-multiple-workers.md)). 스냅샷 갱신은 ShedLock(랭킹 Redis) 임대로 주기당 한 곳만 집계하고 api는 갱신하지 않아, worker가 모두 멈추면 낡은 값을 최대 60초 준 뒤 503 |
 | notification | 나누지 않음, 2 | 같은 태스크에 소비자·발송 배치 | 2 | 발송은 행마다 임대 토큰, 정리는 ShedLock이라 2대가 겹치지 않음 |
 | display | 나누지 않음 | – | 상시 2, 롤링 `maximumPercent` 150%(추가 1대), 오토스케일 상한 2 | 정상 2대를 유지하며 교체하려면 추가 1대의 여유가 필요함. 아래 「display 롤링」 |
@@ -108,7 +106,7 @@ ECS on Fargate를 고른 이유와 EKS 등과의 비교는 [ADR 0006](../adr/000
 |---|---|---|---|
 | gateway | client(ALB가 받음) | 없음 | user·order·coupon·notification·catalog·display |
 | user | client-server | `http://user:8083` | – |
-| order-api | client-server | `http://order:8080` | coupon(reserve), user(JWKS) |
+| order-api | client-server | `http://order:8080` | coupon(할인 조회·사용 예약), user(JWKS) |
 | coupon-api | client-server | `http://coupon:8081` | user(JWKS) |
 | notification | client-server | `http://notification:8082` | user(JWKS) |
 | catalog-api | client-server | `http://catalog:8084` | order(`/internal/**`) |
@@ -126,14 +124,12 @@ ECS on Fargate를 고른 이유와 EKS 등과의 비교는 [ADR 0006](../adr/000
 | display → order | `display.order.base-url` | `http://localhost:8080` | `http://order:8080` |
 | order·coupon·notification·display → user | `spring.security.oauth2.resourceserver.jwt.jwk-set-uri` | `http://localhost:8083/.well-known/jwks.json` | `http://user:8083/.well-known/jwks.json` |
 
-- **프록시가 하는 일(문서):** 호출하는 태스크 안의 프록시가 받는 서비스의 태스크를 라운드 로빈으로 고르고, 최근 연결이 실패한 태스크는 피하고(30초 안에 5회 이상 실패하면 30~300초), 실패한 연결을 다른 태스크로 2회 다시 시도합니다(출처 15). 앱은 서비스마다 주소 하나만 알면 됩니다.
-- **사이드카 자원:** 프록시 컨테이너는 태스크 정의에 없고 ECS가 태스크마다 붙입니다. 태스크 CPU·메모리에 256 CPU 단위와 64 MiB 이상을 더하라는 권장이고, 태스크당 초당 500건을 넘기면 512 CPU 단위, 네임스페이스에 서비스 100개·태스크 2,000개를 넘기면 128 MiB를 더합니다(출처 15). 추가 요금은 없지만 프록시가 쓰는 vCPU·메모리는 태스크 크기에 얹어 냅니다(출처 14). 이 문서의 시작 개수로는 프록시가 붙는 태스크가 16개(gateway·user·order-api·coupon-api·notification·catalog-api·display·catalog-worker 각 2)라 256 CPU 단위 × 16 = 4 vCPU, 64 MiB × 16 = 1,024 MiB가 최소로 더 필요합니다 `[판단]`(계산일 뿐 측정하지 않음). order-worker·coupon-worker 4대는 가입하지 않아 프록시가 없습니다.
-- **부르는 쪽은 모두 같은 네임스페이스에 가입해야 합니다.** 다른 네임스페이스·Service Connect 없는 태스크·ECS 밖 앱·단독 태스크는 이름을 풀지 못하므로(출처 14·15) 운영 스크립트나 부하 도구는 이름으로 서비스를 직접 부르지 못하고 gateway(ALB)를 거쳐야 합니다 `[판단]`.
-- **배포 순서:** 엔드포인트를 새로 만들거나 바꾸면 기존 태스크는 새 이름을 풀지 못하고 부르는 서비스를 다시 배포해야 합니다(출처 15). 받는 서비스를 먼저, gateway를 마지막에 올립니다 `[판단]`. 새 태스크는 essential 컨테이너의 헬스 체크가 정의돼 있어야 바로 트래픽을 받고, 없으면(`UNKNOWN`) 최대 8분 뒤에 받습니다(출처 16).
-- **타임아웃:** 프록시의 요청당 타임아웃 기본값은 15초입니다(출처 15). HTTP를 받는 서비스의 포트 매핑에는 `appProtocol: http`를 명시합니다. 생략하면 TCP로 다뤄지고 TCP에서는 요청별 타임아웃을 못 주고 유휴 타임아웃만 줄 수 있습니다(출처 38·39). 그 위에서 해당 Service Connect 서비스의 `timeout.perRequestTimeoutSeconds`를 gateway의 `response-timeout`(30초) 이상으로 줍니다 `[판단]`. `appProtocol`은 서비스를 지우고 다시 배포해야 바꿀 수 있으니 처음부터 정합니다(출처 38). gateway의 `connect-timeout`(2초)은 같은 태스크 안의 프록시까지의 연결에만 걸립니다 `[판단]`.
-- **HTTP 버전:** 고객 → ALB는 HTTPS 리스너가 HTTP/2로 받고, ALB → gateway와 서비스 사이는 HTTP/1.1입니다 `[판단]`. 대상 그룹의 프로토콜 버전은 기본(HTTP/1.1)으로 두고 Service Connect의 `appProtocol`도 `http`입니다. 평문 내부 호출에서 HTTP/2를 쓰는 길은 폐기된 h2c 업그레이드나 사전 합의뿐이라 얻는 것보다 위험이 크고, 이유와 다시 볼 조건은 [서버 분리와 내부 호출](../../.claude/rules/architecture-edge.md#서버-분리와-내부-호출)의 「HTTP 버전」입니다.
-- **재시도:** 문서는 실패한 「연결」을 재시도한다고만 적었고 응답(5xx) 단위 재시도인지는 확인하지 못했습니다(출처 15). 결제 승인 POST 때문에 gateway에 `Retry` 필터를 두지 않았으므로(규칙 [서버 분리](../../.claude/rules/architecture-edge.md#서버-분리와-내부-호출)) 올려서 확인할 항목입니다.
-- **같은 AZ 우선 라우팅**은 기본으로 켜져 있지만 받는 서비스의 엔드포인트가 AZ 수의 2배 이상일 때만 동작한다고 합니다(3 AZ에서 6개, 출처 17). 서비스마다 태스크 2개인 이 배치에서는 꺼지고 라운드 로빈이 됩니다 `[판단]`.
+Service Connect를 구성할 때는 다음 항목을 확인합니다. 대안과 비용 비교는 [ADR 0009](../adr/0009-ecs-service-connect-for-internal-calls.md)에 있습니다.
+
+- **자원과 접근 경로.** 제안한 배치에서는 태스크 16개에 프록시가 붙습니다. 태스크당 256 CPU 단위와 64 MiB를 더하면 총 4 vCPU·1,024 MiB입니다(출처 14·15). 같은 네임스페이스에 참여한 서비스만 이름으로 접근하므로 외부 부하 도구는 ALB를 거칩니다.
+- **배포 순서.** 요청을 받는 서비스를 먼저 배포하고, 이름이 바뀌면 호출하는 서비스도 다시 배포합니다. 새 태스크가 트래픽을 받을 시점을 정하려면 essential 컨테이너에 헬스 체크가 필요합니다(출처 15·16).
+- **프로토콜과 제한 시간.** 고객에서 ALB까지는 HTTPS·HTTP/2, 내부 구간은 HTTP/1.1을 사용하도록 설계했습니다. 포트 매핑에 `appProtocol: http`를 지정하고 프록시의 요청 제한 시간을 gateway의 `response-timeout`(30초) 이상으로 맞춥니다. 기본값은 15초이며, 배포 후 `appProtocol`을 바꾸려면 서비스를 다시 생성해야 합니다(출처 15·38·39).
+- **라우팅과 재시도.** 프록시는 최근 연결에 실패한 태스크를 피하고 다른 태스크에 연결을 재시도합니다. 결제 승인 POST에 5xx 재시도가 생기는지는 배포 검증 항목입니다(출처 15). 두 AZ에 서비스당 태스크 2개를 둔 구성은 같은 AZ 우선 라우팅 요건을 충족하지 않습니다(출처 17).
 
 ## 3. 로컬과 다른 점·모호함 — 막는 곳은 PG·헬스 체크·MSK·이미지·비밀·Aurora
 
@@ -148,7 +144,7 @@ ECS on Fargate를 고른 이유와 EKS 등과의 비교는 [ADR 0006](../adr/000
 | 비밀·로그 | `local` 프로필 yml에만 DB `root`/`root`(환경변수 `<서비스>_DB_USERNAME`·`_PASSWORD`의 기본값)와 고정 서비스 토큰(`local-internal-service-token`)이 있고, 기본 설정은 DB 계정을 환경변수(`SPRING_DATASOURCE_USERNAME`·`_PASSWORD`)로 받으며, 앱은 환경변수·콘솔 로그만 씁니다. | Secrets Manager 값으로 덮어쓰고 콘솔 로그를 CloudWatch Logs로 보냅니다. ECS에서 비밀·로그를 어떻게 연결하는지 공식 문서를 열지 않았습니다. | 미확인 | 예 |
 | Aurora MySQL·스키마 변경 | 시험은 `mysql:8.4.13.1`이고 ngram FULLTEXT(`products.name`, `V1__init.sql`에 있어 Flyway가 기동 때 만남)·`REPEATABLE READ` 읽기 스냅샷에 기댑니다. 배치 잠금은 세션 잠금(`GET_LOCK`)이 아니라 ShedLock의 `shedlock` 테이블이라 RDS Proxy의 세션 고정을 일으키지 않습니다. 배포 전이라 `V1__init.sql`을 직접 고칩니다. | Aurora MySQL 8.4 호환 버전이 있고 클러스터 하나에 스키마 5개를 둡니다(격리가 약함). 두 기능이 Aurora에서 같은지는 확인 못 했고(`ProductReadSnapshotIT` 등을 Aurora에서 실행), 한 번 배포하면 Flyway 체크섬 때문에 `V2` 이상을 추가해야 합니다([규칙](../../.claude/rules/architecture.md#트랜잭션과-영속성)). | 지원 확인(출처 10), 동작 호환 미확인 | 예 |
 | Redis(ElastiCache) | 랭킹 Lua가 임시 키를 스크립트 안에서 만들어 클러스터 슬롯을 보장하지 못해 단일 노드를 전제하고(`apply.lua` 머리 주석), 대기열 Lua는 `HPEXPIREAT ... FIELDS`(해시 필드 만료)를 씁니다(`RedisWaitingRoom.kt`). 접속 설정은 host·port·타임아웃뿐(비밀번호·TLS 항목 없음)이고 시험은 Valkey 9.0.8로 통과했으며 `WaitingRoomIT`는 필드가 실제로 사라지는 것까지 봅니다. | 노드 기반·클러스터 모드 끔 ElastiCache Valkey 9.0 셋으로 둡니다(해시 필드 만료는 Valkey 9.0부터라 Redis OSS는 못 쓰고, Serverless는 클러스터 모드 전용이라 랭킹의 단일 노드 전제와 충돌하며 `RankingRedisGuard`가 클러스터·센티넬을 거절). 접속 TLS·권한과 실제 ElastiCache에서의 동작은 확인 못 했습니다. | 지원 확인(출처 5~7), TLS·권한·동작 미확인 | 아니오 |
-| OpenSearch·nori | 시험 서버를 3.9.0으로 맞췄고 클라이언트 `opensearch-java` 3.10.0은 그대로 둡니다. 3.9.0 nori 이미지로 `OpenSearchNoriImageIT`·`OpenSearchClientSmokeIT`를 통과했습니다(AWS 도메인에서는 안 돌려 봄). | 지원 목록에 3.9가 있고 Nori Analysis는 최소 1.3부터 지원하는 선택 플러그인입니다. 도메인에 nori 패키지를 연결하는 방법과 그 뒤 분석기 동작은 확인 못 했고, 안 되면 직접 운영(ECS·EC2)을 봅니다. | 지원 확인(출처 8·9), 연결·동작 미확인 | 아니오 |
+| OpenSearch·nori | 시험 서버를 3.9.0으로 맞췄고 클라이언트 `opensearch-java` 3.10.0은 그대로 둡니다. 3.9.0 nori 이미지로 `OpenSearchNoriImageIT`·`OpenSearchClientSmokeIT`를 통과했습니다(AWS 도메인에서는 안 돌려 봄). | 지원 목록에 3.9가 있고 Nori Analysis는 최소 1.3부터 지원하는 선택 플러그인입니다. 도메인에 nori 패키지를 연결하는 방법과 연결 후 분석기 동작은 아직 확인하지 못했습니다. 연결이나 분석기 사용이 어려우면 직접 운영(ECS·EC2)을 검토합니다. | 지원 확인(출처 8·9), 연결·동작 미확인 | 아니오 |
 | gateway·서비스 사이 주소 | gateway는 서비스마다 주소 하나(`gateway.upstream.<서비스>`, 기본 `http://localhost:포트`)로 보내고 `jwk-set-uri`·`coupon-base-url`·`display.order.base-url`·`catalog.order.base-url`도 로컬 주소입니다. 앱에 디스커버리·`lb://`는 없습니다. 요청 제한 키는 기본이 접속 주소이고 `commerce.rate-limit.trusted-proxy-hops`를 주면 `X-Forwarded-For`에서 센 주소입니다(`KeyResolver`). | 이 주소들을 Service Connect 이름으로 바꿉니다(2절 「서비스 사이 호출」). 서비스 사이 호출과 JWKS를 TLS 위에서만 받으려면 Service Connect TLS(AWS Private CA, 프록시 사이만 암호화, 출처 18)를 켭니다 `[판단]`. gateway 인입을 ALB에서만 받게 하고 ALB의 `X-Forwarded-For` 처리가 `append`(기본)인 단일 홉 구성이면 `commerce.rate-limit.trusted-proxy-hops=1`을 줍니다. 이 값은 신뢰하는 프록시 홉 수이지 ALB 노드 수가 아니고, `append`는 ALB가 본 접속 주소를 헤더 오른쪽에 덧붙이므로 클라이언트가 헤더를 위조해도 오른쪽 첫 값은 ALB가 본 주소입니다(출처 41). 기본값 0에서는 헤더를 읽지 않고 접속 주소를 키로 쓰는데, ALB는 활성 AZ마다 노드를 두고 노드의 사설 주소로 gateway를 부르므로(출처 40) 고객별 제한이 아니라 ALB 노드 주소별 제한이 됩니다([알려진 한계](../../.claude/rules/architecture-edge.md#알려진-한계)). 주소 단위의 거친 제한은 ALB에 붙인 AWS WAF 속도 기반 규칙이 맡습니다(WAF가 전달 IP 헤더 기준으로도 집계하는지는 확인 못 했고 ALB 연결 뒤 동작도 미확인). | Service Connect 구성·동작 방식 지원 확인(출처 14~16), 이름 해석·타임아웃·재시도·TLS 동작은 올려 보지 않아 미확인 | 아니오 |
 | 인스턴스 시계(display) | 인스턴스 시계가 DB `NOW(6)`와 1초 넘게 어긋나면 503이던 검사를 걷었습니다. 어긋남은 `display_clock_offset_seconds` 게이지로만 봅니다. | 시계 동기화는 인프라 몫입니다. EC2는 Amazon Time Sync Service(링크 로컬 NTP)에 접근할 수 있지만 Fargate에서의 동작은 확인하지 못했습니다. 알림은 `abs(display_clock_offset_seconds)`가 기준을 넘는 상태가 이어지면 울리게 합니다(규칙은 아직 없음). 예약 공개 경계는 서버마다 시계 오차만큼 갈립니다. | 미확인 | 아니오 |
 | 환경·비용 | 프로필은 `local`·`test`뿐이라 dev·prod 분리 단위(계정·VPC·네임스페이스)가 없고, 요금표를 열지 않았습니다. | 환경은 하나만 두고 올렸다 내리는 안부터 갑니다. 시간당 과금 항목은 Fargate vCPU·메모리, MSK 브로커, NAT, Aurora, OpenSearch, ElastiCache 3개이고 견적은 AWS 요금 계산기로 냅니다. | 미확인 | 아니오 |

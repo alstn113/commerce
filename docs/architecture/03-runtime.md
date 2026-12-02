@@ -2,13 +2,7 @@
 
 [← 아키텍처 안내](README.md) · [이전: 02 컨테이너](02-containers.md) · [다음: 04 데이터 →](04-data.md)
 
-> **결론:** 돈과 쿠폰이 걸린 흐름은 모두 「먼저 의도를 DB에 커밋 → 밖을 호출(트랜잭션 밖) → 결과를 조건부로 반영」 순서이고, 서비스 사이의 후속 작업은 outbox → Kafka로 나갑니다. 응답을 잃으면 실패가 아니라 **「모름」으로 두고 나중에 맞춥니다.** 네 흐름은 정상 결제, 결제 결과 불명과 대사, 선착순 쿠폰, 상품 변경 → 색인·검색입니다.
-
-**이 문서가 답하는 질문:** 한 요청이 시간 순으로 어느 서비스·저장소를 지나고, 중간에 끊기면 누가 어떻게 맞추나.
-
-모든 클라이언트 요청은 gateway를 지나지만 라우팅만 하므로 그림에서는 생략합니다(요청 제한이 의미 있는 선착순 쿠폰 흐름에만 넣었습니다). `:id`는 경로 변수이고, 그림의 구현 세부(잠금 순서·주기)는 각 그림 아래 목록에 있습니다.
-
-**상태 흐름** — 주문 `PENDING` → `PAYING` → `PAID`(그 밖에 `HOLD`·`CANCELED`·`EXPIRED`), 결제 시도 `RESERVING` → `READY` → `PAYING` → `APPROVED`(그 밖에 `UNKNOWN`·`RELEASING`·`CLOSED`·`CANCELED`·`MANUAL_REVIEW`).
+주문·결제, 승인 결과 대사, 선착순 쿠폰, 검색 색인이 서비스와 저장소를 거치는 순서를 보여 줍니다. 고객 요청은 모두 gateway를 지납니다. 그림에서 gateway를 표시한 곳은 요청 제한을 다루는 선착순 쿠폰 흐름뿐입니다.
 
 ## 1. 주문·결제 — 의도를 먼저 커밋하고 밖을 부른다
 
@@ -24,7 +18,7 @@ sequenceDiagram
     participant N as notification
 
     C->>O: POST /api/v1/checkouts
-    Note over O: 품목·단가·수량을 얼림<br/>(재고·쿠폰은 안 잡음, 유효 30분)
+    Note over O: 선택한 품목·단가·수량 저장<br/>(재고·쿠폰은 안 잡음, 유효 30분)
     O->>CP: 할인 계산 (HTTP, 1초, 읽기만)
     CP-->>O: 쓸 수 있는 쿠폰 + 할인액
     O-->>C: 주문서 (쿠폰 목록)
@@ -33,8 +27,10 @@ sequenceDiagram
     O-->>C: 결제 금액
     C->>O: POST …/checkouts/:id/orders (결제하기)
     Note over O: 한 트랜잭션: 주문서 잠금 → 재고 차감<br/>+ PENDING 주문 (checkout_id 유일, 기한 15분)
-    O->>CP: reserve (HTTP, 3초)
-    CP-->>O: RESERVED + 할인액
+    opt 쿠폰을 선택한 경우
+        O->>CP: reserve (HTTP, 3초)
+        CP-->>O: RESERVED + 할인액
+    end
     O-->>C: READY (orderId, attemptId, amount)
     C->>PG: 카드 인증 → paymentKey
     C->>O: POST …/payments/confirm
@@ -52,11 +48,10 @@ sequenceDiagram
     Note over K,N: catalog도 order-events를<br/>소비해 인기 순위 반영
 ```
 
-- 주문서 id가 멱등키입니다. 결제하기를 다시 받으면 새 주문 없이 같은 `orderId`를 돌려주고 이미 `READY`인 같은 쿠폰의 시도를 재사용합니다. 주문 생성 뒤 결제 준비가 실패해도(쿠폰 거절·쿠폰 서비스 장애) 주문은 남고 응답 본문에 `orderId`가 있으며, 다시 결제하기를 누르거나 `prepare`로 쿠폰을 바꿔 이어갑니다. 금액이 주문서와 다르거나 얼린 단가와 지금 가격이 다르면 409(`CHECKOUT_AMOUNT_MISMATCH`·`CHECKOUT_PRICE_CHANGED`)로 거절하고 클라이언트가 주문서를 다시 만들어 보여 줍니다.
-- 쿠폰 서비스가 죽어 있으면 주문서는 쿠폰 없이 나가고(`couponsAvailable=false`) 쿠폰을 고르는 요청만 503입니다.
-- 주문은 쿠폰 결과를 기다리지 않습니다. `PAID` 전이와 outbox 기록이 한 트랜잭션입니다.
-- 쿠폰 `reserve`만 동기인 이유는 사용자가 결과를 기다려야 하기 때문입니다. 서킷이 열리면 보내지 않고 503입니다.
-- 구현 세부: 결제하기의 주문 생성은 주문서 행 → `carts` 행 → SKU를 PK 오름차순으로 잠그고 재고를 조건부 차감합니다. tx1은 주문·시도를 잠가 금액을 대조한 뒤 `PAYING`을 커밋하고, 승인 요청의 멱등키는 `attemptId`입니다. tx2는 `coupon_commands(CONFIRM)`·`order_events` 기록과 장바구니 줄 차감을 같이 커밋합니다. 릴레이 주기는 쿠폰 명령 1초(`orderId` 키)·주문 사건 0.5초이고, 로컬의 카드 인증은 `/dev/toss/authenticate`가 대신합니다.
+- **금액·재고 확인.** 주문서의 결제 예정 금액과 요청 금액이 다르거나 SKU 가격이 달라지면 409(`CHECKOUT_AMOUNT_MISMATCH`·`CHECKOUT_PRICE_CHANGED`)를 반환합니다. 재고가 부족해도 주문 생성 단계에서 멈춥니다.
+- **재시도.** 같은 주문서로 결제하기를 다시 눌러도 `orderId`는 같습니다. 주문 생성 후 쿠폰 예약에 실패하면 응답의 `orderId`로 결제 준비를 다시 할 수 있습니다. 이미 같은 쿠폰으로 `READY` 상태인 시도가 있으면 재사용합니다.
+- **쿠폰 서비스 장애.** 할인 조회에 실패해도 주문서는 열리고 `couponsAvailable=false`가 표시됩니다. 쿠폰을 선택할 수 없는 동안 선택 요청에는 503을 반환합니다.
+- **승인과 후속 처리.** order는 주문과 결제 시도를 `PAYING`으로 커밋한 뒤 `attemptId`를 멱등키로 PG에 승인을 요청합니다. 승인되면 주문을 `PAID`로 바꾸고, 장바구니 수량 차감과 outbox 기록을 함께 커밋합니다. 구매자가 쿠폰을 썼다면 이후 coupon이 `CONFIRM`을 처리합니다. 로컬 카드 인증 경로는 `/dev/toss/authenticate`입니다.
 - 근거: [잠금 순서](../../.claude/rules/architecture.md#도메인-이벤트와-잠금-순서), [쿠폰 명령의 Kafka 전환](../../.claude/rules/architecture-messaging.md#쿠폰-명령의-kafka-전환), [ADR 0001](../adr/0001-outbox-relay-bottleneck.md)·[0005](../adr/0005-outbox-claim-query.md).
 
 ## 2. 결제 결과 불명 — 실패로 보지 않고 대사가 맞춘다
@@ -76,7 +71,8 @@ sequenceDiagram
     Note over O: 시도 UNKNOWN<br/>(실패로 보지 않음)
     O-->>C: 202 PAYMENT_UNKNOWN
     loop 10초마다, 1분 넘은 PAYING·UNKNOWN 시도
-        R->>PG: 조회 (attemptId)
+        R->>PG: paymentKey로 조회
+        Note over R,PG: 응답의 orderId와 우리 attemptId 대조
         alt 승인됨
             PG-->>R: 승인
             Note over R,O: 주문 PAID<br/>+ 쿠폰 CONFIRM 기록
@@ -99,7 +95,7 @@ sequenceDiagram
 
 ### 2-1. 상태 두 개 — 응답을 잃으면 주문과 시도가 다르게 멈춘다
 
-주문은 「돈을 받았나」, 결제 시도는 「PG가 뭐라고 했나」를 셉니다. 응답을 잃으면 주문은 `PAYING`에 머물고 시도만 `UNKNOWN`이 됩니다. 만료 배치는 `PENDING` 주문만 만료시키므로, 결과를 모르는 동안 재고는 풀리지 않습니다.
+주문 상태는 구매 진행 상황을, 결제 시도 상태는 개별 승인 요청의 처리 결과를 나타냅니다. 승인 응답을 받지 못하면 주문은 `PAYING`에 머물고 시도만 `UNKNOWN`이 됩니다. 만료 배치는 `PENDING` 주문만 만료시키므로, 결과를 모르는 동안 재고는 풀리지 않습니다.
 
 ```mermaid
 stateDiagram-v2

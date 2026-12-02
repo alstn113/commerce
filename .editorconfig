@@ -11,44 +11,31 @@ insert_final_newline = true
 [*.{kt,kts}]
 indent_size = 4
 max_line_length = 120
-# 코드 스타일은 IntelliJ 기본 서식에 가까운 intellij_idea를 쓰고, 줄바꿈 기준은 아래에 명시한 규칙으로 더합니다(.claude/rules/code-style.md 「줄바꿈과 서식」)
 ktlint_code_style = intellij_idea
-# 함수는 블록 본문과 return으로 쓰므로 포매터가 표현식 본문으로 바꾸지 않게 합니다
+
+# 함수 본문은 블록으로 씁니다. 세부 기준은 .claude/rules/code-style.md에 있습니다.
 ktlint_standard_function-expression-body = disabled
-# 선언: 파라미터가 4개 이상이면 한 줄에 하나씩, 3개 이하이고 한 줄에 들어가면 한 줄
-ktlint_standard_class-signature = enabled
-ktlint_standard_function-signature = enabled
 ktlint_class_signature_rule_force_multiline_when_parameter_count_greater_or_equal_than = 4
 ktlint_function_signature_rule_force_multiline_when_parameter_count_greater_or_equal_than = 4
-# 점 체인: 연산자(. ?.)가 4개 이상이면 호출마다 줄을 나누고 점을 줄 앞에 둡니다(Controller는 아래 섹션에서 2개)
-ktlint_standard_chain-method-continuation = enabled
-ktlint_chain_method_rule_force_multiline_when_chain_operator_count_greater_or_equal_than = 4
-# 줄을 나눈 선언·호출 끝에는 쉼표
 ij_kotlin_allow_trailing_comma = true
 ij_kotlin_allow_trailing_comma_on_call_site = true
-# 조건식·이항 연산: 한 줄에 안 들어가면 연산자 기준으로 나누고 &&와 ||를 섞으면 괄호로 묶습니다
-ktlint_standard_condition-wrapping = enabled
-ktlint_standard_binary-expression-wrapping = enabled
+
+# IntelliJ 스타일에서 별도로 켜는 ktlint 규칙입니다.
+ktlint_standard_chain-method-continuation = enabled
+ktlint_chain_method_rule_force_multiline_when_chain_operator_count_greater_or_equal_than = 4
 ktlint_standard_expression-operand-wrapping = enabled
-ktlint_standard_mixed-condition-operators = enabled
-# 제어문·문장: 한 줄에 문장 하나, 여러 줄이면 중괄호, if/else는 같은 방식으로
-ktlint_standard_statement-wrapping = enabled
 ktlint_standard_if-else-bracing = enabled
 ktlint_standard_if-else-wrapping = enabled
-ktlint_standard_multiline-loop = enabled
-ktlint_standard_function-literal = enabled
-ktlint_standard_property-wrapping = enabled
-ktlint_standard_blank-line-between-when-conditions = enabled
-# 빈 줄
 ktlint_standard_blank-line-before-declaration = enabled
 ktlint_standard_no-blank-line-in-list = enabled
 ktlint_standard_no-empty-first-line-in-class-body = enabled
-# 여러 줄 문자열, import
 ktlint_standard_string-template-indent = enabled
 ktlint_standard_no-unused-imports = enabled
-ij_kotlin_packages_to_use_import_on_demand = unset
 
-# Controller는 ResponseEntity 호출을 줄마다 나눠 쓰므로 체인 연산자가 2개만 돼도 나눕니다
+# 목록을 비워 java.util을 포함한 모든 패키지에서 와일드카드 import를 막습니다.
+ij_kotlin_packages_to_use_import_on_demand =
+
+# Controller에서는 ResponseEntity 호출을 한 줄에 하나씩 씁니다.
 [**/presentation/api/*Controller.kt]
 ktlint_chain_method_rule_force_multiline_when_chain_operator_count_greater_or_equal_than = 2
 

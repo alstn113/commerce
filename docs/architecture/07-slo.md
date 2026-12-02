@@ -2,11 +2,9 @@
 
 [← 아키텍처 안내](README.md) · [이전: 06 횡단 관심사](06-crosscutting.md)
 
-> **결론:** 지키기로 한 목표는 SLO 6개(요청형 2·신선도형 4, 28일 창)입니다. 정의와 예산 정책은 이 문서가, 계산은 `infra/monitoring/prometheus/rules/`가, 실행과 화면은 [모니터링 안내](../../infra/monitoring/README.md)가 맡습니다. 오류 예산 잔량이 30% 밑이면 위험한 배포 전에 되돌릴 방법을 정하고, 10% 밑이면 위험한 배포와 기능 작업을 멈추고 가장 많이 태운 원인 1건부터 고칩니다. 외부 고객 계약이 없어 SLA는 없고, 전시 읽기·검색·gateway의 SLO는 아직 없습니다(5절). 목표와 임계는 모두 첫 값이라 2~4주 관측한 뒤 조정합니다.
+28일 동안 요청 품질 2개와 데이터 신선도 4개를 추적합니다. 2절에서 각 지표의 목표를, 4절에서 오류 예산이 줄었을 때의 배포 기준을 확인하세요. 지표를 띄우는 방법은 [모니터링 안내](../../infra/monitoring/README.md)에 있습니다.
 
-**이 문서가 답하는 질문:** 무엇을 얼마나 지키기로 했고, 오류 예산이 줄면 무엇을 멈추고, 어느 규칙과 화면이 그것을 재나.
-
-표기: `[판단]`은 내가 정한 선택이고 `[계산]`은 규칙의 값으로 계산한 것입니다. AWS에 배포한 적이 없어 목표는 운영 관측이 아니라 부하 시험(노트북 1대, [tests/load](../../tests/load/README.md))과 규칙 시험(`promtool test rules`)으로만 확인했습니다.
+현재 목표와 임계값은 노트북 한 대에서 실행한 [부하 시험](../../tests/load/README.md)과 Prometheus 규칙 시험(`promtool test rules`)으로만 확인했습니다. 운영에 적용하면 2~4주간 관측한 뒤 조정합니다. `[판단]`은 설계 선택을, `[계산]`은 규칙으로 산출한 값을 뜻합니다.
 
 ## 1. 용어와 SLA — SLA는 없음
 
@@ -86,16 +84,11 @@ SLI가 못 보는 것(gateway가 만든 429·업스트림 오류, 보안 필터�
 
 규칙 이름은 `slo:<무엇>:<창>`이고 창은 `5m`·`30m`·`1h`·`6h`(1분 주기), `3d`(5분 주기), `28d`(15분 주기)입니다. `slo` 라벨은 앱 지표가 아니라 기록 규칙의 `labels`가 붙입니다.
 
-| SLO | 기록 규칙 `slo-recording.yml` | 알림 `slo-alerts.yml` | 대시보드 `grafana/dashboards/` |
-|---|---|---|---|
-| `order-request` | `slo:good_events:<창>`·`slo:valid_events:<창>` → `slo:error_ratio:<창>`, 예산 `slo:error_budget:ratio` = 0.005 | `SloBurnPage`·`SloBurnTicket` | `ops.json`(`commerce-ops`) 「SLO 현황 (28일 롤링)」, 「요청량 (초당)」, 「5xx 건수와 1초 이내 비율」, 「402·202·429 비율」, 「429 건수 (1시간)」 |
-| `coupon-request` | 위와 같음, `slo:error_budget:ratio` = 0.01 | 같음 | `ops.json` 「SLO 현황 (28일 롤링)」, 「요청량 (초당)」, 「5xx 건수와 1초 이내 비율」, 「429 건수 (1시간)」 |
-| `coupon-followup` | `slo:fresh_ok:bool`(1분마다 `coupon-command`·`first-come` ≤ 120초) → `slo:error_ratio:<창>`, 예산 0.01 | 같음 | `ops.json` 「SLO 현황 (28일 롤링)」, 「적체 나이」. `incident.json` 「적체 나이」 |
-| `notification-fresh` | `slo:fresh_ok:bool`(`order-event`·`notification` ≤ 60초) → `slo:error_ratio:<창>`, 예산 0.01 | 같음 | 위와 같음 |
-| `payment-safety` | `slo:fresh_ok:bool`(`payment-recheck` ≤ 180초, `reconcile` ≤ 1800초) → `slo:error_ratio:<창>`, 예산 0.005 | 같음 | 위와 같음 |
-| `ranking-fresh` | `slo:fresh_ok:bool`(`popular-snapshot` ≤ 30초) → `slo:error_ratio:<창>`, 예산 0.01 | 같음 | 위와 같음 |
-
-`TargetDown`·`ErrorLogs`는 `slo` 라벨이 없습니다. 「SLO 현황」 표는 SLO마다 목표(1 − 예산), 28일 달성률, 예산 잔량, 1시간 번레이트를 보여 줍니다.
+| 확인할 내용 | 파일과 위치 |
+|---|---|
+| 좋은 사건과 유효 사건을 어떻게 세는가 | [기록 규칙](../../infra/monitoring/prometheus/rules/slo-recording.yml). 요청형은 `slo:good_events:<창>`과 `slo:valid_events:<창>`, 신선도형은 매분 `slo:fresh_ok:bool`로 2절의 정의를 평가합니다. |
+| 언제 알림이 뜨는가 | [알림 규칙](../../infra/monitoring/prometheus/rules/slo-alerts.yml)의 `SloBurnPage`·`SloBurnTicket`. `TargetDown`·`ErrorLogs`에는 `slo` 라벨이 없습니다. |
+| 예산이 줄면 어디서 시작하는가 | [운영 대시보드](../../infra/monitoring/grafana/dashboards/ops.json)의 「SLO 현황」에서 목표·28일 달성률·예산 잔량·1시간 번레이트를 봅니다. 처리 지연은 [장애 대시보드](../../infra/monitoring/grafana/dashboards/incident.json)의 「적체 나이」에서 확인합니다. |
 
 **규칙이 기대하는 라벨.** `application`·`role`은 앱이 아니라 수집 설정(`prometheus.yml`의 `labels`)이 붙입니다. 요청형은 `role=~"api|all"`만 세므로 AWS 수집기도 같은 이름과 값(`api`·`worker`)을 붙여야 하고, 안 붙이면 요청형 SLO가 「데이터 없음」이 됩니다.
 
