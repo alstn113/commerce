@@ -67,17 +67,20 @@ sequenceDiagram
 
     C->>O: POST …/payments/confirm
     Note over O: PAYING 커밋<br/>(쿠폰 RESERVED, 재고 차감 유지)
-    O-xPG: 승인 요청<br/>→ 타임아웃·알 수 없는 오류
+    O->>PG: 결제 승인 요청
+    PG--xO: 승인 응답 타임아웃
     Note over O: 시도 UNKNOWN<br/>(실패로 보지 않음)
     O-->>C: 202 PAYMENT_UNKNOWN
     loop 10초마다, 1분 넘은 PAYING·UNKNOWN 시도
         R->>PG: paymentKey로 조회
         Note over R,PG: 응답의 orderId와 우리 attemptId 대조
-        alt 승인됨
-            PG-->>R: 승인
+        alt 주문 금액 전액 승인 · 취소 없음
+            PG-->>R: 승인액과 잔액 일치
             Note over R,O: 주문 PAID<br/>+ 쿠폰 CONFIRM 기록
-        else 기록 없음·판정 불가
+        else PG 기록 없음 또는 승인 전
             R->>PG: 같은 attemptId로 승인 재전송
+        else 금액 불일치 또는 취소 이력
+            Note over R,O: 주문은 PAYING 유지<br/>거래 대사에서 불일치 기록
         else 최종 거절
             PG-->>R: 거절
             Note over R,O: 주문 PENDING 복귀<br/>+ 쿠폰 RELEASE 기록
@@ -131,7 +134,6 @@ stateDiagram-v2
 ```
 
 - `RELEASING`은 쿠폰 해제 명령을 outbox에 기록한 상태이고, coupon이 Kafka로 소비해 결과를 보내야 `CLOSED`가 됩니다(쿠폰이 없으면 바로 `CLOSED`).
-- 근거: `services/order/core/.../payment/domain/AttemptStatus.kt`, `ordering/domain/OrderStatus.kt`, 전이 쿼리는 `services/order/infra/.../OrderQueryRepository.kt`.
 
 ### 2-2. 승인 뒤 쿠폰 확정이 거절되면 — 이 프로젝트의 보상 흐름
 
@@ -161,7 +163,6 @@ sequenceDiagram
 ```
 
 - 세 갈래를 구별합니다: ① 결제하기 중 품절 → PG까지 안 감 ② 승인 뒤 쿠폰 확정 거절 → 위 보상 ③ 승인 응답 유실 → 보상할 근거가 없으므로 재고·쿠폰 예약을 유지하고 대사(2절).
-- 근거: `services/order/core/.../payment/application/ReceiveCouponReplyService.kt`(거절 → `HOLD`), `cancel/application/CancelHeldOrdersService.kt`(취소·재고 복원·해제 기록).
 
 ## 3. 선착순 쿠폰 — Redis는 거름망, 최종 판정은 DB
 
@@ -265,19 +266,19 @@ sequenceDiagram
 - 구현 세부: 변경은 상품 행 → 모든 SKU를 PK 오름차순으로 잠근 트랜잭션이고, 릴레이는 0.5초 주기·`productId` 키입니다. 색인은 상품별 `version`을 OpenSearch의 external version으로 써서 늦게 온 옛 사건을 버립니다. 쓰기 별칭은 `products`, 검색 별칭은 판매중만 보이는 `products-visible`이고 분석기는 nori입니다.
 - 근거: [검색·랭킹의 장애 대응](../../.claude/rules/architecture-messaging.md#검색랭킹의-장애-대응), 검색 설정은 `services/catalog/app/src/main/resources/application.yml`.
 
-## 5. 한눈에 — 네 흐름의 누가·언제·어디·왜
+## 5. 흐름별 참여 서비스와 실행 시점
 
-| 흐름 | 누가 | 언제(트리거·주기) | 어디(코드) | 왜 |
-|---|---|---|---|---|
-| 1 주문·결제 | 구매자 → order → coupon·PG → Kafka → coupon·notification·catalog | 결제 요청마다. 릴레이 1초(쿠폰 명령)·0.5초(주문 사건) | `services/order/core/.../payment/application/ConfirmPaymentService.kt`, `PaymentResultHandler.kt` | 돈과 쿠폰이 어긋나지 않게 |
-| 2 결과 불명·대사 | order 대사 배치, PG 웹훅 | 10초마다(1분 지난 시도), 웹훅 도착 시 | `services/order/core/.../reconciliation/application/ReconcilePaymentsService.kt` | 응답을 잃어도 돈·쿠폰이 풀리지 않게 |
-| 3 선착순 쿠폰 | 구매자 → coupon → Redis·DB·Kafka | 이벤트 시작 직후 몰림, 입장 1초·재발행 30초 | `services/coupon/core/.../firstcome/application/EnterFirstComeService.kt`, `IssueFirstComeService.kt` | 몰려도 한도·1인 1장이 깨지지 않게 |
-| 4 상품 → 색인·검색 | 관리자 → order → catalog | 상품 변경마다, 검색 요청마다 | `services/catalog/core/.../search/application/SearchProductsService.kt`, `indexing/application/IndexProductEventsService.kt` | 검색은 후보, 가격·재고 판정은 order DB |
+| 흐름 | 누가 | 언제(트리거·주기) | 왜 |
+|---|---|---|---|
+| 1 주문·결제 | 구매자 → order → coupon·PG → Kafka → coupon·notification·catalog | 결제 요청마다. 릴레이 1초(쿠폰 명령)·0.5초(주문 사건) | 돈과 쿠폰이 어긋나지 않게 |
+| 2 결과 불명·대사 | order 대사 배치, PG 웹훅 | 10초마다(1분 지난 시도), 웹훅 도착 시 | 응답을 잃어도 돈·쿠폰이 풀리지 않게 |
+| 3 선착순 쿠폰 | 구매자 → coupon → Redis·DB·Kafka | 이벤트 시작 직후 몰림, 입장 1초·재발행 30초 | 몰려도 한도·1인 1장이 깨지지 않게 |
+| 4 상품 → 색인·검색 | 관리자 → order → catalog | 상품 변경마다, 검색 요청마다 | 검색은 후보, 가격·재고 판정은 order DB |
 
-## 6. 여기 없는 흐름 — 정본은 규칙과 코드
+## 6. 관련 흐름과 설계 규칙
 
-| 흐름 | 규칙(정본) | 코드 |
-|---|---|---|
-| 인기 순위·전시 조회 | [현재 전송 계약](../../.claude/rules/architecture-messaging.md#현재-전송-계약)의 「인기 순위」 행, [전시 읽기의 장애 대응](../../.claude/rules/architecture-messaging.md#전시-읽기의-장애-대응) | `services/catalog/core/.../ranking/application/ApplyOrderEventService.kt`·`GetPopularProductsService.kt`, `services/display/core/.../viewing/application/GetExhibitionService.kt` |
-| 취소·복원 | [쿠폰 명령의 Kafka 전환](../../.claude/rules/architecture-messaging.md#쿠폰-명령의-kafka-전환)(`RESTORE`), [잠금 순서](../../.claude/rules/architecture.md#도메인-이벤트와-잠금-순서)의 `CancelOrderService` 행 | `services/order/core/.../cancel/application/CancelOrderService.kt`, `services/coupon/core/.../usage/application/RestoreUsageService.kt` |
-| 주문 만료 | [잠금 순서](../../.claude/rules/architecture.md#도메인-이벤트와-잠금-순서)의 `OrderExpiryHandler` 행 | `services/order/core/.../ordering/application/ExpireUnpaidOrdersService.kt`, `OrderExpiryHandler.kt` |
+| 흐름 | 규칙(정본) |
+|---|---|
+| 인기 순위·전시 조회 | [현재 전송 계약](../../.claude/rules/architecture-messaging.md#현재-전송-계약)의 「인기 순위」 행, [전시 읽기의 장애 대응](../../.claude/rules/architecture-messaging.md#전시-읽기의-장애-대응) |
+| 취소·복원 | [쿠폰 명령의 Kafka 전환](../../.claude/rules/architecture-messaging.md#쿠폰-명령의-kafka-전환)(`RESTORE`), [잠금 순서](../../.claude/rules/architecture.md#도메인-이벤트와-잠금-순서)의 `CancelOrderService` 행 |
+| 주문 만료 | [잠금 순서](../../.claude/rules/architecture.md#도메인-이벤트와-잠금-순서)의 `OrderExpiryHandler` 행 |

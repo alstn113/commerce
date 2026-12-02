@@ -71,11 +71,4 @@ date: 2026-11-26
 - `EXPLAIN` 수치(15,049행, 3.9 → 0.21ms)는 그 시점 테이블 상태의 값이고 백로그·발행 끝난 행 수에 따라 달라집니다.
 - 알림 지연은 가짜 업체까지의 값이며, 실제 문자·푸시 업체 지연은 포함하지 않습니다.
 
-코드 위치:
-
-| 역할 | 위치 |
-|---|---|
-| 상태별 두 쿼리 (주문 사건) | `services/order/infra/src/main/kotlin/com/commerce/order/outbox/infra/persistence/repository/OrderEventJpaRepository.kt` (`pickExpiredLeases`, `pickDue`) |
-| 쿠폰 명령 · 알림 | `CouponCommandJpaRepository.kt`(같은 디렉터리), `services/notification/infra/src/main/kotlin/com/commerce/notification/infra/persistence/repository/NotificationJpaRepository.kt` |
-| 인덱스 | `services/order/infra/src/main/resources/db/migration/V1__init.sql`의 `idx_order_events_status_id`·`idx_coupon_commands_status_id`, `services/notification/infra/src/main/resources/db/migration/V1__init.sql`의 `idx_notifications_status_id` |
-| 묶음 발행 | `services/order/core/src/main/kotlin/com/commerce/order/outbox/application/RelayOrderEventsService.kt` |
+[주문 사건의 발행 대상 조회](../../services/order/infra/src/main/kotlin/com/commerce/order/outbox/infra/persistence/repository/OrderEventJpaRepository.kt)

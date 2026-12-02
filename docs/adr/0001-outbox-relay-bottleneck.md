@@ -86,11 +86,4 @@ date: 2026-11-26
 - 「목표 초당 300회」는 부하 도구의 목표 도착률이지 운영 처리량이 아닙니다.
 - **지금 코드:** 쿠폰 확정·해제·복원 전달을 2026-11-27에 HTTP에서 Kafka 명령으로 바꿨고, 세 단계 구조는 그대로입니다.
 
-코드 위치:
-
-| 역할 | 위치 |
-|---|---|
-| 세 단계 흐름 | `services/order/core/src/main/kotlin/com/commerce/order/payment/application/RelayCouponCommandsService.kt` |
-| 집기 쿼리 (`pickDue`, `pickExpiredLeases`) | `services/order/infra/src/main/kotlin/com/commerce/order/outbox/infra/persistence/repository/CouponCommandJpaRepository.kt` |
-| 임대 30초 | `services/order/core/src/main/kotlin/com/commerce/order/outbox/application/Lease.kt` |
-| 작업자 수 (`relayWorkers`, 기본 1) | `services/order/app/src/main/kotlin/com/commerce/order/payment/presentation/scheduler/RelayCouponCommandsScheduler.kt` |
+[쿠폰 명령을 집어 발행하는 릴레이](../../services/order/core/src/main/kotlin/com/commerce/order/payment/application/RelayCouponCommandsService.kt)

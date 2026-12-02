@@ -89,11 +89,4 @@ order는 스텁이고 Redis는 컨테이너입니다. 시계는 시험용 시계
 - 키 하나를 읽는 Redis 자체의 처리 한계(`HGETALL` 한 번에 스냅샷 전체)는 시험하지 않았습니다.
 - 2026-11-30 변경: 요청 시점 갱신(C)과 그 분산 락을 걷었습니다. 같은 날 worker를 상시 둘 이상 두는 배포를 전제로, 스케줄러 갱신에만 ShedLock 임대를 다시 두었습니다(요청 경로는 그대로 락 없음). 재구축용 락(`RedisRankingLock`, `REBUILD`)은 그대로입니다. 재구축 Lua(`begin`·`publish`)가 락 키의 토큰을 직접 검사하는 펜싱이라 토큰을 밖으로 내주지 않는 ShedLock으로 바꿀 수 없습니다.
 
-코드 위치:
-
-| 역할 | 위치 |
-|---|---|
-| 읽기와 낡음 판정 | `services/catalog/core/src/main/kotlin/com/commerce/catalog/ranking/application/GetPopularProductsService.kt` |
-| 스케줄러 갱신과 임대 | `services/catalog/core/src/main/kotlin/com/commerce/catalog/ranking/application/RefreshPopularSnapshotService.kt`, `services/catalog/app/src/main/kotlin/com/commerce/catalog/ranking/presentation/scheduler/RefreshPopularSnapshotScheduler.kt`(`@SchedulerLock`), `services/catalog/infra/src/main/kotlin/com/commerce/catalog/ranking/infra/redis/config/SnapshotLockConfig.kt`(Redis 공급자) |
-| 더 새 스냅샷만 남기는 저장 | `services/catalog/infra/src/main/kotlin/com/commerce/catalog/ranking/infra/redis/RedisPopularSnapshotRepository.kt`, `services/catalog/infra/src/main/resources/lua/catalog/ranking/save-snapshot.lua` |
-| 로컬 캐시 | `services/catalog/infra/src/main/kotlin/com/commerce/catalog/ranking/infra/cache/LocalCachedPopularSnapshotAdapter.kt` |
+[인기 상품 조회 시 스냅샷 선택](../../services/catalog/core/src/main/kotlin/com/commerce/catalog/ranking/application/GetPopularProductsService.kt)

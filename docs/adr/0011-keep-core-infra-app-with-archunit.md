@@ -7,6 +7,30 @@ date: 2026-12-01
 
 서비스 여섯 곳에서 `core`·`infra`·`app` 구성을 유지합니다. `app`은 Spring Boot 진입점과 빈 조립, 컨트롤러·소비자·스케줄러(presentation)를 맡습니다. 조립에는 infra가 필요하지만 presentation이 infra 구현을 직접 참조하면 ArchUnit 시험이 실패합니다. gateway는 별도 `app` 모듈 하나로 구성합니다. [서비스와 모듈 규칙](../../.claude/rules/architecture.md#서비스와-모듈)
 
+아래 화살표는 주문 서비스의 코드가 참조하는 타입을 가리킵니다. 실행 시에는 Spring이 `PaymentGateway` 자리에 `TossPaymentsAdapter`를 주입합니다.
+
+```mermaid
+flowchart TB
+    accTitle: 주문 서비스의 모듈과 의존 방향
+    accDescr: app의 컨트롤러는 core의 결제 서비스에 의존하고, infra의 토스 어댑터는 core의 PaymentGateway를 구현합니다. app의 빈 설정이 두 모듈을 조립합니다.
+    subgraph app["app"]
+        api["결제 컨트롤러"]
+        wiring["Spring 빈 조립"]
+    end
+    subgraph core["core"]
+        service["ConfirmPaymentService"]
+        port["PaymentGateway"]
+        service --> port
+    end
+    subgraph infra["infra"]
+        adapter["TossPaymentsAdapter"]
+    end
+    api --> service
+    wiring --> core
+    wiring --> infra
+    adapter -->|"구현"| port
+```
+
 ## 어떤 문제를 풀었나
 
 2026-12-01 커밋 `b30e96bd` 기준으로 presentation에서 infra를 직접 참조한 클래스는 order의 개발용 `DevController` 하나였습니다. 컨트롤러가 `FakeTossPayments`를 직접 받아 호출했기 때문에 계층 검사에서 생성자·필드·메서드 호출 7건을 예외로 뒀습니다.

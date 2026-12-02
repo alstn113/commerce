@@ -116,4 +116,4 @@ date: 2026-11-30
 - 이번 도입은 이행 기간이 없습니다. 옛 경로·키·메시지를 한 번에 바꿨으므로, 옛 outbox 행이나 옛 Kafka 레코드가 남은 환경은 `schemaVersion`이 없어 DLT로 갑니다(빈 DB·빈 토픽에서 시작하면 해당 없음).
 - `/api/v2`·`.v2` 토픽은 실제로 올려 본 적이 없어 위 절차는 시험하지 않았습니다. 스키마 레지스트리·Avro·날짜 버전은 쓰지 않았습니다.
 - OpenAPI `info.version`(1.0.0)은 문서 개정 번호이고 경로 버전과 별개입니다.
-- 코드 위치: `services/*/app/**/presentation/api/`, `services/gateway/app/src/main/resources/application.yml`, `services/*/infra/**/kafka/dto/`(생산자 `SCHEMA_VERSION`), `services/*/app/**/consumer/`(소비자 `SUPPORTED_SCHEMA_VERSION`), `services/display/infra/**/ExhibitionRedisKeys.kt`, `services/catalog/infra/**/RankingKeys.kt`
+- 공개 API와 메시지의 버전은 [서비스 계약](../contracts/README.md)에서 확인할 수 있습니다.

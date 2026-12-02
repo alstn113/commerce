@@ -89,11 +89,4 @@ date: 2026-11-26
 - Redis를 잃은 뒤에는 **한도보다 많은 202가 나갈 수 있고**, 그 응모자는 나중에 `REJECTED`를 받습니다(첫 번째 행 시험). 「성공 응답 뒤 쿠폰 없음」을 없앤 것이 아니라, 접수(202)와 발급을 구분하고 결과를 조회하게 한 것입니다.
 - 한 템플릿의 발급 속도는 소비자 한 개(템플릿 키 = 한 파티션)의 속도로 제한됩니다. 대기열 입장 속도 설정(`admit-per-second: 500`)은 그 속도의 어림입니다 `[가정]`.
 
-코드 위치:
-
-| 단계 | 위치 |
-|---|---|
-| 1 거르기 | `services/coupon/infra/src/main/kotlin/com/commerce/coupon/firstcome/infra/redis/RedisFirstComeGate.kt` |
-| 2 접수 | `services/coupon/core/src/main/kotlin/com/commerce/coupon/firstcome/application/EnterFirstComeService.kt` |
-| 3 재발행·복구 | `services/coupon/core/src/main/kotlin/com/commerce/coupon/firstcome/application/RepublishFirstComeService.kt` |
-| 4 최종 발급 | `services/coupon/core/src/main/kotlin/com/commerce/coupon/firstcome/application/IssueFirstComeService.kt`, `services/coupon/infra/src/main/kotlin/com/commerce/coupon/common/infra/persistence/repository/CouponTemplateQueryRepository.kt` |
+[선착순 쿠폰의 최종 발급 처리](../../services/coupon/core/src/main/kotlin/com/commerce/coupon/firstcome/application/IssueFirstComeService.kt)

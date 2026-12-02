@@ -20,7 +20,6 @@
 
 - **기능마다 단계가 다릅니다.** 재고는 주문과 한 트랜잭션으로 묶여야 해서 DB에 두었고, 쿠폰만 순간 몰림을 가정해 2~3단계 구조를 썼습니다. 처음부터 전부 Redis·Kafka로 깔지 않은 이유입니다.
 - **재고에 Redis 게이트를 얹었다가 뺐습니다.** 켜고 끈 판끼리 효과를 판정하지 못했고(같은 설정끼리 두 배 흔들림) 새 오거절 경합만 남아서입니다 ([tests/load/README.md](../tests/load/README.md) 「Redis 재고 게이트 끔·켬」).
-- 코드 위치: 재고 차감 `services/order/infra/src/main/kotlin/com/commerce/order/product/infra/persistence/repository/SkuQueryRepository.kt`(`decreaseStock`), 사전 확인과 잠금 `services/order/core/src/main/kotlin/com/commerce/order/ordering/application/OrderLineHandler.kt`, 대기열 `services/coupon/core/src/main/kotlin/com/commerce/coupon/firstcome/application/JoinWaitingRoomService.kt`.
 
 ## 2. 가정 옆에 둔 측정 상한
 

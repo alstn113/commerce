@@ -57,4 +57,4 @@ date: 2026-12-01
 - 전파 대기는 모든 worker의 `reindex-target-cache-ttl`이 같다는 가정입니다. 롤링 배포 중 TTL을 바꾸면 큰 쪽의 2배보다 작은 대기로는 안전하지 않습니다.
 - 재색인이 `stale-building-after`(1시간)보다 오래 걸리면 임대와 만드는 중 인덱스가 같이 낡은 것으로 취급돼 다른 worker가 새 재색인을 시작할 수 있습니다. 상품이 수백만을 넘으면 이 값을 늘립니다.
 - 정기 재색인(`scheduled-reindex-enabled`, 기본 꺼짐)은 worker마다 타이머가 있어 임대가 겹침만 막고 주기당 한 번을 보장하지는 않습니다. 켜려면 한 worker 설정에서만 켭니다.
-- 코드 위치: `services/catalog/core/.../indexing/application/ReindexProductsHandler.kt`, `services/catalog/infra/.../indexing/infra/opensearch/OpenSearchProductIndexAdapter.kt`, `services/catalog/app/.../indexing/presentation/scheduler/`.
+[재색인과 인덱스 교체 순서](../../services/catalog/core/src/main/kotlin/com/commerce/catalog/indexing/application/ReindexProductsHandler.kt)
