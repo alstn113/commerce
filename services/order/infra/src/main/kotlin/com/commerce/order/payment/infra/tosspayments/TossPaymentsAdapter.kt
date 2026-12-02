@@ -6,6 +6,7 @@ import com.commerce.order.payment.domain.PaymentOutcome
 import com.commerce.order.payment.domain.PgPayment
 import com.commerce.order.payment.domain.PgSettlement
 import com.commerce.order.payment.domain.PgTransaction
+import com.commerce.order.payment.infra.tosspayments.dto.PaymentLookupResponse
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import org.slf4j.LoggerFactory
@@ -31,7 +32,8 @@ class TossPaymentsAdapter(
                     idempotencyKey = attemptId,
                 )
             }
-            ofStatus(payment.status) ?: PaymentOutcome.UNKNOWN
+            payment.outcomeFor(paymentKey = paymentKey, attemptId = attemptId, amount = amount)
+                ?: PaymentOutcome.UNKNOWN
         } catch (exception: TossPaymentsApiException) {
             outcomeOfFailure(attemptId, exception)
         } catch (ignored: PgTimeoutException) {
@@ -52,18 +54,16 @@ class TossPaymentsAdapter(
         return PaymentOutcome.UNKNOWN
     }
 
-    override fun outcomeOf(paymentKey: String, attemptId: String): PaymentOutcome? {
+    override fun outcomeOf(paymentKey: String, attemptId: String, amount: Long): PaymentOutcome? {
         val payment = tossPaymentsClient.getByPaymentKey(paymentKey) ?: return null
-        if (payment.orderId != attemptId) {
-            log.warn(
-                "tosspayments lookup paymentKey={} belongs to order={}, expected {}",
-                paymentKey,
-                payment.orderId,
-                attemptId,
-            )
-            return null
+        return payment.outcomeFor(paymentKey = paymentKey, attemptId = attemptId, amount = amount)
+    }
+
+    private fun PaymentLookupResponse.outcomeFor(paymentKey: String, attemptId: String, amount: Long): PaymentOutcome? {
+        if (orderId != attemptId || this.paymentKey != paymentKey) {
+            return PaymentOutcome.UNKNOWN
         }
-        return ofStatus(payment.status)
+        return toPgPayment().outcomeFor(amount)
     }
 
     override fun cancel(
@@ -97,14 +97,24 @@ class TossPaymentsAdapter(
     }
 
     override fun snapshot(attemptId: String): PgPayment? {
-        return tossPaymentsClient.getByOrderId(attemptId)?.let { payment ->
-            PgPayment(
-                paymentKey = payment.paymentKey,
-                outcome = ofStatus(payment.status),
-                totalAmount = payment.totalAmount,
-                canceledAmount = payment.totalAmount - payment.balanceAmount,
-            )
-        }
+        val payment = tossPaymentsClient.getByOrderId(attemptId) ?: return null
+        check(payment.orderId == attemptId) { "PG 거래 조회 응답의 주문 ID가 결제 시도 ID와 다릅니다." }
+        return payment.toPgPayment()
+    }
+
+    private fun PaymentLookupResponse.toPgPayment(): PgPayment {
+        return PgPayment(
+            paymentKey = paymentKey,
+            status = when (status) {
+                "DONE" -> PgPayment.Status.APPROVED
+                "CANCELED", "PARTIAL_CANCELED" -> PgPayment.Status.CANCELED
+                "ABORTED", "EXPIRED" -> PgPayment.Status.DECLINED
+                "READY", "IN_PROGRESS" -> PgPayment.Status.PENDING
+                else -> PgPayment.Status.UNKNOWN
+            },
+            totalAmount = totalAmount,
+            canceledAmount = totalAmount - balanceAmount,
+        )
     }
 
     override fun transactions(from: Instant, to: Instant): List<PgTransaction> {
@@ -148,13 +158,5 @@ class TossPaymentsAdapter(
             "INVALID_REJECT_CARD",
             "NOT_FOUND_PAYMENT_SESSION",
         )
-
-        fun ofStatus(status: String?): PaymentOutcome? {
-            return when (status) {
-                "DONE", "CANCELED", "PARTIAL_CANCELED" -> PaymentOutcome.APPROVED
-                "ABORTED", "EXPIRED" -> PaymentOutcome.DECLINED
-                else -> null
-            }
-        }
     }
 }

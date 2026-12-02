@@ -2,12 +2,46 @@ package com.commerce.order.reconciliation.application
 
 import com.commerce.order.FaultyTossPayments.Fault
 import com.commerce.order.OrderIntegrationTest
+import com.commerce.order.reconciliation.domain.ReconciliationIssue
 import com.commerce.support.TestClock
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
 import java.time.Duration
 
 class ReconcilePaymentsServiceIT : OrderIntegrationTest() {
+    @Autowired lateinit var reconcileTransactionsService: ReconcileTransactionsService
+
+    @Test
+    fun `PG에서 이미 전액 취소한 결제는 웹훅과 대사를 거쳐도 주문을 승인하지 않는다`() {
+        val orderId = orderOf(1, product(20_000) to 1)
+        fakeTossPayments.inject(Fault.TIMEOUT_AFTER_APPROVE)
+        val paid = pay(orderId = orderId, userId = 1)
+        val attemptId = checkNotNull(paid.attemptId)
+        fakeTossPayments.cancel(
+            paymentKey = paymentKey(attemptId),
+            cancelReason = "PG에서 전액 취소",
+            cancelAmount = 20_000,
+            idempotencyKey = "test-full-cancel",
+        )
+        val hook = mapOf("eventType" to "PAYMENT_STATUS_CHANGED", "data" to mapOf("orderId" to attemptId))
+        orderApi.post("/api/v1/webhooks/toss", hook).status shouldBe 200
+        orderStatus(orderId) shouldBe "PAYING"
+
+        TestClock.advance(Duration.ofMinutes(2))
+        reconcilePaymentsService()
+        reconcileTransactionsService().issues shouldBe mapOf(ReconciliationIssue.CANCEL_MISMATCH to 1)
+        orderDatabase
+            .sql("SELECT action FROM reconciliation_items WHERE attempt_id = ?")
+            .param(attemptId)
+            .query(String::class.java)
+            .single() shouldBe "사람 확인"
+        attempts(orderId).single().status shouldBe "UNKNOWN"
+        orderStatus(orderId) shouldBe "PAYING"
+        orderEventData(orderId = orderId, type = "ORDER_PAID") shouldBe emptyList()
+        fakeTossPayments.confirmCalls.get() shouldBe 1
+    }
+
     @Test
     fun `승인 응답을 잃으면 예약을 유지하고 대조로 결제 완료를 확인한다`() {
         val productId = product(20_000)

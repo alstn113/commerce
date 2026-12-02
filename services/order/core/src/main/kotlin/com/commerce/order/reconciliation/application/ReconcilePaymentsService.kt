@@ -94,12 +94,15 @@ class ReconcilePaymentsService(
 
     private fun outcomeAtPg(stuckAttempt: StuckAttempt): PaymentOutcome {
         try {
-            return paymentGateway.outcomeOf(paymentKey = stuckAttempt.paymentKey, attemptId = stuckAttempt.id)
-                ?: paymentGateway.confirm(
-                    paymentKey = stuckAttempt.paymentKey,
-                    attemptId = stuckAttempt.id,
-                    amount = stuckAttempt.amount,
-                )
+            return paymentGateway.outcomeOf(
+                paymentKey = stuckAttempt.paymentKey,
+                attemptId = stuckAttempt.id,
+                amount = stuckAttempt.amount,
+            ) ?: paymentGateway.confirm(
+                paymentKey = stuckAttempt.paymentKey,
+                attemptId = stuckAttempt.id,
+                amount = stuckAttempt.amount,
+            )
         } catch (exception: Exception) {
             log.warn("reconcile {} PG lookup failed, treat as unknown", stuckAttempt.id, exception)
             return PaymentOutcome.UNKNOWN

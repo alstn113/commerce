@@ -206,7 +206,7 @@ class ReconcileTransactionsServiceIT : OrderIntegrationTest() {
     }
 
     @Test
-    fun `건별 조회가 실패한 회차는 끝난 것으로 적지 않아 다음 따라잡기가 다시 본다`() {
+    fun `첫 회차의 PG 조회가 실패하면 두 시간 넘게 중단돼도 빠진 승인을 다시 처리한다`() {
         val orderId = orderOf(1, product(10_000) to 1)
         val prepared = preparePaymentService(
             PreparePaymentCommand(
@@ -218,15 +218,20 @@ class ReconcileTransactionsServiceIT : OrderIntegrationTest() {
         widget(prepared)
         TestClock.advance(Duration.ofMinutes(16))
         expireUnpaidOrdersService()
-        fakeTossPayments.forceApprove(prepared.attemptId!!)
+        val attemptId = checkNotNull(prepared.attemptId)
+        fakeTossPayments.forceApprove(attemptId)
         TestClock.advance(Duration.ofSeconds(1))
         fakeTossPayments.lookupDown = true
         reconcileTransactionsService().checked shouldBe 1
-        fakeTossPayments.lookupDown = false
         orderDatabase
             .sql("SELECT COUNT(*) FROM reconciliation_runs WHERE finished_at IS NOT NULL")
             .query(Int::class.java)
             .single() shouldBe 0
+
+        TestClock.advance(Duration.ofHours(3))
+        fakeTossPayments.lookupDown = false
+        reconcileTransactionsService().issues shouldBe mapOf(ReconciliationIssue.NET_CANCEL to 1)
+        fakeTossPayments.canceledAmount(attemptId) shouldBe 10_000L
     }
 
     @Test

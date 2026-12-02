@@ -15,7 +15,7 @@ object Reconciliation {
     }
 
     fun compare(internalPayment: InternalPayment?, pgPayment: PgPayment?): ReconciliationIssue? {
-        if (pgPayment == null || pgPayment.outcome != PaymentOutcome.APPROVED) {
+        if (pgPayment == null || !pgPayment.wasApproved) {
             if (internalPayment != null && approvedInternally(internalPayment)) {
                 return ReconciliationIssue.MISSING_AT_PG
             }
@@ -34,14 +34,20 @@ object Reconciliation {
     }
 
     private fun comparePgOnlyApproval(internalPayment: InternalPayment?, pgPayment: PgPayment): ReconciliationIssue? {
+        if (internalPayment != null && internalPayment.status.awaitingPgResult) {
+            if (pgPayment.outcomeFor(internalPayment.amount) == PaymentOutcome.APPROVED) {
+                return ReconciliationIssue.APPLY_APPROVAL
+            }
+            if (internalPayment.amount != pgPayment.totalAmount) {
+                return ReconciliationIssue.AMOUNT_MISMATCH
+            }
+            return ReconciliationIssue.CANCEL_MISMATCH
+        }
         if (pgPayment.canceledAmount >= pgPayment.totalAmount) {
             return null
         }
         if (internalPayment == null) {
             return ReconciliationIssue.UNKNOWN_PAYMENT
-        }
-        if (internalPayment.status.awaitingPgResult) {
-            return ReconciliationIssue.APPLY_APPROVAL
         }
         return ReconciliationIssue.NET_CANCEL
     }

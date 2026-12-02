@@ -39,20 +39,21 @@ class ReconcileTransactionsService(
         command: ReconcileTransactionsCommand = ReconcileTransactionsCommand(),
     ): TransactionReconciliationResult {
         val to = command.to ?: clock.instant()
-        val normalFrom = to.minus(OVERLAP)
-        val lastFinishedTo = reconciliationRepository.lastFinishedTo(ReconciliationKind.TRANSACTION)
-        val from = command.from ?: catchUpFrom(
-            lastFinishedTo = lastFinishedTo,
-            normalFrom = normalFrom,
-        )
+        val from = command.from ?: nextWindowFrom(to.minus(OVERLAP))
         return run(
             from = from,
             to = to,
         )
     }
 
-    private fun catchUpFrom(lastFinishedTo: Instant?, normalFrom: Instant): Instant {
-        if (lastFinishedTo != null && lastFinishedTo.isBefore(normalFrom)) {
+    private fun nextWindowFrom(normalFrom: Instant): Instant {
+        val kind = ReconciliationKind.TRANSACTION
+        val lastFinishedTo = reconciliationRepository.lastFinishedTo(kind)
+        if (lastFinishedTo == null) {
+            val firstWindowFrom = reconciliationRepository.firstWindowFrom(kind) ?: return normalFrom
+            return minOf(firstWindowFrom, normalFrom)
+        }
+        if (lastFinishedTo.isBefore(normalFrom)) {
             return lastFinishedTo.minus(OVERLAP)
         }
         return normalFrom

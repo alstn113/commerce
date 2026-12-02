@@ -15,7 +15,12 @@ class HandlePaymentWebhookService(
             return
         }
         val paymentKey = paymentAttemptRepository.findPaymentKey(command.attemptId) ?: return
-        val outcome = paymentGateway.outcomeOf(paymentKey = paymentKey, attemptId = command.attemptId) ?: return
+        val amount = attempt.amount ?: return
+        val outcome = paymentGateway.outcomeOf(
+            paymentKey = paymentKey,
+            attemptId = command.attemptId,
+            amount = amount,
+        ) ?: return
         paymentResultHandler.applyOutcome(
             orderId = attempt.orderId,
             attemptId = command.attemptId,

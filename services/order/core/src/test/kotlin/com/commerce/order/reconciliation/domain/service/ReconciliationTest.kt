@@ -2,7 +2,6 @@ package com.commerce.order.reconciliation.domain.service
 
 import com.commerce.order.payment.domain.AttemptStatus
 import com.commerce.order.payment.domain.InternalPayment
-import com.commerce.order.payment.domain.PaymentOutcome
 import com.commerce.order.payment.domain.PgPayment
 import com.commerce.order.reconciliation.domain.ReconciliationIssue
 import io.kotest.core.spec.style.DescribeSpec
@@ -33,10 +32,10 @@ class ReconciliationTest :
             )
         }
 
-        fun pg(outcome: PaymentOutcome?, total: Long = 17_000, canceled: Long = 0): PgPayment {
+        fun pg(status: PgPayment.Status, total: Long = 17_000, canceled: Long = 0): PgPayment {
             return PgPayment(
                 paymentKey = "pk",
-                outcome = outcome,
+                status = status,
                 totalAmount = total,
                 canceledAmount = canceled,
             )
@@ -60,38 +59,47 @@ class ReconciliationTest :
         describe("PG는 승인") {
             it("우리가 결론을 기다리는 중이면 승인을 반영한다") {
                 listOf(AttemptStatus.PAYING, AttemptStatus.UNKNOWN, AttemptStatus.MANUAL_REVIEW).forEach { status ->
-                    compare(internalPayment(status), pg(PaymentOutcome.APPROVED)) shouldBe
+                    compare(internalPayment(status), pg(PgPayment.Status.APPROVED)) shouldBe
                         ReconciliationIssue.APPLY_APPROVAL
+                }
+            }
+            it("늦은 승인도 총액이 다르거나 취소액이 있으면 불일치로 남긴다") {
+                val pending = internalPayment(AttemptStatus.MANUAL_REVIEW)
+                compare(pending, pg(PgPayment.Status.APPROVED, total = 15_000)) shouldBe
+                    ReconciliationIssue.AMOUNT_MISMATCH
+                listOf(8_500L, 17_000L).forEach { canceled ->
+                    compare(pending, pg(PgPayment.Status.CANCELED, canceled = canceled)) shouldBe
+                        ReconciliationIssue.CANCEL_MISMATCH
                 }
             }
             it("우리가 이미 포기한 시도면 망취소한다") {
                 listOf(AttemptStatus.RESERVING, AttemptStatus.READY, AttemptStatus.RELEASING, AttemptStatus.CLOSED)
                     .forEach { status ->
-                        compare(internalPayment(status), pg(PaymentOutcome.APPROVED)) shouldBe
+                        compare(internalPayment(status), pg(PgPayment.Status.APPROVED)) shouldBe
                             ReconciliationIssue.NET_CANCEL
                     }
             }
             it("우리 장부에 없으면 사람에게 넘긴다") {
-                compare(null, pg(PaymentOutcome.APPROVED)) shouldBe ReconciliationIssue.UNKNOWN_PAYMENT
+                compare(null, pg(PgPayment.Status.APPROVED)) shouldBe ReconciliationIssue.UNKNOWN_PAYMENT
             }
             it("승인 시각이 비어 있어도 상태가 승인이면 망취소하지 않는다(시각 도입 전 데이터)") {
-                compare(internalPayment(AttemptStatus.APPROVED), pg(PaymentOutcome.APPROVED)) shouldBe null
+                compare(internalPayment(AttemptStatus.APPROVED), pg(PgPayment.Status.APPROVED)) shouldBe null
                 compare(
                     internalPayment(AttemptStatus.CANCELED, canceled = 17_000),
-                    pg(PaymentOutcome.APPROVED, canceled = 17_000),
+                    pg(PgPayment.Status.CANCELED, canceled = 17_000),
                 ) shouldBe null
             }
             it("이미 전액 취소된 PG 결제는 다시 망취소하거나 경보하지 않는다") {
                 compare(
                     internalPayment(AttemptStatus.CLOSED),
-                    pg(PaymentOutcome.APPROVED, canceled = 17_000),
+                    pg(PgPayment.Status.CANCELED, canceled = 17_000),
                 ) shouldBe null
             }
         }
 
         describe("우리는 승인") {
             it("PG에 승인이 없으면 가장 심각한 불일치로 본다") {
-                listOf(null, pg(PaymentOutcome.DECLINED), pg(null)).forEach { pgPayment ->
+                listOf(null, pg(PgPayment.Status.DECLINED), pg(PgPayment.Status.PENDING)).forEach { pgPayment ->
                     compare(internalPayment(AttemptStatus.APPROVED, approved = true), pgPayment) shouldBe
                         ReconciliationIssue.MISSING_AT_PG
                 }
@@ -103,7 +111,7 @@ class ReconciliationTest :
                         approved = true,
                         canceled = 17_000,
                     ),
-                    pg(PaymentOutcome.APPROVED, canceled = 17_000),
+                    pg(PgPayment.Status.CANCELED, canceled = 17_000),
                 ) shouldBe null
                 compare(
                     internalPayment(
@@ -111,17 +119,17 @@ class ReconciliationTest :
                         approved = true,
                         amount = 16_000,
                     ),
-                    pg(PaymentOutcome.APPROVED),
+                    pg(PgPayment.Status.APPROVED),
                 ) shouldBe ReconciliationIssue.AMOUNT_MISMATCH
                 compare(
                     internalPayment(AttemptStatus.APPROVED, approved = true),
-                    pg(PaymentOutcome.APPROVED, canceled = 8_500),
+                    pg(PgPayment.Status.CANCELED, canceled = 8_500),
                 ) shouldBe ReconciliationIssue.CANCEL_MISMATCH
             }
         }
 
         it("양쪽 모두 승인이 없으면 일치다") {
-            compare(internalPayment(AttemptStatus.CLOSED), pg(PaymentOutcome.DECLINED)) shouldBe null
+            compare(internalPayment(AttemptStatus.CLOSED), pg(PgPayment.Status.DECLINED)) shouldBe null
             compare(internalPayment(AttemptStatus.CLOSED), null) shouldBe null
         }
 

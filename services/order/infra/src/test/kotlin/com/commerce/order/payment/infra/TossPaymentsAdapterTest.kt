@@ -39,6 +39,10 @@ class TossPaymentsAdapterTest :
             )
         }
 
+        fun lookup(): PaymentOutcome? {
+            return tossPaymentAdapter.outcomeOf(paymentKey = "pk", attemptId = "a1", amount = 1_000)
+        }
+
         fun failConfirm(exception: RuntimeException) {
             every {
                 tossPaymentsClient.confirm(
@@ -100,27 +104,40 @@ class TossPaymentsAdapterTest :
             }
         }
 
+        it("승인과 조회 모두 금액·잔액·결제 식별자가 맞아야 승인으로 처리한다") {
+            val done = payment("DONE")
+            val inconsistent = listOf(
+                done.copy(totalAmount = 1_200, balanceAmount = 1_200),
+                done.copy(balanceAmount = 700),
+                done.copy(status = "CANCELED", balanceAmount = 0),
+                done.copy(paymentKey = "other-key"),
+                done.copy(orderId = "other-attempt"),
+            )
+            inconsistent.forEach { observed ->
+                every { tossPaymentsClient.confirm("pk", "a1", 1_000, "a1") } returns observed
+                every { tossPaymentsClient.getByPaymentKey("pk") } returns observed
+
+                confirm() shouldBe PaymentOutcome.UNKNOWN
+                lookup() shouldBe PaymentOutcome.UNKNOWN
+            }
+        }
+
         describe("조회 상태") {
-            it("DONE·취소됨은 승인됐었음, ABORTED·EXPIRED는 최종 실패, 그 밖은 아직 승인 전이다") {
+            it("정상 승인과 최종 거절을 구분하고 취소 이력이 있는 응답은 보류한다") {
                 mapOf(
                     "DONE" to PaymentOutcome.APPROVED,
-                    "PARTIAL_CANCELED" to PaymentOutcome.APPROVED,
-                    "CANCELED" to PaymentOutcome.APPROVED,
+                    "PARTIAL_CANCELED" to PaymentOutcome.UNKNOWN,
+                    "CANCELED" to PaymentOutcome.UNKNOWN,
                     "ABORTED" to PaymentOutcome.DECLINED,
                     "EXPIRED" to PaymentOutcome.DECLINED,
                     "IN_PROGRESS" to null,
                     "READY" to null,
                 ).forEach { (status, expected) ->
                     every { tossPaymentsClient.getByPaymentKey("pk") } returns payment(status)
-                    tossPaymentAdapter.outcomeOf(paymentKey = "pk", attemptId = "a1") shouldBe expected
+                    lookup() shouldBe expected
                 }
                 every { tossPaymentsClient.getByPaymentKey("pk") } returns null
-                tossPaymentAdapter.outcomeOf(paymentKey = "pk", attemptId = "a1") shouldBe null
-            }
-
-            it("paymentKey가 다른 주문의 결제를 가리키면 결과를 쓰지 않고 모름으로 본다") {
-                every { tossPaymentsClient.getByPaymentKey("pk") } returns payment("DONE")
-                tossPaymentAdapter.outcomeOf(paymentKey = "pk", attemptId = "other-attempt") shouldBe null
+                lookup() shouldBe null
             }
         }
     })

@@ -9,6 +9,9 @@ import org.springframework.data.jpa.repository.Query
 import java.time.Instant
 
 interface ReconciliationRunJpaRepository : JpaRepository<ReconciliationRunEntity, Long> {
+    @Query("select min(run.windowFrom) from ReconciliationRunEntity run where run.kind = :kind")
+    fun findFirstWindowFrom(kind: ReconciliationKind): Instant?
+
     @Query(
         """
         select distinct run.windowFrom from ReconciliationRunEntity run

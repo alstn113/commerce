@@ -22,6 +22,8 @@ interface ReconciliationRepository {
         now: Instant,
     )
 
+    fun firstWindowFrom(kind: ReconciliationKind): Instant?
+
     fun lastFinishedTo(kind: ReconciliationKind): Instant?
 
     fun finishedWindowsFrom(kind: ReconciliationKind, from: Instant): List<Instant>

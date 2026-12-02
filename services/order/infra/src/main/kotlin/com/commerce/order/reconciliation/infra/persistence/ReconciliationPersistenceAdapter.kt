@@ -53,6 +53,10 @@ class ReconciliationPersistenceAdapter(
         )
     }
 
+    override fun firstWindowFrom(kind: ReconciliationKind): Instant? {
+        return reconciliationRunJpaRepository.findFirstWindowFrom(kind)
+    }
+
     override fun lastFinishedTo(kind: ReconciliationKind): Instant? {
         return reconciliationRunJpaRepository
             .findFinishedTo(
