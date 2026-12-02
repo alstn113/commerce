@@ -1362,20 +1362,31 @@ function couponUnavailable(card, result) {
   }
 }
 
-async function pollCoupon(active, path, first, pending, wait) {
-  let result = first;
-  for (let round = 0; round < 120 && active() && result.status === 200 && result.json?.status === pending; round++) {
-    await sleep(wait(result.json));
-    if (!active()) return result;
+const COUPON_POLL_LIMIT = 120;
+const COUPON_QUEUE_DEFAULT_DELAY_MS = 1000;
+const COUPON_RESULT_DELAY_MS = 500;
+
+function showCouponStillProcessing(card) {
+  paintCoupon(card, '발급 상태 확인', '버튼을 눌러 발급 상태를 확인해 주세요.');
+  if (!couponDialog.open) return;
+  paintCouponDialog(card, 'pending', '조금 더 시간이 걸리고 있어요', '창을 닫고 발급 상태를 다시 확인할 수 있어요.');
+}
+
+async function pollCoupon({ path, initialResponse, pendingStatus, pollDelayMs, isCurrentClaim }) {
+  let result = initialResponse;
+  for (let round = 0; round < COUPON_POLL_LIMIT && isCurrentClaim(); round++) {
+    if (result.status !== 200 || result.json?.status !== pendingStatus) break;
+    await sleep(pollDelayMs(result.json));
+    if (!isCurrentClaim()) break;
     result = await api('GET', path, undefined, { tag: 'auto' });
   }
   return result;
 }
 
-async function claimFirstComeCoupon(card, base, active) {
+async function claimFirstComeCoupon(card, base, isCurrentClaim) {
   const entryPath = `${base}/entries/me`;
   let entry = await api('GET', entryPath);
-  if (!active()) return;
+  if (!isCurrentClaim()) return;
   if (entry.status !== 200) {
     couponUnavailable(card, entry);
     return;
@@ -1383,13 +1394,18 @@ async function claimFirstComeCoupon(card, base, active) {
   const alreadyIssued = entry.json?.status === 'ISSUED';
   if (entry.json?.status === 'NONE') {
     const joined = await api('POST', `${base}/queue`);
-    if (!active()) return;
+    if (!isCurrentClaim()) return;
     if (joined.json?.code !== 'NO_WAITING_ROOM') {
-      const queue = await pollCoupon(active, `${base}/queue/me`, joined, 'WAITING', (status) => status.pollAfterMs || 1000);
-      if (!active()) return;
+      const queue = await pollCoupon({
+        path: `${base}/queue/me`,
+        initialResponse: joined,
+        pendingStatus: 'WAITING',
+        pollDelayMs: (queueStatus) => queueStatus.pollAfterMs || COUPON_QUEUE_DEFAULT_DELAY_MS,
+        isCurrentClaim,
+      });
+      if (!isCurrentClaim()) return;
       if (queue.status === 200 && queue.json?.status === 'WAITING') {
-        paintCoupon(card, '발급 상태 확인', '버튼을 눌러 발급 상태를 확인해 주세요.');
-        if (couponDialog.open) paintCouponDialog(card, 'pending', '조금 더 시간이 걸리고 있어요', '창을 닫고 발급 상태를 다시 확인할 수 있어요.');
+        showCouponStillProcessing(card);
         return;
       }
       if (queue.status !== 200 || queue.json?.status !== 'ADMITTED') {
@@ -1399,17 +1415,23 @@ async function claimFirstComeCoupon(card, base, active) {
     }
 
     const accepted = await api('POST', `${base}/entries`);
-    if (!active()) return;
+    if (!isCurrentClaim()) return;
     if (accepted.status !== 202 && accepted.json?.code !== 'ALREADY_ENTERED') {
       couponUnavailable(card, accepted);
       return;
     }
     entry = await api('GET', entryPath);
-    if (!active()) return;
+    if (!isCurrentClaim()) return;
   }
 
-  const result = await pollCoupon(active, entryPath, entry, 'PENDING', () => 500);
-  if (!active()) return;
+  const result = await pollCoupon({
+    path: entryPath,
+    initialResponse: entry,
+    pendingStatus: 'PENDING',
+    pollDelayMs: () => COUPON_RESULT_DELAY_MS,
+    isCurrentClaim,
+  });
+  if (!isCurrentClaim()) return;
   if (result.status !== 200) {
     couponUnavailable(card, result);
     return;
@@ -1422,8 +1444,7 @@ async function claimFirstComeCoupon(card, base, active) {
       couponUnavailable(card, { json: { code: 'SOLD_OUT' } });
       break;
     default:
-      paintCoupon(card, '발급 상태 확인', '버튼을 눌러 발급 상태를 다시 확인할 수 있습니다.');
-      if (couponDialog.open) paintCouponDialog(card, 'pending', '조금 더 시간이 걸리고 있어요', '창을 닫고 발급 상태를 다시 확인할 수 있어요.');
+      showCouponStillProcessing(card);
   }
 }
 
