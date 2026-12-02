@@ -57,6 +57,7 @@ sequenceDiagram
 ```
 
 - **거래 대사 중단.** 첫 회차부터 실패하면 다음 실행이 그 회차의 시작 시각까지 돌아갑니다. 점검할 때는 PG가 복구된 뒤 대사 회차가 완료됐는지, 해당 결제가 처리됐는지 함께 확인합니다. [거래 대사 통합 시험](../../services/order/app/src/test/kotlin/com/commerce/order/reconciliation/application/ReconcileTransactionsServiceIT.kt)
+- **정산 쿼리 비용.** 주문별 순액 조회는 결제 시도 1만 건이면 SQL도 1만 번 실행합니다. 프로젝트의 MySQL 8.4.13.1에서 주문당 상품 단위 1개, 취소율 10%로 데이터를 만들고 JDBC 연결 하나로 반복 조회했습니다. 1만 건을 한 번 예열한 뒤 세 번 측정한 중앙값은 2.16초였습니다. PG 호출, JPA 처리, 동시 주문 부하는 제외한 값입니다. 건별 조회는 유지하고, 영업일 거래량에서 일일 정산이 마감을 넘기거나 주문 응답이 느려지면 일괄 집계를 검토합니다. [순액 쿼리](../../services/order/infra/src/main/kotlin/com/commerce/order/payment/infra/persistence/repository/PaymentAttemptQueryRepository.kt)
 - **재고 점유 시간.** 30분은 수동 검토 대상으로 삼는 기준입니다. 대사는 한 번에 최대 200건을 차례로 처리하므로 실제 인계는 더 늦어질 수 있습니다. 수동 검토 중에도 쿠폰과 재고는 묶입니다. 수동 검토는 상태와 로그까지 구현했습니다. 부하 중 대사 처리량은 아직 측정하지 않았습니다. [대사 부하 시험 스크립트](../../tests/load/checks/reconcile-unknown.sh)
 - **자정을 넘긴 복구.** 서울 시각으로 자정 전에 승인되고 자정 후에 복구되면 `approved_at`에 복구 시각이 남아 일별 정산 날짜가 어긋날 수 있습니다. 이 사례가 반복되면 PG 거래 시각을 저장합니다.
 - **가짜 PG의 범위.** 승인 지연 300ms는 시험 가정입니다. 실제 PG의 멱등키 보관 기간과 전체 오류 코드는 검증하지 않았습니다. 로컬·시험 프로필의 가짜 PG는 order 프로세스 메모리에 기록하므로 다른 인스턴스가 대사하면 세션을 찾지 못해 최종 거절로 판정할 수 있습니다.
