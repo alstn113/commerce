@@ -97,6 +97,76 @@ sequenceDiagram
 - 한 회차 최대 200건을 차례로 처리하므로 불명 건이 쌓이면 인계가 늦어집니다(측정 결과 없음).
 - 근거: [ADR 0002](../adr/0002-payment-result-unknown.md)(재현 시험 목록 포함), 설정 `reconcile-after` 1분·`manual-review-after` 30분은 `services/order/app/src/main/resources/application.yml`.
 
+### 2-1. 상태 두 개 — 응답을 잃으면 주문과 시도가 다르게 멈춘다
+
+주문은 「돈을 받았나」, 결제 시도는 「PG가 뭐라고 했나」를 셉니다. 응답을 잃으면 주문은 `PAYING`에 머물고 시도만 `UNKNOWN`이 됩니다. 만료 배치는 `PENDING` 주문만 만료시키므로, 결과를 모르는 동안 재고는 풀리지 않습니다.
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    state "주문" as order {
+        [*] --> PENDING: 결제하기(재고 차감과 같은 트랜잭션)
+        PENDING --> PAYING: confirm 시작
+        PAYING --> PAID: 승인
+        PAYING --> PENDING: 거절·PG에 안 닿음
+        PENDING --> EXPIRED: 15분 경과·새 주문이 대체(재고 복원)
+        PAID --> HOLD: 쿠폰 확정 처리 불가
+        PAID --> CANCELED: 전체 취소
+        HOLD --> CANCELED: 남은 승인액 취소(재고 복원)
+    }
+```
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    state "결제 시도" as attempt {
+        [*] --> RESERVING: prepare
+        RESERVING --> READY: 쿠폰 예약·금액 확정
+        READY --> PAYING: confirm
+        PAYING --> APPROVED: 승인
+        PAYING --> UNKNOWN: 응답 유실
+        UNKNOWN --> APPROVED: 대사·웹훅이 승인 확인
+        PAYING --> RELEASING: 거절
+        UNKNOWN --> RELEASING: 대사가 최종 거절 확인
+        UNKNOWN --> MANUAL_REVIEW: 30분 넘게 판정 불가
+        RELEASING --> CLOSED: 쿠폰 해제 결과 도착
+        RESERVING --> CLOSED: 쿠폰 예약 거절
+    }
+```
+
+- `RELEASING`은 쿠폰 해제 명령을 outbox에 기록한 상태이고, coupon이 Kafka로 소비해 결과를 보내야 `CLOSED`가 됩니다(쿠폰이 없으면 바로 `CLOSED`).
+- 근거: `services/order/core/.../payment/domain/AttemptStatus.kt`, `ordering/domain/OrderStatus.kt`, 전이 쿼리는 `services/order/infra/.../OrderQueryRepository.kt`.
+
+### 2-2. 승인 뒤 쿠폰 확정이 거절되면 — 이 프로젝트의 보상 흐름
+
+재고는 「결제하기」에서 주문과 함께 줄이므로 「결제는 됐는데 재고가 없다」는 생기지 않습니다(품절이면 PG까지 가지 않음). 승인 뒤에 되돌려야 하는 경우는 쿠폰 확정이 처리 불가로 거절될 때입니다.
+
+```mermaid
+%%{init: {"sequence": {"width": 110, "actorMargin": 24, "diagramMarginX": 10, "messageMargin": 28}}}%%
+sequenceDiagram
+    autonumber
+    participant O as order
+    participant PG as 결제 PG
+    participant K as Kafka
+    participant CP as coupon
+
+    Note over O: 결제하기: 재고 차감 + PENDING 주문<br/>(한 트랜잭션, 품절이면 여기서 끝)
+    O->>PG: 승인 요청 (트랜잭션 밖)
+    PG-->>O: 승인
+    Note over O: PAID + 쿠폰 CONFIRM 명령 outbox<br/>(같은 트랜잭션)
+    O->>K: CONFIRM
+    K->>CP: CONFIRM
+    CP-->>K: 처리 불가로 거절
+    K-->>O: 거절 결과
+    Note over O: 주문 HOLD + ALERT 로그
+    O->>PG: 남은 승인액 취소 (같은 멱등키)
+    Note over O: CANCELED, 재고 복원,<br/>시도 RELEASING(쿠폰 해제 명령 기록)
+    O->>K: RELEASE → coupon이 소비해 해제
+```
+
+- 세 갈래를 구별합니다: ① 결제하기 중 품절 → PG까지 안 감 ② 승인 뒤 쿠폰 확정 거절 → 위 보상 ③ 승인 응답 유실 → 보상할 근거가 없으므로 재고·쿠폰 예약을 유지하고 대사(2절).
+- 근거: `services/order/core/.../payment/application/ReceiveCouponReplyService.kt`(거절 → `HOLD`), `cancel/application/CancelHeldOrdersService.kt`(취소·재고 복원·해제 기록).
+
 ## 3. 선착순 쿠폰 — Redis는 거름망, 최종 판정은 DB
 
 ```mermaid

@@ -1,8 +1,8 @@
 # commerce — 장바구니에서 쿠폰 결제·취소까지, 상품 검색과 인기 순위
 
-> **학습용 프로젝트입니다.** 실사용자는 없고, 대규모 트래픽 커머스를 가정해 부분부분 만들며 배우는 저장소입니다. 트래픽 수치는 [가정](docs/traffic-assumptions.md)이고, 측정값은 노트북 1대에서 잰 [부하 시험](tests/load/README.md) 결과입니다. 결제는 가짜 PG이고, 설정에 들어 있는 고정 서비스 토큰·DB 계정과 Grafana 익명 조회는 로컬 실험용입니다. 외부 기여는 받지 않습니다. 라이선스는 [MIT](LICENSE)입니다.
+> **학습용 프로젝트입니다.** 실사용자는 없고, 대규모 트래픽 커머스를 가정해 부분부분 만들며 배우는 저장소입니다. 트래픽 수치는 [가정](docs/traffic-assumptions.md)이고, 측정값은 노트북 1대에서 잰 [부하 시험](tests/load/README.md) 결과입니다. 결제는 가짜 PG이고, 설정에 들어 있는 고정 서비스 토큰·DB 계정과 Grafana 익명 조회는 로컬 실험용입니다. 구현과 설계 리뷰에 AI 코딩 도구를 썼고, 결정과 근거는 [ADR](docs/adr/)에 남겼습니다. 외부 기여는 받지 않습니다. 라이선스는 [MIT](LICENSE)입니다.
 
-주문·쿠폰·알림·사용자·catalog·display와 앞문 gateway까지 일곱 서비스로 이루어진 작은 커머스입니다. 결제는 토스페이먼츠 승인 API 모양의 가짜 PG이고, catalog는 DB 없이 상품 검색(OpenSearch)과 인기 순위(Redis)만 맡는 읽기 전용 서비스입니다.
+주문·쿠폰·알림·사용자·catalog·display와 앞문 gateway까지 일곱 서비스로 이루어진 작은 커머스입니다. 결제는 토스페이먼츠 승인 API 모양의 가짜 PG이고, catalog는 DB 없이 상품 검색(OpenSearch)과 인기 순위(Redis)만 맡는 읽기 전용 서비스입니다. 아래는 주문·결제 중심의 요약이고, display까지 모든 서비스·저장소·토픽을 담은 구성도는 [02-containers](docs/architecture/02-containers.md)입니다.
 
 ```
 클라이언트 ──▶ gateway(8000: 라우팅, Redis 요청 제한, /internal 미노출)
