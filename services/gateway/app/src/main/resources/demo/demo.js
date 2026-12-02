@@ -319,7 +319,9 @@ const alive = (my) => my === state.gen; // 화면을 그리는 중에 다른 화
 
 const PAGES = { '': pageHome, search: pageSearch, product: pageProduct, cart: pageCart, checkout: pageCheckout, pay: pagePg, result: pageResult, orders: pageOrders, event: pageEvent, notifications: pageNotifications };
 
+let checkoutExpiryTimer;
 function route() {
+  clearTimeout(checkoutExpiryTimer);
   const [name, ...args] = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
   const my = ++state.gen;
   document.querySelectorAll('.cats a').forEach((link) => link.classList.toggle('on', link.dataset.route === (name || 'home')));
@@ -547,6 +549,8 @@ function updateCartSummary() {
 
 // ---- 주문서(체크아웃) ----
 
+const checkoutDeadline = (expiresAt) => new Date(expiresAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
 async function pageCheckout(my, [id]) {
   if (!needLoginPage()) return;
   setView(loading());
@@ -559,18 +563,25 @@ async function pageCheckout(my, [id]) {
 
 function renderCheckout() {
   const sheet = state.checkout;
-  const open = sheet.status === 'OPEN';
-  const payable = open && sheet.purchasable && sheet.items.length > 0;
+  const remaining = Date.parse(sheet.expiresAt) - Date.now();
+  const open = sheet.status === 'OPEN' && remaining > 0;
+  clearTimeout(checkoutExpiryTimer);
+  if (open) checkoutExpiryTimer = setTimeout(() => {
+    if (state.checkout === sheet && location.hash === `#/checkout/${sheet.checkoutId}`) renderCheckout();
+  }, remaining + 1);
+  const payable = open && !sheet.priceChanged && sheet.purchasable && sheet.items.length > 0;
   let notice = '';
   if (sheet.status === 'ORDERED') notice = `<div class="notice">이미 주문한 주문서입니다. ${sheet.orderId ? `<a href="#/orders/${sheet.orderId}">주문 상세 보기</a>` : ''}</div>`;
-  else if (sheet.status === 'EXPIRED') notice = '<div class="notice">주문서가 만료되었습니다. <a href="#/cart">장바구니로 돌아가 다시 구매하기</a>를 눌러 주세요.</div>';
+  else if (!open) notice = '<div class="notice">주문서가 만료되었습니다. <a href="#/cart">장바구니로 돌아가 다시 구매하기</a>를 눌러 주세요.</div>';
   else if (sheet.priceChanged) notice = '<div class="notice">가격이 바뀐 상품이 있습니다. <a href="#/cart">장바구니로 돌아가 다시 구매하기</a>를 눌러 주세요.</div>';
-  else if (!sheet.purchasable) notice = '<div class="notice">지금 살 수 없는 상품이 있습니다(재고·판매 상태). 장바구니에서 확인해 주세요.</div>';
+  else if (!sheet.purchasable) notice = '<div class="notice">지금 살 수 없는 상품이 있습니다. <a href="#/cart">장바구니에서 재고를 확인해 주세요.</a></div>';
   const coupons = sheet.coupons ?? [];
+  const missingSelection = sheet.selectedUserCouponId != null && !coupons.some((coupon) => coupon.userCouponId === sheet.selectedUserCouponId);
   setView(`<h1 class="page-title">주문서</h1>${notice}<div class="cols"><div>
     <section class="panel"><h2 class="section-title">주문 상품 ${sheet.items.length}건</h2>${sheet.items.map((item) => `<div class="item-row">${thumb(item.name, 'sm')}<div><p class="name">${esc(item.name)}</p><p class="sub">${[item.optionSummary, `${won(item.unitPrice)} × ${item.quantity}`].filter(Boolean).map(esc).join(' · ')}${item.priceChanged ? ` · <b>지금 가격 ${won(item.currentUnitPrice)}</b>` : ''}</p>${item.purchasable ? '' : '<span class="badge bad">구매 불가</span>'}</div><b>${won(item.lineAmount)}</b></div>`).join('')}</section>
     <section class="panel" style="margin-top:16px"><h2 class="section-title">쿠폰</h2>
-      ${sheet.couponsAvailable ? '' : '<p class="sub">쿠폰 서비스를 지금 쓸 수 없어 쿠폰 없이 결제합니다.</p>'}
+      ${sheet.couponsAvailable ? '' : '<p class="sub">쿠폰 목록을 불러오지 못했습니다.</p>'}
+      ${missingSelection ? `<p class="sub">저장된 쿠폰 #${sheet.selectedUserCouponId} · 할인 ${won(sheet.discountAmount)}</p>` : ''}
       <label class="coupon-opt"><input type="radio" name="coupon" value=""${sheet.selectedUserCouponId == null ? ' checked' : ''}${open ? '' : ' disabled'}>쿠폰 사용 안 함</label>
       ${coupons.map((coupon) => `<label class="coupon-opt"><input type="radio" name="coupon" value="${coupon.userCouponId}"${sheet.selectedUserCouponId === coupon.userCouponId ? ' checked' : ''}${open ? '' : ' disabled'}><span>${esc(coupon.name)}<small class="sub"> · 쿠폰 ${coupon.userCouponId}</small></span><b>-${won(coupon.discountAmount)}</b></label>`).join('')}
       ${coupons.length || !sheet.couponsAvailable ? '' : '<p class="sub">지금 쓸 수 있는 쿠폰이 없습니다.</p>'}
@@ -580,6 +591,7 @@ function renderCheckout() {
       <div class="sum-row"><span>상품금액</span><span>${won(sheet.totalAmount)}</span></div>
       <div class="sum-row"><span>쿠폰 할인</span><span>${sheet.discountAmount ? `-${won(sheet.discountAmount)}` : '0원'}</span></div>
       <div class="sum-row total"><span>최종 결제금액</span><b>${won(sheet.payAmount)}</b></div>
+      ${open ? `<p class="sub">주문서 유효 시간 · ${checkoutDeadline(sheet.expiresAt)}까지</p>` : ''}
       <button class="btn primary lg block" data-do="checkoutPay"${payable ? '' : ' disabled'}>결제하기</button>
     </aside></div>`);
 }
@@ -594,7 +606,7 @@ function goPayment(payment) {
 async function prepareAgain(orderId) {
   const coupon = state.checkout?.selectedUserCouponId ?? null;
   const result = await api('POST', `/api/v1/orders/${orderId}/payments/prepare`, { userCouponId: coupon });
-  if (result.json?.attemptId) {
+  if (result.status === 200 && result.json?.attemptId && Number.isFinite(result.json.amount)) {
     goPayment({ ...state.payment, orderId, attemptId: result.json.attemptId, amount: result.json.amount });
     return;
   }
@@ -1141,42 +1153,56 @@ const actions = {
   },
 
   // 구매하기 → 주문서 → 결제하기
-  async checkoutCreate() {
+  async checkoutCreate(button) {
     const skuIds = [...document.querySelectorAll('.cart-pick:checked')].map((box) => Number(box.value));
     if (!skuIds.length) { toast('구매할 상품을 골라 주세요', { kind: 'bad' }); return; }
+    button.disabled = true;
+    const my = state.gen;
     const result = await api('POST', '/api/v1/checkouts', { skuIds });
-    if (!result.json?.checkoutId) { toast(errorText(result), { kind: 'bad' }); return; }
+    if (!alive(my)) return;
+    if (!result.json?.checkoutId) {
+      updateCartSummary();
+      toast(errorText(result), { kind: 'bad' });
+      return;
+    }
     state.checkout = result.json;
     state.payment = null;
     location.hash = `#/checkout/${result.json.checkoutId}`;
   },
-  async checkoutCoupon(radio) { // 쿠폰을 바꾸면 쿠폰을 잡지 않고 금액만 다시 계산한다
+  async checkoutCoupon(radio) {
+    const my = state.gen;
+    view.querySelectorAll('input[name=coupon], [data-do=checkoutPay], [data-do=couponIssue]').forEach((control) => { control.disabled = true; });
     const result = await api('PUT', `/api/v1/checkouts/${state.checkout.checkoutId}/coupon`, { userCouponId: radio.value ? Number(radio.value) : null });
+    if (!alive(my)) return;
     if (result.json?.checkoutId) state.checkout = result.json;
     else toast(errorText(result), { kind: 'bad' });
     renderCheckout();
   },
   async couponIssue() {
+    const my = state.gen;
+    const id = state.checkout.checkoutId;
     const result = await api('POST', `/api/v1/coupon-templates/${idOf('normal-id')}/issue`);
     if (result.status !== 200) { toast(errorText(result), { kind: 'bad' }); return; }
+    if (!alive(my)) return;
     toast('쿠폰을 받았습니다');
-    const sheet = await api('GET', `/api/v1/checkouts/${state.checkout.checkoutId}`);
-    if (sheet.json?.checkoutId) state.checkout = sheet.json;
-    renderCheckout();
+    await pageCheckout(my, [id]);
   },
   async checkoutPay() {
+    view.querySelectorAll('input[name=coupon], [data-do=checkoutPay], [data-do=couponIssue]').forEach((control) => { control.disabled = true; });
+    const my = state.gen;
     const sheet = state.checkout;
-    const retry = state.payment?.checkoutId === sheet.checkoutId && state.payment.orderId && !state.payment.attemptId; // 주문은 만들어졌고 결제 준비만 실패했던 경우
-    if (retry) { await prepareAgain(state.payment.orderId); return; }
+    if (sheet.status !== 'OPEN' || Date.parse(sheet.expiresAt) <= Date.now()) { renderCheckout(); return; }
     const result = await api('POST', `/api/v1/checkouts/${sheet.checkoutId}/orders`, { expectedAmount: sheet.payAmount });
+    if (!alive(my)) return;
     if (result.status === 200 && result.json?.attemptId) {
       goPayment({ checkoutId: sheet.checkoutId, orderId: result.json.orderId, attemptId: result.json.attemptId, amount: result.json.amount });
       return;
     }
-    if (result.json?.orderId) state.payment = { checkoutId: sheet.checkoutId, orderId: result.json.orderId, attemptId: null };
     toast(errorText(result), { kind: 'bad' });
     const fresh = await api('GET', `/api/v1/checkouts/${sheet.checkoutId}`); // 주문서가 달라졌을 수 있으니 다시 보여 준다
-    if (fresh.json?.checkoutId) { state.checkout = fresh.json; renderCheckout(); }
+    if (!alive(my)) return;
+    if (fresh.json?.checkoutId) state.checkout = fresh.json;
+    renderCheckout();
   },
   pgPay,
   retryPay: () => prepareAgain(state.payment.orderId),
@@ -1186,7 +1212,7 @@ const actions = {
     state.checkout = { items: order.items.map((item) => ({ name: item.productName })) }; // 결제창의 상품 이름용
     if (ready) { goPayment({ orderId: order.orderId, attemptId: ready.attemptId, amount: ready.amount }); return; }
     const result = await api('POST', `/api/v1/orders/${order.orderId}/payments/prepare`, { userCouponId: null });
-    if (result.json?.attemptId) { goPayment({ orderId: order.orderId, attemptId: result.json.attemptId, amount: result.json.amount }); return; }
+    if (result.status === 200 && result.json?.attemptId && Number.isFinite(result.json.amount)) { goPayment({ orderId: order.orderId, attemptId: result.json.attemptId, amount: result.json.amount }); return; }
     toast(errorText(result), { kind: 'bad' });
   },
 
