@@ -26,6 +26,7 @@ class GatewayDemoTest {
             "/demo/demo.js",
             "/demo/demo.css",
             "/demo/tour.js",
+            "/demo/setup.json",
         ).forEach { path ->
             TextHttp.get(GatewayEnv.gatewayUrl + path).status shouldBe 404
         }
@@ -45,6 +46,9 @@ class GatewayDemoTest {
         listOf("/demo/index.html", "/demo/demo.js", "/demo/demo.css", "/demo/tour.js").forEach { path ->
             TextHttp.get(GatewayEnv.localGatewayUrl + path).status shouldBe 200
         }
+        val setup = TextHttp.get(GatewayEnv.localGatewayUrl + "/demo/setup.json")
+        setup.status shouldBe 200
+        setup.body shouldBe """{"first":41,"normal":72,"exhibition":9}"""
         TextHttp.get(GatewayEnv.localGatewayUrl + "/demo").status shouldBe 307
         TextHttp.get(GatewayEnv.localGatewayUrl + "/demo/missing.js").status shouldBe 404
         GatewayEnv.upstream.requests.shouldBeEmpty()

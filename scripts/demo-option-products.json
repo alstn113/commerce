@@ -1,0 +1,76 @@
+[
+  {
+    "name": "클래식 피케 폴로",
+    "category": "의류",
+    "optionNames": ["색상", "사이즈"],
+    "skus": [
+      {"firstOptionValue": "네이비", "secondOptionValue": "M", "price": 39000, "stock": 16},
+      {"firstOptionValue": "네이비", "secondOptionValue": "L", "price": 39000, "stock": 0},
+      {"firstOptionValue": "아이보리", "secondOptionValue": "M", "price": 42000, "stock": 9},
+      {"firstOptionValue": "아이보리", "secondOptionValue": "L", "price": 42000, "stock": 6}
+    ]
+  },
+  {
+    "name": "테이퍼드 코튼 치노",
+    "category": "의류",
+    "optionNames": ["허리 사이즈"],
+    "skus": [
+      {"firstOptionValue": "28", "price": 49000, "stock": 7},
+      {"firstOptionValue": "30", "price": 49000, "stock": 12},
+      {"firstOptionValue": "32", "price": 49000, "stock": 0},
+      {"firstOptionValue": "34", "price": 52000, "stock": 5}
+    ]
+  },
+  {
+    "name": "데이팩 라이트 백팩",
+    "category": "패션잡화",
+    "optionNames": ["색상", "용량"],
+    "skus": [
+      {"firstOptionValue": "차콜", "secondOptionValue": "16L", "price": 49000, "stock": 14},
+      {"firstOptionValue": "차콜", "secondOptionValue": "22L", "price": 59000, "stock": 5},
+      {"firstOptionValue": "올리브", "secondOptionValue": "16L", "price": 49000, "stock": 0},
+      {"firstOptionValue": "올리브", "secondOptionValue": "22L", "price": 59000, "stock": 3}
+    ]
+  },
+  {
+    "name": "보온 스테인리스 보틀",
+    "category": "주방",
+    "optionNames": ["용량"],
+    "skus": [
+      {"firstOptionValue": "350mL", "price": 18900, "stock": 14},
+      {"firstOptionValue": "500mL", "price": 21900, "stock": 10},
+      {"firstOptionValue": "750mL", "price": 26900, "stock": 0}
+    ]
+  },
+  {
+    "name": "코튼 스트라이프 침구 커버",
+    "category": "리빙",
+    "optionNames": ["색상", "침대 사이즈"],
+    "skus": [
+      {"firstOptionValue": "샌드 베이지", "secondOptionValue": "슈퍼싱글", "price": 39000, "stock": 7},
+      {"firstOptionValue": "샌드 베이지", "secondOptionValue": "퀸", "price": 52000, "stock": 6},
+      {"firstOptionValue": "세이지 그린", "secondOptionValue": "슈퍼싱글", "price": 42000, "stock": 0},
+      {"firstOptionValue": "세이지 그린", "secondOptionValue": "퀸", "price": 55000, "stock": 0}
+    ]
+  },
+  {
+    "name": "하드커버 드로잉북",
+    "category": "문구",
+    "optionNames": ["종이 크기"],
+    "skus": [
+      {"firstOptionValue": "A6", "price": 6500, "stock": 24},
+      {"firstOptionValue": "A5", "price": 9800, "stock": 16},
+      {"firstOptionValue": "A4", "price": 15900, "stock": 8}
+    ]
+  },
+  {
+    "name": "트래블 하드 캐리어",
+    "category": "여행",
+    "optionNames": ["색상", "크기"],
+    "skus": [
+      {"firstOptionValue": "오프화이트", "secondOptionValue": "20인치", "price": 79000, "stock": 11},
+      {"firstOptionValue": "오프화이트", "secondOptionValue": "24인치", "price": 99000, "stock": 6},
+      {"firstOptionValue": "딥그린", "secondOptionValue": "20인치", "price": 79000, "stock": 4}
+    ]
+  }
+]

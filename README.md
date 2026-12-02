@@ -38,7 +38,9 @@ Docker가 켜져 있어야 합니다(Testcontainers MySQL 8.4, Kafka 4.1, Valkey
 
 ## 데모 화면
 
-gateway가 `local` 프로필일 때만 `/demo/`에서 쇼핑몰 모양의 데모 화면(홈의 기획전·인기·전체 상품, 검색, 상품 상세, 장바구니, 구매하기 → 주문서 → 가짜 PG 결제창 → 결과, 주문 내역·부분 취소, 선착순 쿠폰 이벤트, 알림)을 내줍니다. 화면은 gateway HTTP만 부르고, 요청마다 메서드·경로·상태 코드·본문 원문은 오른쪽 가장자리의 「개발 도구」 패널의 요청 로그 탭에 쌓입니다(줄을 누르면 응답 전체가 펼쳐집니다). 패널은 기본이 접힘(얇은 탭만 보임)이고, 펼치면 쇼핑 화면이 그만큼 줄어들 뿐 아무것도 가리지 않으며 경계를 끌어 폭을 바꿀 수 있습니다(폭·펼침·탭은 브라우저에 기억). 폭 900px 미만에서는 오른쪽에서 밀려 나오는 서랍이 됩니다. 탭은 요청, 재고, 결제 결과, 운영자, 다른 사람들, 설정입니다. 재고 탭에서 상품을 고르면 SKU별 남은 수량을 확인하고 조정할 수 있습니다. 주문 생성과 취소 뒤에는 수량 변화와 직전 요청이 기록됩니다. 재고와 운영자 기능은 운영자 계정으로 따로 로그인하므로 쇼핑을 계속할 수 있습니다. 「다른 사람들 활동」은 켜면 브라우저 안의 봇 고객이 실제 API로 구매하고 admin 봇이 전시를 바꿔, 홈의 랭킹·전시·품절 표시가 저절로 바뀌고(기본은 꺼짐) 쇼핑 화면에는 오른쪽 위에 2~3초 보이는 작은 알림이 최대 둘까지만 뜹니다. 처음 열면 「둘러보기」가 로그인 → 상품 → 장바구니 → 주문서 → 결제하기(주문·재고 차감) → 가짜 PG 결제 → 결과를 한 곳씩 밝히며 안내합니다. 단계마다 직접 누르거나 「대신 하기」로 넘어가고, 머리줄 「둘러보기」로 다시 볼 수 있습니다. `local`이 아니면 `/demo/`는 404이고, 가짜 PG 승인 키 발급(`POST /dev/toss/authenticate`) 한 경로만 `local`에서 gateway가 order로 보냅니다.
+gateway가 `local` 프로필일 때만 `/demo/`에서 쇼핑몰을 엽니다. 상품을 찾아 장바구니에 담고, 주문서에서 금액과 쿠폰을 확인한 뒤 테스트 카드로 결제할 수 있습니다. 결제 상태와 취소는 주문 내역에서 확인합니다. 계정 메뉴의 「내 정보 보기」는 이름·이메일·가입일을 보여 줍니다. 「상품」과 검색 결과는 catalog의 커서를 따라 12개씩 불러옵니다. 상단바에서 「개발 도구」 왼쪽의 「둘러보기」를 누르면 단계마다 다음 버튼이 강조됩니다. 강조된 곳을 직접 누르거나 안내 카드에서 같은 동작을 할 수 있습니다.
+
+상단 「관리자」에서는 상품 목록과 판매 상태를 관리합니다. 「개발 도구」에는 요청, 재고, 결제 결과, 운영자, 다른 사람들, 설정 탭이 있습니다. 요청을 펼치면 헤더와 요청·응답 본문을 따로 표시하고, JSON에는 들여쓰기를 적용합니다. 재고 탭에서는 SKU 수량을 확인하고 조정할 수 있습니다. 운영 도구는 별도 관리자 계정으로 요청합니다. 「다른 사람들 활동」을 켜면 테스트 고객이 실제 API로 구매하고 전시가 바뀝니다. 개발 도구는 데스크톱에서 폭을 조절할 수 있고, 폭 900px 미만에서는 오른쪽 서랍으로 열립니다. `local`이 아니면 `/demo/`는 404입니다.
 
 ```bash
 # 1. 인프라(저장소 루트에서). OpenSearch는 nori 플러그인을 넣은 이미지를 한 번 빌드합니다(인터넷 필요)
@@ -61,10 +63,11 @@ for service in user order coupon notification catalog display gateway; do
 done
 
 # 3. 시험 데이터(gateway가 뜬 뒤. 여러 번 돌려도 같은 결과)
-scripts/demo-seed.sh        # 끝에 찍힌 주소를 엽니다. 예: http://localhost:8000/demo/?first=1&normal=2&exhibition=1
+scripts/demo-seed.sh        # 끝에 찍힌 주소를 엽니다. 예: http://localhost:8000/demo/
 ```
 
-- `scripts/demo-seed.sh`는 사용자 A·B·C(`demo-a/b/c@commerce.local`)를 가입시키고 admin으로 상품 3개(일반·재고 1개·품절), 쿠폰 템플릿 2개(선착순 수량 3·일반), 전시 2개(공개·초안)를 만듭니다. admin 계정 `admin@commerce.local`은 user 서비스의 `local` 프로필이 만들며 비밀번호는 user의 `application-local.yml`의 `USER_LOCAL_ADMIN_PASSWORD`(기본값 `local-admin-1234`)입니다. 기본값과 다르면 `DEMO_ADMIN_PASSWORD`와 `demo.js`의 `ACCOUNTS.admin`을 맞춥니다.
+- `scripts/demo-seed.sh`는 사용자 A·B·C(`demo-a/b/c@commerce.local`)를 가입시키고 admin으로 진열 상품 6개, 카테고리별 기본 상품 30개와 옵션 상품 7개, 쿠폰 템플릿 2개(선착순 수량 3·일반), 전시 2개(공개·초안)를 만듭니다. admin 계정 `admin@commerce.local`은 user 서비스의 `local` 프로필이 만들며 비밀번호는 user의 `application-local.yml`의 `USER_LOCAL_ADMIN_PASSWORD`(기본값 `local-admin-1234`)입니다. 기본값과 다르면 `DEMO_ADMIN_PASSWORD`와 `demo.js`의 `ACCOUNTS.admin`을 맞춥니다. 시드 결과의 「반팔 보기」 주소에서 옵션별 가격과 품절을 확인할 수 있습니다. 상품 목록에는 폴로(색상·사이즈), 보틀(용량), 침구 커버(색상·침대 사이즈) 등 선택 방식이 다른 상품도 있습니다.
+- 시드는 쿠폰·기획전 번호를 로컬 gateway가 읽는 파일에도 저장합니다. 기본 경로는 `/tmp/commerce-demo-seed.json`이고, 바꿀 때는 시드와 gateway에 같은 `DEMO_SEED_CONFIG`를 지정합니다. 주소에 쿠폰·기획전 번호를 직접 지정하면 그 값을 우선합니다.
 - 「다른 사람들 활동」을 켜면 봇 고객 D·E·F가 구매하고 admin 봇이 전시를 바꾸는 요청이 모두 gateway를 지나므로 요청 로그에 「봇」 표시로 남고 로그 필터로 숨길 수 있습니다. 봇은 order 쓰기 제한(주소당 초당 5) 안에서 0.25초 간격 이상으로만 보내고 429가 나면 쉽니다. 팔리는 상품이 5개 미만이면 admin 봇이 예시 상품 6개를 만들고, 재고·전시 상태를 실제로 바꿉니다(깨끗한 상태가 필요하면 DB 컨테이너를 새로 띄웁니다).
 - 지우기는 `docker rm -f demo-mysql demo-kafka demo-redis demo-redis-ranking demo-redis-display demo-opensearch`와 서비스 프로세스 종료입니다. 화면은 `services/gateway/app/src/main/resources/demo/`(HTML·CSS·JS 한 벌, 빌드 없음)에 있습니다.
 

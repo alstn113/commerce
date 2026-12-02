@@ -4,6 +4,7 @@ import com.commerce.support.Containers
 import org.springframework.boot.WebApplicationType
 import org.springframework.boot.builder.SpringApplicationBuilder
 import java.net.ServerSocket
+import java.nio.file.Files
 
 object GatewayEnv {
     private const val OPEN_RATE = 1_000
@@ -30,6 +31,16 @@ object GatewayEnv {
             replenishRate = STRICT_REPLENISH_RATE,
             burstCapacity = STRICT_BURST_CAPACITY,
         )
+    }
+
+    private val demoSeedConfig by lazy {
+        Files
+            .createTempFile("commerce-demo-test", ".json")
+            .toFile()
+            .also { file ->
+                file.deleteOnExit()
+                file.writeText("""{"first":41,"normal":72,"exhibition":9}""")
+            }
     }
 
     val localGatewayUrl: String by lazy {
@@ -106,6 +117,15 @@ object GatewayEnv {
                     "--spring.data.redis.database=$redisDatabase",
                     *rateLimits.toTypedArray(),
                     *listOfNotNull(profile?.let { name -> "--spring.profiles.active=$name" }).toTypedArray(),
+                    *listOfNotNull(
+                        if (profile ==
+                            "local"
+                        ) {
+                            "--commerce.demo.seed-config=${demoSeedConfig.path}"
+                        } else {
+                            null
+                        },
+                    ).toTypedArray(),
                     *gatewayArguments(),
                 )
         } finally {

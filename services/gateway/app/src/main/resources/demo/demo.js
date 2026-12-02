@@ -5,6 +5,7 @@
 
 const PASSWORD = 'demo-pass-1234';
 // 왜: admin 비밀번호는 user 서비스의 local 설정 값과 같아야 한다(시드의 DEMO_ADMIN_PASSWORD 기본값도 같은 값).
+const SHOPPER_LABELS = { A: '내 계정', B: '고객 B', C: '고객 C' };
 const ACCOUNTS = {
   A: { email: 'demo-a@commerce.local', password: PASSWORD },
   B: { email: 'demo-b@commerce.local', password: PASSWORD },
@@ -36,7 +37,12 @@ const BOT_NAMES = ['D', 'E', 'F']; // 봇 가명: 「고객 D」…
 const BOT_GAP = 250; // 봇 요청 사이 최소 간격(ms). 봇이 보내는 요청 전체가 order 쓰기 제한(주소당 초당 5) 안에 들어가게 한다
 // 시드 상품만으로는 팔리는 상품이 하나뿐이라 랭킹이 오르내리지 않는다. 팔리는 상품이 5개 미만이면 admin 봇이 이 예시 상품을 만든다(이름이 있으면 건너뜀). 한정판은 재고가 적어 품절이 보인다
 const BOT_PRODUCTS = [['무선 이어폰 프로', 59000, 40], ['스테인리스 텀블러', 18000, 40], ['캔버스 백팩', 39000, 30], ['미니 보조배터리', 24000, 30], ['한정판 머그컵 세트', 15000, 8], ['데스크 램프', 32000, 25]];
-const ADMIN_TITLES = ['오늘만 이 가격', '지금 가장 인기 있는 상품', '놓치면 아쉬운 특가', '이번 주 추천 모음', '마감 임박 기획전'];
+const SEARCH_PRODUCTS = [
+  { name: '코튼 와플 블랭킷', category: '리빙', price: 24000, stock: 18 },
+  { name: '포켓 트래블 파우치', category: '여행', price: 12000, stock: 24 },
+  { name: '무광 세라믹 플레이트', category: '주방', price: 16000, stock: 16 },
+];
+const ADMIN_TITLES = ['이번 주 추천 상품', '일상에서 자주 쓰는 물건', '가볍게 챙기는 소지품', '새로 둘러볼 상품'];
 
 const $ = (id) => document.getElementById(id);
 const sleep = (millis) => new Promise((resolve) => setTimeout(resolve, millis));
@@ -58,21 +64,40 @@ const loops = {}; // 반복 호출: 버튼 이름 → 타이머
 
 // ---- 요청 한 곳: 모든 호출이 지나가며 로그 칸에 메서드·경로·상태·원문이 쌓인다 ----
 
-function addLog({ who, method, path, body, headers, status, millis, text, tag }) {
+function logSection(label, value) {
+  const section = document.createElement('section');
+  const heading = document.createElement('p');
+  heading.textContent = label;
+  const content = document.createElement('pre');
+  content.textContent = value;
+  section.append(heading, content);
+  return section;
+}
+
+function addLog({ who, method, path, body, headers, status, millis, text, json, tag }) {
   const now = new Date();
   const badge = document.createElement('span');
   badge.className = `status ${status >= 200 && status < 300 ? 'ok' : status >= 400 && status < 500 ? 'warn' : 'bad'}`;
   badge.textContent = status || '연결 실패';
-  const head = document.createElement('div');
+  const head = document.createElement('summary');
   const stamp = `${now.toTimeString().slice(0, 8)}.${String(now.getMilliseconds()).padStart(3, '0')}`;
   if (tag) head.append(Object.assign(document.createElement('span'), { className: 'tagmark', textContent: tag === 'bot' ? '봇' : '자동' }));
   head.append(`${stamp} [${who}] ${method} ${path} `, badge, ` ${millis}ms`);
-  const detail = document.createElement('pre');
-  const sent = headers && Object.keys(headers).length ? `헤더 ${Object.entries(headers).map(([name, value]) => `${name}: ${value}`).join(', ')}\n` : '';
-  detail.textContent = `${sent}${body === undefined ? '' : `요청 ${JSON.stringify(body)}\n`}응답 ${text || '(본문 없음)'}`;
-  const entry = document.createElement('div');
+  const entry = document.createElement('details');
   entry.className = `entry${tag ? ` ${tag}` : ''}`;
-  entry.append(head, detail);
+  entry.append(head);
+  if (headers && Object.keys(headers).length) entry.append(logSection('헤더', JSON.stringify(headers, null, 2)));
+  if (body !== undefined) {
+    const loggedBody = body?.password === undefined ? body : { ...body, password: '[숨김]' };
+    entry.append(logSection('요청', JSON.stringify(loggedBody, null, 2)));
+  }
+  let loggedResponse = json;
+  if (json?.accessToken !== undefined || json?.refreshToken !== undefined) {
+    loggedResponse = { ...json };
+    if (Object.hasOwn(json, 'accessToken')) loggedResponse.accessToken = '[숨김]';
+    if (Object.hasOwn(json, 'refreshToken')) loggedResponse.refreshToken = '[숨김]';
+  }
+  entry.append(logSection('응답', json === undefined ? text || '본문 없음' : JSON.stringify(loggedResponse, null, 2)));
   const log = $('log');
   const follow = log.scrollHeight - log.scrollTop - log.clientHeight < 48; // 위로 올려 읽는 중이면 따라 내려가지 않는다
   log.append(entry);
@@ -96,15 +121,15 @@ async function api(method, path, body, { token = state.token, who = state.who, h
   } catch (error) {
     text = String(error);
   }
-  addLog({ who, method, path, body, headers: extra, status, millis: Math.round(performance.now() - started), text, tag });
-  if (method !== 'GET' && tag !== 'bot' && who !== OPS.who) stockAfterWrite(method, path); // 재고 탭: 내 쓰기 요청 뒤 재고가 바뀌었는지 본다
-  let json = null;
+  let json;
   try {
     json = JSON.parse(text);
   } catch (notJson) {
-    json = null; // 본문이 JSON이 아니면 원문(text)만 쓴다
+    json = undefined;
   }
-  return { status, text, json };
+  addLog({ who, method, path, body, headers: extra, status, millis: Math.round(performance.now() - started), text, json, tag });
+  if (method !== 'GET' && tag !== 'bot' && who !== OPS.who) stockAfterWrite(method, path); // 재고 탭: 내 쓰기 요청 뒤 재고가 바뀌었는지 본다
+  return { status, text, json: json ?? null };
 }
 
 // ---- 화면 도우미 ----
@@ -213,8 +238,9 @@ function renderBadges() {
 
 function renderUser(label) {
   const on = Boolean(state.token);
-  $('who-label').textContent = label ?? (on ? state.who : '로그인');
-  $('who-detail').textContent = on ? `${state.who} (${ACCOUNTS[state.who].email})` : '사용자를 골라 로그인합니다';
+  $('who-label').textContent = label ?? (on ? SHOPPER_LABELS[state.who] : '로그인');
+  $('user-btn').setAttribute('aria-label', $('who-label').textContent);
+  $('who-detail').textContent = on ? SHOPPER_LABELS[state.who] : '쇼핑 계정';
   document.querySelectorAll('#user-menu [data-account]').forEach((button) => button.classList.toggle('on', on && button.dataset.account === state.who));
   document.querySelectorAll('#user-menu [data-needs-login]').forEach((button) => { button.hidden = !on; });
   renderBadges();
@@ -254,17 +280,21 @@ async function pollNotifications(known, label) {
 
 // ---- 0 로그인 ----
 
+let loginProductChoice;
+
 async function login(name) {
   const account = ACCOUNTS[name];
+  const selectedSku = view.querySelector('input[name=sku]:checked');
+  const productChoice = selectedSku ? { hash: location.hash, skuId: selectedSku.value, quantity: $('pdp-qty').value } : null;
   state.token = null; // 전환이 실패해도 이전 계정의 권한이 남아 결과를 거꾸로 읽지 않게 먼저 비운다
   state.who = '로그인 안 함';
   Object.assign(state, { cartCount: 0, notifTotal: 0, notifSeen: 0, checkout: null, payment: null, result: null });
   state.unpicked.clear();
-  renderUser(`${name} 로그인 중`);
+  renderUser('로그인 중');
   const result = await api('POST', '/api/v1/auth/tokens', account, { token: null, who: name });
   if (result.status !== 200) {
     renderUser();
-    toast(`${name} 로그인 실패(${errorText(result)})`, { kind: 'bad' });
+    toast(`로그인하지 못했습니다. ${errorText(result)}`, { kind: 'bad' });
     return;
   }
   state.token = result.json.accessToken;
@@ -272,19 +302,22 @@ async function login(name) {
   renderUser();
   closeMenu();
   await Promise.all([refreshCart(), refreshNotifications()]);
+  loginProductChoice = productChoice;
   route(); // 로그인이 필요했던 화면을 다시 그린다
 }
 
 function needLogin() {
   if (state.token) return false;
-  toast('로그인이 필요합니다. 오른쪽 위 사용자 메뉴에서 사용자를 골라 주세요', { kind: 'bad' });
+  toast('로그인 후 이용할 수 있습니다');
   $('user-menu').hidden = false;
+  $('user-btn').setAttribute('aria-expanded', 'true');
+  $('user-menu').querySelector('[data-account=A]').focus();
   return true;
 }
 
 function needLoginPage() {
   if (state.token) return true;
-  setView(empty('로그인이 필요합니다', '오른쪽 위 사용자 메뉴에서 A·B·C 중 한 명을 고르세요.', '<button class="btn primary" data-do="toggleMenu">로그인하기</button>'));
+  setView(empty('로그인이 필요합니다', '쇼핑 계정으로 로그인하고 계속해 주세요.', '<button class="btn primary" data-do="login" data-account="A">로그인</button>'));
   return false;
 }
 
@@ -303,34 +336,101 @@ async function health() {
 
 // ---- 라우터 ----
 
-// 화면이 바뀔 때(새 라우트의 첫 내용)만 짧게 페이드한다. 같은 화면을 다시 그릴 때(수량 변경 등)는 깜빡이지 않는다
-let fadedGen = -1;
-function setView(html) {
-  view.innerHTML = html;
-  if (html.startsWith('<div class="loading">') || fadedGen === state.gen) return;
-  fadedGen = state.gen;
-  view.classList.remove('fade');
-  void view.offsetWidth;
-  view.classList.add('fade');
+const PURCHASE_LABELS = ['장바구니', '주문·결제', '주문 완료'];
+const PURCHASE_STAGES = new Map([['cart', 0], ['checkout', 1], ['pay', 1], ['result', 1]]);
+let currentPage = '';
+
+function purchaseProgress() {
+  const stage = currentPage === 'result' && state.result?.kind === 'paid' ? 2 : PURCHASE_STAGES.get(currentPage);
+  if (stage === undefined) return '';
+  const steps = PURCHASE_LABELS.map((label, index) => {
+    const number = String(index + 1).padStart(2, '0');
+    const status = index < stage ? ' class="done"' : index === stage ? ' aria-current="step"' : '';
+    return `<li${status}><span class="purchase-number" aria-hidden="true">${number}</span><span>${label}</span></li>`;
+  }).join('');
+  return `<ol class="purchase-progress" aria-label="구매 단계">${steps}</ol>`;
 }
-const loading = () => '<div class="loading"><span class="spin"></span></div>';
+
+let renderedViewKey;
+function setView(html) {
+  const loading = html === null;
+  const key = JSON.stringify([location.hash, state.who]);
+  view.setAttribute('aria-busy', String(loading));
+  view.inert = loading && renderedViewKey === key;
+  if (view.inert) return;
+  view.innerHTML = purchaseProgress() + (loading ? loadingView() : html);
+  renderedViewKey = loading ? undefined : key;
+}
+
+function skeletonCards(count, layout = 'grid') {
+  const card = '<div class="card"><div class="skeleton-thumb"></div><div class="card-body"><div class="skeleton-name"></div><div class="skeleton-line short"></div></div></div>';
+  return `<div class="${layout}">${card.repeat(count)}</div>`;
+}
+
+function loadingView() {
+  const heading = '<div class="skeleton-line skeleton-heading"></div>';
+  const lines = '<div class="skeleton-line"></div><div class="skeleton-line short"></div>';
+  const columns = `<div class="cols"><div class="panel skeleton-panel">${lines.repeat(3)}</div><div class="summary skeleton-panel">${lines.repeat(2)}</div></div>`;
+  const layouts = {
+    exhibitions: `<div class="hero skeleton-hero">${lines}</div><section class="block">${heading}${skeletonCards(6)}</section>`,
+    product: `<div class="pdp"><div class="skeleton-thumb"></div><div class="skeleton-panel">${heading}${lines.repeat(3)}</div></div>`,
+    cart: heading + columns,
+    me: accountView(),
+    checkout: `<div class="skeleton-line short"></div>${heading}${columns}`,
+  };
+  const content = Object.hasOwn(layouts, currentPage) ? layouts[currentPage] : `${heading}<div class="panel skeleton-panel">${lines.repeat(4)}</div>`;
+  return `<div class="view-loading" role="status" aria-label="불러오는 중"><div aria-hidden="true">${content}</div></div>`;
+}
 const empty = (title, text = '', extra = '') => `<div class="empty">${icon('box')}<h2>${esc(title)}</h2><p>${esc(text)}</p>${extra}</div>`;
 const alive = (my) => my === state.gen; // 화면을 그리는 중에 다른 화면으로 가면 늦게 온 응답과 반복 호출을 버린다
 
-const PAGES = { '': pageHome, search: pageSearch, product: pageProduct, cart: pageCart, checkout: pageCheckout, pay: pagePg, result: pageResult, orders: pageOrders, event: pageEvent, notifications: pageNotifications };
+const PAGES = { '': pageHome, search: pageSearch, products: pageProducts, product: pageProduct, exhibitions: pageExhibition, cart: pageCart, checkout: pageCheckout, pay: pagePg, result: pageResult, orders: pageOrders, me: pageMe, event: pageEvent, notifications: pageNotifications, admin: pageAdmin };
 
 let checkoutExpiryTimer;
 function route() {
   clearTimeout(checkoutExpiryTimer);
+  closeMenu();
   const [name, ...args] = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
+  currentPage = name;
   const my = ++state.gen;
-  document.querySelectorAll('.cats a').forEach((link) => link.classList.toggle('on', link.dataset.route === (name || 'home')));
+  const isAdmin = name === 'admin';
+  document.documentElement.classList.toggle('admin-workspace', isAdmin);
+  $('shop-header').hidden = isAdmin;
+  $('shop-nav').hidden = isAdmin;
+  document.querySelectorAll('[data-workspace]').forEach((link) => {
+    if ((link.dataset.workspace === 'admin') === isAdmin) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  });
+  document.querySelectorAll('.cats a').forEach((link) => link.classList.toggle('on', link.dataset.route === (name === 'search' ? 'products' : name || 'home')));
   window.scrollTo(0, 0);
   state.home = null;
   (PAGES[name] || pageHome)(my, args).catch((error) => {
     if (alive(my)) setView(empty('화면을 그리지 못했습니다', String(error.message || error)));
     reportError(`화면 ${name || 'home'}`, error);
   });
+}
+
+function accountView(account) {
+  const details = account ? [
+    account.name,
+    account.email,
+    new Intl.DateTimeFormat('ko-KR', { dateStyle: 'long' }).format(new Date(account.createdAt)),
+  ] : [];
+  return `<h1 class="page-title">내 정보</h1><section class="panel account-panel"><dl class="account-fields">
+    ${['이름', '이메일', '가입일'].map((label, index) => `<div><dt>${label}</dt><dd>${account ? esc(details[index]) : '<div class="skeleton-line short"></div>'}</dd></div>`).join('')}
+  </dl></section>`;
+}
+
+async function pageMe(my) {
+  if (!needLoginPage()) return;
+  setView(null);
+  const result = await api('GET', '/api/v1/users/me');
+  if (!alive(my)) return;
+  if (result.status !== 200) {
+    setView(empty('내 정보를 불러오지 못했습니다', errorText(result), '<button type="button" class="btn" data-do="reloadView">다시 시도</button>'));
+    return;
+  }
+  setView(accountView(result.json));
 }
 
 // ---- 홈 ----
@@ -341,10 +441,8 @@ function card(item, { rank, move, flash } = {}) {
   if (move === 'new') arrow = '<span class="mv new">NEW</span>';
   else if (move > 0) arrow = `<span class="mv up">${icon('up')}${move}</span>`;
   else if (move < 0) arrow = `<span class="mv down">${icon('down')}${-move}</span>`;
-  return `<a class="card${sold ? ' sold' : ''}${flash ? ' flash' : ''}" href="#/product/${item.productId}">${rank ? `<span class="rk">${rank}</span>` : ''}${thumb(item.name)}<div class="card-body"><p class="name">${esc(item.name)}</p><p class="price">${won(item.price)}</p>${arrow}${sold ? '<span class="tag">품절</span>' : ''}</div></a>`;
+  return `<a class="card${sold ? ' sold' : ''}${flash ? ' flash' : ''}" href="#/product/${item.productId}">${rank ? `<span class="rk">${rank}</span>` : ''}${thumb(item.name)}<div class="card-body"><p class="name">${esc(item.name)}</p><p class="price">${won(item.price)}</p><div class="card-status">${arrow}${sold ? '<span class="tag">품절</span>' : ''}</div></div></a>`;
 }
-
-const exItems = (exhibition) => (exhibition?.sections ?? []).flatMap((section) => section.items ?? []);
 
 function fetchExhibition(id, tag) {
   return api('GET', `/api/v1/display/exhibitions/${id}`, undefined, { ...guest, tag }).then((result) => {
@@ -355,6 +453,7 @@ function fetchExhibition(id, tag) {
 
 // 홈 배너로 보일 기획전: 입력 칸의 id 먼저, 없으면 1~6번을 차례로 찾는다(공개 아닌 것은 404). 확인하지 못했으면 undefined
 async function loadExhibition(tag) {
+  if (tag !== 'auto' && !$('exhibition-id').value) await demoSetup;
   const typed = Number($('exhibition-id').value);
   if (tag === 'auto' && !(typed > 0)) return undefined; // 자동 새로고침은 더듬어 찾지 않는다. 운영자 봇이 새로 연 기획전이 이 칸을 채운다
   const ids = (tag === 'auto' ? [typed] : [typed, 1, 2, 3, 4, 5, 6]).filter((id, at, all) => id > 0 && all.indexOf(id) === at);
@@ -369,17 +468,19 @@ async function loadExhibition(tag) {
   return null;
 }
 
-async function fetchHome(tag) {
-  const [exhibition, popular, list] = await Promise.all([
-    loadExhibition(tag),
-    api('GET', '/api/v1/catalog/popular?limit=10', undefined, { ...guest, tag }),
-    api('GET', '/api/v1/products?size=50', undefined, { tag }),
-  ]);
-  return {
-    exhibition,
-    popular: popular.status === 200 ? popular.json?.items ?? [] : undefined,
-    products: list.status === 200 ? list.json?.items ?? [] : undefined,
+async function fetchHome(tag, onPart) {
+  const requests = {
+    exhibition: loadExhibition(tag),
+    popular: api('GET', '/api/v1/catalog/popular?limit=10', undefined, { ...guest, tag })
+      .then((result) => result.status === 200 ? result.json?.items ?? [] : undefined),
+    products: api('GET', '/api/v1/products?size=8', undefined, { ...guest, tag })
+      .then((result) => result.status === 200 ? result.json?.items ?? [] : undefined),
   };
+  return Object.fromEntries(await Promise.all(Object.entries(requests).map(async ([part, pending]) => {
+    const value = await pending;
+    onPart?.(part, value);
+    return [part, value];
+  })));
 }
 
 function paint(id, signature, html) {
@@ -410,26 +511,41 @@ function paintHome(next, prev) {
   const exhibition = data.exhibition;
   const soldOut = new Map(data.products.map((item) => [item.productId, item.soldOut]));
 
-  paint('home-banner', JSON.stringify([exhibition?.exhibitionId, exhibition?.title, (exhibition?.sections ?? []).map((section) => section.title)]), exhibition
-    ? `<section class="hero ${flash}"><p class="eyebrow">기획전</p><h1>${esc(exhibition.title)}</h1><p class="lead">${esc((exhibition.sections ?? []).map((section) => section.title).join(' · '))}</p><a class="btn" href="#/search/">전체 상품 보기</a></section>`
-    : `<section class="hero"><p class="eyebrow">commerce</p><h1>오늘의 상품을 만나 보세요</h1><p class="lead">지금 진행 중인 기획전이 없어 전체 상품을 보여 드립니다.</p><a class="btn" href="#/search/">전체 상품 보기</a></section>`);
+  if (Object.hasOwn(next, 'exhibition')) paint('home-banner', JSON.stringify([exhibition?.exhibitionId, exhibition?.title]), exhibition
+    ? `<section class="hero ${flash}"><p class="eyebrow">기획전</p><h1>${esc(exhibition.title)}</h1><a class="btn" href="#/exhibitions/${exhibition.exhibitionId}">기획전 상품 보기</a></section>`
+    : `<section class="hero"><h1>오늘의 상품을 만나 보세요</h1><a class="btn" href="#/products">상품 둘러보기</a></section>`);
 
-  const exChanged = changedIds(exItems(prev?.exhibition), exItems(exhibition));
   const productChanged = prev ? changedIds(prev.products, data.products) : new Set();
-  const flashEx = (item) => prev && (exChanged.has(item.productId) || productChanged.has(item.productId));
-  paint('home-ex', JSON.stringify((exhibition?.sections ?? []).map((section) => [section.title, section.items.map((item) => [item.productId, item.price, item.soldOut ?? soldOut.get(item.productId)])])),
-    (exhibition?.sections ?? []).map((section) => `<section class="block"><div class="block-head"><h2>${esc(section.title)}</h2></div><div class="grid">${section.items.map((item) => card({ ...item, soldOut: item.soldOut ?? soldOut.get(item.productId) }, { flash: flashEx(item) })).join('')}</div></section>`).join(''));
 
   const rank = new Map((prev?.popular ?? []).map((item) => [item.productId, item.rank]));
   const moves = new Map(data.popular.map((item) => [item.productId, !prev ? 0 : rank.has(item.productId) ? rank.get(item.productId) - item.rank : 'new']));
-  paint('home-popular', JSON.stringify([data.popular.map((item) => [item.productId, item.rank, item.name, item.price]), data.products.map((item) => [item.productId, item.soldOut])]),
+  if (Object.hasOwn(next, 'popular')) paint('home-popular', JSON.stringify([data.popular.map((item) => [item.productId, item.rank, item.name, item.price]), data.products.map((item) => [item.productId, item.soldOut])]),
     data.popular.length ? `<div class="block-head"><h2>지금 인기 있는 상품</h2><small>최근 판매 순위가 바뀌면 자동으로 갱신됩니다</small></div><div class="strip">${data.popular.map((item) => card({ ...item, soldOut: soldOut.get(item.productId) }, { rank: item.rank, move: moves.get(item.productId), flash: Boolean(moves.get(item.productId)) && prev })).join('')}</div>` : '');
 
-  paint('home-all', JSON.stringify(data.products.map((item) => [item.productId, item.name, item.price, item.soldOut])),
-    data.products.length ? `<div class="block-head"><h2>전체 상품</h2><small>${data.products.length}개</small></div><div class="grid">${data.products.map((item) => card(item, { flash: productChanged.has(item.productId) })).join('')}</div>` : empty('아직 상품이 없습니다', '시드 스크립트를 돌렸는지 확인해 주세요.'));
+  if (Object.hasOwn(next, 'products')) paint('home-all', JSON.stringify(data.products.map((item) => [item.productId, item.name, item.price, item.soldOut])),
+    data.products.length ? `<div class="block-head"><h2>새로 들어온 상품</h2><a href="#/products">더 보기</a></div><div class="grid">${data.products.map((item) => card(item, { flash: productChanged.has(item.productId) })).join('')}</div>` : empty('아직 등록된 상품이 없습니다', '새 상품이 등록되면 이곳에서 볼 수 있어요.'));
 
   if (prev) announceChanges(prev, data, moves, productChanged);
   return data;
+}
+
+async function pageExhibition(my, [id]) {
+  const exhibitionId = Number(id);
+  if (!Number.isSafeInteger(exhibitionId) || exhibitionId <= 0) {
+    setView(empty('기획전을 찾을 수 없습니다', '', '<a class="btn" href="#/">홈으로</a>'));
+    return;
+  }
+  setView(null);
+  const result = await fetchExhibition(exhibitionId);
+  if (!alive(my)) return;
+  if (result.status !== 200 || !result.json) {
+    setView(empty('기획전을 불러오지 못했습니다', errorText(result), '<a class="btn" href="#/">홈으로</a>'));
+    return;
+  }
+  const { title, sections = [] } = result.json;
+  const groups = sections.filter((section) => section.items?.length);
+  setView(`<section class="hero exhibition-hero"><p class="eyebrow">기획전</p><h1>${esc(title)}</h1></section>
+    ${groups.length ? groups.map((section) => `<section class="block"><div class="block-head"><h2>${esc(section.title)}</h2></div><div class="grid">${section.items.map((item) => card(item)).join('')}</div></section>`).join('') : empty('아직 편성된 상품이 없습니다')}`);
 }
 
 // 화면에서 실제로 바뀐 것을 실시간 활동 피드에 알린다
@@ -445,11 +561,20 @@ function announceChanges(prev, data, moves, productChanged) {
 }
 
 async function pageHome(my) {
-  setView(loading());
-  const data = await fetchHome();
-  if (!alive(my)) return;
-  setView('<div id="home-banner"></div><div id="home-ex"></div><section class="block" id="home-popular"></section><div class="promo"><div><b>선착순 쿠폰 이벤트</b><p>대기열에 입장하고 순서가 되면 쿠폰을 받아 가세요.</p></div><a class="btn primary" href="#/event">참여하기</a></div><section class="block" id="home-all"></section>');
-  state.home = paintHome(data, null);
+  const offer = '<div class="promo" id="home-offer"><div><b>오픈 기념 선착순 쿠폰</b><p>입장 순서가 되면 쿠폰을 받을 수 있어요.</p></div><a class="btn primary" href="#/event">쿠폰 받으러 가기</a></div>';
+  const placeholder = (count, layout) => `<div class="loading-delayed" aria-hidden="true"><div class="skeleton-line skeleton-heading"></div>${skeletonCards(count, layout)}</div>`;
+  setView(`<div id="home-banner"><div class="hero skeleton-hero"><div class="skeleton-line loading-delayed"></div></div></div><section class="block" id="home-popular">${placeholder(4, 'strip')}</section><div id="home-offer-slot">${$('first-id').value ? offer : ''}</div><section class="block" id="home-all">${placeholder(8, 'grid')}</section>`);
+  demoSetup.then(() => {
+    if (alive(my) && $('first-id').value && !$('home-offer')) $('home-offer-slot').innerHTML = offer;
+  });
+  const loaded = {};
+  let displayed;
+  await fetchHome(undefined, (part, value) => {
+    if (!alive(my)) return;
+    loaded[part] = value;
+    displayed = paintHome(loaded, null);
+  });
+  if (alive(my)) state.home = displayed;
 }
 
 // 자동 새로고침: 홈에 있을 때만 다시 불러 바뀐 곳만 고쳐 그린다
@@ -468,59 +593,319 @@ async function refreshHome() {
 
 // ---- 검색·상품 상세 ----
 
-async function fetchSearch(keyword, size = 20) {
-  const result = await api('GET', `/api/v1/catalog/search?keyword=${encodeURIComponent(keyword)}&size=${size}`, undefined, guest);
+const BROWSE_CATEGORIES = ['의류', '패션잡화', '주방', '리빙', '문구', '여행'];
+const LIST_PAGE_SIZE = 12;
+
+async function fetchSearch(keyword, size = LIST_PAGE_SIZE, { category, cursor } = {}) {
+  const query = new URLSearchParams({ size: String(size) });
+  if (keyword) query.set('keyword', keyword);
+  else query.set('sort', 'NEWEST');
+  if (category) query.set('category', category);
+  if (cursor) query.set('cursor', cursor);
+  const result = await api('GET', `/api/v1/catalog/search?${query}`, undefined, guest);
   checkWatch('search', result);
   return result;
 }
 
-async function pageSearch(my, [keyword = '']) {
-  setView(loading());
+function pageProducts(my, [category = '']) {
+  return pageSearch(my, ['', BROWSE_CATEGORIES.includes(category) ? category : '']);
+}
+
+async function pageSearch(my, [keyword = '', category = '']) {
+  if (!BROWSE_CATEGORIES.includes(category)) category = '';
   $('search-q').value = keyword;
-  const result = await fetchSearch(keyword);
+  const browsing = !keyword;
+  const title = browsing ? '상품' : `‘${keyword}’ 검색 결과`;
+  const filters = ['', ...BROWSE_CATEGORIES].map((name) => {
+    const namePath = name ? `/${encodeURIComponent(name)}` : '';
+    return `<a class="btn sm${name === category ? ' primary' : ''}" href="#/products${namePath}"${name === category ? ' aria-current="page"' : ''}>${esc(name || '전체')}</a>`;
+  }).join('');
+  if (!$('listing-content') || Boolean($('listing-filters')) !== browsing) {
+    setView(`<div class="listing-heading"><h1 class="page-title" id="listing-title">${esc(title)}</h1><span id="listing-spinner" class="spin loading-delayed" role="status" aria-label="상품 불러오는 중" hidden></span></div>
+      ${keyword ? '' : `<nav class="listing-filters" id="listing-filters" aria-label="상품 카테고리">${filters}</nav>`}
+      <div id="listing-content"><div class="view-loading loading-delayed" aria-hidden="true">${skeletonCards(category ? 6 : LIST_PAGE_SIZE)}</div></div>`);
+  } else {
+    $('listing-title').textContent = title;
+    $('listing-filters')?.querySelectorAll('a').forEach((link) => {
+      const selected = link.hash === (category ? `#/products/${encodeURIComponent(category)}` : '#/products');
+      link.classList.toggle('primary', selected);
+      if (selected) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
+    });
+  }
+  const listing = $('listing-content');
+  listing.inert = true;
+  listing.setAttribute('aria-busy', 'true');
+  $('listing-spinner').hidden = Boolean(listing.querySelector('.view-loading'));
+  const result = await fetchSearch(keyword, LIST_PAGE_SIZE, { category });
   if (!alive(my)) return;
+  $('listing-spinner').hidden = true;
+  listing.inert = false;
+  listing.setAttribute('aria-busy', 'false');
   const items = result.json?.items ?? [];
-  if (result.status !== 200) { setView(empty('검색 결과를 불러오지 못했습니다', errorText(result))); return; }
-  setView(`<h1 class="page-title">${keyword ? `‘${esc(keyword)}’ 검색 결과` : '전체 상품'} <small class="sub">${items.length}개</small></h1>${items.length ? `<div class="grid">${items.map((item) => card(item)).join('')}</div>` : empty('찾으시는 상품이 없습니다', '다른 검색어로 다시 찾아 보세요.')}`);
+  listing.innerHTML = `${result.status !== 200 ? empty(keyword ? '검색 결과를 불러오지 못했습니다' : '상품 목록을 불러오지 못했습니다', errorText(result))
+      : `<div class="grid" id="listing-items">${items.map((item) => card(item)).join('')}</div>${items.length || result.json?.nextCursor ? '' : empty(keyword ? '검색 결과가 없습니다' : '등록된 상품이 없습니다', keyword ? '검색어를 바꿔 보세요.' : '다른 카테고리도 둘러보세요.')}`}
+    <div class="listing-pages"${result.json?.nextCursor ? '' : ' hidden'}><button type="button" id="listing-more" class="btn button-progress"><span class="button-label">상품 더 보기</span><span class="spin loading-delayed" aria-hidden="true"></span></button></div>`;
+  let cursor = result.json?.nextCursor;
+  const button = $('listing-more');
+  button.addEventListener('click', async () => {
+    if (button.getAttribute('aria-disabled') === 'true') return;
+    button.setAttribute('aria-disabled', 'true');
+    button.setAttribute('aria-busy', 'true');
+    try {
+      const next = await fetchSearch(keyword, LIST_PAGE_SIZE, { category, cursor });
+      if (!alive(my)) return;
+      if (next.status !== 200) {
+        if (next.json?.code === 'INVALID_CURSOR') {
+          toast('목록이 바뀌었습니다. 첫 상품부터 다시 보여 드릴게요.');
+          route();
+        } else {
+          toast(errorText(next), { kind: 'bad' });
+        }
+        return;
+      }
+      const grid = $('listing-items');
+      const firstNew = grid.children.length;
+      grid.insertAdjacentHTML('beforeend', next.json.items.map((item) => card(item)).join(''));
+      if (document.activeElement === button) grid.children[firstNew]?.focus();
+      cursor = next.json.nextCursor;
+      if (!cursor) {
+        button.closest('.listing-pages').hidden = true;
+        if (!grid.children.length) grid.insertAdjacentHTML('afterend', empty('표시할 상품이 없습니다'));
+      }
+    } finally {
+      button.removeAttribute('aria-disabled');
+      button.removeAttribute('aria-busy');
+    }
+  });
 }
 
 const skuLabel = (sku) => [sku.firstOptionValue, sku.secondOptionValue].filter(Boolean).join(' / ') || '기본';
 
 async function pageProduct(my, [id]) {
+  const previousChoice = loginProductChoice?.hash === location.hash ? loginProductChoice : null;
+  loginProductChoice = null;
   state.productId = Number(id);
-  setView(loading());
+  setView(null);
   const result = await api('GET', `/api/v1/products/${Number(id)}`);
   if (!alive(my)) return;
   const product = result.json;
   if (result.status !== 200 || !product) { setView(empty('상품을 찾을 수 없습니다', errorText(result), '<a class="btn" href="#/">홈으로</a>')); return; }
   const skus = product.skus ?? [];
-  const first = skus.find((sku) => !sku.soldOut);
+  const restored = skus.find((sku) => String(sku.skuId) === previousChoice?.skuId && !sku.soldOut);
+  const first = restored ?? skus.find((sku) => !sku.soldOut);
+  const optionNames = product.optionNames ?? [];
+  const skuGroups = new Map();
+  for (const sku of skus) {
+    const value = sku.firstOptionValue;
+    if (!skuGroups.has(value)) skuGroups.set(value, []);
+    skuGroups.get(value).push(sku);
+  }
+  const firstValue = (first ?? skus[0])?.firstOptionValue;
+  const optionSlots = optionNames.length === 2 ? Math.max(0, ...[...skuGroups.values()].map((group) => group.length)) : skus.length;
   setView(`<div class="pdp">${thumb(product.name, 'big')}<div>
     <p class="crumb">${esc(product.category)}</p><h1>${esc(product.name)}</h1>
     <p class="price" id="pdp-price">${won(first?.price ?? product.price)}</p>
-    <fieldset><legend>${esc(product.optionNames?.length ? product.optionNames.join(' / ') : '옵션')} 선택</legend><div class="opts">
-      ${skus.map((sku) => `<label class="opt${sku.soldOut ? ' off' : ''}"><input type="radio" name="sku" value="${sku.skuId}" data-price="${sku.price}"${sku.soldOut ? ' disabled' : ''}${sku === first ? ' checked' : ''}><span>${esc(skuLabel(sku))}${sku.soldOut ? ' · 품절' : ''}<small>${won(sku.price)}</small></span></label>`).join('')}
-    </div></fieldset>
+    ${optionNames.length === 2 ? `<fieldset><legend>${esc(optionNames[0])}</legend><div class="opts sku-choices" id="pdp-first">
+      ${[...skuGroups].map(([value, group]) => {
+        const prices = group.filter((sku) => !sku.soldOut).map((sku) => sku.price);
+        const minPrice = Math.min(...prices);
+        const range = prices.some((price) => price !== minPrice);
+        return `<label class="opt"><input type="radio" name="first-option" value="${esc(value)}"${value === firstValue ? ' checked' : ''}><span><b class="opt-name">${esc(value)}</b><small>${prices.length ? won(minPrice) + (range ? '부터' : '') : '품절'}</small></span></label>`;
+      }).join('')}
+    </div></fieldset>` : ''}
+    <fieldset${optionNames.length ? '' : ' hidden'}><legend>${esc(optionNames.at(-1) ?? '옵션')}</legend><div class="opts sku-choices" id="pdp-skus"></div></fieldset>
     <fieldset><legend>수량</legend><div class="qty"><button type="button" data-do="pdpQty" data-delta="-1" aria-label="수량 줄이기">−</button><input id="pdp-qty" type="number" value="1" min="1" max="99" aria-label="수량"><button type="button" data-do="pdpQty" data-delta="1" aria-label="수량 늘리기">+</button></div></fieldset>
     <div class="total-row"><span>총 상품금액</span><b id="pdp-total">-</b></div>
-    <button class="btn primary lg block" data-do="cartAdd"${first ? '' : ' disabled'}>${first ? '장바구니 담기' : '품절'}</button>
+    <button class="btn primary lg block" id="pdp-add" data-do="cartAdd">장바구니 담기</button>
   </div></div>`);
-  updatePdp();
+  const renderChoices = (value, preferredSize) => {
+    const choices = optionNames.length === 2 ? skuGroups.get(value) ?? [] : skus;
+    const available = choices.filter((sku) => !sku.soldOut);
+    const selected = available.find((sku) => sku.secondOptionValue === preferredSize) ?? available[0];
+    $('pdp-skus').innerHTML = choices.map((sku) => `<label class="opt${sku.soldOut ? ' off' : ''}"><input type="radio" name="sku" value="${sku.skuId}" data-price="${sku.price}" data-size="${esc(sku.secondOptionValue)}"${sku.soldOut ? ' disabled' : ''}${sku === selected ? ' checked' : ''}><span><b class="opt-name">${esc(optionNames.length === 2 ? sku.secondOptionValue : skuLabel(sku))}</b><small>${won(sku.price)}</small><small class="sku-option-state">${sku.soldOut ? '품절' : ''}</small></span></label>`).join('')
+      + '<span class="sku-choice-gap" aria-hidden="true"></span>'.repeat(optionSlots - choices.length);
+    updatePdp();
+  };
+  if (restored) $('pdp-qty').value = previousChoice.quantity;
+  renderChoices(firstValue, restored?.secondOptionValue);
+  $('pdp-first')?.addEventListener('change', (event) => {
+    renderChoices(event.target.value, document.querySelector('input[name=sku]:checked')?.dataset.size);
+  });
 }
 
 function updatePdp() {
   const sku = document.querySelector('input[name=sku]:checked');
-  if (!sku) return;
+  $('pdp-add').disabled = !sku;
+  $('pdp-add').textContent = sku ? '장바구니 담기' : '품절';
+  if (!sku) {
+    const first = document.querySelector('input[name=sku]');
+    $('pdp-price').textContent = first ? won(first.dataset.price) : '품절';
+    $('pdp-total').textContent = '–';
+    return;
+  }
   const quantity = Math.max(1, Number($('pdp-qty').value) || 1);
   $('pdp-price').textContent = won(sku.dataset.price);
   $('pdp-total').textContent = won(Number(sku.dataset.price) * quantity);
 }
 
+// ---- 상품 관리 ----
+
+async function pageAdmin(my, [id, before, filter]) {
+  setView(null);
+  if (id && id !== 'list') {
+    const result = await opsApi('GET', `/api/v1/products/${Number(id)}/skus`);
+    if (!alive(my)) return;
+    if (result.status !== 200) {
+      setView(empty('상품을 불러오지 못했습니다', errorText(result), '<a class="btn" href="#/admin">상품 관리로</a>'));
+      return;
+    }
+    renderAdminProduct(result.json);
+    return;
+  }
+  const selectedStatus = ['ON_SALE', 'SUSPENDED'].includes(filter) ? filter : '';
+  const cursor = before && before !== 'first' ? Number(before) : null;
+  const params = new URLSearchParams({ size: '20' });
+  if (selectedStatus) params.set('status', selectedStatus);
+  if (cursor) params.set('before', String(cursor));
+  const listLink = (next, status) => status || next ? `#/admin/list/${next || 'first'}${status ? `/${status}` : ''}` : '#/admin';
+  const result = await opsApi('GET', `/api/v1/admin/products?${params}`);
+  if (!alive(my)) return;
+  if (result.status !== 200) {
+    setView(empty('상품 목록을 불러오지 못했습니다', errorText(result), '<a class="btn" href="#/admin">다시 열기</a>'));
+    return;
+  }
+  const { items, nextBefore } = result.json;
+  setView(`<h1 class="page-title">상품 관리</h1>
+    <form class="panel admin-fields" data-admin-form="open">
+      <label>상품 번호<input name="productId" type="number" min="1" step="1" required></label>
+      <button class="btn">상품 열기</button>
+    </form>
+    <section class="panel admin-section"><h2 class="section-title">상품 목록</h2>
+      <nav class="actions-row" aria-label="상품 판매 상태">
+        ${[['', '전체'], ['ON_SALE', '판매 중'], ['SUSPENDED', '판매 중지']].map(([status, label]) =>
+          `<a class="btn${status === selectedStatus ? ' primary' : ''}" href="${listLink(null, status)}"${status === selectedStatus ? ' aria-current="page"' : ''}>${label}</a>`
+        ).join('')}
+      </nav>
+      ${items.length ? `<ul class="admin-list">${items.map((product) =>
+        `<li><a href="#/admin/${product.productId}">${esc(product.name)}</a><span class="sub">#${product.productId} · ${won(product.price)} · ${esc(SKU_STATUS[product.status])}</span></li>`
+      ).join('')}</ul>` : '<p class="sub">표시할 상품이 없습니다.</p>'}
+      <div class="actions-row">${cursor ? `<a class="btn" href="${listLink(null, selectedStatus)}">처음으로</a>` : ''}${nextBefore ? `<a class="btn" href="${listLink(nextBefore, selectedStatus)}">다음 상품</a>` : ''}</div>
+    </section>
+    <details class="panel admin-section"><summary>기본 SKU 상품 등록</summary>
+      <form class="admin-fields" data-admin-form="create">
+        <label>상품명<input name="name" maxlength="100" required></label>
+        <label>판매가(원)<input name="price" type="number" min="1" max="100000000" step="1" required></label>
+        <label>판매 가능 수량<input name="stock" type="number" min="0" max="10000000" step="1" required></label>
+        <button class="btn primary">등록</button>
+      </form>
+      <p class="sub" role="status"></p>
+    </details>`);
+}
+
+function renderAdminProduct(product) {
+  setView(`<p class="sub"><a href="#/admin">상품 관리</a> / 상품 #${product.productId}</p>
+    <h1 class="page-title">${esc(product.name)}</h1>
+    <p class="sub">${esc(product.category)} · ${esc(SKU_STATUS[product.status] ?? product.status)} · 버전 ${product.version}</p>
+    <div class="actions-row">
+      <a class="btn" href="#/product/${product.productId}">쇼핑 화면에서 보기</a>
+      <form data-admin-form="product-status" data-product="${product.productId}" data-version="${product.version}" data-status="${product.status === 'SUSPENDED' ? 'ON_SALE' : 'SUSPENDED'}">
+        <button class="btn">${product.status === 'SUSPENDED' ? '상품 판매 재개' : '상품 판매 중지'}</button>
+      </form>
+    </div>
+    <div id="admin-skus">${product.skus.map((sku) => {
+      const deleted = sku.status === 'DELETED';
+      return `<section class="panel admin-section">
+        <h2 class="section-title">${esc(skuLabel(sku))} <small class="sub">SKU #${sku.skuId}</small></h2>
+        ${deleted ? '<p class="sub">삭제됨</p>' : `<form class="admin-fields" data-admin-form="sku" data-product="${product.productId}" data-sku="${sku.skuId}" data-version="${product.version}">
+          <label>판매가(원)<input name="price" type="number" min="1" max="100000000" step="1" value="${sku.price}" required></label>
+          <label>판매 가능 수량<input name="stock" type="number" min="0" max="10000000" step="1" value="${sku.stock}" required></label>
+          <label>판매 상태<select name="status">
+            <option value="ON_SALE"${sku.status === 'ON_SALE' ? ' selected' : ''}>판매 중</option>
+            <option value="SUSPENDED"${sku.status === 'SUSPENDED' ? ' selected' : ''}>판매 중지</option>
+          </select></label>
+          <button class="btn primary">저장</button>
+        </form>`}
+      </section>`;
+    }).join('')}</div>
+    <p id="admin-result" class="sub admin-section" role="status"></p>`);
+}
+
+view.addEventListener('submit', async (event) => {
+  const form = event.target.closest('[data-admin-form]');
+  if (!form) return;
+  event.preventDefault();
+  const kind = form.dataset.adminForm;
+  if (kind === 'open') {
+    location.hash = `#/admin/${form.elements.productId.valueAsNumber}`;
+    return;
+  }
+  if (view.querySelector('[data-admin-form][aria-busy="true"]')) return;
+
+  const my = state.gen;
+  const { price, stock: stockInput, status } = form.elements;
+  let result;
+  form.setAttribute('aria-busy', 'true');
+  form.querySelector('button').disabled = true;
+  try {
+    if (kind === 'create') {
+      const name = form.elements.name.value.trim();
+      if (!name) { form.parentElement.querySelector('[role=status]').textContent = '상품명을 입력해 주세요.'; return; }
+      result = await opsApi('POST', '/api/v1/products', { name, price: price.valueAsNumber, stock: stockInput.valueAsNumber });
+      if (!alive(my)) return;
+      if (result.status === 200 && result.json?.productId) {
+        location.hash = `#/admin/${result.json.productId}`;
+      } else {
+        form.parentElement.querySelector('[role=status]').textContent = errorText(result);
+      }
+      return;
+    }
+
+    const { product, sku, version } = form.dataset;
+    const isProduct = kind === 'product-status';
+    const change = isProduct ? { status: form.dataset.status } : {};
+    if (!isProduct) {
+      if (price.valueAsNumber !== Number(price.defaultValue)) change.price = price.valueAsNumber;
+      if (stockInput.valueAsNumber !== Number(stockInput.defaultValue)) change.stock = stockInput.valueAsNumber;
+      if (!status.selectedOptions[0].defaultSelected) change.status = status.value;
+    }
+    const resultLabel = $('admin-result');
+    if (!Object.keys(change).length) { resultLabel.textContent = '변경한 값이 없습니다.'; return; }
+
+    const path = isProduct ? `/api/v1/products/${product}` : `/api/v1/products/${product}/skus/${sku}`;
+    result = await opsApi('PATCH', path, { ...change, expectedVersion: Number(version) });
+    if (!alive(my)) return;
+    if (result.status === 200) {
+      const otherDrafts = new Map([...view.querySelectorAll('[data-admin-form=sku]')]
+        .filter((candidate) => candidate !== form)
+        .map((candidate) => [candidate.dataset.sku, [...candidate.elements].filter((control) => (
+          control instanceof HTMLInputElement ? control.value !== control.defaultValue
+            : control instanceof HTMLSelectElement && !control.selectedOptions[0].defaultSelected
+        )).map((control) => [control.name, control.value])]));
+      renderAdminProduct(result.json);
+      for (const candidate of view.querySelectorAll('[data-admin-form=sku]')) {
+        for (const [name, value] of otherDrafts.get(candidate.dataset.sku) ?? []) candidate.elements[name].value = value;
+      }
+      $('admin-result').textContent = '저장했습니다.';
+      toast(isProduct ? '상품 판매 상태를 저장했습니다.' : 'SKU를 저장했습니다.');
+      if (stock.productId === Number(product)) await readStock('상품 관리에서 저장');
+    } else if (result.json?.code === 'PRODUCT_VERSION_CONFLICT') {
+      resultLabel.innerHTML = '다른 변경이 먼저 저장됐습니다. <button class="btn" type="button" data-do="adminReload">최신 값 다시 읽기</button>';
+      toast('다른 변경이 먼저 저장됐습니다.', { kind: 'bad' });
+    } else {
+      resultLabel.textContent = errorText(result);
+      toast(errorText(result), { kind: 'bad' });
+    }
+  } finally {
+    form.removeAttribute('aria-busy');
+    form.querySelector('button').disabled = false;
+  }
+});
+
 // ---- 장바구니 ----
 
 async function pageCart(my) {
   if (!needLoginPage()) return;
-  setView(loading());
+  setView(null);
   const result = await api('GET', '/api/v1/cart');
   if (!alive(my)) return;
   if (result.status !== 200 || !Array.isArray(result.json)) { setView(empty('장바구니를 불러오지 못했습니다', errorText(result))); return; }
@@ -529,8 +914,8 @@ async function pageCart(my) {
   renderBadges();
   if (!lines.length) { setView(empty('장바구니가 비어 있습니다', '마음에 드는 상품을 담아 보세요.', '<a class="btn primary" href="#/">쇼핑하러 가기</a>')); return; }
   setView(`<h1 class="page-title">장바구니</h1><div class="cols"><section class="panel">${lines.map((line) => `<div class="line${line.purchasable ? '' : ' off'}">
-    <input type="checkbox" class="cart-pick" value="${line.skuId}" data-amount="${line.price * line.quantity}" aria-label="${esc(line.name)} 선택"${line.purchasable && !state.unpicked.has(line.skuId) ? ' checked' : ''}${line.purchasable ? '' : ' disabled'}>
-    <a href="#/product/${line.productId}">${thumb(line.name, 'sm')}</a>
+    <input type="checkbox" class="cart-pick" value="${line.skuId}" data-amount="${line.price * line.quantity}" aria-label="${esc([line.name, line.optionSummary].filter(Boolean).join(' · '))} 선택"${line.purchasable && !state.unpicked.has(line.skuId) ? ' checked' : ''}${line.purchasable ? '' : ' disabled'}>
+    ${thumb(line.name, 'sm')}
     <div><a class="name" href="#/product/${line.productId}">${esc(line.name)}</a><p class="sub">${[line.optionSummary, won(line.price)].filter(Boolean).map(esc).join(' · ')}</p>${line.purchasable ? '' : `<span class="badge bad">${esc(UNAVAILABLE[line.unavailableReason] ?? '구매 불가')}</span>`}</div>
     <div class="qty"><button type="button" data-do="cartQty" data-sku="${line.skuId}" data-qty="${line.quantity}" data-delta="-1" aria-label="수량 줄이기"${line.quantity <= 1 ? ' disabled' : ''}>−</button><input value="${line.quantity}" readonly aria-label="수량"><button type="button" data-do="cartQty" data-sku="${line.skuId}" data-qty="${line.quantity}" data-delta="1" aria-label="수량 늘리기">+</button></div>
     <b class="line-amount">${won(line.price * line.quantity)}</b>
@@ -549,11 +934,9 @@ function updateCartSummary() {
 
 // ---- 주문서(체크아웃) ----
 
-const checkoutDeadline = (expiresAt) => new Date(expiresAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-
 async function pageCheckout(my, [id]) {
   if (!needLoginPage()) return;
-  setView(loading());
+  setView(null);
   const result = await api('GET', `/api/v1/checkouts/${Number(id)}`);
   if (!alive(my)) return;
   if (result.status !== 200 || !result.json?.checkoutId) { setView(empty('주문서를 불러오지 못했습니다', errorText(result), '<a class="btn" href="#/cart">장바구니로</a>')); return; }
@@ -577,7 +960,7 @@ function renderCheckout() {
   else if (!sheet.purchasable) notice = '<div class="notice">지금 살 수 없는 상품이 있습니다. <a href="#/cart">장바구니에서 재고를 확인해 주세요.</a></div>';
   const coupons = sheet.coupons ?? [];
   const missingSelection = sheet.selectedUserCouponId != null && !coupons.some((coupon) => coupon.userCouponId === sheet.selectedUserCouponId);
-  setView(`<h1 class="page-title">주문서</h1>${notice}<div class="cols"><div>
+  setView(`<a class="checkout-back" href="#/cart">← 장바구니</a><h1 class="page-title">주문서</h1>${notice}<div class="cols"><div>
     <section class="panel"><h2 class="section-title">주문 상품 ${sheet.items.length}건</h2>${sheet.items.map((item) => `<div class="item-row">${thumb(item.name, 'sm')}<div><p class="name">${esc(item.name)}</p><p class="sub">${[item.optionSummary, `${won(item.unitPrice)} × ${item.quantity}`].filter(Boolean).map(esc).join(' · ')}${item.priceChanged ? ` · <b>지금 가격 ${won(item.currentUnitPrice)}</b>` : ''}</p>${item.purchasable ? '' : '<span class="badge bad">구매 불가</span>'}</div><b>${won(item.lineAmount)}</b></div>`).join('')}</section>
     <section class="panel" style="margin-top:16px"><h2 class="section-title">쿠폰</h2>
       ${sheet.couponsAvailable ? '' : '<p class="sub">쿠폰 목록을 불러오지 못했습니다.</p>'}
@@ -591,7 +974,6 @@ function renderCheckout() {
       <div class="sum-row"><span>상품금액</span><span>${won(sheet.totalAmount)}</span></div>
       <div class="sum-row"><span>쿠폰 할인</span><span>${sheet.discountAmount ? `-${won(sheet.discountAmount)}` : '0원'}</span></div>
       <div class="sum-row total"><span>최종 결제금액</span><b>${won(sheet.payAmount)}</b></div>
-      ${open ? `<p class="sub">주문서 유효 시간 · ${checkoutDeadline(sheet.expiresAt)}까지</p>` : ''}
       <button class="btn primary lg block" data-do="checkoutPay"${payable ? '' : ' disabled'}>결제하기</button>
     </aside></div>`);
 }
@@ -617,36 +999,38 @@ async function prepareAgain(orderId) {
 
 const orderName = () => { const items = state.checkout?.items ?? []; return items.length ? `${items[0].name}${items.length > 1 ? ` 외 ${items.length - 1}건` : ''}` : `주문 ${state.payment.orderId}`; };
 
-function pgFaultLabel() {
-  const radio = document.querySelector('input[name=pg-outcome]:checked');
-  return radio.parentElement.textContent.trim();
-}
-
 function pagePg() {
   const pay = state.payment;
   if (!pay?.attemptId) { location.hash = '#/orders'; return Promise.resolve(); }
-  setView(`<div class="pg" id="pg"><div class="pg-head"><strong>테스트 PG 결제</strong><small>실제 결제가 아닌 가짜 결제창입니다</small></div><div class="pg-body" id="pg-body">
+  setView(`<div class="pg" id="pg"><div class="pg-head"><strong>카드 결제</strong><small>테스트 결제 · 실제 청구 없음</small></div><div class="pg-body" id="pg-body">
     <p class="sub">결제 금액</p><p class="pg-amount">${won(pay.amount)}</p>
     <dl><dt>상점</dt><dd>commerce</dd><dt>상품</dt><dd>${esc(orderName())}</dd><dt>주문번호</dt><dd>${pay.orderId}</dd></dl>
     <div class="fake-card"><small>테스트 카드</small>4111 ···· ···· 1111<small>일시불</small></div>
-    <p class="pg-note">다음 승인 결과: <b id="pg-fault">${esc(pgFaultLabel())}</b> (개발 도구에서 바꿉니다)</p>
     <button class="btn primary lg block" data-do="pgPay">${won(pay.amount)} 결제</button>
-    <div class="actions-row">${pay.checkoutId ? `<a class="btn ghost block" href="#/checkout/${pay.checkoutId}">주문서로 돌아가기</a>` : `<a class="btn ghost block" href="#/orders/${pay.orderId}">주문 상세로 돌아가기</a>`}</div>
+    <div class="actions-row">${pay.checkoutId ? `<a class="btn ghost block" href="#/cart">장바구니로 돌아가기</a>` : `<a class="btn ghost block" href="#/orders/${pay.orderId}">주문 상세로 돌아가기</a>`}</div>
   </div></div>`);
   return Promise.resolve();
 }
 
 function setSteps(labels, current) {
-  $('pg-body').innerHTML = `<p class="sub">${esc(orderName())}</p><p class="pg-amount">${won(state.payment.amount)}</p><ol class="steps">${labels.map((label, at) => `<li class="${at < current ? 'done' : at === current ? 'run' : ''}"><span class="mark">${at < current ? icon('check') : at === current ? '<span class="spin"></span>' : ''}</span>${esc(label)}</li>`).join('')}</ol>`;
+  const body = $('pg-body');
+  if (!body.style.minHeight) body.style.minHeight = `${body.getBoundingClientRect().height}px`;
+  body.setAttribute('aria-busy', 'true');
+  body.innerHTML = `<p class="sub">${esc(orderName())}</p><p class="pg-amount">${won(state.payment.amount)}</p><ol class="steps">${labels.map((label, at) => `<li class="${at < current ? 'done' : at === current ? 'run' : ''}"><span class="mark">${at < current ? icon('check') : at === current ? '<span class="spin"></span>' : ''}</span>${esc(label)}</li>`).join('')}</ol>`;
 }
 
 async function pgPay() {
   const pay = state.payment;
+  const my = state.gen;
+  const token = state.token;
+  const inPayment = () => alive(my) && state.payment === pay && state.token === token;
   const steps = ['카드 인증', '결제 승인 요청', '결과 확인'];
   setSteps(steps, 0);
   const before = await refreshNotifications();
+  if (!inPayment()) return;
   const known = Array.isArray(before?.json) ? before.json.length : state.notifTotal;
   const authenticated = await api('POST', '/dev/toss/authenticate', { orderId: pay.attemptId, amount: pay.amount });
+  if (!inPayment()) return;
   if (!authenticated.json?.paymentKey) {
     state.result = { kind: 'error', text: `카드 인증을 못 받았습니다(${brief(authenticated)})` };
     location.hash = '#/result';
@@ -655,12 +1039,18 @@ async function pgPay() {
   setSteps(steps, 1);
   const fault = document.querySelector('input[name=pg-outcome]:checked').value;
   const result = await pgLock(async () => {
+    if (!inPayment()) return null;
     if (fault) { // 왜: 가짜 PG는 다음 승인 한 번에만 이 결과를 쓰므로 승인 요청 바로 앞에서 건다
       const injected = await api('POST', '/dev/toss/faults', { fault });
       if (injected.status !== 200) return { injected };
     }
-    return api('POST', `/api/v1/orders/${pay.orderId}/payments/confirm`, { paymentKey: authenticated.json.paymentKey, paymentAttemptId: pay.attemptId, amount: pay.amount });
+    return api('POST', `/api/v1/orders/${pay.orderId}/payments/confirm`, { paymentKey: authenticated.json.paymentKey, paymentAttemptId: pay.attemptId, amount: pay.amount }, { token });
   });
+  if (!result || state.token !== token) return;
+  if (!inPayment()) {
+    if (result.status === 200 || result.status === 202) toast('주문 내역에서 결제 상태를 확인할 수 있습니다.', { href: `#/orders/${pay.orderId}`, label: '주문 상세 보기' });
+    return;
+  }
   if (result.injected) {
     state.result = { kind: 'error', text: `결제 결과를 못 걸었습니다(${brief(result.injected)})` };
   } else {
@@ -684,9 +1074,9 @@ function paintResult() {
   const pay = state.payment;
   const rows = `<dl><dt>주문번호</dt><dd>${pay.orderId}</dd><dt>결제 금액</dt><dd>${won(pay.amount)}</dd><dt>결제 수단</dt><dd>테스트 카드</dd></dl>`;
   const parts = {
-    paid: ['ok', 'check', '결제가 완료되었습니다', '주문이 접수되었습니다. 주문 내역에서 확인하고 취소할 수 있습니다.', `<a class="btn primary" href="#/orders/${pay.orderId}">주문 상세 보기</a><a class="btn" href="#/">쇼핑 계속하기</a>`],
+    paid: ['ok', 'check', '결제가 완료되었습니다', '주문을 접수했습니다. 주문 내역에서 확인하고 취소할 수 있습니다.', `<a class="btn primary" href="#/orders/${pay.orderId}">주문 상세 보기</a><a class="btn" href="#/">쇼핑 계속하기</a>`],
     declined: ['bad', 'x', '카드 결제가 거절되었습니다', '카드사가 승인을 거절했습니다. 다시 결제하거나 주문 내역에서 확인해 주세요.', `<button class="btn primary" data-do="retryPay">다시 결제하기</button><a class="btn" href="#/orders/${pay.orderId}">주문 상세 보기</a>`],
-    unknown: ['warn', 'clock', '결제 결과를 확인하는 중입니다', 'PG의 승인 결과를 아직 모릅니다. 실패로 보지 않고 확정될 때까지 주문을 다시 조회합니다.', `<a class="btn" href="#/orders/${pay.orderId}">주문 상세 보기</a>`],
+    unknown: ['warn', 'clock', '결제 결과를 확인하는 중입니다', '카드 승인 여부를 확인 중입니다. 진행 상태는 주문 내역에서 볼 수 있습니다.', `<a class="btn" href="#/orders/${pay.orderId}">주문 상세 보기</a>`],
     error: ['bad', 'alert', '결제에 실패했습니다', text, `<a class="btn primary" href="#/orders/${pay.orderId}">주문 상세 보기</a><a class="btn" href="#/cart">장바구니로</a>`],
   }[kind];
   setView(`<section class="panel result"><div class="mark ${parts[0]}">${icon(parts[1])}</div><h1>${parts[2]}</h1><p class="desc">${esc(parts[3])}</p>${kind === 'error' && !pay.orderId ? '' : rows}<div class="row">${parts[4]}</div></section>`);
@@ -711,7 +1101,7 @@ async function watchOrder(my) {
 async function pageOrders(my, [id]) {
   if (!needLoginPage()) return;
   if (id) return pageOrder(my, Number(id));
-  setView(loading());
+  setView(null);
   const result = await api('GET', '/api/v1/orders?size=50');
   if (!alive(my)) return;
   if (result.status !== 200) { setView(empty('주문 내역을 불러오지 못했습니다', errorText(result))); return; }
@@ -739,7 +1129,7 @@ function pendingActions(order) {
 }
 
 async function pageOrder(my, id) {
-  setView(loading());
+  setView(null);
   const result = await api('GET', `/api/v1/orders/${id}`);
   if (!alive(my)) return;
   const order = result.json;
@@ -755,7 +1145,7 @@ async function pageOrder(my, id) {
     <div class="sum-row"><span>상품금액</span><span>${won(order.totalAmount)}</span></div>${orderSums(order)}
     ${cancelable ? '<div class="actions-row"><button class="btn" data-do="cancelAsk" data-mode="part">선택한 수량 취소</button><button class="btn" data-do="cancelAsk" data-mode="all">전체 취소</button></div><div id="cancel-confirm" class="confirm-bar" hidden></div>' : pendingActions(order)}
     </section>
-    <section class="panel" style="margin-top:16px"><h2 class="section-title">결제 내역</h2>${(order.attempts ?? []).length ? `<table class="tbl"><tbody>${order.attempts.map((attempt) => `<tr><td class="sub" title="${esc(attempt.attemptId)}">시도 ${esc(String(attempt.attemptId).slice(0, 8))}</td><td>${esc(ATTEMPT_STATUS[attempt.status] ?? attempt.status)}</td><td class="num">${attempt.amount == null ? '-' : won(attempt.amount)}</td></tr>`).join('')}</tbody></table>` : '<p class="sub">결제 시도가 없습니다.</p>'}</section>`);
+    <section class="panel" style="margin-top:16px"><h2 class="section-title">결제 내역</h2>${(order.attempts ?? []).length ? `<table class="tbl"><tbody>${order.attempts.map((attempt) => `<tr><td>카드 결제</td><td>${esc(ATTEMPT_STATUS[attempt.status] ?? attempt.status)}</td><td class="num">${attempt.amount == null ? '-' : won(attempt.amount)}</td></tr>`).join('')}</tbody></table>` : '<p class="sub">결제 시도가 없습니다.</p>'}</section>`);
 }
 
 // 취소 요청마다 Idempotency-Key를 새로 만든다. 응답을 못 받은(연결 실패·5xx) 요청을 다시 누를 때만 같은 키·같은 본문으로 다시 보낸다
@@ -843,8 +1233,10 @@ async function showCoupons() {
 
 async function pageEvent(my) {
   if (!needLoginPage()) return;
+  if (!$('first-id').value) await demoSetup;
+  if (!alive(my)) return;
   const id = Number($('first-id').value);
-  if (!(id > 0)) { setView(empty('진행 중인 이벤트가 없습니다', '개발 도구의 「시드·상태」 탭에 선착순 쿠폰 템플릿 id를 넣으면 열립니다.')); return; }
+  if (!(id > 0)) { setView(empty('진행 중인 이벤트가 없습니다', '새 이벤트가 열리면 이곳에서 확인할 수 있습니다.')); return; }
   setView(`<section class="event-hero"><h1>선착순 쿠폰 이벤트</h1><p>대기열에 입장해 순서를 기다리고, 입장하면 응모하세요. 수량이 모두 소진되면 마감됩니다.</p></section><section class="panel" style="margin-top:20px" id="event-root"></section><section class="block" id="coupon-box"></section>`);
   ev.rank0 = 0;
   eventIdle();
@@ -862,7 +1254,7 @@ async function pageEvent(my) {
 
 async function pageNotifications(my) {
   if (!needLoginPage()) return;
-  setView(loading());
+  setView(null);
   const result = await refreshNotifications();
   if (!alive(my)) return;
   if (!Array.isArray(result?.json)) { setView(empty('알림을 불러오지 못했습니다', errorText(result ?? {}))); return; }
@@ -1091,17 +1483,14 @@ async function crowdEnter(member, base, tag) {
 // ---- 동작 표: 버튼의 data-do 값과 이름이 같다 ----
 
 const actions = {
+  adminReload: () => route(),
+  reloadView: () => route(),
   login: (button) => login(button.dataset.account),
   logout() {
     Object.assign(state, { token: null, who: '로그인 안 함', cartCount: 0, notifTotal: 0, notifSeen: 0, checkout: null, payment: null, result: null });
     renderUser();
     closeMenu();
     route();
-  },
-  async me() {
-    const result = await api('GET', '/api/v1/users/me');
-    closeMenu();
-    toast(`${brief(result)}${result.json?.email ? ` · ${result.json.email} · userId ${result.json.userId}` : ''}`);
   },
   toggleMenu() {
     const menu = $('user-menu');
@@ -1137,19 +1526,32 @@ const actions = {
     const result = await api('POST', `/api/v1/cart/items/${sku.value}`, { quantity: Math.max(1, Number($('pdp-qty').value) || 1) });
     if (result.status !== 200) { toast(errorText(result), { kind: 'bad' }); return; }
     toast('장바구니에 담았습니다', { href: '#/cart', label: '장바구니 보기' });
+    view.dispatchEvent(new Event('cart:item-added'));
     await refreshCart();
   },
   async cartQty(button) {
-    const quantity = Number(button.dataset.qty) + Number(button.dataset.delta);
+    const row = button.closest('.line');
+    if (row.getAttribute('aria-busy') === 'true') return;
+    const my = state.gen;
+    const { sku, delta, qty } = button.dataset;
+    const quantity = Number(qty) + Number(delta);
     if (quantity < 1) return;
-    const result = await api('PUT', `/api/v1/cart/items/${button.dataset.sku}`, { quantity });
+    const restoreFocus = document.activeElement === button;
+    row.setAttribute('aria-busy', 'true');
+    const result = await api('PUT', `/api/v1/cart/items/${sku}`, { quantity });
+    if (!alive(my)) return;
     if (result.status !== 200) toast(errorText(result), { kind: 'bad' });
-    await pageCart(state.gen);
+    await pageCart(my);
+    if (restoreFocus && alive(my) && document.activeElement === document.body) {
+      const buttons = view.querySelectorAll(`[data-do=cartQty][data-sku="${sku}"]:enabled`);
+      ([...buttons].find((control) => control.dataset.delta === delta) ?? buttons[0])?.focus({ preventScroll: true });
+    }
   },
   async cartRemove(button) {
+    const my = state.gen;
     const result = await api('DELETE', `/api/v1/cart/items/${button.dataset.sku}`);
     if (result.status !== 200) toast(errorText(result), { kind: 'bad' });
-    await pageCart(state.gen);
+    if (alive(my)) await pageCart(my);
   },
 
   // 구매하기 → 주문서 → 결제하기
@@ -1171,21 +1573,34 @@ const actions = {
   },
   async checkoutCoupon(radio) {
     const my = state.gen;
+    const restoreFocus = document.activeElement === radio;
     view.querySelectorAll('input[name=coupon], [data-do=checkoutPay], [data-do=couponIssue]').forEach((control) => { control.disabled = true; });
     const result = await api('PUT', `/api/v1/checkouts/${state.checkout.checkoutId}/coupon`, { userCouponId: radio.value ? Number(radio.value) : null });
     if (!alive(my)) return;
     if (result.json?.checkoutId) state.checkout = result.json;
     else toast(errorText(result), { kind: 'bad' });
     renderCheckout();
+    if (restoreFocus && document.activeElement === document.body) document.querySelector('input[name=coupon]:checked')?.focus({ preventScroll: true });
   },
-  async couponIssue() {
+  async couponIssue(button) {
+    if (button.disabled) return;
+    button.disabled = true;
     const my = state.gen;
     const id = state.checkout.checkoutId;
-    const result = await api('POST', `/api/v1/coupon-templates/${idOf('normal-id')}/issue`);
-    if (result.status !== 200) { toast(errorText(result), { kind: 'bad' }); return; }
-    if (!alive(my)) return;
-    toast('쿠폰을 받았습니다');
-    await pageCheckout(my, [id]);
+    try {
+      if (!$('normal-id').value) await demoSetup;
+      if (!$('normal-id').value) await loadDemoSetup();
+      if (!alive(my)) return;
+      const templateId = Number($('normal-id').value);
+      if (!Number.isSafeInteger(templateId) || templateId <= 0) { toast('지금 받을 수 있는 쿠폰이 없습니다.'); return; }
+      const result = await api('POST', `/api/v1/coupon-templates/${templateId}/issue`);
+      if (!alive(my)) return;
+      if (result.status !== 200) { toast(errorText(result), { kind: 'bad' }); return; }
+      toast('쿠폰을 받았습니다');
+      await pageCheckout(my, [id]);
+    } finally {
+      if (button.isConnected) button.disabled = state.checkout?.status !== 'OPEN' || Date.parse(state.checkout.expiresAt) <= Date.now();
+    }
   },
   async checkoutPay() {
     view.querySelectorAll('input[name=coupon], [data-do=checkoutPay], [data-do=couponIssue]').forEach((control) => { control.disabled = true; });
@@ -1230,6 +1645,7 @@ const actions = {
   },
   cancelBack() { $('cancel-confirm').hidden = true; },
   async cancelGo() {
+    const my = state.gen;
     const { orderId, body } = state.cancelPlan;
     const key = cancelKeyFor(JSON.stringify([orderId, body]));
     const known = state.notifTotal;
@@ -1238,7 +1654,7 @@ const actions = {
     if (result.status !== 200) { toast(`${errorText(result)}${result.status === 0 || result.status >= 500 ? ' · 같은 버튼을 다시 누르면 같은 키로 다시 보냅니다' : ''}`, { kind: 'bad' }); return; }
     toast(`취소했습니다 · ${won(result.json?.refund)} 환불`);
     pollNotifications(known, '취소 알림이 도착').catch((error) => reportError('알림 확인', error));
-    await pageOrder(state.gen, orderId);
+    if (alive(my)) await pageOrder(my, orderId);
   },
 
   // 선착순 쿠폰
@@ -1330,13 +1746,26 @@ const actions = {
     const result = await api('GET', '/api/v1/catalog/popular?limit=10', undefined, guest);
     show('search-out', `${brief(result)} · ${(result.json?.items ?? []).map((item) => `${item.rank}.${item.name}`).join(' ')}`);
   },
-  async searchProduct() {
-    const word = `q${Date.now().toString(36)}`;
-    const name = `데모검색 ${word}`;
-    const result = await opsApi('POST', '/api/v1/products', { name, price: 12000, stock: 10 });
-    if (result.status !== 200) return;
-    $('keyword').value = word;
-    startWatch('search', `새 상품 색인(${name})`, (searchResult) => (searchResult.json?.items ?? []).some((item) => item.name === name));
+  async searchProduct(button) {
+    button.disabled = true;
+    try {
+      const names = new Set();
+      let before;
+      do {
+        const page = await opsApi('GET', `/api/v1/admin/products?size=50${before ? `&before=${before}` : ''}`);
+        if (page.status !== 200) { show('search-out', errorText(page)); return; }
+        page.json.items.forEach((product) => names.add(product.name));
+        before = page.json.nextBefore;
+      } while (before);
+      const sample = SEARCH_PRODUCTS.find((product) => !names.has(product.name));
+      if (!sample) { show('search-out', '준비된 상품을 모두 등록했습니다.'); return; }
+      const result = await opsApi('POST', '/api/v1/products', sample);
+      if (result.status !== 200) { show('search-out', errorText(result)); return; }
+      $('keyword').value = sample.name;
+      startWatch('search', `새 상품 색인(${sample.name})`, (searchResult) => (searchResult.json?.items ?? []).some((item) => item.productId === result.json.productId));
+    } finally {
+      button.disabled = false;
+    }
   },
   notificationLoop: (button) => toggleLoop('notificationLoop', button, refreshNotifications, 2000),
 
@@ -1437,7 +1866,7 @@ async function readStock(reason) {
     row.cells[1].firstElementChild.textContent = sku.stock;
     row.cells[2].textContent = SKU_STATUS[sku.status] ?? sku.status;
     input.setAttribute('aria-label', `${skuLabel(sku)} 재고`);
-    if (document.activeElement !== input && input.value === input.defaultValue) input.value = sku.stock;
+    if (input.value === input.defaultValue) input.value = sku.stock;
     input.defaultValue = sku.stock;
     input.disabled = row.querySelector('button').disabled = sku.status === 'DELETED';
   }
@@ -1457,8 +1886,6 @@ function stockPolling() { // 재고 탭이 보이는 동안만 5초마다 다시
 
 document.addEventListener('click', async (event) => {
   if (!event.target.closest('.menu')) closeMenu();
-  const entry = event.target.closest('.entry');
-  if (entry && getSelection().isCollapsed) entry.classList.toggle('open'); // 요청 로그 줄: 눌러서 응답 전체를 펼치고 접는다
   const button = event.target.closest('[data-do]');
   if (!button) return;
   try {
@@ -1479,17 +1906,24 @@ view.addEventListener('change', (event) => {
   else if (target.matches('.cancel-qty')) target.value = Math.min(Number(target.max), Math.max(0, Number(target.value) || 0));
 });
 document.addEventListener('change', (event) => {
-  if (event.target.matches('input[name=pg-outcome]') && $('pg-fault')) $('pg-fault').textContent = pgFaultLabel();
   if (event.target.id === 'ex-select') $('exhibition-id').value = event.target.value;
   if (event.target.id === 'stock-product') actions.stockPick(event.target).catch((error) => reportError('재고 상품 고르기', error));
 });
 
 $('search-form').addEventListener('submit', (event) => {
   event.preventDefault();
-  const target = `#/search/${encodeURIComponent($('search-q').value.trim())}`;
+  const keyword = $('search-q').value.trim();
+  const target = keyword ? `#/search/${encodeURIComponent(keyword)}` : '#/products';
   if (location.hash === target) route(); else location.hash = target;
 });
 window.addEventListener('hashchange', route);
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && !$('user-menu').hidden && !(dev.open && !dev.wide.matches)) {
+    event.preventDefault();
+    closeMenu();
+    $('user-btn').focus({ preventScroll: true });
+  }
+});
 
 // ---- 개발 도구 패널: 오른쪽 가장자리에 붙는다. 펼침·폭·탭은 localStorage에 기억한다(막힌 환경에서는 기억만 못 한다) ----
 
@@ -1519,7 +1953,19 @@ function devApply() {
   const root = document.documentElement;
   root.classList.toggle('dev-open', dev.open);
   root.style.setProperty('--dev-w', `max(300px, min(${dev.width}px, 100vw - 520px))`);
-  $('dev-panel').inert = !dev.open;
+  const modal = dev.open && !dev.wide.matches;
+  const panel = $('dev-panel');
+  document.querySelector('.site').inert = modal;
+  panel.inert = !dev.open;
+  if (modal) {
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-modal', 'true');
+    panel.setAttribute('aria-label', '개발 도구');
+  } else {
+    panel.removeAttribute('role');
+    panel.removeAttribute('aria-modal');
+    panel.removeAttribute('aria-label');
+  }
   $('dev-toggle').setAttribute('aria-expanded', String(dev.open));
   $('dev-resize').setAttribute('aria-valuenow', String(dev.width));
   DEV_TABS.forEach((name) => {
@@ -1536,10 +1982,11 @@ function devApply() {
 }
 
 function devSet(open) {
-  if (!open && $('dev-panel').contains(document.activeElement)) $('dev-toggle').focus({ preventScroll: true }); // 닫히면 포커스가 사라지지 않게 탭으로 돌려 놓는다
+  const restoreFocus = !open && $('dev-panel').contains(document.activeElement);
   dev.open = open;
   if (dev.wide.matches) dev.keep = open;
   devApply();
+  if (restoreFocus) $('dev-toggle').focus({ preventScroll: true });
   devSave();
   if (open) requestAnimationFrame(() => $(`tab-${dev.tab}`).focus({ preventScroll: true }));
 }
@@ -1557,7 +2004,7 @@ function devInit() {
   const handle = $('dev-resize');
   const resize = (px) => { dev.width = devWidth(Math.min(px, innerWidth - 520)); devApply(); };
   handle.addEventListener('pointerdown', (event) => { handle.setPointerCapture(event.pointerId); document.documentElement.classList.add('dev-drag'); });
-  handle.addEventListener('pointermove', (event) => { if (handle.hasPointerCapture(event.pointerId)) resize(innerWidth - $('dev').querySelector('.dev-rail').offsetWidth - event.clientX); });
+  handle.addEventListener('pointermove', (event) => { if (handle.hasPointerCapture(event.pointerId)) resize(innerWidth - event.clientX); });
   handle.addEventListener('pointerup', () => { document.documentElement.classList.remove('dev-drag'); devSave(); });
   handle.addEventListener('keydown', (event) => {
     const step = { ArrowLeft: 16, ArrowRight: -16 }[event.key];
@@ -1574,13 +2021,29 @@ function devInit() {
     devSave();
     $(`tab-${dev.tab}`).focus();
   });
-  document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && dev.open && !dev.wide.matches) devSet(false); });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && dev.open && !dev.wide.matches) {
+      event.preventDefault();
+      devSet(false);
+    }
+  });
+}
+
+async function loadDemoSetup() {
+  const result = await api('GET', '/demo/setup.json', undefined, guest);
+  if (result.status !== 200 || !result.json) return;
+  for (const field of ['first', 'normal', 'exhibition']) {
+    const input = $(`${field}-id`);
+    const value = result.json[field];
+    if (!input.value && Number.isSafeInteger(value) && value > 0) input.value = value;
+  }
 }
 
 const params = new URLSearchParams(location.search);
 if (params.get('first')) $('first-id').value = params.get('first');
 if (params.get('normal')) $('normal-id').value = params.get('normal');
 if (params.get('exhibition')) $('exhibition-id').value = params.get('exhibition');
+const demoSetup = loadDemoSetup();
 devInit();
 renderUser();
 route();
