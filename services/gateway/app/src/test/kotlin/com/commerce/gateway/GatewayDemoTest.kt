@@ -11,6 +11,15 @@ import org.junit.jupiter.api.Test
 class GatewayDemoTest {
     private val gateway = Http { GatewayEnv.gatewayUrl }
     private val localGateway = Http { GatewayEnv.localGatewayUrl }
+    private val demoAssets = listOf(
+        "/demo/index.html",
+        "/demo/demo.js",
+        "/demo/demo.css",
+        "/demo/tour.js",
+        "/demo/checkout-payment-view.js",
+        "/demo/demo-requests.js",
+        "/demo/developer-panel.js",
+    )
 
     @BeforeEach
     fun clean() {
@@ -19,15 +28,7 @@ class GatewayDemoTest {
 
     @Test
     fun `local 프로필이 아니면 데모 화면과 가짜 PG 승인 키·승인 결과 경로는 404이고 업스트림에 닿지 않는다`() {
-        listOf(
-            "/demo/",
-            "/demo",
-            "/demo/index.html",
-            "/demo/demo.js",
-            "/demo/demo.css",
-            "/demo/tour.js",
-            "/demo/setup.json",
-        ).forEach { path ->
+        (demoAssets + listOf("/demo/", "/demo", "/demo/setup.json")).forEach { path ->
             TextHttp.get(GatewayEnv.gatewayUrl + path).status shouldBe 404
         }
         gateway.post("/dev/toss/authenticate", mapOf("orderId" to "a_1", "amount" to 1_000)).status shouldBe 404
@@ -43,7 +44,7 @@ class GatewayDemoTest {
 
         index.status shouldBe 200
         (index.body as String) shouldContain "<title>"
-        listOf("/demo/index.html", "/demo/demo.js", "/demo/demo.css", "/demo/tour.js").forEach { path ->
+        demoAssets.forEach { path ->
             TextHttp.get(GatewayEnv.localGatewayUrl + path).status shouldBe 200
         }
         val setup = TextHttp.get(GatewayEnv.localGatewayUrl + "/demo/setup.json")

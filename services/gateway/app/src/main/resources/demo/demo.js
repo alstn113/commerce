@@ -1,4 +1,7 @@
-'use strict';
+import { cardSelection, paymentCardLabel, paymentPage, paymentProgress, shippingSection } from './checkout-payment-view.js';
+import { createDeveloperPanel } from './developer-panel.js';
+import { addRequestLog, clearRequestLog, sendRequest } from './demo-requests.js';
+
 // commerce 데모 쇼핑몰 화면. 빌드가 없고, 요청은 모두 같은 출처(gateway)로 가며, JWT는 이 페이지 메모리에만 둔다.
 // 화면은 해시 라우팅(#/…)이다. 쇼핑 화면에는 개발 요소가 없고, 요청 로그·다른 사람들 활동(봇)·가짜 PG 결과·admin 도구·시드와 상태는 오른쪽 「개발 도구」 패널의 탭에 모았다.
 // 패널은 쇼핑 화면과 같은 줄에 놓여(펼치면 화면이 줄어듦) 아무것도 가리지 않고, 폭 900px 미만에서만 오른쪽에서 밀려 나오는 서랍이 된다.
@@ -64,71 +67,10 @@ const loops = {}; // 반복 호출: 버튼 이름 → 타이머
 
 // ---- 요청 한 곳: 모든 호출이 지나가며 로그 칸에 메서드·경로·상태·원문이 쌓인다 ----
 
-function logSection(label, value) {
-  const section = document.createElement('section');
-  const heading = document.createElement('p');
-  heading.textContent = label;
-  const content = document.createElement('pre');
-  content.textContent = value;
-  section.append(heading, content);
-  return section;
-}
-
-function addLog({ who, method, path, body, headers, status, millis, text, json, tag }) {
-  const now = new Date();
-  const badge = document.createElement('span');
-  badge.className = `status ${status >= 200 && status < 300 ? 'ok' : status >= 400 && status < 500 ? 'warn' : 'bad'}`;
-  badge.textContent = status || '연결 실패';
-  const head = document.createElement('summary');
-  const stamp = `${now.toTimeString().slice(0, 8)}.${String(now.getMilliseconds()).padStart(3, '0')}`;
-  if (tag) head.append(Object.assign(document.createElement('span'), { className: 'tagmark', textContent: tag === 'bot' ? '봇' : '자동' }));
-  head.append(`${stamp} [${who}] ${method} ${path} `, badge, ` ${millis}ms`);
-  const entry = document.createElement('details');
-  entry.className = `entry${tag ? ` ${tag}` : ''}`;
-  entry.append(head);
-  if (headers && Object.keys(headers).length) entry.append(logSection('헤더', JSON.stringify(headers, null, 2)));
-  if (body !== undefined) {
-    const loggedBody = body?.password === undefined ? body : { ...body, password: '[숨김]' };
-    entry.append(logSection('요청', JSON.stringify(loggedBody, null, 2)));
-  }
-  let loggedResponse = json;
-  if (json?.accessToken !== undefined || json?.refreshToken !== undefined) {
-    loggedResponse = { ...json };
-    if (Object.hasOwn(json, 'accessToken')) loggedResponse.accessToken = '[숨김]';
-    if (Object.hasOwn(json, 'refreshToken')) loggedResponse.refreshToken = '[숨김]';
-  }
-  entry.append(logSection('응답', json === undefined ? text || '본문 없음' : JSON.stringify(loggedResponse, null, 2)));
-  const log = $('log');
-  const follow = log.scrollHeight - log.scrollTop - log.clientHeight < 48; // 위로 올려 읽는 중이면 따라 내려가지 않는다
-  log.append(entry);
-  while (log.childElementCount > 600) log.firstElementChild.remove(); // 봇이 오래 돌아도 로그가 끝없이 커지지 않게 한다
-  if (follow) log.scrollTop = log.scrollHeight;
-  $('log-count').textContent = log.childElementCount;
-}
-
-// tag: 'bot'(다른 사람들 활동) · 'auto'(화면 자동 새로고침). 로그에서 걸러 낼 때 쓴다
-async function api(method, path, body, { token = state.token, who = state.who, headers: extra, tag } = {}) {
-  const headers = { ...extra };
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
-  if (token) headers.Authorization = `Bearer ${token}`;
-  const started = performance.now();
-  let status = 0;
-  let text = '';
-  try {
-    const response = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
-    status = response.status;
-    text = await response.text();
-  } catch (error) {
-    text = String(error);
-  }
-  let json;
-  try {
-    json = JSON.parse(text);
-  } catch (notJson) {
-    json = undefined;
-  }
-  addLog({ who, method, path, body, headers: extra, status, millis: Math.round(performance.now() - started), text, json, tag });
-  if (method !== 'GET' && tag !== 'bot' && who !== OPS.who) stockAfterWrite(method, path); // 재고 탭: 내 쓰기 요청 뒤 재고가 바뀌었는지 본다
+async function api(method, path, body, { token = state.token, who = state.who, headers, tag } = {}) {
+  const { status, text, json, millis } = await sendRequest(method, path, body, { token, headers });
+  addRequestLog({ who, method, path, body, headers, status, millis, text, json, tag });
+  if (method !== 'GET' && tag !== 'bot' && who !== OPS.who) stockAfterWrite(method, path);
   return { status, text, json: json ?? null };
 }
 
@@ -190,7 +132,7 @@ function checkWatch(kind, result) {
 }
 
 function reportError(name, error) {
-  addLog({ who: '화면', method: 'JS', path: name, status: 0, millis: 0, text: String(error.message || error) });
+  addRequestLog({ who: '화면', method: 'JS', path: name, status: 0, millis: 0, text: String(error.message || error) });
   toast(String(error.message || error), { kind: 'bad' });
 }
 
@@ -1047,9 +989,10 @@ function renderCheckout() {
   else if (!sheet.purchasable) notice = '<div class="notice">지금 살 수 없는 상품이 있습니다. <a href="#/cart">장바구니에서 재고를 확인해 주세요.</a></div>';
   const coupons = sheet.coupons ?? [];
   const missingSelection = sheet.selectedUserCouponId != null && !coupons.some((coupon) => coupon.userCouponId === sheet.selectedUserCouponId);
-  setView(`<a class="checkout-back" href="#/cart">← 장바구니</a><h1 class="page-title">주문서</h1>${notice}<div class="cols"><div>
+  setView(`<a class="checkout-back" href="#/cart">← 장바구니</a><h1 class="page-title">주문서</h1>${notice}<div class="cols"><div class="checkout-sections">
+    ${shippingSection()}
     <section class="panel"><h2 class="section-title">주문 상품 ${sheet.items.length}건</h2>${sheet.items.map((item) => `<div class="item-row">${thumb(item.name, 'sm')}<div><p class="name">${esc(item.name)}</p><p class="sub">${[item.optionSummary, `${won(item.unitPrice)} × ${item.quantity}`].filter(Boolean).map(esc).join(' · ')}${item.priceChanged ? ` · <b>지금 가격 ${won(item.currentUnitPrice)}</b>` : ''}</p>${item.purchasable ? '' : '<span class="badge bad">구매 불가</span>'}</div><b>${won(item.lineAmount)}</b></div>`).join('')}</section>
-    <section class="panel" style="margin-top:16px"><h2 class="section-title">쿠폰</h2>
+    <section class="panel"><h2 class="section-title">쿠폰</h2>
       ${sheet.couponsAvailable ? '' : '<p class="sub">쿠폰 목록을 불러오지 못했습니다.</p>'}
       ${missingSelection ? `<p class="sub">저장된 쿠폰 #${sheet.selectedUserCouponId} · 할인 ${won(sheet.discountAmount)}</p>` : ''}
       <label class="coupon-opt"><input type="radio" name="coupon" value=""${sheet.selectedUserCouponId == null ? ' checked' : ''}${open ? '' : ' disabled'}>쿠폰 사용 안 함</label>
@@ -1061,7 +1004,7 @@ function renderCheckout() {
       <div class="sum-row"><span>상품금액</span><span>${won(sheet.totalAmount)}</span></div>
       <div class="sum-row"><span>쿠폰 할인</span><span>${sheet.discountAmount ? `-${won(sheet.discountAmount)}` : '0원'}</span></div>
       <div class="sum-row total"><span>최종 결제금액</span><b>${won(sheet.payAmount)}</b></div>
-      <button class="btn primary lg block button-progress" data-do="checkoutPay"${payable ? '' : ' disabled'}>${buttonProgress('결제하기')}</button>
+      <button class="btn primary lg block button-progress" data-do="checkoutPay"${payable ? '' : ' disabled'}>${buttonProgress(`${won(sheet.payAmount)} 결제하기`)}</button>
     </aside></div>`);
 }
 
@@ -1071,7 +1014,8 @@ function goPayment(payment) {
   location.hash = '#/pay';
 }
 
-async function prepareOrderPayment(orderId, userCouponId, payment = {}) {
+async function prepareOrderPayment(payment) {
+  const { orderId, userCouponId } = payment;
   const my = state.gen;
   const result = await api('POST', `/api/v1/orders/${orderId}/payments/prepare`, { userCouponId });
   if (!alive(my)) return;
@@ -1084,46 +1028,54 @@ async function prepareOrderPayment(orderId, userCouponId, payment = {}) {
 
 // ---- 가짜 PG 결제창 → 결과 ----
 
-const orderName = () => { const items = state.checkout?.items ?? []; return items.length ? `${items[0].name}${items.length > 1 ? ` 외 ${items.length - 1}건` : ''}` : `주문 ${state.payment.orderId}`; };
+function paymentProductName(names, orderId) {
+  if (!names.length) return `주문 ${orderId}`;
+  if (names.length === 1) return names[0];
+  return `${names[0]} 외 ${names.length - 1}건`;
+}
 
 function pagePg() {
   const pay = state.payment;
   if (!pay?.attemptId) { location.hash = '#/orders'; return Promise.resolve(); }
-  setView(`<div class="pg" id="pg"><div class="pg-head"><strong>카드 결제</strong><small>테스트 결제 · 실제 청구 없음</small></div><div class="pg-body" id="pg-body">
-    <p class="sub">결제 금액</p><p class="pg-amount">${won(pay.amount)}</p>
-    <dl><dt>상점</dt><dd>commerce</dd><dt>상품</dt><dd>${esc(orderName())}</dd><dt>주문번호</dt><dd>${pay.orderId}</dd></dl>
-    <div class="fake-card"><small>테스트 카드</small>4111 ···· ···· 1111<small>일시불</small></div>
-    <button class="btn primary lg block" data-do="pgPay">${won(pay.amount)} 결제</button>
-    <div class="actions-row">${pay.checkoutId ? `<a class="btn ghost block" href="#/cart">장바구니로 돌아가기</a>` : `<a class="btn ghost block" href="#/orders/${pay.orderId}">주문 상세로 돌아가기</a>`}</div>
-  </div></div>`);
+  setView(paymentPage(pay, {
+    product: esc(pay.productName),
+    amountLabel: won(pay.amount),
+    backHref: pay.checkoutId ? '#/cart' : `#/orders/${pay.orderId}`,
+    backLabel: pay.checkoutId ? '장바구니로 돌아가기' : '주문 상세로 돌아가기',
+  }));
   return Promise.resolve();
 }
 
-function setSteps(labels, current) {
-  const body = $('pg-body');
-  if (!body.style.minHeight) body.style.minHeight = `${body.getBoundingClientRect().height}px`;
-  body.setAttribute('aria-busy', 'true');
-  body.innerHTML = `<p class="sub">${esc(orderName())}</p><p class="pg-amount">${won(state.payment.amount)}</p><ol class="steps">${labels.map((label, at) => `<li class="${at < current ? 'done' : at === current ? 'run' : ''}"><span class="mark">${at < current ? icon('check') : at === current ? '<span class="spin"></span>' : ''}</span>${esc(label)}</li>`).join('')}</ol>`;
+function setPaymentStep(current) {
+  $('pg-progress').innerHTML = paymentProgress(current, icon('check'));
 }
 
-async function pgPay() {
+async function pgPay(button) {
   const pay = state.payment;
+  if (button.disabled || !pay?.attemptId) return;
+  button.disabled = true;
+  Object.assign(pay, cardSelection(view.querySelector('input[name=pg-card]:checked')?.value, $('pg-installments').value, pay.amount));
   const my = state.gen;
   const token = state.token;
   const inPayment = () => alive(my) && state.payment === pay && state.token === token;
-  const steps = ['카드 인증', '결제 승인 요청', '결과 확인'];
-  setSteps(steps, 0);
+  $('pg-form').inert = true;
+  $('pg-body').classList.add('is-processing');
+  show('pg-selected-card', paymentCardLabel(pay));
+  $('pg-processing').hidden = false;
+  setPaymentStep(0);
+  $('pg-processing').focus({ preventScroll: true });
   const before = await refreshNotifications();
   if (!inPayment()) return;
   const known = Array.isArray(before?.json) ? before.json.length : state.notifTotal;
   const authenticated = await api('POST', '/dev/toss/authenticate', { orderId: pay.attemptId, amount: pay.amount });
   if (!inPayment()) return;
-  if (!authenticated.json?.paymentKey) {
+  const paymentKey = authenticated.json?.paymentKey;
+  if (authenticated.status !== 200 || typeof paymentKey !== 'string' || !paymentKey) {
     state.result = { kind: 'error', text: `카드 인증을 못 받았습니다(${brief(authenticated)})` };
     location.hash = '#/result';
     return;
   }
-  setSteps(steps, 1);
+  setPaymentStep(1);
   const fault = document.querySelector('input[name=pg-outcome]:checked').value;
   const result = await pgLock(async () => {
     if (!inPayment()) return null;
@@ -1131,13 +1083,14 @@ async function pgPay() {
       const injected = await api('POST', '/dev/toss/faults', { fault });
       if (injected.status !== 200) return { injected };
     }
-    return api('POST', `/api/v1/orders/${pay.orderId}/payments/confirm`, { paymentKey: authenticated.json.paymentKey, paymentAttemptId: pay.attemptId, amount: pay.amount }, { token });
+    return api('POST', `/api/v1/orders/${pay.orderId}/payments/confirm`, { paymentKey, paymentAttemptId: pay.attemptId, amount: pay.amount }, { token });
   });
   if (!result || state.token !== token) return;
   if (!inPayment()) {
     if (result.status === 200 || result.status === 202) toast('주문 내역에서 결제 상태를 확인할 수 있습니다.', { href: `#/orders/${pay.orderId}`, label: '주문 상세 보기' });
     return;
   }
+  setPaymentStep(2);
   if (result.injected) {
     state.result = { kind: 'error', text: `결제 결과를 못 걸었습니다(${brief(result.injected)})` };
   } else {
@@ -1159,7 +1112,7 @@ function pageResult(my) {
 function paintResult() {
   const { kind, text } = state.result;
   const pay = state.payment;
-  const rows = `<dl><dt>주문번호</dt><dd>${pay.orderId}</dd><dt>결제 금액</dt><dd>${won(pay.amount)}</dd><dt>결제 수단</dt><dd>테스트 카드</dd></dl>`;
+  const rows = `<dl><dt>주문번호</dt><dd>${pay.orderId}</dd><dt>결제 금액</dt><dd>${won(pay.amount)}</dd><dt>결제 수단</dt><dd>${esc(paymentCardLabel(pay))}</dd></dl>`;
   const parts = {
     paid: ['ok', 'check', '결제가 완료되었습니다', '주문을 접수했습니다. 주문 내역에서 확인하고 취소할 수 있습니다.', `<a class="btn primary" href="#/orders/${pay.orderId}">주문 상세 보기</a><a class="btn" href="#/">쇼핑 계속하기</a>`],
     declined: ['bad', 'x', '카드 결제가 거절되었습니다', '카드사가 승인을 거절했습니다. 다시 결제하거나 주문 내역에서 확인해 주세요.', `<button class="btn primary" data-do="retryPay">다시 결제하기</button><a class="btn" href="#/orders/${pay.orderId}">주문 상세 보기</a>`],
@@ -1730,15 +1683,11 @@ const actions = {
     menu.hidden = !menu.hidden;
     $('user-btn').setAttribute('aria-expanded', String(!menu.hidden));
   },
-  devToggle: () => devSet(!dev.open),
-  devClose: () => devSet(false),
-  devTab(button) {
-    dev.tab = button.dataset.tab;
-    devApply();
-    devSave();
-  },
+  devToggle: () => developerPanel.toggle(),
+  devClose: () => developerPanel.close(),
+  devTab: (button) => developerPanel.selectTab(button.dataset.tab),
   health,
-  logClear() { $('log').replaceChildren(); $('log-count').textContent = 0; },
+  logClear: clearRequestLog,
   logFilter() {
     $('log').classList.toggle('hide-bot', $('log-hide-bot').checked);
     $('log').classList.toggle('hide-auto', $('log-hide-auto').checked);
@@ -1861,7 +1810,15 @@ const actions = {
     const result = await api('POST', `/api/v1/checkouts/${sheet.checkoutId}/orders`, { expectedAmount: sheet.payAmount });
     if (!alive(my)) return;
     if (result.status === 200 && result.json?.attemptId) {
-      goPayment({ checkoutId: sheet.checkoutId, orderId: result.json.orderId, attemptId: result.json.attemptId, amount: result.json.amount });
+      const { orderId, attemptId, amount } = result.json;
+      goPayment({
+        checkoutId: sheet.checkoutId,
+        orderId,
+        attemptId,
+        amount,
+        userCouponId: sheet.selectedUserCouponId ?? null,
+        productName: paymentProductName(sheet.items.map((item) => item.name), orderId),
+      });
       return;
     }
     toast(errorText(result), { kind: 'bad' });
@@ -1871,13 +1828,20 @@ const actions = {
     renderCheckout();
   },
   pgPay,
-  retryPay: () => prepareOrderPayment(state.payment.orderId, state.checkout?.selectedUserCouponId ?? null, state.payment),
-  async resumePay() { // 주문 상세의 결제 대기 주문: 준비된 시도가 있으면 그대로 결제창으로, 없으면 쿠폰 없이 다시 준비
+  retryPay: () => prepareOrderPayment(state.payment),
+  async resumePay() {
     const order = state.order;
     const ready = readyAttempt(order);
-    state.checkout = { items: order.items.map((item) => ({ name: item.productName })) }; // 결제창의 상품 이름용
-    if (ready) { goPayment({ orderId: order.orderId, attemptId: ready.attemptId, amount: ready.amount }); return; }
-    await prepareOrderPayment(order.orderId, null);
+    const payment = {
+      orderId: order.orderId,
+      userCouponId: null,
+      productName: paymentProductName(order.items.map((item) => item.productName), order.orderId),
+    };
+    if (ready) {
+      goPayment({ ...payment, attemptId: ready.attemptId, amount: ready.amount });
+      return;
+    }
+    await prepareOrderPayment(payment);
   },
 
   // 취소
@@ -1963,7 +1927,7 @@ const actions = {
       link.href = target;
       link.hidden = false;
       if (alive(my)) {
-        if (!dev.wide.matches) devSet(false);
+        developerPanel.closeDrawer();
         location.hash = target;
       }
     } finally {
@@ -1972,7 +1936,7 @@ const actions = {
     }
   },
   openCreatedCoupon() {
-    if (!dev.wide.matches) devSet(false);
+    developerPanel.closeDrawer();
   },
   async crowd(button) {
     const base = couponTemplatePath(idOf('first-id'));
@@ -2163,25 +2127,27 @@ async function readStock(reason) {
   $('stock-read').textContent = `${clock()}에 읽음 · ${reason}`;
 }
 
-function stockEnter() {
+function setStockTabVisible(visible) {
+  clearInterval(stock.poll);
+  if (!visible) return;
   fillStockProducts().then(() => readStock('탭 열기')).catch((error) => reportError('재고 탭', error));
+  // 만료로 재고가 돌아오는 시점도 재고 탭이 열려 있을 때 기록한다.
+  stock.poll = setInterval(() => readStock('시간 경과(만료 배치 등)').catch(() => {}), 5000);
 }
 
-function stockPolling() { // 재고 탭이 보이는 동안만 5초마다 다시 읽는다(만료 배치가 돌려주는 순간을 잡으려고)
-  clearInterval(stock.poll);
-  if (dev.open && dev.tab === 'stock') stock.poll = setInterval(() => readStock('시간 경과(만료 배치 등)').catch(() => {}), 5000);
-}
+const developerPanel = createDeveloperPanel({ onStockTabVisibilityChange: setStockTabVisible });
 
 // ---- 연결 ----
 
 document.addEventListener('click', async (event) => {
   if (!event.target.closest('.menu')) closeMenu();
   const button = event.target.closest('[data-do]');
-  if (!button) return;
+  const action = button?.dataset.do;
+  if (!Object.hasOwn(actions, action)) return;
   try {
-    await actions[button.dataset.do](button);
+    await actions[action](button);
   } catch (error) {
-    reportError(button.dataset.do, error);
+    reportError(action, error);
   }
 });
 
@@ -2208,120 +2174,12 @@ $('search-form').addEventListener('submit', (event) => {
 });
 window.addEventListener('hashchange', route);
 document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && !$('user-menu').hidden && !(dev.open && !dev.wide.matches)) {
+  if (event.key === 'Escape' && !$('user-menu').hidden && !developerPanel.isDrawerOpen()) {
     event.preventDefault();
     closeMenu();
     $('user-btn').focus({ preventScroll: true });
   }
 });
-
-// ---- 개발 도구 패널: 오른쪽 가장자리에 붙는다. 펼침·폭·탭은 localStorage에 기억한다(막힌 환경에서는 기억만 못 한다) ----
-
-const DEV_KEY = 'commerce-demo-dev';
-const DEV_TABS = ['log', 'stock', 'pg', 'admin', 'activity', 'seed'];
-// open: 지금 펼침, keep: 넓은 화면에서 기억해 둔 펼침(서랍 모드에서 열고 닫는 것은 기억을 바꾸지 않는다)
-const dev = { open: false, keep: false, width: 360, tab: 'log', wide: matchMedia('(min-width: 900px)') };
-const devWidth = (px) => Math.round(Math.max(300, Math.min(640, px))); // 저장하는 폭. 창이 좁아 쇼핑 화면이 480px 아래로 줄 때의 한도는 CSS가 따로 건다
-
-function devLoad() {
-  try {
-    return JSON.parse(localStorage.getItem(DEV_KEY)) ?? {};
-  } catch (blocked) {
-    return {}; // 읽기가 막혔거나 값이 깨졌으면 기본값으로 시작한다
-  }
-}
-
-function devSave() {
-  try {
-    localStorage.setItem(DEV_KEY, JSON.stringify({ open: dev.keep, width: dev.width, tab: dev.tab }));
-  } catch (blocked) {
-    dev.unsaved = true; // 쓰기가 막혀도 화면은 그대로 동작한다
-  }
-}
-
-function devApply() {
-  const root = document.documentElement;
-  root.classList.toggle('dev-open', dev.open);
-  root.style.setProperty('--dev-w', `max(300px, min(${dev.width}px, 100vw - 520px))`);
-  const modal = dev.open && !dev.wide.matches;
-  const panel = $('dev-panel');
-  document.querySelector('.site').inert = modal;
-  panel.inert = !dev.open;
-  if (modal) {
-    panel.setAttribute('role', 'dialog');
-    panel.setAttribute('aria-modal', 'true');
-    panel.setAttribute('aria-label', '개발 도구');
-  } else {
-    panel.removeAttribute('role');
-    panel.removeAttribute('aria-modal');
-    panel.removeAttribute('aria-label');
-  }
-  $('dev-toggle').setAttribute('aria-expanded', String(dev.open));
-  $('dev-resize').setAttribute('aria-valuenow', String(dev.width));
-  DEV_TABS.forEach((name) => {
-    const on = name === dev.tab;
-    $(`tab-${name}`).setAttribute('aria-selected', String(on));
-    $(`tab-${name}`).tabIndex = on ? 0 : -1;
-    $(`pane-${name}`).hidden = !on;
-  });
-  if (dev.tab === 'log') $('log').scrollTop = $('log').scrollHeight;
-  const showing = dev.open && dev.tab === 'stock';
-  if (showing && !stock.showing) stockEnter();
-  stock.showing = showing;
-  stockPolling();
-}
-
-function devSet(open) {
-  const restoreFocus = !open && $('dev-panel').contains(document.activeElement);
-  dev.open = open;
-  if (dev.wide.matches) dev.keep = open;
-  devApply();
-  if (restoreFocus) $('dev-toggle').focus({ preventScroll: true });
-  devSave();
-  if (open) requestAnimationFrame(() => $(`tab-${dev.tab}`).focus({ preventScroll: true }));
-}
-
-function devInit() {
-  const saved = devLoad();
-  dev.keep = saved.open === true;
-  dev.width = devWidth(Number(saved.width) || dev.width);
-  dev.tab = DEV_TABS.includes(saved.tab) ? saved.tab : dev.tab;
-  dev.open = dev.wide.matches && dev.keep;
-  devApply();
-  requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.classList.remove('dev-boot'))); // 기억한 상태로 처음 그릴 때는 열리는 움직임을 쓰지 않는다
-  dev.wide.addEventListener('change', () => { dev.open = dev.wide.matches && dev.keep; devApply(); }); // 좁아지면 서랍은 닫힌 채로 시작한다
-
-  const handle = $('dev-resize');
-  const resize = (px) => { dev.width = devWidth(Math.min(px, innerWidth - 520)); devApply(); };
-  handle.addEventListener('pointerdown', (event) => {
-    if (!event.isPrimary || event.button !== 0) return;
-    handle.setPointerCapture(event.pointerId);
-    document.documentElement.classList.add('dev-drag');
-  });
-  handle.addEventListener('pointermove', (event) => { if (handle.hasPointerCapture(event.pointerId)) resize(innerWidth - event.clientX); });
-  handle.addEventListener('lostpointercapture', () => { document.documentElement.classList.remove('dev-drag'); devSave(); });
-  handle.addEventListener('keydown', (event) => {
-    const step = { ArrowLeft: 16, ArrowRight: -16 }[event.key];
-    if (!step) return;
-    event.preventDefault();
-    resize(dev.width + step);
-    devSave();
-  });
-  document.querySelector('.dev-tabs').addEventListener('keydown', (event) => { // 탭 줄에서 좌우 화살표로 옮긴다
-    const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-    if (!step) return;
-    dev.tab = DEV_TABS[(DEV_TABS.indexOf(dev.tab) + step + DEV_TABS.length) % DEV_TABS.length];
-    devApply();
-    devSave();
-    $(`tab-${dev.tab}`).focus();
-  });
-  document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && dev.open && !dev.wide.matches) {
-      event.preventDefault();
-      devSet(false);
-    }
-  });
-}
 
 async function loadDemoSetup() {
   const result = await api('GET', '/demo/setup.json', undefined, guest);
@@ -2345,6 +2203,8 @@ if (Number.isInteger(latestCoupon?.maxIssueCount) && latestCoupon.maxIssueCount 
 if (params.get('normal')) $('normal-id').value = params.get('normal');
 if (params.get('exhibition')) $('exhibition-id').value = params.get('exhibition');
 const demoSetup = loadDemoSetup();
-devInit();
+developerPanel.init();
 renderUser();
 route();
+
+export { $, actions, closeMenu, esc, login, state, view };

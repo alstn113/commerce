@@ -1,4 +1,4 @@
-'use strict';
+import { $, actions, closeMenu, esc, login, state, view } from './demo.js';
 
 const tourRoute = (hash) => location.hash === hash || (hash.endsWith('/') && location.hash.startsWith(hash));
 const tourHome = () => ['', '#', '#/'].includes(location.hash);
@@ -80,7 +80,7 @@ const TOUR_STEPS = [
   },
   {
     title: '테스트 카드로 결제하세요',
-    body: '결제창에서 버튼을 누르면 테스트 카드로 승인을 요청합니다. 실제 청구는 없습니다.',
+    body: '테스트 카드와 할부를 고른 뒤 결제 버튼을 누르세요. 카드사 인증과 쇼핑몰 승인 요청이 이어집니다.',
     route: () => tourRoute('#/pay'),
     goto: '#/orders',
     gotoLabel: '주문 내역으로',
