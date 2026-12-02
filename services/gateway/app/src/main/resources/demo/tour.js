@@ -99,7 +99,7 @@ const TOUR_STEPS = [
     title: '⑥ 결제 뒤에 일어나는 일',
     body: '승인과 같은 트랜잭션에서 결제 완료 이벤트를 남기고 장바구니에서 산 수량을 뺍니다. 그 뒤 Kafka로 랭킹·알림이 따라옵니다. 곧 머리줄 알림 종에 숫자가 붙습니다.',
     route: onRoute('#/result'),
-    target: () => [document.querySelector('#view .result')],
+    target: () => [document.querySelector('#view .result .mark'), document.querySelector('#view .result h1')], // 결과 상자 전체는 좁은 화면에서 카드 둘 곳이 없어 표시와 제목만 밝힌다
     next: '다음',
   },
   {
