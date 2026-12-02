@@ -386,3 +386,18 @@ html.dev-drag { cursor: col-resize; user-select: none; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .spin { animation: spin 1.6s linear infinite !important; }
 }
+
+/* 개발 도구: 탭마다 「무엇에 쓰나」 한 줄, 재고 탭의 표와 변화 기록 */
+.dev .pane-what { margin: 0 0 var(--s3); padding: var(--s2) var(--s3); border-radius: var(--r-s); background: var(--accent-soft); color: var(--accent-d); font-size: var(--fs-12); line-height: 1.5; }
+.pane-log .pane-what { margin: var(--s3) var(--s3) 0; }
+.dev-tbl { width: 100%; border-collapse: collapse; font-size: var(--fs-12); }
+.dev-tbl th, .dev-tbl td { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+.dev-tbl th { color: var(--sub); font-weight: 600; }
+.dev-tbl .num { text-align: right; font-variant-numeric: tabular-nums; }
+.dev-tbl input[type=number] { width: 7ch; }
+.stock-log { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--s2); font-size: var(--fs-12); }
+.stock-log:empty::before { content: "아직 바뀐 적이 없습니다. 쇼핑 화면에서 담기·주문서·결제하기를 해 보세요."; color: var(--sub); }
+.stock-log li { padding: var(--s2); border: 1px solid var(--line); border-radius: var(--r-s); line-height: 1.5; }
+.stock-log .t { color: var(--sub); font-variant-numeric: tabular-nums; }
+.stock-log .down { color: var(--bad); font-weight: 600; }
+.stock-log .up { color: var(--ok); font-weight: 600; }

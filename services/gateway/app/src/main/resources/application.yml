@@ -63,7 +63,7 @@ spring:
               uri: ${gateway.upstream.order}
               predicates:
                 - Method=GET
-                - Path=/api/v1/products,/api/v1/products/*
+                - Path=/api/v1/products,/api/v1/products/*,/api/v1/products/*/skus
               filters:
                 - name: RequestRateLimiter
                   args:

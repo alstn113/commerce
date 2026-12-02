@@ -51,6 +51,7 @@ class SecurityConfig {
                 authorize(HttpMethod.POST, "/api/v1/products", hasRole(ADMIN_ROLE))
                 authorize(HttpMethod.PATCH, "/api/v1/products/*", hasRole(ADMIN_ROLE))
                 authorize(HttpMethod.DELETE, "/api/v1/products/*", hasRole(ADMIN_ROLE))
+                authorize(HttpMethod.GET, "/api/v1/products/*/skus", hasRole(ADMIN_ROLE))
                 authorize(HttpMethod.POST, "/api/v1/products/*/skus", hasRole(ADMIN_ROLE))
                 authorize(HttpMethod.PATCH, "/api/v1/products/*/skus/*", hasRole(ADMIN_ROLE))
                 authorize(HttpMethod.DELETE, "/api/v1/products/*/skus/*", hasRole(ADMIN_ROLE))

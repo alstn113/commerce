@@ -185,6 +185,25 @@ class ProductSkuControllerApiTest : OrderIntegrationTest() {
     }
 
     @Test
+    fun `관리자는 SKU 재고를 읽고 절대값으로 조정하며 일반 사용자는 403이다`() {
+        val (productId, skuIds) = idsOf(optionProduct())
+        val skusPath = "/api/v1/products/$productId/skus"
+        val admin = orderApi.asAdmin()
+
+        orderApi.get(skusPath).status shouldBe 401
+        orderApi.asUser(1).get(skusPath).status shouldBe 403
+        val before = admin.get(skusPath)
+        before.status shouldBe 200
+        (before.map["skus"] as List<*>).map { sku -> (sku as Map<*, *>)["stock"] } shouldBe listOf(5, 7)
+
+        val changed = admin.patch("$skusPath/${skuIds.first()}", mapOf("stock" to 42))
+        changed.status shouldBe 200
+        val after = admin.get(skusPath)
+        (after.map["skus"] as List<*>).map { sku -> (sku as Map<*, *>)["stock"] } shouldBe listOf(42, 7)
+        admin.patch("$skusPath/${skuIds.first()}", mapOf("stock" to -1)).status shouldBe 400
+    }
+
+    @Test
     fun `SKU 관리 오류는 정해진 상태와 코드로 답한다`() {
         val (productId, skuIds) = idsOf(optionProduct())
         val (otherProductId, otherSkuIds) = idsOf(optionProduct())

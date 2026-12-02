@@ -49,6 +49,7 @@ class SkuQueryRepository(private val queryFactory: JPAQueryFactory) {
             .update(sku)
             .set(sku.priceAmount, changed.price)
             .set(sku.status, changed.status)
+            .set(sku.stock, changed.stock)
             .set(sku.productStatus, changed.productStatus)
             .set(sku.updatedAt, now)
             .where(sku.id.eq(changed.id))

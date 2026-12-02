@@ -34,9 +34,11 @@ data class Sku(
 
     fun change(change: SkuChange): Sku {
         change.price?.let { newPrice -> require(newPrice in 1..Product.MAX_PRICE) }
+        change.stock?.let { newStock -> require(newStock in 0..MAX_STOCK) }
         return copy(
             price = change.price ?: price,
             status = change.status ?: status,
+            stock = change.stock ?: stock,
         )
     }
 

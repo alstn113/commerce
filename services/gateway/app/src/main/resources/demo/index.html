@@ -77,14 +77,16 @@
     <div id="dev-resize" class="dev-resize" role="separator" aria-orientation="vertical" aria-label="패널 폭 조절(좌우 화살표 키)" tabindex="0"></div>
     <div class="dev-head"><strong>개발 도구</strong><button type="button" class="icon-btn" data-do="devClose" aria-label="개발 도구 닫기"><svg class="i"><use href="#i-x"/></svg></button></div>
     <div class="dev-tabs" role="tablist" aria-label="개발 도구 구역">
-      <button type="button" role="tab" id="tab-log" aria-controls="pane-log" aria-selected="true" data-do="devTab" data-tab="log">요청 로그</button>
-      <button type="button" role="tab" id="tab-activity" aria-controls="pane-activity" aria-selected="false" tabindex="-1" data-do="devTab" data-tab="activity">활동</button>
-      <button type="button" role="tab" id="tab-pg" aria-controls="pane-pg" aria-selected="false" tabindex="-1" data-do="devTab" data-tab="pg">PG</button>
-      <button type="button" role="tab" id="tab-admin" aria-controls="pane-admin" aria-selected="false" tabindex="-1" data-do="devTab" data-tab="admin">admin</button>
-      <button type="button" role="tab" id="tab-seed" aria-controls="pane-seed" aria-selected="false" tabindex="-1" data-do="devTab" data-tab="seed">시드·상태</button>
+      <button type="button" role="tab" id="tab-log" aria-controls="pane-log" aria-selected="true" data-do="devTab" data-tab="log">요청</button>
+      <button type="button" role="tab" id="tab-stock" aria-controls="pane-stock" aria-selected="false" tabindex="-1" data-do="devTab" data-tab="stock">재고</button>
+      <button type="button" role="tab" id="tab-pg" aria-controls="pane-pg" aria-selected="false" tabindex="-1" data-do="devTab" data-tab="pg">결제 결과</button>
+      <button type="button" role="tab" id="tab-admin" aria-controls="pane-admin" aria-selected="false" tabindex="-1" data-do="devTab" data-tab="admin">운영자</button>
+      <button type="button" role="tab" id="tab-activity" aria-controls="pane-activity" aria-selected="false" tabindex="-1" data-do="devTab" data-tab="activity">다른 사람들</button>
+      <button type="button" role="tab" id="tab-seed" aria-controls="pane-seed" aria-selected="false" tabindex="-1" data-do="devTab" data-tab="seed">설정</button>
     </div>
 
     <section id="pane-log" class="pane pane-log" role="tabpanel" aria-labelledby="tab-log">
+      <p class="pane-what">화면이 부른 API가 순서대로 쌓입니다. 줄을 누르면 요청·응답 본문이 펼쳐집니다.</p>
       <div class="logbar">
         <label><input id="log-hide-bot" type="checkbox" data-do="logFilter"> 봇 숨기기</label>
         <label><input id="log-hide-auto" type="checkbox" data-do="logFilter"> 자동 새로고침 숨기기</label>
@@ -93,7 +95,18 @@
       <div id="log" class="log"></div>
     </section>
 
+    <section id="pane-stock" class="pane" role="tabpanel" aria-labelledby="tab-stock" hidden>
+      <p class="pane-what">고른 상품의 SKU별 판매 가능 재고를 봅니다. 조정 칸에는 변경 후 판매할 수량을 입력하세요. 쇼핑 화면에서 무언가를 할 때마다 다시 읽어, 재고가 바뀐 순간과 그 직전 요청을 아래에 남깁니다. 운영자 계정으로 자동 로그인해 읽고 바꿉니다.</p>
+      <p class="row"><select id="stock-product" aria-label="재고를 볼 상품"></select> <button type="button" class="btn sm" data-do="stockRefresh">다시 읽기</button></p>
+      <table class="dev-tbl"><thead><tr><th>SKU</th><th class="num">판매 가능 재고</th><th>상태</th><th>조정</th></tr></thead><tbody id="stock-rows"></tbody></table>
+      <p id="stock-read" class="hint"></p>
+      <p class="hint">언제 바뀌나: 장바구니 담기·주문서 만들기에서는 그대로이고, <b>결제하기</b>(주문 생성)에서 줄어듭니다. 결제 대기 주문은 15분이 지난 뒤 만료 처리가 끝나면 재고가 돌아옵니다. 승인 결과를 확인 중인 주문은 대사를 기다리고, 결제한 주문은 취소가 확정되면 취소 수량만큼 돌아옵니다.</p>
+      <h3>재고 변화 기록</h3>
+      <ul id="stock-log" class="stock-log" aria-label="재고 변화 기록"></ul>
+    </section>
+
     <section id="pane-activity" class="pane" role="tabpanel" aria-labelledby="tab-activity" hidden>
+      <p class="pane-what">켜면 봇 고객이 실제로 사고 운영자 봇이 전시를 바꿉니다. 홈의 랭킹·전시·품절이 저절로 바뀌는 것을 볼 때 씁니다.</p>
       <h3>다른 사람들 활동</h3>
       <p class="row">
         <label class="switch"><input id="bot-on" type="checkbox" role="switch" data-do="botToggle"><span class="knob" aria-hidden="true"></span>켜기</label>
@@ -112,6 +125,7 @@
     </section>
 
     <section id="pane-pg" class="pane" role="tabpanel" aria-labelledby="tab-pg" hidden>
+      <p class="pane-what">다음 결제 한 번의 결과를 고릅니다. 카드 거절이나 결과 불명(응답 유실)을 일부러 만들어 볼 때 씁니다.</p>
       <h3>가짜 PG 다음 결과</h3>
       <p id="pg-outcome" class="choices">
         <label><input type="radio" name="pg-outcome" value="" checked> 성공</label>
@@ -122,7 +136,8 @@
     </section>
 
     <section id="pane-admin" class="pane" role="tabpanel" aria-labelledby="tab-admin" hidden>
-      <p class="hint">먼저 오른쪽 위 사용자 메뉴에서 admin으로 로그인합니다.</p>
+      <p class="pane-what">운영자가 하는 일(선착순 쿠폰 만들기, 전시 수정·공개, 검색용 상품 등록)을 합니다. 운영자 계정으로 자동 로그인해 부르므로 지금 쇼핑 중인 계정은 그대로입니다.</p>
+      <p id="ops-who" class="hint">운영자: 아직 로그인 전(처음 누를 때 로그인)</p>
       <h3>선착순 쿠폰</h3>
       <p class="row">수량 <input id="first-quantity" type="number" value="3" min="1" aria-label="선착순 수량"> <button type="button" class="btn sm" data-do="firstCreate">새 선착순 템플릿 만들기</button></p>
       <p id="first-out" class="out"></p>
@@ -162,6 +177,7 @@
     </section>
 
     <section id="pane-seed" class="pane" role="tabpanel" aria-labelledby="tab-seed" hidden>
+      <p class="pane-what">시드가 만든 쿠폰·기획전 번호와 서비스가 살아 있는지 봅니다. 보통은 건드릴 일이 없습니다.</p>
       <h3>시드 연동</h3>
       <p class="hint">시드가 찍어 주는 주소(<code>?first=1&amp;normal=2&amp;exhibition=1</code>)로 열면 채워집니다. 기획전 id가 비어 있으면 홈이 1~6번을 차례로 찾습니다.</p>
       <label class="field"><span>선착순 쿠폰 템플릿 id</span><input id="first-id" type="number" min="1"></label>

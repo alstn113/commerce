@@ -4,7 +4,9 @@ import com.commerce.order.config.ApiOnly
 import com.commerce.order.product.application.AddSkuService
 import com.commerce.order.product.application.ChangeSkuService
 import com.commerce.order.product.application.DeleteSkuService
+import com.commerce.order.product.application.GetProductAdminService
 import com.commerce.order.product.application.dto.DeleteSkuCommand
+import com.commerce.order.product.application.dto.ProductQuery
 import com.commerce.order.product.presentation.api.dto.AddSkuRequest
 import com.commerce.order.product.presentation.api.dto.AddedSkuResponse
 import com.commerce.order.product.presentation.api.dto.ChangeSkuRequest
@@ -12,6 +14,7 @@ import com.commerce.order.product.presentation.api.dto.ProductAdminResponse
 import jakarta.validation.Valid
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.DeleteMapping
+import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
@@ -25,7 +28,18 @@ class ProductSkuController(
     private val addSkuService: AddSkuService,
     private val changeSkuService: ChangeSkuService,
     private val deleteSkuService: DeleteSkuService,
+    private val getProductAdminService: GetProductAdminService,
 ) {
+    @GetMapping("/api/v1/products/{productId}/skus")
+    fun skus(@PathVariable productId: Long): ResponseEntity<ProductAdminResponse> {
+        val query = ProductQuery(productId)
+        val result = getProductAdminService(query)
+        val response = ProductAdminResponse.from(result)
+        return ResponseEntity
+            .ok()
+            .body(response)
+    }
+
     @PostMapping("/api/v1/products/{productId}/skus")
     fun addSku(
         @PathVariable productId: Long,

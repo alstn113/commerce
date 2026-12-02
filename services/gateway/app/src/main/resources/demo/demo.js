@@ -97,6 +97,7 @@ async function api(method, path, body, { token = state.token, who = state.who, h
     text = String(error);
   }
   addLog({ who, method, path, body, headers: extra, status, millis: Math.round(performance.now() - started), text, tag });
+  if (method !== 'GET' && tag !== 'bot' && who !== OPS.who) stockAfterWrite(method, path); // 재고 탭: 내 쓰기 요청 뒤 재고가 바뀌었는지 본다
   let json = null;
   try {
     json = JSON.parse(text);
@@ -484,6 +485,7 @@ async function pageSearch(my, [keyword = '']) {
 const skuLabel = (sku) => [sku.firstOptionValue, sku.secondOptionValue].filter(Boolean).join(' / ') || '기본';
 
 async function pageProduct(my, [id]) {
+  state.productId = Number(id);
   setView(loading());
   const result = await api('GET', `/api/v1/products/${Number(id)}`);
   if (!alive(my)) return;
@@ -1238,7 +1240,7 @@ const actions = {
     else eventResult(result.json);
   },
   async firstCreate() {
-    const result = await api('POST', '/api/v1/coupon-templates', {
+    const result = await opsApi('POST', '/api/v1/coupon-templates', {
       name: `데모 선착순 ${clock()}`,
       discountType: 'FIXED', discountValue: 1000, minOrderAmount: 0, maxIssueCount: idOf('first-quantity'), validDays: 30, firstCome: true, waitingRoom: true,
     });
@@ -1260,28 +1262,28 @@ const actions = {
 
   // 전시(admin이 바꾸고 손님이 반복해서 봅니다)
   async exList() {
-    const result = await api('GET', '/api/v1/display/admin/exhibitions?size=50');
+    const result = await opsApi('GET', '/api/v1/display/admin/exhibitions?size=50');
     fillSelect('ex-select', result.json?.items ?? [], (item) => `${item.exhibitionId} · ${item.status} · ${item.title}`, (item) => item.exhibitionId);
     if ($('ex-select').value) $('exhibition-id').value = $('ex-select').value;
   },
   async exEdit() {
     const id = idOf('exhibition-id');
-    const current = await api('GET', `/api/v1/display/admin/exhibitions/${id}`);
+    const current = await opsApi('GET', `/api/v1/display/admin/exhibitions/${id}`);
     if (current.status !== 200) return;
     const { startAt, endAt, sections, version } = current.json;
     const title = `${current.json.title.replace(/ · \d\d:\d\d:\d\d$/, '')} · ${clock()}`;
-    const result = await api('PUT', `/api/v1/display/admin/exhibitions/${id}`, { title, startAt, endAt, sections, expectedVersion: version });
+    const result = await opsApi('PUT', `/api/v1/display/admin/exhibitions/${id}`, { title, startAt, endAt, sections, expectedVersion: version });
     if (result.status === 200) startWatch('exhibition', `제목 수정(${title})`, (viewResult) => viewResult.json?.title === title);
   },
   async exPublish() {
     const id = idOf('exhibition-id');
-    const current = await api('GET', `/api/v1/display/admin/exhibitions/${id}`);
+    const current = await opsApi('GET', `/api/v1/display/admin/exhibitions/${id}`);
     if (current.status !== 200) return;
-    const result = await api('POST', `/api/v1/display/admin/exhibitions/${id}/publish`, { expectedVersion: current.json.version });
+    const result = await opsApi('POST', `/api/v1/display/admin/exhibitions/${id}/publish`, { expectedVersion: current.json.version });
     if (result.status === 200) startWatch('exhibition', '공개', (viewResult) => viewResult.status === 200);
   },
   async exWithdraw() {
-    const result = await api('POST', `/api/v1/display/admin/exhibitions/${idOf('exhibition-id')}/withdraw`);
+    const result = await opsApi('POST', `/api/v1/display/admin/exhibitions/${idOf('exhibition-id')}/withdraw`);
     if (result.status === 200) startWatch('exhibition', '내리기(404)', (viewResult) => viewResult.status === 404);
   },
   async exView() {
@@ -1305,13 +1307,125 @@ const actions = {
   async searchProduct() {
     const word = `q${Date.now().toString(36)}`;
     const name = `데모검색 ${word}`;
-    const result = await api('POST', '/api/v1/products', { name, price: 12000, stock: 10 });
+    const result = await opsApi('POST', '/api/v1/products', { name, price: 12000, stock: 10 });
     if (result.status !== 200) return;
     $('keyword').value = word;
     startWatch('search', `새 상품 색인(${name})`, (searchResult) => (searchResult.json?.items ?? []).some((item) => item.name === name));
   },
   notificationLoop: (button) => toggleLoop('notificationLoop', button, refreshNotifications, 2000),
+
+  // 재고 탭
+  async stockPick(select) {
+    stock.productId = Number(select.value) || null;
+    stock.last = null;
+    $('stock-rows').replaceChildren();
+    $('stock-log').replaceChildren();
+    await readStock('상품 고름');
+  },
+  stockRefresh: () => readStock('다시 읽기'),
+  async stockSet(button) {
+    const input = $(`stock-in-${button.dataset.sku}`);
+    if (!input.reportValidity()) return;
+    const value = input.valueAsNumber;
+    const result = await opsApi('PATCH', `/api/v1/products/${stock.productId}/skus/${button.dataset.sku}`, { stock: value });
+    if (result.status !== 200) { toast(errorText(result), { kind: 'bad' }); return; }
+    if (input.isConnected) await readStock(`운영자가 재고를 ${value}로 조정`);
+  },
 };
+
+// ---- 운영자(개발 도구): 쇼핑 중인 계정은 그대로 두고 운영자 계정으로 따로 로그인해 부른다 ----
+
+const OPS = { who: '운영자', token: null, at: 0 };
+async function opsApi(method, path, body, extra = {}) {
+  if (!OPS.token || Date.now() - OPS.at > 12 * 60 * 1000) { // 액세스 토큰은 15분 뒤 만료된다
+    const login = await api('POST', '/api/v1/auth/tokens', ACCOUNTS.admin, { token: null, who: OPS.who });
+    if (login.status !== 200) { toast(`운영자 로그인 실패(${errorText(login)})`, { kind: 'bad' }); return login; }
+    OPS.token = login.json.accessToken;
+    OPS.at = Date.now();
+    if ($('ops-who')) $('ops-who').textContent = `운영자: ${ACCOUNTS.admin.email}로 로그인됨(쇼핑 계정과 별개)`;
+  }
+  return api(method, path, body, { token: OPS.token, who: OPS.who, ...extra });
+}
+
+// ---- 재고 탭: 고른 상품의 SKU 재고를 보여 주고, 내 쓰기 요청 뒤마다 다시 읽어 바뀐 순간을 기록한다 ----
+
+const SKU_STATUS = { ON_SALE: '판매 중', SUSPENDED: '판매 중지', DELETED: '삭제됨' };
+const WRITE_LABEL = [[/\/checkouts\/\d+\/orders$/, '결제하기(주문 생성)'], [/\/checkouts$/, '주문서 만들기'], [/\/checkouts\/\d+\/coupon$/, '쿠폰 고르기'], [/\/cart\/items/, '장바구니 변경'], [/\/payments\/prepare$/, '결제 준비'], [/\/payments\/confirm$/, '결제 승인'], [/\/abandon$/, '결제 포기'], [/\/cancel$/, '주문 취소']];
+const stock = { productId: null, last: null, sequence: 0, poll: null };
+const writeLabel = (method, path) => (WRITE_LABEL.find(([pattern]) => pattern.test(path))?.[1] ?? `${method} ${path.replace(/^\/api\/v1/, '')}`);
+
+function stockAfterWrite(method, path) {
+  if (!stock.productId && state.productId) stock.productId = state.productId;
+  if (!stock.productId) return;
+  readStock(writeLabel(method, path)).catch((error) => reportError('재고 읽기', error));
+}
+
+async function fillStockProducts() {
+  const result = await api('GET', '/api/v1/products?size=50', undefined, { ...guest, tag: 'auto' });
+  const items = result.json?.items ?? [];
+  if (!stock.productId) stock.productId = state.productId ?? items[0]?.productId ?? null;
+  if (stock.productId && !items.some((item) => item.productId === stock.productId)) {
+    items.unshift({ productId: stock.productId, name: '선택한 상품' });
+  }
+  fillSelect('stock-product', items, (item) => `${item.productId} · ${item.name}`, (item) => item.productId);
+  if (stock.productId) $('stock-product').value = String(stock.productId);
+}
+
+async function readStock(reason) {
+  const productId = stock.productId;
+  const sequence = ++stock.sequence;
+  if (!productId) { $('stock-read').textContent = '상품을 고르세요.'; return; }
+  const result = await opsApi('GET', `/api/v1/products/${productId}/skus`, undefined, { tag: 'auto' });
+  if (productId !== stock.productId || sequence !== stock.sequence) return;
+  if (result.status !== 200) { $('stock-read').textContent = `재고 조회 실패 · ${errorText(result)}`; return; }
+  const option = $('stock-product').selectedOptions[0];
+  if (option && Number(option.value) === productId) option.textContent = `${productId} · ${result.json.name}`;
+  const skus = result.json.skus ?? [];
+  const now = Object.fromEntries(skus.map((sku) => [sku.skuId, sku.stock]));
+  if (stock.last && stock.last.productId === stock.productId) {
+    skus.forEach((sku) => {
+      const before = stock.last.stocks[sku.skuId];
+      if (before != null && before !== sku.stock) {
+        const delta = sku.stock - before;
+        const item = document.createElement('li');
+        item.innerHTML = `<span class="t">${clock()}</span> <b>${esc(result.json.name)} · ${esc(skuLabel(sku))}</b> ${before} → ${sku.stock} <span class="${delta < 0 ? 'down' : 'up'}">(${delta > 0 ? '+' : ''}${delta})</span><br><span class="hint">직전: ${esc(reason)}</span>`;
+        $('stock-log').prepend(item);
+      }
+    });
+  }
+  stock.last = { productId: stock.productId, stocks: now };
+  const rows = $('stock-rows');
+  for (const row of Array.from(rows.rows)) {
+    if (!(row.dataset.sku in now)) row.remove();
+  }
+  for (const sku of skus) {
+    let input = $(`stock-in-${sku.skuId}`);
+    if (!input) {
+      const row = rows.insertRow();
+      row.dataset.sku = sku.skuId;
+      row.innerHTML = `<td></td><td class="num"><b></b></td><td></td><td><input type="number" min="0" max="10000000" step="1" required id="stock-in-${sku.skuId}"> <button type="button" class="btn sm" data-do="stockSet" data-sku="${sku.skuId}">저장</button></td>`;
+      input = row.querySelector('input');
+    }
+    const row = input.closest('tr');
+    row.cells[0].textContent = skuLabel(sku);
+    row.cells[1].firstElementChild.textContent = sku.stock;
+    row.cells[2].textContent = SKU_STATUS[sku.status] ?? sku.status;
+    input.setAttribute('aria-label', `${skuLabel(sku)} 재고`);
+    if (document.activeElement !== input && input.value === input.defaultValue) input.value = sku.stock;
+    input.defaultValue = sku.stock;
+    input.disabled = row.querySelector('button').disabled = sku.status === 'DELETED';
+  }
+  $('stock-read').textContent = `${clock()}에 읽음 · ${reason}`;
+}
+
+function stockEnter() {
+  fillStockProducts().then(() => readStock('탭 열기')).catch((error) => reportError('재고 탭', error));
+}
+
+function stockPolling() { // 재고 탭이 보이는 동안만 5초마다 다시 읽는다(만료 배치가 돌려주는 순간을 잡으려고)
+  clearInterval(stock.poll);
+  if (dev.open && dev.tab === 'stock') stock.poll = setInterval(() => readStock('시간 경과(만료 배치 등)').catch(() => {}), 5000);
+}
 
 // ---- 연결 ----
 
@@ -1341,6 +1455,7 @@ view.addEventListener('change', (event) => {
 document.addEventListener('change', (event) => {
   if (event.target.matches('input[name=pg-outcome]') && $('pg-fault')) $('pg-fault').textContent = pgFaultLabel();
   if (event.target.id === 'ex-select') $('exhibition-id').value = event.target.value;
+  if (event.target.id === 'stock-product') actions.stockPick(event.target).catch((error) => reportError('재고 상품 고르기', error));
 });
 
 $('search-form').addEventListener('submit', (event) => {
@@ -1353,7 +1468,7 @@ window.addEventListener('hashchange', route);
 // ---- 개발 도구 패널: 오른쪽 가장자리에 붙는다. 펼침·폭·탭은 localStorage에 기억한다(막힌 환경에서는 기억만 못 한다) ----
 
 const DEV_KEY = 'commerce-demo-dev';
-const DEV_TABS = ['log', 'activity', 'pg', 'admin', 'seed'];
+const DEV_TABS = ['log', 'stock', 'pg', 'admin', 'activity', 'seed'];
 // open: 지금 펼침, keep: 넓은 화면에서 기억해 둔 펼침(서랍 모드에서 열고 닫는 것은 기억을 바꾸지 않는다)
 const dev = { open: false, keep: false, width: 360, tab: 'log', wide: matchMedia('(min-width: 900px)') };
 const devWidth = (px) => Math.round(Math.max(300, Math.min(640, px))); // 저장하는 폭. 창이 좁아 쇼핑 화면이 480px 아래로 줄 때의 한도는 CSS가 따로 건다
@@ -1388,6 +1503,10 @@ function devApply() {
     $(`pane-${name}`).hidden = !on;
   });
   if (dev.tab === 'log') $('log').scrollTop = $('log').scrollHeight;
+  const showing = dev.open && dev.tab === 'stock';
+  if (showing && !stock.showing) stockEnter();
+  stock.showing = showing;
+  stockPolling();
 }
 
 function devSet(open) {

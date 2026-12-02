@@ -1473,6 +1473,48 @@ paths:
         '503':
           $ref: "#/components/responses/ServiceUnavailable"
   /api/v1/products/{productId}/skus:
+    get:
+      summary: SKU와 재고 조회(관리자)
+      description: 판매 중지·삭제된 SKU와 남은 재고까지 보여 줍니다. 잠그지 않고 읽습니다.
+      operationId: skus
+      tags:
+      - product-sku-controller
+      security:
+      - userJwt:
+        - ADMIN
+      parameters:
+      - in: path
+        name: productId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductAdminResponse"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          description: 'PRODUCT_NOT_FOUND: 상품이 없습니다.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                properties:
+                  code:
+                    type: string
+                    enum:
+                    - PRODUCT_NOT_FOUND
     post:
       summary: SKU 등록
       operationId: addSku
@@ -2420,6 +2462,14 @@ components:
           - SUSPENDED
           - DELETED
           -
+        stock:
+          description: 남은 재고를 이 값으로 정합니다(입고·조정).
+          type:
+          - integer
+          - 'null'
+          format: int32
+          minimum: 0
+          maximum: 10000000
     CheckoutItemResponse:
       type: object
       required:
