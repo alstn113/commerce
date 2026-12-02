@@ -22,6 +22,7 @@
   <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V6M6 11.5 12 5.5l6 6"/></symbol>
   <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v13M6 12.5l6 6 6-6"/></symbol>
   <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12h4l2.5-6 4 12 2.5-6H21"/></symbol>
+  <symbol id="i-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/></symbol>
   <symbol id="i-box" viewBox="0 0 24 24"><path d="m3 7.5 9-4.5 9 4.5v9L12 21l-9-4.5z"/><path d="m3 7.5 9 4.5 9-4.5M12 12v9"/></symbol>
 </svg>
 
@@ -34,6 +35,7 @@
       <button type="submit" aria-label="검색"><svg class="i"><use href="#i-search"/></svg></button>
     </form>
     <div class="actions">
+      <button id="tour-btn" class="act" type="button" data-do="tourStart"><svg class="i"><use href="#i-compass"/></svg><span>둘러보기</span></button>
       <div class="menu">
         <button id="user-btn" class="act" type="button" data-do="toggleMenu" aria-haspopup="true" aria-expanded="false">
           <svg class="i"><use href="#i-user"/></svg><span id="who-label">로그인</span>
@@ -183,5 +185,6 @@
 <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
 
 <script src="demo.js"></script>
+<script src="tour.js"></script>
 </body>
 </html>
