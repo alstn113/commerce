@@ -273,6 +273,27 @@ class CheckoutControllerApiTest : OrderIntegrationTest() {
     }
 
     @Test
+    fun `장바구니에서 다시 구매하면 새 단가와 수량으로 독립적인 주문서를 만들고 재고는 그대로다`() {
+        val productId = product(10_000)
+        val skuId = skuOf(productId)
+        val user = orderApi.asUser(1)
+        cartAdd(user, skuId, 1)
+        val first = checkoutIdOf(createCheckout(user, skuId))
+
+        changePrice(productId, 12_000)
+        cartAdd(user, skuId, 1)
+        val next = createCheckout(user, skuId)
+
+        (checkoutIdOf(next) != first) shouldBe true
+        amount(next, "payAmount") shouldBe 24_000L
+        itemsOf(next).single()["quantity"] shouldBe 2
+        val original = user.get("/api/v1/checkouts/$first")
+        amount(original, "payAmount") shouldBe 10_000L
+        itemsOf(original).single()["quantity"] shouldBe 1
+        skuStock(skuId) shouldBe 100
+    }
+
+    @Test
     fun `조회는 가격이 바뀐 품목과 판매가 멈춘 품목을 알려 주고 얼린 값은 바꾸지 않는다`() {
         val productId = product(10_000)
         val sku = skuOf(productId)

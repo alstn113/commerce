@@ -20,8 +20,7 @@ class SelectCheckoutCouponService(
     private val clock: Clock,
 ) {
     operator fun invoke(command: SelectCheckoutCouponCommand): CheckoutResult {
-        val now = clock.instant()
-        val checkout = findOpen(command, now)
+        val checkout = findOpen(command, clock.instant())
         val calculation = checkoutViewHandler.calculate(checkout)
         val discountAmount = discountOf(command.userCouponId, checkout, calculation)
         val selected = checkoutRepository.selectCoupon(
@@ -29,10 +28,10 @@ class SelectCheckoutCouponService(
             userId = command.userId,
             userCouponId = command.userCouponId,
             discountAmount = discountAmount,
-            now = now,
+            now = clock.instant(),
         )
         if (!selected) {
-            findOpen(command, now)
+            findOpen(command, clock.instant())
             error("checkout ${command.checkoutId} coupon selection not applied")
         }
         val updated = checkout.copy(userCouponId = command.userCouponId, discountAmount = discountAmount)

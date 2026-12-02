@@ -21,7 +21,6 @@ import io.mockk.mockk
 import io.mockk.verify
 import java.time.Clock
 import java.time.Instant
-import java.time.ZoneOffset
 
 class SelectCheckoutCouponServiceTest :
     DescribeSpec({
@@ -31,10 +30,11 @@ class SelectCheckoutCouponServiceTest :
         val checkoutRepository = mockk<CheckoutRepository>()
         val checkoutViewHandler = mockk<CheckoutViewHandler>()
         val result = mockk<CheckoutResult>()
+        val clock = mockk<Clock>()
         val selectCheckoutCouponService = SelectCheckoutCouponService(
             checkoutRepository = checkoutRepository,
             checkoutViewHandler = checkoutViewHandler,
-            clock = Clock.fixed(now, ZoneOffset.UTC),
+            clock = clock,
         )
 
         fun checkoutOf(
@@ -76,6 +76,7 @@ class SelectCheckoutCouponServiceTest :
 
         beforeEach {
             clearAllMocks()
+            every { clock.instant() } returns now
             every { checkoutRepository.find(checkoutId, userId) } returns checkoutOf()
             every { checkoutRepository.selectCoupon(any(), any(), any(), any(), any()) } returns true
             every { checkoutViewHandler.view(any(), any()) } returns result
@@ -149,6 +150,17 @@ class SelectCheckoutCouponServiceTest :
 
                 every { checkoutRepository.find(checkoutId, userId) } returns checkoutOf(expiresAt = now)
                 shouldThrow<CheckoutExpiredException> { select(null) }
+            }
+
+            it("할인 계산 중 주문서가 만료되면 갱신할 때의 시각으로 거절한다") {
+                val expiresAt = now.plusSeconds(60)
+                every { checkoutViewHandler.calculate(any()) } answers {
+                    every { clock.instant() } returns expiresAt
+                    DiscountCalculation.Calculated(listOf(couponOf(9, 3_000)))
+                }
+                every { checkoutRepository.selectCoupon(checkoutId, userId, 9L, 3_000L, expiresAt) } returns false
+
+                shouldThrow<CheckoutExpiredException> { select(9) }
             }
 
             it("저장하는 사이 주문되거나 만료되면 다시 읽어 그 이유로 거절한다") {
