@@ -38,7 +38,7 @@ date: 2026-11-26
 
 ### 확인 방법 (Confirmation)
 
-- 원천: 아래 표의 시험들: `services/order/app/src/test/kotlin/com/commerce/order/payment/application/CardCompanyTimeoutIT.kt`, `services/order/app/src/test/kotlin/com/commerce/order/payment/application/ConfirmPaymentServiceIT.kt`, `services/order/app/src/test/kotlin/com/commerce/order/reconciliation/application/ReconcilePaymentsServiceIT.kt`, `tests/system/src/test/kotlin/com/commerce/order/acceptance/PaymentUnknownAcceptanceTest.kt`
+- 원천: 아래 표의 시험들: `services/order/app/src/test/kotlin/com/commerce/order/payment/application/CardCompanyTimeoutIT.kt`, `services/order/app/src/test/kotlin/com/commerce/order/payment/application/ConfirmPaymentServiceIT.kt`, `services/order/app/src/test/kotlin/com/commerce/order/reconciliation/application/ReconcilePaymentsServiceIT.kt`, `tests/system/src/test/kotlin/com/commerce/e2e/PaymentUnknownEndToEndTest.kt`
 
 가짜 PG에 장애를 끼워 넣는 통합 시험입니다.
 
@@ -53,7 +53,7 @@ date: 2026-11-26
 | PG 조회도 안 됨 → 30분 뒤 사람에게, 쿠폰은 예약 | `ReconcilePaymentsServiceIT`: `PG 조회조차 안 되면 30분 뒤 사람에게 넘기고 쿠폰은 예약 상태로 둔다` |
 | 인증 유효 시간(10분)이 지나 PG가 받지 않음 → 최종 실패, 쿠폰 해제 | `ReconcilePaymentsServiceIT`: `인증 10분이 지나도록 승인이 안 닿았으면 최종 실패로 보고 쿠폰을 푼다` |
 | 일시 오류를 거절로 오해하지 않음 | `ReconcilePaymentsServiceIT`: `PG 일시 오류를 카드 거절로 오해해 쿠폰을 풀지 않는다` |
-| 웹훅이 오면 결제와 쿠폰 확정이 끝남 | `acceptance/PaymentUnknownAcceptanceTest`: `승인 응답을 잃어도 쿠폰은 예약된 채 기다리고 웹훅이 오면 결제와 쿠폰 확정이 끝난다` |
+| 웹훅이 오면 결제와 쿠폰 확정이 끝남 | `e2e/PaymentUnknownEndToEndTest`: `승인 응답을 잃어도 쿠폰은 예약된 채 기다리고 웹훅이 오면 결제와 쿠폰 확정이 끝난다` |
 | `confirm`이 두 번 와도 승인은 한 번 | `ConfirmPaymentServiceIT`: `confirm이 두 번 와도 PG 승인은 한 번만 한다` |
 
 ## 선택지별 장단점 (Pros and Cons of the Options)
