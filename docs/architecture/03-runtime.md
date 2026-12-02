@@ -14,7 +14,7 @@ sequenceDiagram
     participant O as order
     participant CP as coupon
     participant PG as 결제 PG
-    participant K as Kafka
+    participant K@{ "type": "queue" } as Kafka
     participant N as notification
 
     C->>O: POST /api/v1/checkouts
@@ -145,7 +145,7 @@ sequenceDiagram
     autonumber
     participant O as order
     participant PG as 결제 PG
-    participant K as Kafka
+    participant K@{ "type": "queue" } as Kafka
     participant CP as coupon
 
     Note over O: 결제하기: 재고 차감 + PENDING 주문<br/>(한 트랜잭션, 품절이면 여기서 끝)
@@ -175,7 +175,7 @@ sequenceDiagram
     participant CP as coupon
     participant RD as Redis
     participant DB as coupon_db
-    participant K as Kafka
+    participant K@{ "type": "queue" } as Kafka
 
     C->>GW: POST …/queue<br/>(대기열 쿠폰만)
     GW->>CP: 요청 제한 통과
@@ -239,7 +239,7 @@ sequenceDiagram
     actor A as 관리자
     actor C as 구매자
     participant O as order
-    participant K as Kafka
+    participant K@{ "type": "queue" } as Kafka
     participant CT as catalog
     participant OS as OpenSearch
 

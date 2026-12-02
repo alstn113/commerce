@@ -9,7 +9,7 @@ flowchart TB
     subgraph data["업무 데이터 · 검색 · 메시징"]
         sql[("MySQL · 업무 DB 5개")]
         search[("OpenSearch · 상품 색인")]
-        kafka["Kafka · 명령과 이벤트"]
+        kafka@{ shape: h-cyl, label: "Kafka · 명령과 이벤트" }
     end
     subgraph memory["Valkey 인스턴스 3개"]
         queue["선착순 · 요청 제한"]

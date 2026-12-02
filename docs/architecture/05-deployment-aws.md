@@ -24,7 +24,8 @@ flowchart TB
                 apps["user · order-api<br/>coupon-api · notification<br/>catalog-api · display"]
                 workers["order-worker · coupon-worker<br/>catalog-worker"]
             end
-            data[("데이터 계층 (관리형, 2 AZ)<br/>Aurora MySQL · MSK<br/>ElastiCache ×3 · OpenSearch")]
+            data[("데이터 저장소 (관리형, 2 AZ)<br/>Aurora MySQL · ElastiCache ×3 · OpenSearch")]
+            msk@{ shape: h-cyl, label: "Amazon MSK · Kafka" }
         end
     end
 
@@ -37,6 +38,7 @@ flowchart TB
     alb --> gw
     gw -->|"Service Connect 이름"| apps
     ecs --> data
+    ecs -->|"메시지 발행·구독"| msk
     ecs -->|"PG 호출(NAT 경유)"| pgx
     ecs -.->|"이미지·비밀·지표·로그"| mgd
 

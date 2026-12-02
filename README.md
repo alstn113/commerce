@@ -18,11 +18,13 @@ flowchart TB
     gw --> display["display<br/>기획전 편성 · 조회"]
     gw --> notifications["notification<br/>주문 알림 발송"]
 
-    orders <-.-> kafka[("Kafka")]:::infra
+    kafka@{ shape: h-cyl, label: "Kafka" }
+    orders <-.-> kafka
     coupons <-.-> kafka
     kafka -.-> notifications & catalog
 
     classDef infra fill:#dbeafe,color:#172554,stroke:#3b82f6
+    class kafka infra
 ```
 
 실선은 HTTP 요청, 점선은 Kafka 업무 메시지의 발행·구독입니다. `display`는 상품 정보가 필요할 때 `order`의 내부 HTTP API를 호출합니다.
