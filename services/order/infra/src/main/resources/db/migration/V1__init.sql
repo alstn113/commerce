@@ -211,7 +211,8 @@ CREATE TABLE order_events (
     UNIQUE KEY uk_order_events_event_id (event_id),
     KEY idx_order_events_order_id_status_id (order_id, status, id),
     KEY idx_order_events_status_next_attempt_at (status, next_attempt_at),
-    KEY idx_order_events_status_id (status, id)
+    KEY idx_order_events_status_id (status, id),
+    KEY idx_order_events_status_created_at (status, created_at)
 );
 
 -- 왜: 같은 상품의 사건은 상품 행 잠금 아래에서 기록되어 id 순서와 version 순서가 같고, UNIQUE가 같은 버전의 두 번 기록을 막습니다
