@@ -2,6 +2,14 @@
 
 SLO 6개, 알림 4개, 대시보드 2장이 전부입니다(SLO의 정의와 오류 예산 정책은 [07-slo](../../docs/architecture/07-slo.md), 이 폴더는 그 정의를 계산하는 규칙과 화면). Prometheus는 서비스 7개(order, coupon, notification, user, catalog, display, gateway)의 관리 포트에서 15초마다 지표를 수집하고 Grafana는 그 지표를 읽습니다. Alertmanager는 없어서 알림은 Prometheus·Grafana 화면으로만 봅니다.
 
+## OpenTelemetry Java agent 도입 시
+
+현재 지표는 Micrometer가 기록하고 Prometheus가 수집합니다. Java agent와 OTLP 수집기는 이 저장소의 실행 구성에 없습니다. 에이전트를 도입할 때는 먼저 주문 요청이 HTTP·DB·Kafka 중 어디에서 지연됐는지 추적으로 확인합니다. 기존 SLO는 같은 지표로 계속 계산할 수 있습니다.
+
+추적을 보낼 OTLP 수신 주소와 agent JAR를 준비한 뒤 각 서비스 JVM에 `-javaagent:<JAR 경로>`를 전달합니다. `OTEL_SERVICE_NAME`에는 서비스 이름을, `OTEL_EXPORTER_OTLP_ENDPOINT`에는 수신 주소를 지정합니다. 추적만 도입하는 동안에는 `OTEL_METRICS_EXPORTER=none`과 `OTEL_LOGS_EXPORTER=none`으로 중복 전송을 피합니다. [Java SDK 설정](https://opentelemetry.io/docs/languages/java/configuration/)
+
+결제 장애 때는 `payment-recheck`와 `reconcile`을 함께 봅니다. 전자는 자동 복구 대상의 가장 오래된 갱신 시각, 후자는 마지막으로 끝낸 거래 대사 구간을 기준으로 계산합니다. 수동 검토로 넘어간 결제는 두 지표가 정상이어도 남을 수 있으므로 `payment_attempts`의 `MANUAL_REVIEW`를 별도로 확인합니다.
+
 ## 기동
 
 서비스는 관리 포트를 **실행 인수로 켭니다.** 기본값은 `-1`(닫힘)이라 인수를 빼먹으면 대상이 DOWN으로 보입니다. `local` 프로필은 관리 포트를 `127.0.0.1`에만 열고(`application-local.yml`) `/actuator/prometheus` 하나만 노출합니다. 앱은 바인딩 주소를 검사하지 않으므로 **local이 아닌 환경에서는 관리 포트가 모든 주소에 열립니다.** 운영에서는 보안 그룹으로 수집기(AMP 수집기·사이드카)에서만 관리 포트로 들어오게 막아야 합니다. 엔드포인트 접근 기본값도 `none`이라 `management.endpoints.web.exposure.include`를 넓혀도 prometheus 밖은 열리지 않습니다.
