@@ -6,6 +6,7 @@
 # 사용 예(판마다 새 인프라): ./flow-rounds.sh rate200 200 0 / ./hot-product-lock.sh / ./first-come-coupon.sh / ./old-claim-query.sh / ./reconcile-unknown.sh
 SRC=${SRC:-${TMPDIR:-/tmp}/commerce-load-checks-src}
 APPS=$SRC; [ -d "$SRC/services" ] && APPS=$SRC/services # 옛 커밋은 루트, 새 구조는 services/ 아래
+RUNNER=boot; [ -d "$APPS/user/app" ] && RUNNER=app # 모듈 분리 전 커밋은 실행 모듈이 app
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$HERE/../providers.sh"
 . "$HERE/../../images.properties" # 컨테이너 이미지 단일 출처(MYSQL_IMAGE 등)
@@ -33,7 +34,7 @@ infra_up() { # 인자: MySQL 추가 옵션
 }
 
 order_up() { # 인자: 추가 실행 인수. ORDER_XMX로 힙 조정 가능
-  $JDK/bin/java -Xms512m -Xmx512m -jar $APPS/order/app/build/libs/order-service.jar $COMMON $JWKS \
+  $JDK/bin/java -Xms512m -Xmx512m -jar $APPS/order/$RUNNER/build/libs/order-service.jar $COMMON $JWKS \
     --spring.datasource.url="$(printf "$URL" order_db)" --server.port=$OP --management.server.port=$OM --commerce.coupon-base-url=http://localhost:$CP \
     --commerce.fake-pg-latency=${PG_LATENCY:-300ms} --commerce.relay-workers=${RELAY_WORKERS:-1} "$@" > $RUN/order.log 2>&1 &
   echo $! > $RUN/order.pid
@@ -41,15 +42,15 @@ order_up() { # 인자: 추가 실행 인수. ORDER_XMX로 힙 조정 가능
 
 apps_up() { # 인자: order 추가 실행 인수
   providers_up "$SRC" "$RUN" "${PG_LATENCY:-300ms}" || return 1
-  $JDK/bin/java -Xms256m -Xmx256m -jar $APPS/user/app/build/libs/user-service.jar $COMMON \
+  $JDK/bin/java -Xms256m -Xmx256m -jar $APPS/user/$RUNNER/build/libs/user-service.jar $COMMON \
     --spring.datasource.url="$(printf "$URL" user_db)" --server.port=$UP --management.server.port=$UM > $RUN/user.log 2>&1 &
   echo $! > $RUN/user.pid
   until curl -sf -o /dev/null localhost:$UP/.well-known/jwks.json; do sleep 1; done
-  $JDK/bin/java -Xms512m -Xmx512m -jar $APPS/coupon/app/build/libs/coupon-service.jar $COMMON $JWKS \
+  $JDK/bin/java -Xms512m -Xmx512m -jar $APPS/coupon/$RUNNER/build/libs/coupon-service.jar $COMMON $JWKS \
     --spring.datasource.url="$(printf "$URL" coupon_db)" --server.port=$CP --management.server.port=$CM $COUPON_EXTRA > $RUN/coupon.log 2>&1 &
   echo $! > $RUN/coupon.pid
   order_up "$@"
-  $JDK/bin/java -Xms256m -Xmx256m -jar $APPS/notification/app/build/libs/notification-service.jar $COMMON $JWKS \
+  $JDK/bin/java -Xms256m -Xmx256m -jar $APPS/notification/$RUNNER/build/libs/notification-service.jar $COMMON $JWKS \
     --spring.datasource.url="$(printf "$URL" notification_db)" --server.port=$NP --management.server.port=$NM > $RUN/notification.log 2>&1 &
   echo $! > $RUN/notification.pid
   until { kill -0 $(cat $RUN/order.pid) 2>/dev/null || { echo "order 기동 실패:"; grep -m3 -E 'Caused by.*(Exception|Error)' $RUN/order.log | tail -2; return 1; }; } \

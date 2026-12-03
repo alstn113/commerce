@@ -22,6 +22,7 @@ object E2eEnv {
     private const val DISPLAY_REDIS_MAX_MEMORY = "64mb"
     private const val RANKING_REBUILD_INTERVAL = "5s"
     private const val RANKING_REBUILD_CHECK_INTERVAL = "1s"
+    private val HTTP_ONLY_ARGS = arrayOf("--commerce.jobs-enabled=false", "--spring.kafka.listener.auto-startup=false")
 
     val internalServiceToken: String = InternalService.TOKEN
 
@@ -212,8 +213,10 @@ object E2eEnv {
             "--commerce.reconcile-after=2s",
             "--commerce.relay-workers=2",
             "--spring.security.oauth2.resourceserver.jwt.jwk-set-uri=$jwkSetUri",
+            // 왜: 둘째는 동시 주문 시험이 HTTP로만 부르므로 배치·소비자를 꺼 첫째의 파티션·대사를 가져가지 않게 함
+            *if (index == 0) emptyArray() else HTTP_ONLY_ARGS,
             name = "order-${index + 1}",
-            profiles = if (index == 0) "test" else "test,api",
+            profiles = "test",
         )
     }
 

@@ -7,7 +7,6 @@ import io.kotest.matchers.shouldBe
 import org.springframework.kafka.annotation.KafkaListener
 import com.commerce.coupon.config.IssueRequestKafkaConfig as CouponKafkaConfig
 import com.commerce.coupon.config.KafkaTopicConfig as CouponTopicConfig
-import com.commerce.coupon.config.UsageKafkaNames as CouponUsageKafkaNames
 import com.commerce.coupon.usage.infra.kafka.USAGE_RESULTS_TOPIC as COUPON_RESULTS_TOPIC
 import com.commerce.order.config.KafkaTopicConfig as OrderTopicConfig
 import com.commerce.order.config.UsageKafkaConfig as OrderUsageKafkaConfig
@@ -26,19 +25,19 @@ class UsageTopicContractTest :
             it("명령 토픽은 주문이 발행하는 이름과 쿠폰이 소비하고 선언하는 이름이 같다") {
                 ORDER_COMMANDS_TOPIC shouldBe "coupon-usage-commands"
                 couponListener.topics.toList() shouldBe listOf(ORDER_COMMANDS_TOPIC)
-                CouponUsageKafkaNames.USAGE_COMMANDS_TOPIC shouldBe ORDER_COMMANDS_TOPIC
+                UsageCommandListener.USAGE_COMMANDS_TOPIC shouldBe ORDER_COMMANDS_TOPIC
             }
 
             it("결과 토픽은 쿠폰이 발행하는 이름과 주문이 소비하는 이름이 같다") {
                 COUPON_RESULTS_TOPIC shouldBe "coupon-usage-results"
                 orderListener.topics.toList() shouldBe listOf(COUPON_RESULTS_TOPIC)
-                OrderUsageKafkaConfig.USAGE_RESULTS_TOPIC shouldBe COUPON_RESULTS_TOPIC
+                CouponReplyListener.USAGE_RESULTS_TOPIC shouldBe COUPON_RESULTS_TOPIC
             }
 
             it("소비 그룹은 쪽마다 다르고 설계의 이름이다") {
                 couponListener.groupId shouldBe "coupon-usage"
                 orderListener.groupId shouldBe "order-coupon-results"
-                OrderUsageKafkaConfig.USAGE_RESULTS_GROUP shouldBe orderListener.groupId
+                CouponReplyListener.USAGE_RESULTS_GROUP shouldBe orderListener.groupId
             }
 
             it("DLT 이름 규칙과 파티션 수는 양쪽이 선언한 것과 같다") {

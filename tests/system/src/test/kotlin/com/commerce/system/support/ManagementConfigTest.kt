@@ -11,7 +11,7 @@ class ManagementConfigTest :
         val rootDirectory = generateSequence(File("").absoluteFile) { directory -> directory.parentFile }
             .first { directory -> File(directory, "settings.gradle.kts").exists() }
         val appModules = gradleModuleDirectories()
-            .filter { module -> module.startsWith("services/") && module.endsWith("/app") }
+            .filter { module -> module.startsWith("services/") && module.endsWith("/boot") }
         val yamlMapper = YAMLMapper()
 
         fun management(module: String, fileName: String): JsonNode {
@@ -19,7 +19,7 @@ class ManagementConfigTest :
         }
 
         describe("서비스 관리 포트 설정") {
-            it("서비스 7개의 app 모듈을 모두 읽는다") {
+            it("서비스 7개의 실행 모듈(boot)을 모두 읽는다") {
                 appModules.size shouldBe 7
             }
 

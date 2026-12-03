@@ -36,7 +36,7 @@ class FakeExhibitionHeadReader(private val monotonicClock: FakeMonotonicClock) :
     }
 
     fun absent(): HeadReading {
-        return HeadReading(head = null, confirmedAtNanos = monotonicClock.nanoTime(), clockOffset = Duration.ZERO)
+        return HeadReading(head = null, confirmedAtNanos = monotonicClock.nanoTime())
     }
 
     fun readingOf(
@@ -46,7 +46,6 @@ class FakeExhibitionHeadReader(private val monotonicClock: FakeMonotonicClock) :
         contentVersion: Long = 7,
         minServeVersion: Long = 1,
         confirmedAge: Duration = Duration.ZERO,
-        clockOffset: Duration = Duration.ZERO,
     ): HeadReading {
         return HeadReading(
             head = ExhibitionHead(
@@ -57,7 +56,6 @@ class FakeExhibitionHeadReader(private val monotonicClock: FakeMonotonicClock) :
                 minServeVersion = minServeVersion,
             ),
             confirmedAtNanos = monotonicClock.nanoTime() - confirmedAge.toNanos(),
-            clockOffset = clockOffset,
         )
     }
 }

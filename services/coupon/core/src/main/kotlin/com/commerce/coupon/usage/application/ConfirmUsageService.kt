@@ -20,9 +20,6 @@ class ConfirmUsageService(
 ) {
     @Transactional
     operator fun invoke(command: ConfirmUsageCommand): UsageCommandResult {
-        if (command.sequence != CommandSequence.CONFIRM) {
-            return UsageCommandResult(UsageOutcome.BAD_SEQ)
-        }
         val usageId = command.usageId
         val hash = usageCommandHandler.hash(COMMAND_NAME, usageId, command.discountAmount)
         val usage = usageRepository.lock(usageId) ?: return UsageCommandResult(UsageOutcome.USAGE_NOT_FOUND)

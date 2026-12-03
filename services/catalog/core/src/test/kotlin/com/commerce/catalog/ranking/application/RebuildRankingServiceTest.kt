@@ -5,7 +5,6 @@ import com.commerce.catalog.ranking.application.dto.RebuildRankingResult
 import com.commerce.catalog.ranking.application.exception.OrderUnavailableException
 import com.commerce.catalog.ranking.domain.ProductSalesPage
 import com.commerce.catalog.ranking.domain.PublishOutcome
-import com.commerce.catalog.ranking.domain.RankingLockName
 import com.commerce.catalog.ranking.domain.SoldItem
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
@@ -34,7 +33,7 @@ class RebuildRankingServiceTest :
             )
 
             init {
-                every { rankingLock.acquire(RankingLockName.REBUILD, any()) } returns "token"
+                every { rankingLock.acquire(any()) } returns "token"
                 every { rankingRebuildRepository.begin(any(), "token") } returns true
                 every { rankingRebuildRepository.publish(any(), "token", any(), any()) } returns
                     PublishOutcome.PUBLISHED
@@ -53,7 +52,7 @@ class RebuildRankingServiceTest :
 
                 filledBuckets.size shouldBe 24
                 filledBuckets shouldBe filledBuckets.sortedDescending()
-                verify { fixture.rankingLock.release(RankingLockName.REBUILD, "token") }
+                verify { fixture.rankingLock.release("token") }
             }
 
             it("현재 버킷은 재구축을 시작한 시각까지만 읽는다") {
@@ -118,7 +117,7 @@ class RebuildRankingServiceTest :
 
             it("락을 잡지 못하면 아무것도 하지 않는다") {
                 val fixture = Fixture()
-                every { fixture.rankingLock.acquire(RankingLockName.REBUILD, any()) } returns null
+                every { fixture.rankingLock.acquire(any()) } returns null
 
                 fixture.service(RebuildRankingCommand()) shouldBe RebuildRankingResult.LOCK_NOT_ACQUIRED
 

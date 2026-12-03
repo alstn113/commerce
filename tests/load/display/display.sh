@@ -24,7 +24,7 @@ DB_URL="jdbc:mysql://localhost:$DISPLAY_DB_PORT/display_db?connectionTimeZone=UT
 
 start_display() {
   local i=$1
-  $JDK/bin/java -Xms256m -Xmx512m -jar services/display/app/build/libs/display-service.jar \
+  $JDK/bin/java -Xms256m -Xmx512m -jar services/display/boot/build/libs/display-service.jar \
     --spring.profiles.active=local --server.address=127.0.0.1 --server.port=${DP[$i]} --management.server.port=${MP[$i]} \
     --spring.datasource.url="$DB_URL" --spring.data.redis.port=$REDIS_PORT --display.order.base-url=http://localhost:$OP \
     --spring.security.oauth2.resourceserver.jwt.jwk-set-uri=http://localhost:$UP/.well-known/jwks.json > $OUT/display$i.log 2>&1 &
@@ -78,7 +78,7 @@ up)
     docker run -d --name $REDIS -p 127.0.0.1:$REDIS_PORT:6379 $VALKEY_IMAGE \
       valkey-server --maxmemory 256mb --maxmemory-policy allkeys-lru >/dev/null
   }
-  JAVA_HOME=$JDK ./gradlew -q :services:display:app:bootJar
+  JAVA_HOME=$JDK ./gradlew -q :services:display:boot:bootJar
   for i in 0 1; do start_display $i; done
   for i in 0 1; do wait_display $i; done
   echo up ;;

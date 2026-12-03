@@ -45,7 +45,7 @@
 
 ### `popular/` 인기 상품 조회
 
-전제: catalog(8084, 프로필 없이 전부 또는 `api`+`worker` 프로필), 랭킹 전용 Redis(6380)·Kafka·order가 떠 있고 첫 재구축으로 스냅샷이 만들어져 있어야 합니다(`popular.js` 머리 주석).
+전제: catalog(8084), 랭킹 전용 Redis(6380)·Kafka·order가 떠 있고 첫 재구축으로 스냅샷이 만들어져 있어야 합니다(`popular.js` 머리 주석).
 
 | 파일 | 무엇을 재나 | 실행 예 | 결과를 쓰는 곳 |
 |---|---|---|---|
@@ -300,8 +300,8 @@ docker run -d --name display-mysql -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE
   -p 127.0.0.1:3308:3306 $MYSQL_IMAGE --max-connections=200
 docker run -d --name display-redis -p 127.0.0.1:16381:6379 $VALKEY_IMAGE \
   valkey-server --maxmemory 256mb --maxmemory-policy allkeys-lru
-./gradlew :services:display:app:bootJar
-java -jar services/display/app/build/libs/display-service.jar --spring.profiles.active=local --server.address=127.0.0.1 \
+./gradlew :services:display:boot:bootJar
+java -jar services/display/boot/build/libs/display-service.jar --spring.profiles.active=local --server.address=127.0.0.1 \
   --spring.datasource.url="jdbc:mysql://localhost:3308/display_db?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true&connectTimeout=1000&socketTimeout=3000" \
   --spring.data.redis.host=localhost --spring.data.redis.port=16381 \
   --display.order.base-url=http://localhost:8080 \

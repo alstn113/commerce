@@ -2,7 +2,7 @@
 paths:
   - "services/gateway/**"
   - "services/user/**"
-  - "**/app/**/config/**"
+  - "**/boot/**/config/**"
   - "**/src/main/resources/*.yml"
   - "**/presentation/api/Internal*Controller.kt"
 ---
@@ -32,8 +32,8 @@ paths:
 
 | 결정 | 내용 |
 |---|---|
-| 배포 단위 | gateway, user, order, coupon, notification, catalog, display(role 분리 없음, 여러 대를 같은 jar로). order·coupon·catalog는 같은 jar를 api와 worker 두 벌로 띄웁니다. 결제·상품·장바구니·대사는 order에서 떼지 않습니다 |
-| api·worker | 역할은 Spring 프로필로 고릅니다. 프로필을 안 주면 전부(로컬 기본), `api`는 컨트롤러만, `worker`는 스케줄러·Kafka 소비자만 뜹니다(예: `--spring.profiles.active=worker`, 로컬은 `local,worker`, ECS는 태스크 환경 변수 `SPRING_PROFILES_ACTIVE`). `@ApiOnly`는 `@Profile("api | !worker")`, `@WorkerOnly`는 `@Profile("worker | !api")`를 메타 애너테이션으로 달아서 둘을 함께 주면 둘 다 뜹니다. 프로필 이름은 오타가 나도 기동이 실패하지 않고 전부 뜹니다. `@Profile`이 겹치면 하나만 맞아도 뜨므로 `@ApiOnly`·`@WorkerOnly` 클래스에는 `@Profile`을 따로 달지 않고, local·test 전용인 `DevController`만 `@Profile("(local | test) & (api | !worker)")` 한 식을 씁니다. `ArchitectureTest`가 `@RestController`의 `@ApiOnly`(`DevController` 제외), `presentation/scheduler`·`consumer` 클래스의 `@WorkerOnly`, 그 클래스에 `@Profile`이 겹치지 않는지를 확인하고, 역할 테스트(`OrderRoleTest`·`CouponRoleTest`·`CatalogRoleTest`, `DevControllerProfileTest`)가 프로필별 빈 정의를 확인합니다. `<서비스>.jobs-enabled`(order는 `commerce.`)는 역할과 별개로 스케줄러만 끄는 테스트용 스위치이고, 서비스마다 `config/SchedulingConfig`의 `@EnableScheduling` 옆 한 곳에만 둡니다(꺼지면 스케줄링 자체가 안 켜져 스케줄러 빈이 있어도 돌지 않음). notification은 나누지 않습니다 |
+| 배포 단위 | gateway, user, order, coupon, notification, catalog, display. 서비스마다 실행 jar 하나(`boot`)를 여러 대 같은 모양으로 띄우고, 역할 프로필이 없어 모든 인스턴스가 컨트롤러·스케줄러·Kafka 소비자를 함께 돌립니다(배치가 겹치지 않는 것은 ShedLock·임대). HTTP와 배치를 따로 늘려야 하면 그 서비스의 `boot`를 `boot-api`·`boot-worker` 실행 모듈 둘로 쪼갭니다. 결제·상품·장바구니·대사는 order에서 떼지 않습니다 |
+| api·worker | 역할은 Spring 프로필이 아니라 Gradle 모듈로 나눕니다(프로필은 환경 `local`·`test`·운영을 고르는 데만 씀). 컨트롤러는 `<서비스>:api`, 스케줄러·Kafka 소비자는 `<서비스>:worker` 모듈에 두고 둘 다 `core`에만 의존해 infra·설정(`config`)을 컴파일에서 참조하지 못합니다. 소비자가 쓰는 토픽·그룹·컨테이너 팩토리 이름은 소비자 클래스의 상수로 두고 `config`가 그것을 참조하며, 설정 값은 `@Value` 생성자 인자로 필요한 것만 받습니다. `boot`는 진입점·`config/`·resources·통합 시험을 갖고 `api`·`worker`를 조립합니다. 컨트롤러만 있는 user에는 `worker`가 없습니다. `ArchitectureTest`가 `presentation.api`는 `api`, 그 밖의 presentation은 `worker`, 나머지는 `boot` 모듈에 있는지 확인하고, 역할 테스트(`OrderRoleTest`·`CouponRoleTest`·`CatalogRoleTest`)가 한 실행 모듈에서 컨트롤러·스케줄러·소비자가 모두 뜨는지를 빈 정의로 확인합니다. `<서비스>.jobs-enabled`(order·catalog는 `commerce.`)는 스케줄러만 끄는 테스트용 스위치이고, 서비스마다 `config/SchedulingConfig`의 `@EnableScheduling` 옆 한 곳에만 둡니다(꺼지면 스케줄링 자체가 안 켜져 스케줄러 빈이 있어도 돌지 않음) |
 | HTTP 버전 | 바깥 고객과 ALB 사이만 HTTP/2이고(ALB가 TLS를 끝내며 받음), ALB → gateway → 서비스 사이는 HTTP/1.1입니다. 내부 클라이언트(`JdkClientHttpRequestFactory`)는 `HTTP_1_1`로 고정하고 서버의 `server.http2.enabled`는 켜지 않습니다. 평문 HTTP/2는 h2c 업그레이드(RFC 9113에서 폐기)나 사전 합의(JDK HttpClient 미지원)뿐이고, 업그레이드는 Tomcat이 본문을 4KB 버퍼에 담다 넘치면 413을 주며(Netty gateway는 본문 있는 요청 전부) 확인했습니다. 연결 재사용은 keep-alive 풀이, 요청별 분산은 Service Connect 프록시가 맡아 내부에서 얻을 이득이 작습니다. 내부 HTTP/2는 gRPC를 들이거나 프록시 사이 TLS로 바꿀 때 다시 봅니다 |
 | 나누는 기준 | 트래픽 모양이 달라 따로 늘려야 할 때, 한쪽이 죽어도 다른 쪽이 살아야 할 때, 보안 경계가 다를 때. 같은 트랜잭션·잠금으로 묶인 것은 나누지 않습니다 |
 | 호출 방식 | 동기 내부 호출은 REST로 합니다. 주문은 쿠폰 예약·할인 조회를, catalog·display는 order의 상품·판매 읽기 API를 부릅니다. 내부 지연이 p99를 좌우하면 호출 수와 응답 크기를 측정한 뒤 gRPC를 검토합니다. 쿠폰 확정·해제·복원은 Kafka 명령을 사용합니다 |
@@ -54,8 +54,7 @@ paths:
 | 서비스 포트가 바깥에 열리면 gateway의 요청 제한·경로 차단을 건너뜁니다 | 서비스의 JWT·관리자·내부 토큰 검사는 그대로입니다. 배포에서 gateway만 공개합니다 |
 | 공개 웹훅 `POST /api/v1/webhooks/toss`에는 요청 제한이 없고 시도마다 PG 조회가 일어납니다 | 서명이 없다는 기존 결정을 따릅니다. 필요하면 전용 제한을 둡니다 |
 | gateway에 요청 본문 상한·읽기 기한이 없습니다 | 외부 LB가 맡는다고 봅니다 |
-| 역할 테스트는 빈 정의만 만들고(`DefinitionOnlyContext`) E2E는 전부 뜨는 서버와 `api` 프로필 서버(order 둘째)만 씁니다 | worker 빈을 api 빈이 주입하는 오류와 api·worker를 따로 띄운 흐름은 자동 검증하지 않습니다 |
-| 역할 프로필 이름은 검사하지 않습니다(`wroker` 같은 오타는 기동 실패가 아니라 전부 뜸) | 태스크 정의 리뷰로 `api`·`worker` 철자를 확인합니다. 값이 틀리면 api 태스크에 스케줄러가 뜰 수 있습니다 |
+| 역할 테스트는 빈 정의만 만들고(`DefinitionOnlyContext`) 빈을 실제로 주입하지 않습니다 | 주입 오류는 서비스 통합 시험과 E2E가 전부 뜨는 서버로 잡습니다. `boot`를 쪼개면 쪼갠 실행 모듈마다 기동 시험을 더합니다 |
 | 서비스 토큰 하나를 서비스들이 공유합니다 | 토큰이 새면 `/internal/**`이 뚫리고 서비스별 구분·키 회전이 없습니다 |
 | 서비스 전용 설정 키가 `commerce.` 접두사를 공유하고 스케줄러 스위치 `jobs-enabled`는 `commerce.`·`coupon.`·`notification.`·`catalog.`·`display.`로 갈립니다 | 키가 yml·테스트·로드테스트 스크립트에 흩어져 있어 옮길 때는 `order.*`·`gateway.*`로 나누고 키마다 바인딩을 테스트로 확인합니다 |
 | 주문서 만들기(`POST /api/v1/checkouts`)에는 사용자당 열린 주문서 수 상한이 없습니다. 막는 것은 JWT 인증, 만료 하루 뒤 정리 배치(TTL purge), gateway의 주소당 쓰기 제한(초당 5·버스트 20, 주소당 하루 약 43만 건 이하)입니다. gateway는 JWT를 검증하지 않아 제한이 사용자가 아니라 주소 단위라 NAT 뒤 사용자들이 한 통을 나눠 쓰고, 주소를 바꾸는 쪽은 피합니다. 쓰기 통을 장바구니·주문서·결제 경로가 함께 쓰므로 같은 주소의 장바구니 연타가 결제하기·승인에도 429를 낼 수 있습니다(둘 다 재시도로 풉니다) | 한 주문서의 크기는 장바구니 줄 상한(줄 50·전체 300)이 묶고, 쿠폰 서비스로 가는 부담은 `coupon-discounts` 격벽이 묶습니다. 남용이 관찰되면 사용자당 열린 주문서 수를 제한합니다 |

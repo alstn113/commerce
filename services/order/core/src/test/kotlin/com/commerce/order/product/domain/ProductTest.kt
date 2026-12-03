@@ -6,18 +6,6 @@ import io.kotest.matchers.shouldBe
 
 class ProductTest :
     DescribeSpec({
-        fun product(status: ProductStatus = ProductStatus.ON_SALE): Product {
-            return Product(
-                id = 42,
-                name = "애플워치 SE",
-                category = "cat-017",
-                price = 299_000,
-                optionNames = listOf("색상", "사이즈"),
-                status = status,
-                version = 7,
-            )
-        }
-
         describe("상품 변경") {
             it("바뀐 값이 없으면 같은 상품을 돌려준다") {
                 product().change(ProductChange()) shouldBe product()
@@ -82,9 +70,9 @@ class ProductTest :
 
         describe("판매 상태") {
             it("판매중인 상품만 판매중이고 삭제만 삭제다") {
-                ProductStatus.entries.filter { status -> product(status).isOnSale } shouldBe
+                ProductStatus.entries.filter { status -> product(status = status).isOnSale } shouldBe
                     listOf(ProductStatus.ON_SALE)
-                ProductStatus.entries.filter { status -> product(status).isDeleted } shouldBe
+                ProductStatus.entries.filter { status -> product(status = status).isDeleted } shouldBe
                     listOf(ProductStatus.DELETED)
             }
         }

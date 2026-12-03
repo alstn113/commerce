@@ -1,7 +1,5 @@
 package com.commerce.catalog.ranking.infra.redis
 
-import com.commerce.catalog.ranking.domain.RankingLockName
-
 object RankingKeys {
     const val PREFIX = "catalog:ranking:{popular}:"
     const val TEMPORARY_PREFIX = "${PREFIX}tmp:"
@@ -9,6 +7,7 @@ object RankingKeys {
     const val SNAPSHOT_VERSION = "v1"
     const val SNAPSHOT = "${PREFIX}snapshot:$SNAPSHOT_VERSION"
     const val META = "${PREFIX}meta"
+    const val LOCK = "${PREFIX}lock:rebuild"
     private const val PRODUCT_ID_WIDTH = 19
 
     fun bucket(bucket: Long): String {
@@ -25,10 +24,6 @@ object RankingKeys {
 
     fun union(unionId: String): String {
         return "${PREFIX}union:$unionId"
-    }
-
-    fun lock(name: RankingLockName): String {
-        return "${PREFIX}lock:${name.name.lowercase()}"
     }
 
     fun member(productId: Long): String {

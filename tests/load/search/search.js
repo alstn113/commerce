@@ -1,6 +1,6 @@
 // 검색 측정: catalog 검색(GET /api/v1/catalog/search)과 DB 폴백(order 내부 GET /internal/v1/products/search, FULLTEXT)을 같은 낱말·도착률로 잰다. LIKE 기준선은 API에서 뺐고 db-baseline.sql이 잰다.
 // 전제: tests/load/search/seed-products.sql로 시드를 넣었고, order·OpenSearch(nori 이미지)·Kafka가 떠 있어야 합니다.
-//   catalog는 java -jar services/catalog/app/build/libs/catalog-service.jar --spring.profiles.active=local --catalog.order.base-url=http://localhost:18080
+//   catalog는 java -jar services/catalog/boot/build/libs/catalog-service.jar --spring.profiles.active=local --catalog.order.base-url=http://localhost:18080
 //   --catalog.indexing.scheduled-reindex-enabled=true --catalog.indexing.scheduled-reindex-initial-delay=5s 로 띄우면 5초 뒤 전체 재색인을 한 번 돌립니다
 //   (끝나면 --catalog.indexing.scheduled-reindex-enabled 없이 다시 띄우세요. 색인 건수는 `curl -s localhost:9200/_cat/count/products`로 확인).
 // 실행 예:

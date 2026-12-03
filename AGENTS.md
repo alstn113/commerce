@@ -1,4 +1,4 @@
-새 코드는 아래 규칙을 기준으로 씁니다. 커밋 전에 `./gradlew spotlessCheck detekt test e2eTest`가 통과해야 합니다.
+새 코드는 아래 규칙을 기준으로 씁니다. 커밋 전에 `./gradlew spotlessCheck detekt test integrationTest e2eTest`가 통과해야 합니다.
 
 # commerce 작업 규칙
 
@@ -36,7 +36,7 @@
 
 ```bash
 ./gradlew spotlessApply
-./gradlew spotlessCheck detekt test e2eTest
+./gradlew spotlessCheck detekt test integrationTest e2eTest
 ./gradlew :services:order:core:test
 ```
 

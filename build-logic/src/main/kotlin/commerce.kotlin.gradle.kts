@@ -58,7 +58,12 @@ tasks.withType<dev.detekt.gradle.Detekt>().configureEach {
 
 tasks.named("detekt") {
     enabled = false
-    dependsOn("detektMain", "detektTest")
+    // 왜: testFixtures·integrationTest 소스 세트도 같은 규칙으로 보게 소스 세트별 작업을 모두 묶음
+    dependsOn(
+        tasks.withType<dev.detekt.gradle.Detekt>().matching { task ->
+            task.name != "detekt" && !task.name.endsWith("SourceSet")
+        },
+    )
 }
 
 dependencies {

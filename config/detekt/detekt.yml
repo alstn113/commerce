@@ -27,11 +27,11 @@ complexity:
     allowedConstructorParameters: 6
     ignoreDataClasses: true
     # JPA 엔티티·Spring Data 인터페이스는 컬럼·SQL 파라미터 수가 정해져 있고, 테스트 fixture는 기본값 인자로 씁니다.
-    excludes: ['**/entity/**', '**/*JpaRepository.kt', '**/test/**']
+    excludes: ['**/entity/**', '**/*JpaRepository.kt', '**/test/**', '**/integrationTest/**']
   LargeClass:
     active: true
     allowedLines: 400
-    excludes: ['**/test/**']
+    excludes: ['**/test/**', '**/integrationTest/**']
 
 exceptions:
   active: true
@@ -75,14 +75,14 @@ potential-bugs:
     active: true
   LateinitUsage:
     active: true
-    excludes: ['**/test/**']
+    excludes: ['**/test/**', '**/integrationTest/**']
   MapGetWithNotNullAssertionOperator:
     active: true
   UnreachableCatchBlock:
     active: true
   UnsafeCallOnNullableType:
     active: true
-    excludes: ['**/test/**']
+    excludes: ['**/test/**', '**/integrationTest/**']
   UnsafeCast:
     active: true
   UnusedUnaryOperator:
@@ -131,4 +131,4 @@ style:
     methods:
       - reason: '예외를 복구하거나 전파하는 경계를 try/catch로 드러냅니다.'
         value: 'kotlin.runCatching'
-    excludes: ['**/test/**', '**/tests/support/**']
+    excludes: ['**/test/**', '**/integrationTest/**', '**/tests/support/**']

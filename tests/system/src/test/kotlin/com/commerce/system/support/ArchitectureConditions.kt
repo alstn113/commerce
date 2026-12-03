@@ -17,7 +17,7 @@ private const val AUTOWIRED = "org.springframework.beans.factory.annotation.Auto
 
 private const val MODIFYING = "org.springframework.data.jpa.repository.Modifying"
 
-private val MODULE_PATH_PATTERN = Regex("/services/\\w+/(core|infra|app)/build/")
+private val MODULE_PATH_PATTERN = Regex("/services/\\w+/(core|infra|api|worker|boot)/build/")
 
 // 왜: 계층 이름이 패키지에 여럿 있으면 이 순서로 먼저 나온 것이 그 클래스의 계층
 private val LAYER_PRIORITY = listOf("domain", "application", "presentation", "infra")
@@ -67,7 +67,7 @@ private val FORBIDDEN_TYPE_SUFFIXES =
     )
 
 internal val IN_SERVICE_MODULE: DescribedPredicate<JavaClass> =
-    DescribedPredicate.describe("services/<서비스>/core·infra·app 모듈에 있는") { javaClass ->
+    DescribedPredicate.describe("services/<서비스>/core·infra·api·worker·boot 모듈에 있는") { javaClass ->
         moduleKindOf(javaClass) != null
     }
 
@@ -100,7 +100,9 @@ private fun layerOf(javaClass: JavaClass): String {
 }
 
 internal fun liveInModuleOfTheirLayer(): ArchCondition<JavaClass> {
-    return object : ArchCondition<JavaClass>("계층에 맞는 모듈에 산다(core = domain·application, infra = infra, app = 나머지)") {
+    return object : ArchCondition<JavaClass>(
+        "계층에 맞는 모듈에 산다(core = domain·application, infra = infra, api = presentation.api, worker = 그 밖의 presentation, boot = 나머지)",
+    ) {
         override fun check(javaClass: JavaClass, events: ConditionEvents) {
             val moduleKind = moduleKindOf(javaClass) ?: return
             val layer = layerOf(javaClass)
@@ -108,7 +110,8 @@ internal fun liveInModuleOfTheirLayer(): ArchCondition<JavaClass> {
                 when (layer) {
                     "domain", "application" -> "core"
                     "infra" -> "infra"
-                    else -> "app"
+                    "presentation" -> presentationModuleOf(javaClass)
+                    else -> "boot"
                 }
             if (moduleKind != expectedModuleKind) {
                 events.add(
@@ -261,4 +264,8 @@ internal fun notFlushOrClearAutomatically(): ArchCondition<JavaMethod> {
                 }
         }
     }
+}
+
+private fun presentationModuleOf(javaClass: JavaClass): String {
+    return if (".presentation.api" in javaClass.packageName) "api" else "worker"
 }

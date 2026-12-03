@@ -19,9 +19,6 @@ class ReleaseUsageService(
 ) {
     @Transactional
     operator fun invoke(command: ReleaseUsageCommand): UsageCommandResult {
-        if (command.sequence != CommandSequence.FINISH) {
-            return UsageCommandResult(UsageOutcome.BAD_SEQ)
-        }
         val usageId = command.usageId
         val hash = usageCommandHandler.hash(COMMAND_NAME, usageId, command.reason)
         val usage = usageRepository.lock(usageId) ?: return recordTombstone(usageId = usageId, hash = hash)

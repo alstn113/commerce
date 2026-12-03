@@ -10,4 +10,5 @@ dependencies {
     implementation(libs.spring.boot.starter.restclient)
     implementation(libs.caffeine)
     implementation(libs.micrometer.core)
+    testImplementation(testFixtures(project(":services:display:core")))
 }

@@ -24,7 +24,7 @@ date: 2026-11-28
 
 고른 선택지: "D. 스케줄러 전용 갱신 + 낡은 값 + 로컬 캐시".
 
-| 장치 | 하는 일 | 값 (`services/catalog/app/src/main/resources/application.yml`) |
+| 장치 | 하는 일 | 값 (`services/catalog/boot/src/main/resources/application.yml`) |
 |---|---|---|
 | 스케줄러 갱신 | worker의 `RefreshPopularSnapshotScheduler`만 스냅샷을 만들어 저장. 요청은 갱신을 부르지 않음 | 5초 |
 | 논리 만료 | `softTtl`이 지나면 「낡음」(`stale=true`)이지만 값은 계속 줌. `hardTtl`을 넘기거나 없으면 DB로 대신 읽지 않고 503 | soft 10초, hard 60초 |

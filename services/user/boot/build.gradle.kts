@@ -1,0 +1,12 @@
+plugins {
+    id("commerce.app")
+    id("commerce.integrationtest")
+}
+
+dependencies {
+    implementation(project(":services:user:api"))
+    implementation(libs.spring.boot.starter.security.oauth2.resource.server)
+    implementation(libs.spring.boot.starter.validation)
+    implementation(libs.spring.tx)
+    testImplementation(libs.spring.boot.starter.jdbc)
+}

@@ -1,5 +1,6 @@
 package com.commerce.e2e
 
+import com.commerce.e2e.steps.AccountSteps
 import com.commerce.support.Http
 import com.commerce.support.eventually
 import io.kotest.matchers.collections.shouldContain
@@ -8,7 +9,6 @@ import io.kotest.matchers.ints.shouldBeLessThan
 import io.kotest.matchers.shouldBe
 import org.apache.kafka.clients.admin.AdminClient
 import org.junit.jupiter.api.Test
-import java.sql.DriverManager
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID
@@ -17,14 +17,15 @@ import java.util.concurrent.ConcurrentHashMap
 class CatalogRankingEndToEndTest {
     private val environment = E2eEnv
     private val gateway = Http { environment.gatewayUrl }
+    private val accountSteps = AccountSteps(gateway)
     private val orderClient = Http { environment.orderUrls.first() }
     private val skuIds = ConcurrentHashMap<Long, Long>()
 
     @Test
     fun `결제한 상품이 인기 목록 위에 오르고 부분 취소로 내려가며 전체 취소로 사라진다`() {
         awaitRankingReady()
-        val operator = signedUp(admin = true)
-        val buyer = signedUp(admin = false)
+        val operator = accountSteps.register(admin = true).api
+        val buyer = accountSteps.register().api
         val leaderName = "${LEADER_STOCK}ranked-leader${System.nanoTime()}"
         val leader = createProduct(
             operator = operator,
@@ -69,8 +70,8 @@ class CatalogRankingEndToEndTest {
     @Test
     fun `결제와 취소를 반영한 인기 순서는 order의 판매 집계로 구한 순서와 같다`() {
         awaitRankingReady()
-        val operator = signedUp(admin = true)
-        val buyer = signedUp(admin = false)
+        val operator = accountSteps.register(admin = true).api
+        val buyer = accountSteps.register().api
         val first = createProduct(operator, "${AGGREGATE_STOCK}agg-first${System.nanoTime()}", 10_000, AGGREGATE_STOCK)
         val second =
             createProduct(operator, "${AGGREGATE_STOCK}agg-second${System.nanoTime()}", 20_000, AGGREGATE_STOCK)
@@ -205,29 +206,7 @@ class CatalogRankingEndToEndTest {
             .status shouldBe 200
     }
 
-    private fun signedUp(admin: Boolean): Http {
-        val email = "ranking-${System.nanoTime()}@example.com"
-        val registered = gateway.post(
-            path = "/api/v1/users",
-            body = mapOf("email" to email, "password" to PASSWORD, "name" to "랭킹"),
-        )
-        registered.status shouldBe 201
-        if (admin) {
-            val userId = (registered.map["userId"] as Number).toLong()
-            DriverManager.getConnection(environment.url("user_db"), "root", "root").use { connection ->
-                connection.prepareStatement("UPDATE users SET role = 'ADMIN' WHERE id = ?").use { statement ->
-                    statement.setLong(1, userId)
-                    statement.executeUpdate()
-                }
-            }
-        }
-        val login = gateway.post(path = "/api/v1/auth/tokens", body = mapOf("email" to email, "password" to PASSWORD))
-        login.status shouldBe 200
-        return gateway.withToken(login.map["accessToken"] as String)
-    }
-
     companion object {
-        private const val PASSWORD = "password-1234"
         private const val RANKING_GROUP = "catalog-ranking"
         private const val ORDER_EVENT_PARTITIONS = 3
         private const val RANKING_TIMEOUT_MILLIS = 60_000L

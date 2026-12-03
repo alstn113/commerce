@@ -2,7 +2,7 @@
 
 [← 아키텍처 안내](README.md) · [이전: 01 컨텍스트](01-context.md) · [다음: 03 런타임 →](03-runtime.md)
 
-서비스 7개는 각각 별도의 jar로 배포합니다. 로컬에서는 서비스마다 프로세스 하나를 띄웁니다. order·coupon·catalog의 API와 worker를 분리하면 실행 단위가 10개입니다.
+서비스 7개는 각각 별도의 jar로 배포하고 실행 단위도 7개입니다. 로컬에서는 서비스마다 프로세스 하나를 띄웁니다. 역할 프로필은 없고, 한 프로세스가 컨트롤러·스케줄러·Kafka 소비자를 함께 돌립니다.
 
 ## 1. 구성도 — 서비스 사이의 동기 호출, 나머지는 Kafka 토픽 5개
 
@@ -59,21 +59,19 @@ flowchart LR
 
 | 서비스 | 책임 | 실행 역할 | 포트 (관리 포트) |
 |---|---|---|---|
-| gateway | 바깥 API 라우팅, Redis 요청 제한, `/internal` 미노출 | 나누지 않음 | 8000 (9000) |
-| user | 가입·로그인, JWT(RS256) 발급, 공개 키(JWKS) 제공 | 나누지 않음 | 8083 (9083) |
-| order | 상품·[SKU](README.md#2-용어--이-문서들에-자주-나오는-말)(재고·가격 원본), 장바구니, 주문, 결제·취소·[대사](README.md#2-용어--이-문서들에-자주-나오는-말), 쿠폰 명령·주문 사건·상품 사건의 [outbox 릴레이](README.md#2-용어--이-문서들에-자주-나오는-말), 내부 읽기 API | 프로필 없음(전부)·`api`·`worker` | 8080 (9080) |
-| coupon | 쿠폰 발급·사용(reserve는 HTTP, confirm·release·restore는 Kafka 명령), 선착순 응모·대기열 | 프로필 없음(전부)·`api`·`worker` | 8081 (9081) |
-| notification | 주문 사건 수신([inbox](README.md#2-용어--이-문서들에-자주-나오는-말) 중복 제거), 알림 발송·재시도 | 나누지 않음 | 8082 (9082) |
-| catalog | 상품 검색·인기 순위(읽기 전용, 결과는 후보·파생 데이터) | 프로필 없음(전부)·`api`·`worker` | 8084 (9084) |
-| display | 전시 지면(기획전) 편집(ADMIN)과 고객 조회 | 나누지 않음, 같은 jar를 여러 대 | 8085 (9085) |
+| gateway | 바깥 API 라우팅, Redis 요청 제한, `/internal` 미노출 | 한 jar(`boot` 하나) | 8000 (9000) |
+| user | 가입·로그인, JWT(RS256) 발급, 공개 키(JWKS) 제공 | 한 jar(`api`를 `boot`가 조립) | 8083 (9083) |
+| order | 상품·[SKU](README.md#2-용어--이-문서들에-자주-나오는-말)(재고·가격 원본), 장바구니, 주문, 결제·취소·[대사](README.md#2-용어--이-문서들에-자주-나오는-말), 쿠폰 명령·주문 사건·상품 사건의 [outbox 릴레이](README.md#2-용어--이-문서들에-자주-나오는-말), 내부 읽기 API | 한 jar(`api`·`worker`를 `boot`가 조립) | 8080 (9080) |
+| coupon | 쿠폰 발급·사용(reserve는 HTTP, confirm·release·restore는 Kafka 명령), 선착순 응모·대기열 | 한 jar(`api`·`worker`를 `boot`가 조립) | 8081 (9081) |
+| notification | 주문 사건 수신([inbox](README.md#2-용어--이-문서들에-자주-나오는-말) 중복 제거), 알림 발송·재시도 | 한 jar(`api`·`worker`를 `boot`가 조립) | 8082 (9082) |
+| catalog | 상품 검색·인기 순위(읽기 전용, 결과는 후보·파생 데이터) | 한 jar(`api`·`worker`를 `boot`가 조립) | 8084 (9084) |
+| display | 전시 지면(기획전) 편집(ADMIN)과 고객 조회 | 한 jar(`api`·`worker`를 `boot`가 조립) | 8085 (9085) |
 
 관리 포트는 기본적으로 닫혀 있습니다. 지표를 수집하려면 서비스 시작 시 `--management.server.port`를 지정합니다. Prometheus가 관리 포트에서 지표를 읽고 Grafana가 이를 대시보드로 보여 줍니다. [모니터링 실행 방법](../../infra/monitoring/README.md)
 
-실행 단위 10개는 나누지 않는 4개(gateway·user·notification·display)와 나누는 3개(order·coupon·catalog)의 `api`·`worker` 6개를 더한 것입니다. 역할 프로필을 안 주면(기본) 한 프로세스가 둘을 겸해서 로컬에서는 7개로 뜨고, `api` 프로필이면 HTTP만, `worker` 프로필이면 스케줄러·Kafka 소비자만 뜹니다([서버 분리](../../.claude/rules/architecture-edge.md#서버-분리와-내부-호출)).
+실행 단위는 서비스마다 하나라 7개입니다. 어느 인스턴스든 컨트롤러·스케줄러·Kafka 소비자를 모두 돌리고, 배치가 겹치지 않는 것은 ShedLock·임대가 맡습니다. HTTP와 배치를 따로 늘려야 하면 그 서비스의 `boot`를 `boot-api`·`boot-worker` 두 실행 모듈로 쪼갭니다([서버 분리](../../.claude/rules/architecture-edge.md#서버-분리와-내부-호출)).
 
-로컬에서 API와 worker를 나누려면 같은 JAR에 각각 `--spring.profiles.active=local,api`, `--spring.profiles.active=local,worker`를 지정하고 worker의 `--server.port`를 바꿉니다. gateway와 order의 쿠폰 HTTP 클라이언트는 API 인스턴스를 가리킵니다.
-
-각 서비스는 `core`(domain·application), `infra`, `app`(presentation·조립) 세 모듈이고 gateway만 `app`뿐입니다. 서비스끼리 모듈을 공유하지 않습니다([아키텍처 규칙](../../.claude/rules/architecture.md#서비스와-모듈)). `app`을 진입점과 presentation으로 더 나누지 않은 이유는 [ADR 0011](../adr/0011-keep-core-infra-app-with-archunit.md)입니다.
+각 서비스는 `core`(domain·application), `infra`, `api`(컨트롤러), `worker`(스케줄러·Kafka 소비자), `boot`(진입점·설정·조립) 모듈이고, 컨트롤러만 있는 user에는 `worker`가 없고 gateway는 `boot` 하나뿐입니다. 서비스끼리 모듈을 공유하지 않습니다([아키텍처 규칙](../../.claude/rules/architecture.md#서비스와-모듈)). 나눈 이유는 [ADR 0011](../adr/0011-keep-core-infra-app-with-archunit.md)의 재검토 절입니다.
 
 ## 3. 통신 — 누가 누구를 동기로 부르나
 

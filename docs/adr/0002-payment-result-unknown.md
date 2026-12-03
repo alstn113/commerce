@@ -31,10 +31,10 @@ PG에서 카드 승인을 마친 뒤 응답만 끊길 수 있습니다. 이때 �
 
 가짜 PG에서 승인 전후로 응답을 끊거나 카드사 응답을 지연시켜 다음 동작을 확인합니다.
 
-- 같은 승인 요청이 두 번 들어와도 PG 승인은 한 번만 일어납니다. [승인 통합 시험](../../services/order/app/src/test/kotlin/com/commerce/order/payment/application/ConfirmPaymentServiceIT.kt)
-- 응답을 잃으면 쿠폰과 재고를 유지합니다. 대사는 PG의 최종 결과를 반영하고, 인증이 만료되거나 카드사가 최종 거절하면 쿠폰을 해제합니다. [카드사 지연 시험](../../services/order/app/src/test/kotlin/com/commerce/order/payment/application/CardCompanyTimeoutIT.kt) · [대사 통합 시험](../../services/order/app/src/test/kotlin/com/commerce/order/reconciliation/application/ReconcilePaymentsServiceIT.kt)
+- 같은 승인 요청이 두 번 들어와도 PG 승인은 한 번만 일어납니다. [승인 통합 시험](../../services/order/boot/src/integrationTest/kotlin/com/commerce/order/payment/application/ConfirmPaymentServiceIT.kt)
+- 응답을 잃으면 쿠폰과 재고를 유지합니다. 대사는 PG의 최종 결과를 반영하고, 인증이 만료되거나 카드사가 최종 거절하면 쿠폰을 해제합니다. [카드사 지연 시험](../../services/order/boot/src/integrationTest/kotlin/com/commerce/order/payment/application/CardCompanyTimeoutIT.kt) · [대사 통합 시험](../../services/order/boot/src/integrationTest/kotlin/com/commerce/order/reconciliation/application/ReconcilePaymentsServiceIT.kt)
 - 승인 응답을 잃은 뒤 웹훅이 도착하면 주문이 결제 완료가 되고 쿠폰 사용도 확정됩니다. [결제 결과 불명 E2E 시험](../../tests/system/src/test/kotlin/com/commerce/e2e/PaymentUnknownEndToEndTest.kt)
-- 승인 응답을 잃은 사이 PG에서 전액 취소했다면 웹훅, 개별 재조회, 거래 대사를 차례로 거쳐도 결제 완료 이벤트가 생기지 않습니다. 거래 대사는 취소 불일치를 기록하고, PG 승인 요청은 최초 한 번으로 끝납니다. [PG 취소 후 복구 통합 시험](../../services/order/app/src/test/kotlin/com/commerce/order/reconciliation/application/ReconcilePaymentsServiceIT.kt)
+- 승인 응답을 잃은 사이 PG에서 전액 취소했다면 웹훅, 개별 재조회, 거래 대사를 차례로 거쳐도 결제 완료 이벤트가 생기지 않습니다. 거래 대사는 취소 불일치를 기록하고, PG 승인 요청은 최초 한 번으로 끝납니다. [PG 취소 후 복구 통합 시험](../../services/order/boot/src/integrationTest/kotlin/com/commerce/order/reconciliation/application/ReconcilePaymentsServiceIT.kt)
 
 ## 운영 시 주의할 점
 
@@ -56,7 +56,7 @@ sequenceDiagram
     R->>DB: 모든 대상 확인 후 회차 완료 기록
 ```
 
-- **거래 대사 중단.** 첫 회차부터 실패하면 다음 실행이 그 회차의 시작 시각까지 돌아갑니다. 점검할 때는 PG가 복구된 뒤 대사 회차가 완료됐는지, 해당 결제가 처리됐는지 함께 확인합니다. [거래 대사 통합 시험](../../services/order/app/src/test/kotlin/com/commerce/order/reconciliation/application/ReconcileTransactionsServiceIT.kt)
+- **거래 대사 중단.** 첫 회차부터 실패하면 다음 실행이 그 회차의 시작 시각까지 돌아갑니다. 점검할 때는 PG가 복구된 뒤 대사 회차가 완료됐는지, 해당 결제가 처리됐는지 함께 확인합니다. [거래 대사 통합 시험](../../services/order/boot/src/integrationTest/kotlin/com/commerce/order/reconciliation/application/ReconcileTransactionsServiceIT.kt)
 - **정산 쿼리 비용.** 주문별 순액 조회는 결제 시도 1만 건이면 SQL도 1만 번 실행합니다. 프로젝트의 MySQL 8.4.13.1에서 주문당 상품 단위 1개, 취소율 10%로 데이터를 만들고 JDBC 연결 하나로 반복 조회했습니다. 1만 건을 한 번 예열한 뒤 세 번 측정한 중앙값은 2.16초였습니다. PG 호출, JPA 처리, 동시 주문 부하는 제외한 값입니다. 건별 조회는 유지하고, 영업일 거래량에서 일일 정산이 마감을 넘기거나 주문 응답이 느려지면 일괄 집계를 검토합니다. [순액 쿼리](../../services/order/infra/src/main/kotlin/com/commerce/order/payment/infra/persistence/repository/PaymentAttemptQueryRepository.kt)
 - **재고 점유 시간.** 30분은 수동 검토 대상으로 삼는 기준입니다. 대사는 한 번에 최대 200건을 차례로 처리하므로 실제 인계는 더 늦어질 수 있습니다. 수동 검토 중에도 쿠폰과 재고는 묶입니다. 수동 검토는 상태와 로그까지 구현했습니다. 부하 중 대사 처리량은 아직 측정하지 않았습니다. [대사 부하 시험 스크립트](../../tests/load/checks/reconcile-unknown.sh)
 - **자정을 넘긴 복구.** 서울 시각으로 자정 전에 승인되고 자정 후에 복구되면 `approved_at`에 복구 시각이 남아 일별 정산 날짜가 어긋날 수 있습니다. 이 사례가 반복되면 PG 거래 시각을 저장합니다.

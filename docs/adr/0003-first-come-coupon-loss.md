@@ -34,11 +34,11 @@ date: 2026-11-26
 
 - **이유:** Redis가 틀리거나 비어도 DB 조건이 마지막에 한도를 지키므로, Redis의 오차는 「덜 팔림」이나 「나중에 거절」로만 나타납니다.
 - **202의 뜻:** 「발급 완료」가 아니라 「접수 완료」입니다. 결과는 `PENDING` → `ISSUED`/`REJECTED`로 조회합니다.
-- 3단계(응모 앞의 대기열, 서버별 속도 제한)는 `services/coupon/app/src/test/kotlin/com/commerce/coupon/firstcome/application/WaitingRoomIT.kt`가 다루고 이 문서의 범위 밖입니다.
+- 3단계(응모 앞의 대기열, 서버별 속도 제한)는 `services/coupon/boot/src/integrationTest/kotlin/com/commerce/coupon/firstcome/application/WaitingRoomIT.kt`가 다루고 이 문서의 범위 밖입니다.
 
 ### 확인 방법 (Confirmation)
 
-- 원천: `services/coupon/app/src/test/kotlin/com/commerce/coupon/firstcome/application/FirstComeCouponIT.kt` (시험 13개)
+- 원천: `services/coupon/boot/src/integrationTest/kotlin/com/commerce/coupon/firstcome/application/FirstComeCouponIT.kt` (시험 13개)
 
 `FirstComeCouponIT` 13개 중 **8개가 장애·유실 재현**입니다(이 문서의 분류). Redis는 컨테이너에서 `redis-cli`로 키를 지우거나 값을 되돌려 장애 조치·유실을 흉내 냅니다.
 

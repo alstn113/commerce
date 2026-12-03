@@ -205,18 +205,17 @@ class LocalCachedExhibitionHeadAdapter(
         val clockOffset = ClockSample(sentAt, clock.instant(), result.databaseNow).nearestOffset()
         headReadMeterBinder.record(monotonicClock.nanoTime() - startedAt)
         viewingStatistics.recordClockOffset(clockOffset)
-        return Entry(head = result.head, confirmedAtNanos = startedAt, clockOffset = clockOffset)
+        return Entry(head = result.head, confirmedAtNanos = startedAt)
     }
 
     private fun readingOf(entry: Entry): HeadReading {
         return HeadReading(
             head = entry.head,
             confirmedAtNanos = entry.confirmedAtNanos,
-            clockOffset = entry.clockOffset,
         )
     }
 
-    private class Entry(val head: ExhibitionHead?, val confirmedAtNanos: Long, val clockOffset: Duration)
+    private class Entry(val head: ExhibitionHead?, val confirmedAtNanos: Long)
 
     companion object {
         private const val LAYER_HEAD = "head"

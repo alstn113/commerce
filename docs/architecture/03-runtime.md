@@ -94,7 +94,7 @@ sequenceDiagram
 - 서킷이 열려 호출 자체를 안 한 경우는 「모름」과 구분해, 대사가 건드리지 않은 시도만 `READY`·주문 `PENDING`으로 되돌립니다.
 - `MANUAL_REVIEW`로 넘어가도 쿠폰은 예약을 유지합니다. 30분은 시도 생성 시각부터 셉니다.
 - 한 회차 최대 200건을 차례로 처리하므로 불명 건이 쌓이면 인계가 늦어집니다(측정 결과 없음).
-- 근거: [ADR 0002](../adr/0002-payment-result-unknown.md)(재현 시험 목록 포함), 설정 `reconcile-after` 1분·`manual-review-after` 30분은 `services/order/app/src/main/resources/application.yml`.
+- 근거: [ADR 0002](../adr/0002-payment-result-unknown.md)(재현 시험 목록 포함), 설정 `reconcile-after` 1분·`manual-review-after` 30분은 `services/order/boot/src/main/resources/application.yml`.
 
 ### 2-1. 상태 두 개 — 응답을 잃으면 주문과 시도가 다르게 멈춘다
 
@@ -200,7 +200,7 @@ sequenceDiagram
 - 한도와 1인 1장의 최종 판정은 DB입니다. Redis는 거름망이라 틀려도 「덜 팔림」이나 「나중에 거절」로만 나타납니다.
 - 대기열 없이 응모하는 쿠폰은 대기열 합류와 입장권 단계를 건너뜁니다. 한 템플릿의 발급 속도는 소비자 하나(파티션 하나)의 속도로 제한됩니다.
 - 구현 세부: gateway 요청 제한은 초당 20·버스트 40이고 넘으면 429입니다. Redis 판정은 Lua 스크립트 한 번(원자적)이고, 대기열은 정렬 집합(ZSET)입니다. 발급은 `user_coupons`의 `UNIQUE(issue_key)`가 중복을 막고, 재발행 배치는 잃은 Redis 키를 DB 기준으로 다시 엽니다. 접수 메시지의 키는 `templateId`입니다.
-- 근거: [ADR 0003](../adr/0003-first-come-coupon-loss.md)(유실 재현 시험 8개, 부하 수치 없음), 입장 속도는 `services/coupon/app/src/main/resources/application.yml`의 `coupon.first-come`.
+- 근거: [ADR 0003](../adr/0003-first-come-coupon-loss.md)(유실 재현 시험 8개, 부하 수치 없음), 입장 속도는 `services/coupon/boot/src/main/resources/application.yml`의 `coupon.first-come`.
 
 ### 기획과 화면 설계 검토
 
@@ -264,7 +264,7 @@ sequenceDiagram
 - 재고 변화는 사건이 없습니다. 검색 가격·정렬은 색인 반영 전까지 지연되고, 구매 가능 여부는 order가 읽을 때 계산합니다.
 - OpenSearch 장애는 타임아웃·오류·서킷이 열림·별칭 없음 중 하나입니다. 전체 재색인은 ShedLock 임대로 worker 중 하나만 돌고, 소비를 멈추지 않는 대신 모든 worker의 색인 소비자가 스캔 중 받은 변경을 새 인덱스에도 같은 버전으로 쓴 뒤 별칭을 한 번에 바꿉니다([ADR 0010](../adr/0010-reindex-with-multiple-workers.md)). 별칭이 없는 첫 배포에는 기동 뒤 같은 임대로 한 번 만듭니다.
 - 구현 세부: 변경은 상품 행 → 모든 SKU를 PK 오름차순으로 잠근 트랜잭션이고, 릴레이는 0.5초 주기·`productId` 키입니다. 색인은 상품별 `version`을 OpenSearch의 external version으로 써서 늦게 온 옛 사건을 버립니다. 쓰기 별칭은 `products`, 검색 별칭은 판매중만 보이는 `products-visible`이고 분석기는 nori입니다.
-- 근거: [검색·랭킹의 장애 대응](../../.claude/rules/architecture-messaging.md#검색랭킹의-장애-대응), 검색 설정은 `services/catalog/app/src/main/resources/application.yml`.
+- 근거: [검색·랭킹의 장애 대응](../../.claude/rules/architecture-messaging.md#검색랭킹의-장애-대응), 검색 설정은 `services/catalog/boot/src/main/resources/application.yml`.
 
 ## 5. 흐름별 참여 서비스와 실행 시점
 

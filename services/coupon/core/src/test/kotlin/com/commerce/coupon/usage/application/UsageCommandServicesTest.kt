@@ -13,7 +13,6 @@ import com.commerce.coupon.usage.application.dto.RestoreUsageCommand
 import com.commerce.coupon.usage.application.dto.UsageCommandResult
 import com.commerce.coupon.usage.application.dto.UsageOutcome
 import com.commerce.coupon.usage.domain.CancelFault
-import com.commerce.coupon.usage.domain.CommandSequence
 import com.commerce.coupon.usage.domain.CouponUsage
 import com.commerce.coupon.usage.domain.ReleaseReason
 import com.commerce.coupon.usage.domain.UsageStatus
@@ -83,7 +82,7 @@ class UsageCommandServicesTest :
         describe("reserve") {
             val discountPolicy =
                 DiscountPolicy(type = "RATE", value = 10, maxDiscount = 5_000, minOrderAmount = 10_000)
-            val ownCoupon = ReservableCoupon(userId = 7, expiresAt = cancelAt, discountPolicy = discountPolicy)
+            val ownCoupon = ReservableCoupon(userId = 7, discountPolicy = discountPolicy)
 
             fun reserve(
                 coupon: ReservableCoupon?,
@@ -154,7 +153,6 @@ class UsageCommandServicesTest :
                     ConfirmUsageCommand(
                         usageId = "a_1",
                         discountAmount = discountAmount,
-                        sequence = CommandSequence.CONFIRM,
                     )
                 return service(command)
             }
@@ -194,7 +192,6 @@ class UsageCommandServicesTest :
                     ReleaseUsageCommand(
                         usageId = "a_1",
                         reason = ReleaseReason.PAYMENT_FAILED,
-                        sequence = CommandSequence.FINISH,
                     )
                 return service(command)
             }
@@ -234,7 +231,6 @@ class UsageCommandServicesTest :
                         usageId = "a_1",
                         cancelCompletedAt = cancelAt,
                         fault = fault,
-                        sequence = CommandSequence.FINISH,
                     )
                 return service(command)
             }

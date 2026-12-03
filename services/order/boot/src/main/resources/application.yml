@@ -1,0 +1,102 @@
+server:
+  port: 8080
+  tomcat:
+    mbeanregistry:
+      enabled: true
+spring:
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      "[hibernate.type.preferred_instant_jdbc_type]": TIMESTAMP
+      "[hibernate.type.prefer_native_enum_types]": false
+  application:
+    name: order-service
+  datasource:
+    url: jdbc:mysql://localhost:3306/order_db?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true
+    hikari:
+      transaction-isolation: TRANSACTION_READ_COMMITTED
+      maximum-pool-size: 20 # 기본 10. 상품 읽기·판매 집계 동시 실행 상한의 합과 요청 몫을 담음(합이 풀 이상이면 productReadPolicy가 기동 실패). 배치 잠금(ShedLock)은 커넥션을 쥐지 않음
+      connection-timeout: 3000 # 기본 30초. 풀이 차면 조회가 호출자(display 700ms·catalog 폴백 600ms)보다 오래 연결을 기다리며 슬롯을 쥐지 않게 3초에 끊음
+      data-source-properties:
+        "[socketTimeout]": 30000 # 기본 무한. 응답 없는 DB에 읽기가 영영 매달리지 않게 가장 긴 질의(10초)보다 넉넉한 30초에 끊음. URL을 덮어써도 남게 URL이 아닌 여기에 둠
+  flyway:
+    validate-migration-naming: true
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: http://localhost:8083/.well-known/jwks.json
+          issuer-uri: http://user-service
+          authorities-claim-name: roles
+          authority-prefix: ROLE_
+  task:
+    scheduling:
+      pool:
+        size: 8   # 배치 8개가 서로를 막지 않게(하나가 PG·Kafka 장애로 묶여도 나머지는 돎). 기본 1이면 Kafka 장애가 만료 배치까지 멈춤
+  kafka:
+    bootstrap-servers: localhost:9092
+    producer:
+      acks: all
+      properties:
+        "[enable.idempotence]": true
+        "[max.block.ms]": 3000   # 브로커 메타데이터를 못 얻으면 send()가 기본 60초 막힘
+    consumer:
+      group-id: order-coupon-results
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    listener:
+      ack-mode: manual   # 쿠폰 결과를 주문 DB에 반영한 뒤에만 오프셋을 넘김
+commerce:
+  toss-secret-key: ${COMMERCE_TOSS_SECRET_KEY:}
+  toss-base-url: ${COMMERCE_TOSS_BASE_URL:http://127.0.0.1:19091}
+  coupon-base-url: http://localhost:8081
+  pay-limit: 15m          # 결제 제한 시간
+  checkout-ttl: 30m       # 주문서(checkout) 유효 시간
+  reconcile-after: 1m     # PAYING/UNKNOWN 시도를 이만큼 지나면 PG에 대조
+  manual-review-after: 30m
+  jobs-enabled: true
+  internal-service-token: ${INTERNAL_SERVICE_TOKEN:}
+  coupon-discount:
+    concurrency: 20   # 할인 계산 동시 호출 상한. 가득 차면 기다리지 않고 쿠폰 없는 주문서. 호출 하나가 연결 1초+읽기 1초까지 요청 스레드를 쥐므로 Tomcat 기본 200 스레드의 10%로 묶음. DB 커넥션은 안 쥐어 풀(20)과 합산하지 않음
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        register-health-indicator: false
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 3
+    instances:
+      coupon:
+        base-config: default
+        record-exceptions:
+          - com.commerce.order.outbox.infra.coupon.CouponUnavailableException
+        record-result-predicate: com.commerce.order.outbox.infra.coupon.CouponFailurePredicate
+      tosspayments:
+        base-config: default
+        record-failure-predicate: com.commerce.order.payment.infra.tosspayments.TossPaymentsFailurePredicate
+management:
+  server:
+    port: -1   # 관리 포트는 실행 인수 --management.server.port=<서비스 포트 + 1000>로만 켠다. 바인딩 주소는 local 프로필이 127.0.0.1로 좁히고, 운영은 보안 그룹으로 수집기에서만 닿게 한다
+  endpoints:
+    access:
+      default: none
+    web:
+      exposure:
+        include: prometheus
+      discovery:
+        enabled: false
+  endpoint:
+    prometheus:
+      access: read-only
+  metrics:
+    distribution:
+      slo:
+        "[http.server.requests]": 100ms,500ms,1s,3s

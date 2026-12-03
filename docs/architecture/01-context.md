@@ -54,6 +54,6 @@ flowchart LR
 
 | 경계 | 규칙 | 위치 |
 |---|---|---|
-| 바깥 → 안 | gateway만 열고, `/internal/**`·`/dev/**`·`/actuator/**`는 라우팅하지 않음(404) | `services/gateway/app/src/main/resources/application.yml`, `PathGuardFilter` |
+| 바깥 → 안 | gateway만 열고, `/internal/**`·`/dev/**`·`/actuator/**`는 라우팅하지 않음(404) | `services/gateway/boot/src/main/resources/application.yml`, `PathGuardFilter` |
 | 서비스 → 서비스 | `/internal/**`은 `X-Internal-Service-Token`, Kafka 메시지는 서명 없이 브로커 인증·인가([ADR 0008](../adr/0008-broker-auth-instead-of-message-signing.md)). 토큰의 한계는 [06](06-crosscutting.md) | [인증](../../.claude/rules/architecture-edge.md#인증), [전송 계약](../../.claude/rules/architecture-messaging.md#현재-전송-계약) |
 | 안 → PG·업체 | 결과 불명을 실패로 보지 않음. 서킷 `tosspayments`·`message-vendor` | [ADR 0002](../adr/0002-payment-result-unknown.md) |

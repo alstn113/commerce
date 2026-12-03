@@ -26,11 +26,11 @@ for round in A1 B1 A2 B2; do
     providers_up "$B" "$OUT" || exit 1
     trap 'providers_down "$OUT"' EXIT
     JDK=$JDK_B; FLOW=$B/tests/load/checkout/flow.js
-    oj=$B/services/order/app/build/libs/order-service.jar; cj=$B/services/coupon/app/build/libs/coupon-service.jar; nj=$B/services/notification/app/build/libs/notification-service.jar
+    oj=$B/services/order/boot/build/libs/order-service.jar; cj=$B/services/coupon/boot/build/libs/coupon-service.jar; nj=$B/services/notification/boot/build/libs/notification-service.jar
     COMMON="--spring.profiles.active=local --server.address=127.0.0.1"; DEV=""
     JWKS="--spring.security.oauth2.resourceserver.jwt.jwk-set-uri=http://localhost:18083/.well-known/jwks.json"
     K6ENV="-e USER=http://localhost:18083 -e ADMIN_EMAIL=$ADMIN_EMAIL"
-    $JDK/bin/java -Xms256m -Xmx256m -jar $B/services/user/app/build/libs/user-service.jar $COMMON --spring.datasource.url="$(printf "$URL" user_db)" --server.port=18083 > $OUT/$round-user.log 2>&1 & up=$!
+    $JDK/bin/java -Xms256m -Xmx256m -jar $B/services/user/boot/build/libs/user-service.jar $COMMON --spring.datasource.url="$(printf "$URL" user_db)" --server.port=18083 > $OUT/$round-user.log 2>&1 & up=$!
     until curl -sf -o /dev/null localhost:18083/.well-known/jwks.json; do sleep 1; done
     curl -s -o /dev/null -X POST localhost:18083/api/v1/users -H 'Content-Type: application/json' -d "{\"email\":\"$ADMIN_EMAIL\",\"password\":\"$PASSWORD\",\"name\":\"admin\"}"
     docker exec commerce-k6-mysql mysql -uroot -proot -e "UPDATE user_db.users SET role = 'ADMIN' WHERE email = '$ADMIN_EMAIL'" 2>/dev/null

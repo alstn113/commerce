@@ -5,7 +5,6 @@ import java.time.Instant
 
 data class CouponTemplate(
     val id: Long,
-    val discountPolicy: DiscountPolicy,
     val maxIssueCount: Int,
     val validDays: Int,
     val firstCome: Boolean = false,

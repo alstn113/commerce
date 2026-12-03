@@ -4,7 +4,6 @@ import com.commerce.catalog.ranking.application.dto.RebuildRankingCommand
 import com.commerce.catalog.ranking.application.dto.RebuildRankingResult
 import com.commerce.catalog.ranking.application.exception.OrderUnavailableException
 import com.commerce.catalog.ranking.domain.PublishOutcome
-import com.commerce.catalog.ranking.domain.RankingLockName
 import org.slf4j.LoggerFactory
 import org.springframework.dao.DataAccessException
 import org.springframework.stereotype.Service
@@ -27,7 +26,7 @@ class RebuildRankingService(
             if (command.requireDue && !isDue()) {
                 return RebuildRankingResult.NOT_DUE
             }
-            val token = rankingLock.acquire(RankingLockName.REBUILD, rankingPolicy.rebuildLease)
+            val token = rankingLock.acquire(rankingPolicy.rebuildLease)
                 ?: return RebuildRankingResult.LOCK_NOT_ACQUIRED
             try {
                 return rebuildWithRetries(token)
@@ -126,7 +125,7 @@ class RebuildRankingService(
 
     private fun release(token: String) {
         try {
-            rankingLock.release(RankingLockName.REBUILD, token)
+            rankingLock.release(token)
         } catch (exception: DataAccessException) {
             log.warn("ranking rebuild lock release failed: {}", exception.javaClass.simpleName)
         }

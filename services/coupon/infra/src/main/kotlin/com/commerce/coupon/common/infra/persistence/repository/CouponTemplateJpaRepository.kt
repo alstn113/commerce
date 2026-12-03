@@ -10,7 +10,6 @@ interface CouponTemplateJpaRepository : JpaRepository<CouponTemplateEntity, Long
         """
         SELECT * FROM coupon_templates
         WHERE first_come
-          AND created_at IS NOT NULL
           AND DATE_ADD(created_at, INTERVAL valid_days + 1 DAY) > :now
         """,
     )

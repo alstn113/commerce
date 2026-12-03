@@ -7,5 +7,5 @@ data class PendingNotification(
     val userId: Long,
     val message: String,
     val attempts: Int,
-    val occurredAt: Instant? = null,
+    val occurredAt: Instant,
 )

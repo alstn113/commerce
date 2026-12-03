@@ -11,7 +11,7 @@ python3 -m http.server 4001 --bind 127.0.0.1 -d docs
 ## HTTP API를 바꿀 때
 
 1. 서비스의 OpenAPI 파일에서 경로, 인증 조건, 요청과 응답을 수정합니다. 업무 오류는 해당 연산의 응답에 상태 코드와 `code`를 함께 적습니다.
-2. 컨트롤러와 DTO를 수정하고 바뀐 동작을 API 테스트로 확인합니다. 예를 들어 주문 API를 바꿨다면 `./gradlew :services:order:app:test`를 실행합니다.
+2. 컨트롤러와 DTO를 수정하고 바뀐 동작을 API 테스트로 확인합니다. 예를 들어 주문 API를 바꿨다면 `./gradlew :services:order:boot:integrationTest`를 실행합니다.
 3. 계약과 구현을 함께 커밋합니다.
 
 `RouteContractTest`는 컨트롤러와 명세의 경로·메서드를 양방향으로 대조합니다. `/error`와 `/dev/**`는 검사 대상에서 제외합니다. `ApiContract`는 서비스 API 테스트에서 받은 응답의 상태, 본문, `Content-Type`을 검사합니다. 4xx 응답을 받으면 요청 검증은 건너뜁니다. 일부 테스트는 잘못된 입력을 의도적으로 보내기 때문입니다. gateway를 거치는 E2E 테스트에는 이 검증이 적용되지 않습니다. [테스트별 검사 범위와 예외](../../.claude/rules/contracts.md)
@@ -35,7 +35,7 @@ python3 -m http.server 4001 --bind 127.0.0.1 -d docs
 
 ```bash
 ./gradlew :tests:system:test --tests '*MessageSchemaContractTest*' --tests '*AsyncApiParityTest*'
-./gradlew :services:order:app:test --tests '*ConsumerOpenModel*'
+./gradlew :services:order:boot:integrationTest --tests '*ConsumerOpenModel*'
 ```
 
 `MessageSchemaContractTest`는 테스트 메시지 본문과 채널 주소를, `AsyncApiParityTest`는 발행 토픽과 소비 토픽·그룹을 검사합니다. 발행 방식을 바꾸면 검사기가 새 호출도 인식하는지 확인하세요. 실제 발행 키와 헤더는 생산자 테스트에서 확인합니다.

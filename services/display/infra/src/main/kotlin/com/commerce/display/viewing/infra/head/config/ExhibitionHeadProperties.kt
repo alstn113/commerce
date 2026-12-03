@@ -16,6 +16,7 @@ data class ExhibitionHeadProperties(
     init {
         require(refreshAfter < expireAfter) { "display.head.refresh-after는 expire-after보다 짧아야 합니다" }
         require(expireAfter < lease) { "display.head.expire-after는 lease보다 짧아야 합니다" }
+        require(lease.toMillis() >= 1) { "display.head.lease는 1밀리초 이상이어야 합니다" }
         require(readDeadline.toMillis() >= 1) { "display.head.read-deadline은 1밀리초 이상이어야 합니다" }
         require(knownReadConcurrency >= 1 && unknownReadConcurrency >= 1) {
             "display.head의 읽기 동시 수는 1 이상이어야 합니다"

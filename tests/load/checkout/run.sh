@@ -36,18 +36,18 @@ up)
   docker inspect commerce-k6-kafka >/dev/null 2>&1 || docker run -d --name commerce-k6-kafka -p 127.0.0.1:9092:9092 $KAFKA_IMAGE >/dev/null
   JAVA_HOME=$JDK ./gradlew -q bootJar
   providers_up "$PWD" "$OUT" "$LATENCY"
-  $JDK/bin/java -Xms256m -Xmx256m -jar services/user/app/build/libs/user-service.jar $COMMON \
+  $JDK/bin/java -Xms256m -Xmx256m -jar services/user/boot/build/libs/user-service.jar $COMMON \
     --spring.datasource.url="$(printf "$URL" user_db)" --server.port=$UP --management.server.port=$UM > $OUT/user.log 2>&1 &
   echo $! > $OUT/user.pid
   until curl -sf -o /dev/null localhost:$UP/.well-known/jwks.json; do sleep 1; done
-  $JDK/bin/java -Xms512m -Xmx512m -jar services/coupon/app/build/libs/coupon-service.jar $COMMON $JWKS \
+  $JDK/bin/java -Xms512m -Xmx512m -jar services/coupon/boot/build/libs/coupon-service.jar $COMMON $JWKS \
     --spring.datasource.url="$(printf "$URL" coupon_db)" --server.port=$CP --management.server.port=$CM > $OUT/coupon.log 2>&1 &
   echo $! > $OUT/coupon.pid
-  $JDK/bin/java -Xms512m -Xmx512m -jar services/order/app/build/libs/order-service.jar $COMMON $JWKS \
+  $JDK/bin/java -Xms512m -Xmx512m -jar services/order/boot/build/libs/order-service.jar $COMMON $JWKS \
     --spring.datasource.url="$(printf "$URL" order_db)" --server.port=$OP --management.server.port=$OM --commerce.coupon-base-url=http://localhost:$CP \
     --commerce.relay-workers=${RELAY_WORKERS:-1} > $OUT/order.log 2>&1 &
   echo $! > $OUT/order.pid
-  $JDK/bin/java -Xms256m -Xmx256m -jar services/notification/app/build/libs/notification-service.jar $COMMON $JWKS \
+  $JDK/bin/java -Xms256m -Xmx256m -jar services/notification/boot/build/libs/notification-service.jar $COMMON $JWKS \
     --spring.datasource.url="$(printf "$URL" notification_db)" --server.port=$NP --management.server.port=$NM > $OUT/notification.log 2>&1 &
   echo $! > $OUT/notification.pid
   # 보안 설정까지 올라왔는지 보려고 토큰 없는 요청이 401인지 확인합니다.

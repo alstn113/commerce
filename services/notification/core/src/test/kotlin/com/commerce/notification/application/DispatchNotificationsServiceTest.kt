@@ -49,7 +49,13 @@ class DispatchNotificationsServiceTest :
                 every {
                     notificationRepository.claim(limit = any(), now = any(), leaseUntil = any(), token = any())
                 } returns (1L..5L).map { id ->
-                    PendingNotification(id = id, userId = 1, message = "m", attempts = 0)
+                    PendingNotification(
+                        id = id,
+                        userId = 1,
+                        message = "m",
+                        attempts = 0,
+                        occurredAt = clock.now,
+                    )
                 }
                 every { notificationRepository.startSending(any(), any(), any()) } returns true
                 every { notificationRepository.markSent(any(), any(), any(), any()) } returns true

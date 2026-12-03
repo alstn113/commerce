@@ -11,8 +11,4 @@ data class ExhibitionSection(
     val startAt: Instant,
     val endAt: Instant,
     val productIds: List<Long>,
-) {
-    fun isVisibleAt(now: Instant): Boolean {
-        return status == DisplayStatus.PUBLISHED && !now.isBefore(startAt) && now.isBefore(endAt)
-    }
-}
+)

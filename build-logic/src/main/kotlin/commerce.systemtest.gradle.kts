@@ -4,9 +4,9 @@ plugins {
     id("commerce.kotlin")
 }
 
-val gatewayPath = ":services:gateway:app"
+val gatewayPath = ":services:gateway:boot"
 val allApps = rootProject.subprojects
-    .filter { subproject -> subproject.name == "app" && subproject.parent?.parent?.path == ":services" }
+    .filter { subproject -> subproject.name == "boot" && subproject.parent?.parent?.path == ":services" }
 val serviceApps = allApps.filterNot { subproject -> subproject.path == gatewayPath }
 val services = serviceApps.map { app -> checkNotNull(app.parent) }
 
@@ -16,7 +16,7 @@ dependencies {
     services.forEach { service ->
         testImplementation(project("${service.path}:core"))
         testImplementation(project("${service.path}:infra"))
-        testImplementation(project("${service.path}:app"))
+        listOf("boot", "api", "worker").forEach { name -> service.findProject(name)?.let { module -> testImplementation(module) } }
     }
     testImplementation(project(":tests:support"))
     testImplementation(catalog.library("spring-boot-starter-test"))
@@ -38,7 +38,7 @@ val serviceProjectPaths = rootProject.subprojects
 val moduleProjects = rootProject.subprojects.filter { subproject -> subproject.childProjects.isEmpty() }
 moduleProjects.filter { module -> module.path != path }.forEach { module -> evaluationDependsOn(module.path) }
 val moduleClassDirectories = moduleProjects.flatMap { module ->
-    listOf("main", "test").map { sourceSet ->
+    listOf("main", "test", "testFixtures", "integrationTest").map { sourceSet ->
         module.layout.buildDirectory.dir("classes/kotlin/$sourceSet").get().asFile
     }
 }
@@ -64,6 +64,7 @@ tasks.named<Test>("test") {
     systemProperty("architecture.moduleDirectories", moduleDirectories)
     // 왜: 서비스 밖 모듈(gateway·tests/support)과 모든 모듈의 시험 클래스까지 ArchUnit이 읽도록 컴파일 결과를 넘김
     dependsOn(moduleProjects.flatMap { module -> listOf("${module.path}:classes", "${module.path}:testClasses") })
+    dependsOn(moduleProjects.map { module -> module.tasks.matching { task -> task.name in setOf("testFixturesClasses", "integrationTestClasses") } })
     inputs.files(moduleClassDirectories)
     systemProperty(
         "architecture.moduleClassDirectories",
@@ -71,6 +72,13 @@ tasks.named<Test>("test") {
     )
     inputs.dir(contractsDirectory)
     systemProperty("contracts.directory", contractsDirectory.asFile.path)
+    // 왜: CodeRuleTest가 원문(주석·빌드 스크립트·SQL)을 읽어서, 클래스 파일이 그대로여도 원문이 바뀌면 다시 돌게 함
+    inputs.files(
+        rootProject.fileTree(rootProject.projectDir) {
+            include("services/**/src/**/*.kt", "tests/**/src/**/*.kt", "**/*.gradle.kts", "**/db/migration/*.sql")
+            exclude("**/build/**", "**/.gradle/**", "**/bin/**", "**/node_modules/**")
+        },
+    ).withPropertyName("codeRuleSources")
 }
 
 val e2e = tasks.register<Test>("e2eTest") {

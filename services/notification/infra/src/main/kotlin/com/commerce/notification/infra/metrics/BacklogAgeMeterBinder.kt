@@ -56,7 +56,7 @@ class BacklogAgeMeterBinder(private val dataSource: DataSource, private val cloc
     fun refresh() {
         try {
             val observedAt = clock.instant()
-            oldestAt.set(readOldest(observedAt) ?: observedAt)
+            oldestAt.set(readOldest() ?: observedAt)
         } catch (exception: Exception) {
             log.warn("backlog age refresh failed: pipeline={}, cause={}", PIPELINE, exception.javaClass.simpleName)
         }
@@ -66,19 +66,19 @@ class BacklogAgeMeterBinder(private val dataSource: DataSource, private val cloc
         return Duration.between(oldestAt.get(), clock.instant()).toMillis().coerceAtLeast(0) / MILLIS_PER_SECOND
     }
 
-    private fun readOldest(observedAt: Instant): Instant? {
+    private fun readOldest(): Instant? {
         return dataSource.connection.use { connection ->
-            ACTIVE_STATES.mapNotNull { status -> oldestOf(connection, status, observedAt) }.minOrNull()
+            ACTIVE_STATES.mapNotNull { status -> oldestOf(connection, status) }.minOrNull()
         }
     }
 
-    private fun oldestOf(connection: Connection, status: String, observedAt: Instant): Instant? {
+    private fun oldestOf(connection: Connection, status: String): Instant? {
         return connection.prepareStatement(OLDEST_QUERY).use { statement ->
             statement.setString(1, status)
             statement.queryTimeout = QUERY_TIMEOUT_SECONDS
             statement.executeQuery().use { resultSet ->
                 if (resultSet.next()) {
-                    resultSet.getTimestamp(1)?.toInstant() ?: observedAt
+                    resultSet.getTimestamp(1).toInstant()
                 } else {
                     null
                 }
@@ -93,11 +93,10 @@ class BacklogAgeMeterBinder(private val dataSource: DataSource, private val cloc
         private val ACTIVE_STATES = listOf("PENDING", "CLAIMED", "SENDING")
         private val OLDEST_QUERY =
             """
-            SELECT COALESCE(notification.occurred_at, inbox.occurred_at)
-            FROM notifications notification FORCE INDEX (idx_notifications_status_id)
-            LEFT JOIN inbox ON inbox.event_id = notification.event_id
-            WHERE notification.status = ?
-            ORDER BY notification.id LIMIT 1
+            SELECT occurred_at
+            FROM notifications FORCE INDEX (idx_notifications_status_id)
+            WHERE status = ?
+            ORDER BY id LIMIT 1
             """.trimIndent()
         private val REFRESH_INTERVAL: Duration = Duration.ofSeconds(15)
         private const val QUERY_TIMEOUT_SECONDS = 5

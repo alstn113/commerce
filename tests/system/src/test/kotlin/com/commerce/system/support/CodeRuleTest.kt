@@ -352,7 +352,8 @@ private const val ALLOWED_COMMENT_PREFIX = "// 왜: "
 
 private const val ALLOWED_SQL_COMMENT_PREFIX = "-- 왜: "
 
-private val SOURCE_SETS = listOf("src/main/kotlin", "src/test/kotlin")
+private val SOURCE_SETS =
+    listOf("src/main/kotlin", "src/test/kotlin", "src/testFixtures/kotlin", "src/integrationTest/kotlin")
 
 private const val UNTYPED_MAP = "Map<String, Any"
 

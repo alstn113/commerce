@@ -12,8 +12,6 @@ display:
     expire-after: 250ms
   cache:
     assembly-deadline: 5s
-  clock:
-    check-enabled: false
 spring:
   datasource:
     username: root

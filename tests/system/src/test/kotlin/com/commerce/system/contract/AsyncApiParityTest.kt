@@ -106,14 +106,14 @@ class AsyncApiParityTest {
     // 왜: 그룹을 주석에 적지 않은 소비자는 서비스의 spring.kafka.consumer.group-id 설정을 씀
     private fun groupOf(service: String, groupId: String): String {
         val configured = groupId.ifBlank {
-            val config = File(rootDirectory(), "services/$service/app/src/main/resources/application.yml")
+            val config = File(rootDirectory(), "services/$service/boot/src/main/resources/application.yml")
             YAMLMapper().readTree(config).at("/spring/kafka/consumer/group-id").asString()
         }
         return PLACEHOLDER_WITH_DEFAULT.replace(configured) { match -> match.groupValues[1] }
     }
 
     private fun sourcesOf(service: String): List<String> {
-        return listOf("core", "infra", "app").flatMap { module ->
+        return listOf("core", "infra", "api", "worker", "boot").flatMap { module ->
             File(rootDirectory(), "services/$service/$module/src/main/kotlin")
                 .walkTopDown()
                 .filter { file -> file.isFile && file.name.endsWith(".kt") }

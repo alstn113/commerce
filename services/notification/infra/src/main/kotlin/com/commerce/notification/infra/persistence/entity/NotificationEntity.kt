@@ -34,7 +34,7 @@ class NotificationEntity(
     var sentAt: Instant? = null,
     var providerMessageId: String? = null,
     var lastError: String? = null,
-    var occurredAt: Instant? = null,
+    var occurredAt: Instant,
 ) {
     fun toPending(): PendingNotification {
         return PendingNotification(
@@ -42,7 +42,7 @@ class NotificationEntity(
             userId = userId,
             message = message,
             attempts = attempts,
-            occurredAt = minOf(occurredAt ?: createdAt, createdAt),
+            occurredAt = minOf(occurredAt, createdAt),
         )
     }
 

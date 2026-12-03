@@ -29,13 +29,6 @@ class CouponTemplateEntity(
     fun toDomain(): CouponTemplate {
         return CouponTemplate(
             id = checkNotNull(id) { "template not persisted" },
-            discountPolicy =
-            DiscountPolicy(
-                type = discountType,
-                value = discountValue,
-                maxDiscount = maxDiscount,
-                minOrderAmount = minOrderAmount,
-            ),
             maxIssueCount = maxIssueCount,
             validDays = validDays,
             firstCome = firstCome,

@@ -1,20 +1,21 @@
 package com.commerce.e2e
 
+import com.commerce.e2e.steps.AccountSteps
 import com.commerce.support.Http
 import com.commerce.support.eventually
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
-import java.sql.DriverManager
 
 class DisplayExhibitionEndToEndTest {
     private val environment = E2eEnv
     private val gateway = Http { environment.gatewayUrl }
+    private val accountSteps = AccountSteps(gateway)
     private val directDisplays = environment.displayUrls.map { displayUrl -> Http { displayUrl } }
 
     @Test
     fun `운영자가 gateway로 편성을 공개하면 고객이 실제 상품 이름과 가격으로 읽고 철회하면 두 서버 모두 곧 404다`() {
-        val operator = gateway.withToken(tokenOf(admin = true))
+        val operator = accountSteps.register(admin = true).api
         val productId = createProduct(operator, name = "전시용 ${System.nanoTime()}", price = 29_000)
         val exhibitionId = createExhibition(operator, productId)
 
@@ -51,7 +52,7 @@ class DisplayExhibitionEndToEndTest {
 
     @Test
     fun `관리 경로는 토큰이 없으면 401이고 일반 사용자는 403이며 내부 경로는 gateway에서 404다`() {
-        val user = gateway.withToken(tokenOf(admin = false))
+        val user = accountSteps.register().api
 
         gateway.get("/api/v1/display/admin/exhibitions").status shouldBe 401
         user.get("/api/v1/display/admin/exhibitions").status shouldBe 403
@@ -62,7 +63,7 @@ class DisplayExhibitionEndToEndTest {
     @Test
     fun `order의 전시 내부 API는 서비스 토큰 없이는 401이고 일반 JWT만으로는 403이다`() {
         val order = Http { environment.orderUrls.first() }
-        val user = order.withToken(tokenOf(admin = false))
+        val user = order.withToken(accountSteps.register().accessToken)
 
         order.get("/internal/v1/display/products?ids=1").status shouldBe 401
         user.get("/internal/v1/display/products?ids=1").status shouldBe 403
@@ -131,29 +132,7 @@ class DisplayExhibitionEndToEndTest {
         return (created.map["productId"] as Number).toLong()
     }
 
-    private fun tokenOf(admin: Boolean): String {
-        val email = "display-${System.nanoTime()}@example.com"
-        val registered = gateway.post(
-            path = "/api/v1/users",
-            body = mapOf("email" to email, "password" to PASSWORD, "name" to "운영자"),
-        )
-        registered.status shouldBe 201
-        val userId = (registered.map["userId"] as Number).toLong()
-        if (admin) {
-            DriverManager.getConnection(environment.url("user_db"), "root", "root").use { connection ->
-                connection.prepareStatement("UPDATE users SET role = 'ADMIN' WHERE id = ?").use { statement ->
-                    statement.setLong(1, userId)
-                    statement.executeUpdate()
-                }
-            }
-        }
-        val login = gateway.post(path = "/api/v1/auth/tokens", body = mapOf("email" to email, "password" to PASSWORD))
-        login.status shouldBe 200
-        return login.map["accessToken"] as String
-    }
-
     companion object {
-        private const val PASSWORD = "password-1234"
         private const val PRODUCT_STOCK = 3
         private const val WITHDRAW_TIMEOUT_MILLIS = 10_000L
         private const val AFTER_WITHDRAW_POLLS = 10

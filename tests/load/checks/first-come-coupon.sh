@@ -6,11 +6,11 @@ TAG=${1:-first-come-coupon-rate500}; RATE=${2:-500}; DUR=${3:-20s}; USERS=${4:-1
 D=$OUT/$TAG; mkdir -p $D
 trap all_down EXIT
 infra_up
-$JDK/bin/java -Xms256m -Xmx256m -jar $APPS/user/app/build/libs/user-service.jar $COMMON \
+$JDK/bin/java -Xms256m -Xmx256m -jar $APPS/user/$RUNNER/build/libs/user-service.jar $COMMON \
   --spring.datasource.url="$(printf "$URL" user_db)" --server.port=$UP --management.server.port=$UM > $RUN/user.log 2>&1 &
 echo $! > $RUN/user.pid
 until curl -sf -o /dev/null localhost:$UP/.well-known/jwks.json; do sleep 1; done
-$JDK/bin/java -Xms512m -Xmx512m -jar $APPS/coupon/app/build/libs/coupon-service.jar $COMMON $JWKS \
+$JDK/bin/java -Xms512m -Xmx512m -jar $APPS/coupon/$RUNNER/build/libs/coupon-service.jar $COMMON $JWKS \
   --spring.datasource.url="$(printf "$URL" coupon_db)" --server.port=$CP --management.server.port=$CM > $RUN/coupon.log 2>&1 &
 echo $! > $RUN/coupon.pid
 until [ "$(curl -s -o /dev/null -w '%{http_code}' localhost:$CP/api/v1/users/me/coupons)" = 401 ]; do sleep 1; done

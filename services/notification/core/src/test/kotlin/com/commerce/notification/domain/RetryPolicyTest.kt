@@ -27,8 +27,5 @@ class RetryPolicyTest :
             it("30분 안이면 아직 보낼 수 있다") {
                 RetryPolicy.isExpired(now.minus(Duration.ofMinutes(29)), now) shouldBe false
             }
-            it("사건 시각이 없으면 기한이 없다") {
-                RetryPolicy.isExpired(null, now) shouldBe false
-            }
         }
     })

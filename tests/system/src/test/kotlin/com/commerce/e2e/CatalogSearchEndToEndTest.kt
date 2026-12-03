@@ -1,19 +1,20 @@
 package com.commerce.e2e
 
+import com.commerce.e2e.steps.AccountSteps
 import com.commerce.support.Http
 import com.commerce.support.eventually
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import java.net.URLEncoder
-import java.sql.DriverManager
 
 class CatalogSearchEndToEndTest {
     private val environment = E2eEnv
     private val gateway = Http { environment.gatewayUrl }
+    private val accountSteps = AccountSteps(gateway)
 
     @Test
     fun `관리자가 만든 상품이 gateway를 통해 검색되고 가격 변경과 삭제가 반영된다`() {
-        val operator = gateway.withToken(tokenOf(admin = true))
+        val operator = accountSteps.register(admin = true).api
         val keyword = "3searchable${System.nanoTime()}"
         val created = operator.post(
             path = "/api/v1/products",
@@ -41,7 +42,7 @@ class CatalogSearchEndToEndTest {
 
     @Test
     fun `옵션 상품은 대표가로 검색되고 SKU 하나가 품절돼도 보이다가 모든 SKU가 품절되면 검색에서 빠진다`() {
-        val operator = gateway.withToken(tokenOf(admin = true))
+        val operator = accountSteps.register(admin = true).api
         val keyword = "1optioned${System.nanoTime()}"
         val created = operator.post(
             path = "/api/v1/products",
@@ -73,7 +74,7 @@ class CatalogSearchEndToEndTest {
     }
 
     private fun buy(skuId: Long) {
-        val buyer = gateway.withToken(tokenOf(admin = false))
+        val buyer = accountSteps.register().api
         buyer.post("/api/v1/cart/items/$skuId", mapOf("quantity" to 1)).status shouldBe 200
         val checkout = buyer.post("/api/v1/checkouts", mapOf("skuIds" to listOf(skuId)))
         checkout.status shouldBe 201
@@ -90,30 +91,8 @@ class CatalogSearchEndToEndTest {
         return (response.map["items"] as List<*>).map { item -> ((item as Map<*, *>)["productId"] as Number).toLong() }
     }
 
-    private fun tokenOf(admin: Boolean): String {
-        val email = "searcher-${System.nanoTime()}@example.com"
-        val registered = gateway.post(
-            path = "/api/v1/users",
-            body = mapOf("email" to email, "password" to PASSWORD, "name" to "운영자"),
-        )
-        registered.status shouldBe 201
-        val userId = (registered.map["userId"] as Number).toLong()
-        if (admin) {
-            DriverManager.getConnection(environment.url("user_db"), "root", "root").use { connection ->
-                connection.prepareStatement("UPDATE users SET role = 'ADMIN' WHERE id = ?").use { statement ->
-                    statement.setLong(1, userId)
-                    statement.executeUpdate()
-                }
-            }
-        }
-        val login = gateway.post(path = "/api/v1/auth/tokens", body = mapOf("email" to email, "password" to PASSWORD))
-        login.status shouldBe 200
-        return login.map["accessToken"] as String
-    }
-
     companion object {
         private const val INITIAL_STOCK = 3
-        private const val PASSWORD = "password-1234"
         private const val SEARCH_TIMEOUT_MILLIS = 60_000L
     }
 }

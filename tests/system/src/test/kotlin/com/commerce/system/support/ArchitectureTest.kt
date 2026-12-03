@@ -24,7 +24,6 @@ import org.springframework.boot.autoconfigure.SpringBootApplication
 import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
-import org.springframework.context.annotation.Profile
 import org.springframework.kafka.annotation.KafkaListener
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
@@ -36,8 +35,8 @@ import java.util.concurrent.TimeUnit
 class ArchitectureTest :
     DescribeSpec({
         val importedClasses = importProductionClasses()
-        val moduleMainClasses = importModuleClasses(ImportOption.DoNotIncludeTests())
-        val moduleTestClasses = importModuleClasses(ImportOption.OnlyIncludeTests())
+        val moduleMainClasses = importModuleClasses(ImportOption.DoNotIncludeTests(), NOT_EXTRA_TESTS)
+        val moduleTestClasses = importModuleClasses(ALL_TESTS)
         val moduleClasses = importModuleClasses()
 
         describe("서비스 경계") {
@@ -54,17 +53,20 @@ class ArchitectureTest :
                     expectedServices.map { service -> "com.commerce.$service" }.toSet()
             }
 
-            it("서비스마다 core·infra·app 모듈 셋을 가진다") {
+            it("서비스마다 core·infra·boot 모듈을 가지고, 있으면 api·worker 모듈을 가진다") {
                 val projectPaths = gradleServiceProjectPaths()
                 val expectedServices = projectPaths.filter { path -> ':' !in path }.toSet()
                 val expectedModules = expectedServices
                     .flatMap { service ->
-                        listOf("$service/core", "$service/infra", "$service/app")
+                        listOf("$service/core", "$service/infra", "$service/boot") +
+                            listOf("api", "worker")
+                                .filter { module -> "$service:$module" in projectPaths }
+                                .map { module -> "$service/$module" }
                     }.toSet()
                 (projectPaths - expectedServices).map { path -> path.replace(':', '/') }.toSet() shouldBe
                     expectedModules
                 gradleModuleDirectories()
-                    .filter { module -> module.startsWith("services/") && module != "services/gateway/app" }
+                    .filter { module -> module.startsWith("services/") && module != "services/gateway/boot" }
                     .map { module -> module.removePrefix("services/") }
                     .toSet() shouldBe expectedModules
             }
@@ -171,7 +173,7 @@ class ArchitectureTest :
                 )
             }
 
-            it("계층은 정해진 모듈에 산다(core = domain·application, infra = infra, app = presentation·조립)") {
+            it("계층은 정해진 모듈에 산다(core = domain·application, infra = infra, api·worker = presentation, boot = 조립)") {
                 checkRule(
                     rule = classes()
                         .that(IN_SERVICE_MODULE)
@@ -352,55 +354,15 @@ class ArchitectureTest :
                     importedClasses = importedClasses,
                 )
             }
-        }
 
-        describe("역할") {
-            ROLE_SERVICES.forEach { service ->
-                it("${service}의 스케줄러와 Kafka 소비자는 WorkerOnly를 단다") {
-                    checkRule(
-                        rule = classes()
-                            .that()
-                            .resideInAnyPackage(
-                                "com.commerce.$service..presentation.scheduler..",
-                                "com.commerce.$service..presentation.consumer..",
-                            ).and()
-                            .areTopLevelClasses()
-                            .and()
-                            .resideOutsideOfPackage("..dto..")
-                            .should()
-                            .beAnnotatedWith("com.commerce.$service.config.WorkerOnly"),
-                        importedClasses = importedClasses,
-                    )
-                }
-
-                it("${service}의 ApiOnly·WorkerOnly 클래스는 @Profile을 겹쳐 달지 않는다(하나만 맞아도 떠서 역할 제한이 풀림)") {
-                    checkRule(
-                        rule = noClasses()
-                            .that()
-                            .areAnnotatedWith("com.commerce.$service.config.ApiOnly")
-                            .or()
-                            .areAnnotatedWith("com.commerce.$service.config.WorkerOnly")
-                            .should()
-                            .beAnnotatedWith(Profile::class.java),
-                        importedClasses = importedClasses,
-                    )
-                }
-
-                it("${service}의 Controller는 ApiOnly를 단다") {
-                    checkRule(
-                        rule = classes()
-                            .that()
-                            .resideInAPackage("com.commerce.$service..")
-                            .and()
-                            .areAnnotatedWith(RestController::class.java)
-                            .and()
-                            // 왜: DevController는 local·test와 역할을 @Profile 한 식으로 적음(DevControllerProfileTest)
-                            .doNotHaveSimpleName("DevController")
-                            .should()
-                            .beAnnotatedWith("com.commerce.$service.config.ApiOnly"),
-                        importedClasses = importedClasses,
-                    )
-                }
+            it("@KafkaListener는 클래스가 아니라 메서드에 단다") {
+                checkRule(
+                    rule = noClasses()
+                        .should()
+                        .beAnnotatedWith(KafkaListener::class.java)
+                        .`as`("클래스에 단 @KafkaListener는 모듈 배치·AsyncAPI 대조가 못 보니 메서드에 달아 주세요"),
+                    importedClasses = importedClasses,
+                )
             }
         }
 
@@ -514,8 +476,6 @@ private val SERVICES = listOf("order", "coupon", "notification", "user", "catalo
 
 private val SERVICES_WITH_COMMON = listOf("order", "coupon", "catalog", "display")
 
-private val ROLE_SERVICES = listOf("order", "coupon", "catalog")
-
 private val ORDER_DOMAIN_DIRECTION = listOf("reconciliation", "cancel", "checkout", "payment", "ordering", "outbox")
 
 private val POLLING_HELPERS = emptyMap<String, Set<String>>()
@@ -564,6 +524,17 @@ private const val PRESENTATION_LAYER = "presentation"
 
 // 왜: 컴파일러가 Kotlin 표준 라이브러리와 null 표기(org.jetbrains.annotations)를 바이트코드에 직접 남김
 private val STANDARD_PACKAGES = arrayOf("java..", "kotlin..", "org.jetbrains.annotations..")
+
+// 왜: ArchUnit의 시험 판별은 build/classes/kotlin/test만 시험으로 봐서 testFixtures·integrationTest를 main으로 읽음
+private val EXTRA_TEST_CLASSES = listOf("/build/classes/kotlin/testFixtures/", "/build/classes/kotlin/integrationTest/")
+
+private val NOT_EXTRA_TESTS =
+    ImportOption { location -> EXTRA_TEST_CLASSES.none { classes -> location.contains(classes) } }
+
+private val ALL_TESTS = ImportOption { location ->
+    ImportOption.OnlyIncludeTests().includes(location) ||
+        EXTRA_TEST_CLASSES.any { classes -> location.contains(classes) }
+}
 
 private fun importProductionClasses(): JavaClasses {
     return ClassFileImporter()

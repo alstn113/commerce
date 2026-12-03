@@ -1,0 +1,146 @@
+server:
+  port: 8084
+spring:
+  application:
+    name: catalog-service
+  task:
+    scheduling:
+      pool:
+        size: 4
+  kafka:
+    bootstrap-servers: localhost:9092
+    producer:
+      acks: all
+      properties:
+        "[enable.idempotence]": true
+        "[max.block.ms]": 3000
+    consumer:
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    listener:
+      ack-mode: manual
+  data:
+    redis:
+      host: localhost
+      port: 6380
+      timeout: 200ms
+      connect-timeout: 200ms
+commerce:
+  jobs-enabled: true
+  internal-service-token: ${INTERNAL_SERVICE_TOKEN:}
+catalog:
+  opensearch:
+    uri: http://localhost:9200
+    connect-timeout: 1s
+    response-timeout: 10s
+    search-timeout: 250ms
+    connection-request-timeout: 100ms
+    replicas: 1
+    bulk-retry-attempts: 5
+    bulk-retry-initial-backoff: 100ms
+    bulk-retry-max-backoff: 2s
+
+  order:
+    base-url: http://localhost:8080
+    service-token: ${commerce.internal-service-token}
+    connect-timeout: 500ms
+    lookup-timeout: 300ms
+    fallback-timeout: 600ms
+    scan-timeout: 10s
+    max-concurrent-lookups: 6
+    max-concurrent-fallbacks: 3
+
+  search:
+    candidate-multiplier: 1.5
+
+  indexing:
+    consumer-group: catalog-indexer
+    auto-startup: true
+    scan-page-size: 1000
+    retained-old-indexes: 1
+    stale-building-after: 1h   # 만드는 중 인덱스를 낡은 것으로 지우는 시간이자 전체 재색인 ShedLock(catalog-job:reindex)의 lockAtMostFor
+    reindex-target-cache-ttl: 1s   # worker마다 재색인 중인 새 인덱스(별칭 products-reindex-target)를 이 주기로 확인해 같이 쓴다. 재색인은 이 값의 2배를 기다린 뒤 스캔한다
+    bootstrap-reindex: true
+    scheduled-reindex-enabled: false
+    scheduled-reindex-interval: 24h
+    scheduled-reindex-initial-delay: 1m
+
+  ranking:
+    consumer-group: catalog-ranking
+    bucket-duration: 1h
+    window-buckets: 24
+    future-tolerance: 5m
+    candidates: 200
+    snapshot-size: 100
+    snapshot-interval: 5s
+    snapshot-lock-min: 4s   # 스냅샷 갱신 임대: worker가 몇 대여도 이 시간 안에는 한 번만 집계(주기보다 조금 짧게)
+    soft-ttl: 10s
+    hard-ttl: 60s
+    rebuild-interval: 1h
+    rebuild-check-interval: 30s
+    rebuild-lease: 30m
+    rebuild-page-orders: 2000
+    rebuild-attempts: 3
+    popular:
+      local-ttl: 2s
+    order:
+      base-url: http://localhost:8080
+      service-token: ${commerce.internal-service-token}
+      connect-timeout: 500ms
+      read-timeout: 3s
+      max-concurrent-lookups: 8
+      max-concurrent-sales-pages: 1
+    redis:
+      require-noeviction: true
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        register-health-indicator: false
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 3
+    instances:
+      order-ranking:
+        base-config: default
+        record-exceptions:
+          - com.commerce.catalog.ranking.application.exception.OrderUnavailableException
+      order-confirm:
+        base-config: default
+        record-exceptions:
+          - com.commerce.catalog.common.application.exception.ProductSourceUnavailableException
+      order-fallback:
+        base-config: default
+        record-exceptions:
+          - com.commerce.catalog.common.application.exception.ProductSourceUnavailableException
+      order-scan:
+        base-config: default
+        record-exceptions:
+          - com.commerce.catalog.common.application.exception.ProductSourceUnavailableException
+      opensearch-search:
+        base-config: default
+        record-exceptions:
+          - com.commerce.catalog.search.application.exception.ProductSearchUnavailableException
+management:
+  server:
+    port: -1   # 관리 포트는 실행 인수 --management.server.port=<서비스 포트 + 1000>로만 켠다. 바인딩 주소는 local 프로필이 127.0.0.1로 좁히고, 운영은 보안 그룹으로 수집기에서만 닿게 한다
+  endpoints:
+    access:
+      default: none
+    web:
+      exposure:
+        include: prometheus
+      discovery:
+        enabled: false
+  endpoint:
+    prometheus:
+      access: read-only
+  metrics:
+    distribution:
+      slo:
+        "[http.server.requests]": 100ms,500ms,1s,3s

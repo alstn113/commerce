@@ -4,7 +4,6 @@ import com.commerce.coupon.common.application.TemplateRepository
 import com.commerce.coupon.common.application.UserCouponRepository
 import com.commerce.coupon.common.application.exception.CouponSoldOutException
 import com.commerce.coupon.common.domain.CouponTemplate
-import com.commerce.coupon.common.domain.DiscountPolicy
 import com.commerce.coupon.issue.application.dto.IssueCouponCommand
 import com.commerce.coupon.issue.application.exception.CouponAlreadyIssuedException
 import com.commerce.coupon.issue.application.exception.FirstComeEntryRequiredException
@@ -18,8 +17,7 @@ import java.time.Clock
 
 class IssueCouponServiceTest :
     DescribeSpec({
-        val discountPolicy = DiscountPolicy(type = "FIXED", value = 1_000, maxDiscount = null, minOrderAmount = 0)
-        val template = CouponTemplate(id = 1, discountPolicy = discountPolicy, maxIssueCount = 2, validDays = 7)
+        val template = CouponTemplate(id = 1, maxIssueCount = 2, validDays = 7)
         val command = IssueCouponCommand(templateId = 1, userId = 7)
 
         fun templateRepositoryOf(issuingTemplate: CouponTemplate, issueCount: Int): TemplateRepository {

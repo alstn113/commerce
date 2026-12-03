@@ -64,11 +64,10 @@ class TemplatePersistenceAdapter(
 
     override fun openFirstComeEvents(now: Instant): List<FirstComeEvent> {
         return couponTemplateJpaRepository.findOpenFirstComeEvents(now).map { template ->
-            val createdAt = checkNotNull(template.createdAt) { "template ${template.id} has no created_at" }
             FirstComeEvent(
                 templateId = checkNotNull(template.id),
                 maxIssueCount = template.maxIssueCount,
-                until = firstComeEndOf(createdAt = createdAt, validDays = template.validDays),
+                until = firstComeEndOf(createdAt = template.createdAt, validDays = template.validDays),
                 waitingRoom = template.waitingRoom,
             )
         }

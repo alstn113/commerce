@@ -11,7 +11,7 @@ date: 2026-12-01
 
 ## 배경과 문제 (Context and Problem Statement)
 
-- 배치 전제는 모든 ECS 서비스가 태스크 2대 이상(2 AZ)이고 worker도 2대 이상이라는 것입니다([05](../architecture/05-deployment-aws.md)). worker 하나일 때도 롤링 배포(`maximumPercent` 200%)에서는 잠깐 겹칩니다.
+- 배치 전제는 모든 ECS 서비스가 태스크 2대 이상(2 AZ)이고, 태스크마다 재색인 스케줄러가 함께 돈다는 것입니다([05](../architecture/05-deployment-aws.md)). 태스크가 하나일 때도 롤링 배포(`maximumPercent` 200%)에서는 잠깐 겹칩니다.
 - 이전 재색인은 시작한 JVM의 Kafka 리스너만 멈추고(`KafkaListenerEndpointRegistry`), 중복 실행 가드는 프로세스 안 `AtomicBoolean`이었습니다. 다른 worker의 소비자는 계속 돌고, 멈춘 JVM이 그룹을 떠나면 그 파티션도 다른 worker로 넘어갑니다. 그래서 스캔이 이미 지나간 상품의 변경을 다른 worker가 옛 인덱스에만 쓰고, 별칭 교체 뒤 새 인덱스에는 그 변경이 없었습니다.
 - 끝의 건수 대조는 같은 상품의 버전 차이를 못 봅니다.
 

@@ -25,9 +25,6 @@ class RestoreUsageService(
 ) {
     @Transactional
     operator fun invoke(command: RestoreUsageCommand): UsageCommandResult {
-        if (command.sequence != CommandSequence.FINISH) {
-            return UsageCommandResult(UsageOutcome.BAD_SEQ)
-        }
         val usageId = command.usageId
         val hash = usageCommandHandler.hash(COMMAND_NAME, usageId, command.cancelCompletedAt, command.fault)
         val usage = usageRepository.lock(usageId) ?: return UsageCommandResult(UsageOutcome.USAGE_NOT_FOUND)

@@ -90,7 +90,7 @@ SLI가 못 보는 것(gateway가 만든 429·업스트림 오류, 보안 필터�
 | 언제 알림이 뜨는가 | [알림 규칙](../../infra/monitoring/prometheus/rules/slo-alerts.yml)의 `SloBurnPage`·`SloBurnTicket`. `TargetDown`·`ErrorLogs`에는 `slo` 라벨이 없습니다. |
 | 예산이 줄면 어디서 시작하는가 | [운영 대시보드](../../infra/monitoring/grafana/dashboards/ops.json)의 「SLO 현황」에서 목표·28일 달성률·예산 잔량·1시간 번레이트를 봅니다. 처리 지연은 [장애 대시보드](../../infra/monitoring/grafana/dashboards/incident.json)의 「적체 나이」에서 확인합니다. |
 
-**규칙이 기대하는 라벨.** `application`·`role`은 앱이 아니라 수집 설정(`prometheus.yml`의 `labels`)이 붙입니다. 요청형은 `role=~"api|all"`만 세므로 AWS 수집기도 같은 이름과 값(`api`·`worker`)을 붙여야 하고, 안 붙이면 요청형 SLO가 「데이터 없음」이 됩니다.
+**규칙이 기대하는 라벨.** `application`·`role`은 앱이 아니라 수집 설정(`prometheus.yml`의 `labels`)이 붙입니다. 요청형은 `role=~"api|all"`만 세므로 AWS 수집기도 같은 이름을 붙여야 하고, 안 붙이면 요청형 SLO가 「데이터 없음」이 됩니다. 지금은 태스크 하나가 HTTP·배치를 다 하므로 값은 로컬처럼 `all`이고, 어떤 서비스를 `boot-api`·`boot-worker`로 나누면 그 태스크에 `api`·`worker`를 붙입니다.
 
 **새 SLO를 더할 때 고칠 곳:**
 

@@ -48,11 +48,19 @@ flowchart TB
 
 위 대안 중 어느 방식을 쓰더라도 서비스 내부 도메인의 순환과 트랜잭션 위치처럼 Gradle 모듈만으로 표현할 수 없는 규칙은 따로 검사해야 합니다.
 
+## 재검토 (2026-12-03): presentation을 api·worker 모듈로 나눔
+
+모든 서비스에서 컨트롤러를 `<서비스>:api`, 스케줄러·Kafka 소비자를 `<서비스>:worker` 모듈로 옮기고 `app`을 `boot`로 이름을 바꿔 진입점·설정·리소스·통합 시험만 남겼습니다. 해당 코드가 없는 서비스는 그 모듈을 만들지 않았습니다(user는 `worker` 없음). gateway는 컨트롤러·스케줄러가 없는 WebFlux 라우터라 나눌 presentation이 없어 `app`을 `boot`로 이름만 바꿨습니다. jar 이름 `<서비스>-service.jar`는 그대로입니다.
+
+이유는 둘입니다. 프로필은 원래 환경(local·test·운영)을 고르는 기능이라 역할 구분에 쓰면 이름 오타가 조용히 전부 띄웠고, 설정 클래스가 컨트롤러와 한 모듈에 섞여 있었습니다. 이제 api·worker 모듈은 core만 보고 infra·설정을 컴파일 단계에서 참조하지 못합니다. 소비자가 쓰던 토픽·그룹·컨테이너 팩토리 상수는 소비자 클래스로 옮기고 설정이 그것을 참조하며, 스케줄러가 쓰던 설정 값은 `@Value` 생성자 인자로 받습니다. 쿠폰 발급 요청 토픽처럼 발행(infra)과 소비(worker)가 한 서비스에 있어 상수를 공유할 수 없는 곳은 `IssueRequestTopicTest`가 둘이 같은지 대조합니다.
+
+역할 프로필(`api`·`worker` 프로필과 이를 거는 메타 애너테이션)은 모든 서비스에서 없앴습니다. 서비스마다 실행 jar는 하나이고 모든 인스턴스가 컨트롤러·스케줄러·소비자를 함께 돌립니다(배치는 ShedLock·임대로 겹치지 않음). HTTP와 배치를 따로 늘려야 하면 그 서비스의 `boot`를 `boot-api`·`boot-worker` 둘로 쪼갭니다. 프로젝트 수는 21개에서 32개로 늘었습니다.
+
 ## 검증과 재검토 조건
 
 `./gradlew :tests:system:test --tests '*ArchitectureTest*'`로 계층 의존을 검사합니다. `DevControllerApiTest`는 개발용 결제 호출을, `DevControllerProfileTest`는 프로필에 따른 빈 등록을 확인합니다.
 
-계층 검사에 다시 예외를 둬야 하거나, 한 서비스에 별도 실행 JAR가 둘 이상 필요하거나, 팀이 나뉘어 presentation과 infra의 소유권을 분리해야 할 때 재검토합니다. 먼저 order에서 `runtimeOnly`를 시도하고, 진입점까지 분리할 이유가 있으면 `boot`를 검토합니다. 현재 api·worker는 같은 JAR에서 프로필로 구분합니다. [서버 역할 분리](../../.claude/rules/architecture-edge.md)
+계층 검사에 다시 예외를 둬야 하거나, 한 서비스에 별도 실행 JAR가 둘 이상 필요하거나, 팀이 나뉘어 presentation과 infra의 소유권을 분리해야 할 때 재검토합니다. api와 worker를 따로 늘려야 하면 해당 서비스의 `boot`를 `boot-api`·`boot-worker`로 쪼갭니다. [서버 역할 분리](../../.claude/rules/architecture-edge.md)
 
 ## 검토 당시 참고 자료
 

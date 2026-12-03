@@ -35,11 +35,11 @@ python3 scripts/fake-toss.py --port 19091 &
 python3 scripts/fake-ses.py --port 18085 &
 ./gradlew bootJar
 for service in user order coupon notification catalog display gateway; do
-  java -jar "services/$service/app/build/libs/$service-service.jar" --spring.profiles.active=local > "/tmp/demo-$service.log" 2>&1 &
+  java -jar "services/$service/boot/build/libs/$service-service.jar" --spring.profiles.active=local > "/tmp/demo-$service.log" 2>&1 &
 done
 ```
 
-서비스별 로그는 `/tmp/demo-서비스명.log`에 있습니다. 기본 `local` 프로필에서는 API와 백그라운드 작업이 같은 프로세스에서 실행됩니다. 별도로 띄울 때의 역할과 포트는 [서비스 구성](architecture/02-containers.md)에서 확인하세요.
+서비스별 로그는 `/tmp/demo-서비스명.log`에 있습니다. 서비스마다 API와 백그라운드 작업(스케줄러·Kafka 소비자)이 같은 프로세스에서 실행됩니다. 포트는 [서비스 구성](architecture/02-containers.md)에서 확인하세요.
 
 ### 3. 상품과 쿠폰 준비
 
@@ -69,7 +69,7 @@ docker stop demo-mysql demo-kafka demo-redis demo-redis-ranking demo-redis-displ
 ## 테스트
 
 ```bash
-./gradlew spotlessCheck detekt test e2eTest
+./gradlew spotlessCheck detekt test integrationTest e2eTest
 ```
 
 통합 테스트는 Testcontainers가 자체 인프라를 띄우므로 데모를 미리 실행할 필요가 없습니다. `test`는 서비스별 테스트와 계약·구조 검사를, `e2eTest`는 실제 서비스 프로세스를 gateway로 연결해 구매와 취소 등 전체 흐름을 검증합니다. 부하 시험 조건과 측정값은 [부하 시험 안내](../tests/load/README.md)에 있습니다.

@@ -3,7 +3,6 @@ package com.commerce.catalog.ranking.infra.redis
 import com.commerce.catalog.ranking.application.RankingPolicy
 import com.commerce.catalog.ranking.application.RankingRebuildRepository
 import com.commerce.catalog.ranking.domain.PublishOutcome
-import com.commerce.catalog.ranking.domain.RankingLockName
 import com.commerce.catalog.ranking.domain.SoldItem
 import org.springframework.data.redis.core.StringRedisTemplate
 import org.springframework.stereotype.Component
@@ -21,7 +20,7 @@ class RedisRankingRebuildAdapter(
     }
 
     override fun begin(runId: String, lockToken: String): Boolean {
-        val keys = listOf(RankingKeys.lock(RankingLockName.REBUILD), RankingKeys.REBUILDING)
+        val keys = listOf(RankingKeys.LOCK, RankingKeys.REBUILDING)
         val reply = stringRedisTemplate.execute(
             LuaScripts.rebuildBegin,
             keys,
@@ -49,7 +48,7 @@ class RedisRankingRebuildAdapter(
         now: Instant,
     ): PublishOutcome {
         val keys = mutableListOf(
-            RankingKeys.lock(RankingLockName.REBUILD),
+            RankingKeys.LOCK,
             RankingKeys.REBUILDING,
             RankingKeys.META,
         )

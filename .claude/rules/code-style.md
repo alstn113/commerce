@@ -24,7 +24,7 @@ Kotlin 코드는 파일당 최상위 타입 하나와 블록 본문을 기준으
 
 `.editorconfig`의 `ktlint_standard_function-expression-body = disabled`는 포매터가 블록 본문을 표현식 본문으로 바꾸지 않게 하므로 유지합니다. Spotless는 `type`이 `kotlin`으로 시작하는 모듈의 `src/**/*.kt`에 적용되고 루트 `build.gradle.kts`·`settings.gradle.kts`는 포맷 검사 밖입니다. 서식 기준은 `.editorconfig`와 `./gradlew spotlessApply`의 결과입니다(IDE 포매터가 아님). 줄을 나누는 기준은 아래 「줄바꿈과 서식」 표가 정본입니다.
 
-함수 길이·복잡도·중첩·인자 수와 위 표의 이름 패턴·`runCatching` 금지는 detekt(`config/detekt/detekt.yml`)가 `type`이 `kotlin`으로 시작하는 모듈의 main·test에 적용하며 `./gradlew detekt`로만 실행됩니다(`test`·`e2eTest`는 부르지 않음). 함수 인자가 5개, 생성자 인자가 6개를 넘으면 `LongParameterList` 경고로 보고합니다. 경고는 빌드를 막지 않습니다. `LongMethod`는 60줄을 넘으면 빌드를 막습니다. `SwallowedException`은 변수 이름만 바꿔도 통과해 꺼 두었습니다(`EmptyCatchBlock`은 유지).
+함수 길이·복잡도·중첩·인자 수와 위 표의 이름 패턴·`runCatching` 금지는 detekt(`config/detekt/detekt.yml`)가 `type`이 `kotlin`으로 시작하는 모듈의 main·test·testFixtures·integrationTest 소스 세트에 적용하며 `./gradlew detekt`로만 실행됩니다(`test`·`e2eTest`는 부르지 않음). 함수 인자가 5개, 생성자 인자가 6개를 넘으면 `LongParameterList` 경고로 보고합니다. 경고는 빌드를 막지 않습니다. `LongMethod`는 60줄을 넘으면 빌드를 막습니다. `SwallowedException`은 변수 이름만 바꿔도 통과해 꺼 두었습니다(`EmptyCatchBlock`은 유지).
 
 ## 줄바꿈과 서식
 

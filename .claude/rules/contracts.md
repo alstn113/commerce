@@ -14,7 +14,7 @@ HTTP와 Kafka의 모양은 코드가 아니라 `docs/contracts/`의 계약이 �
 |---|---|
 | **원본은 `docs/contracts/`입니다.** 동기 API는 `openapi/<서비스>.yaml`(OpenAPI 3.1.0), 메시지는 `asyncapi/<서비스>.yaml`(AsyncAPI 3.1.0)과 `schemas/<토픽>/v1/*.schema.json`(JSON Schema draft-07)입니다. 사람이 손으로 쓰고 코드에서 뽑지 않습니다. springdoc·swagger 애너테이션을 쓰지 않습니다. | `CodeRuleTest`·`ArchitectureTest`와 `RouteContractTest`가 막지 않는 것은 리뷰 |
 | API를 바꿀 때는 계약 YAML을 먼저 고치고 컨트롤러·DTO를 맞춥니다. 계약이 틀리면 계약을 고치고, 코드가 의도한 계약과 다르면 코드를 고칩니다(시험을 맞추려고 계약을 낮추지 않습니다). | 아래 시험 |
-| **경로·메서드는 서비스마다 `RouteContractTest`가 계약과 두 방향으로 대조합니다.** 컨트롤러에 있고 계약에 없거나, 계약에 있고 컨트롤러에 없으면 실패합니다. `/error`·`/dev/**`는 계약 밖입니다. 새 서비스는 이 시험을 둡니다. | `<서비스>/app`의 `RouteContractTest` |
+| **경로·메서드는 서비스마다 `RouteContractTest`가 계약과 두 방향으로 대조합니다.** 컨트롤러에 있고 계약에 없거나, 계약에 있고 컨트롤러에 없으면 실패합니다. `/error`·`/dev/**`는 계약 밖입니다. 새 서비스는 이 시험을 둡니다. | `<서비스>/boot`의 `RouteContractTest` |
 | **응답·요청 모양은 API 시험이 확인합니다.** `<서비스>IntegrationTest`의 `<서비스>Api`는 `Http(contract = ApiContract.of("<서비스>"))`로 만들고, 모든 호출의 상태·본문·`Content-Type`(요청은 서버가 받아들인 호출의 매개변수·본문)이 계약과 다르면 `API 계약 위반`으로 실패합니다. 계약에 없는 경로를 서버가 받아들여도 실패합니다. | `ApiContract`(`tests/support`), 서비스의 API 시험 |
 | 상태 코드는 `ResponseEntity`로 정하고(`@ResponseStatus`·`@ApiResponse` 없음), 같은 상태를 계약에 적습니다. 연산마다 낼 수 있는 오류 상태와 `code`를 응답의 `enum`으로 적고, 본문은 `{code, field?}` 객체입니다(결제 결과를 돌려주는 연산은 `PaymentResponse`와 `anyOf`, 쿠폰 예약의 거절은 `UsageReply`). | API 시험의 계약 확인, 리뷰 |
 | 계약에서 일부러 벗어나는 호출(없는 경로 404·405처럼 거절은 허용, 허용하지 않는 입력 형태를 서버가 받아들이는지 보는 시험)만 `Http.withoutContract()`로 뺍니다. 빼는 이유가 시험 이름이나 이웃 시험에 드러나야 합니다. | 리뷰 |
