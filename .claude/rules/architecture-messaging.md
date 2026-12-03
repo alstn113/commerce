@@ -28,12 +28,12 @@ Kafka 전달 순서에 의존하지 않습니다. 수신 쪽에서 멱등 처리
 | 주문 사건 | 주문 상태와 직렬화한 사건을 함께 커밋합니다. 릴레이는 주문별 앞 사건이 발행된 뒤 `orderId`를 키로 `order-events`에 발행하고, 새 전송은 5초 전송 기한 안에서만 시작하고(`send()`가 `max.block.ms` 3초까지 막히므로 기한이 지나면 배치 나머지는 건너뛰어 재시도로 돌립니다), ACK는 전송이 끝난 뒤 배치 전체에 하나의 5초 기한으로 기다립니다(전송 5초 + 마지막 호출 3초 + ACK 5초가 임대 30초보다 짧음). 확인된 것만 임대 안에 완료로 기록합니다(`RelayOrderEventsServiceIT`의 느린 ACK·느린 publish 시험). 알림은 `eventId`로 중복을 제거하고(ID 36자·종류 40자 초과는 DLT) inbox와 알림을 함께 커밋한 뒤 ack합니다. 발행 뒤 완료 기록에 실패하면 같은 사건을 재발행합니다. | `RelayOrderEventsServiceIT`, `OrderEventListenerIT` |
 | 선착순 발급 | 202는 DB 접수 완료입니다. 접수 뒤 `templateId`를 키로 `coupon-issue-requests`에 발행하고, 실패하거나 결과가 없으면 배치가 다시 발행합니다. Redis 당첨 뒤 DB 기록에 실패하면 같은 사용자의 재요청이 접수를 이어받습니다. 소비자는 템플릿·사용자 조합으로 중복 발급을 막고 커밋 뒤 ack합니다. | `EnterFirstComeServiceTest`, `FirstComeCouponIT` |
 | 상품 변경 | order가 상품·SKU 변경과 `product_events` 행을 한 트랜잭션에 기록하고(실제로 바뀐 요청만 상품 `version` + 1과 사건 한 건, 대표가가 그대로여도 마찬가지이며 재고 변화는 사건이 없음), 릴레이가 `productId`를 키로 `product-events`에 발행하며 전송 시작과 ACK 대기는 주문 사건과 같이 각각 5초 기한 안에서만 하고 확인된 것만 임대 안에 완료로 기록합니다(ACK 뒤 기록이 실패하면 같은 `eventId`로 재전송). `data`는 `name`·`category`·`price`(대표가)·`status`에 선택 필드 `optionNames`·`skus[{skuId, firstOptionValue, secondOptionValue, price, status}]`(삭제 안 된 SKU 전부, id 순, 재고 없음)를 더한 v1입니다. catalog(`catalog-indexer`)는 상품별 최신 `version`을 `external` 버전으로 색인합니다. 삭제·판매중지는 문서를 남기는 상태 사건이고 별칭 `products-visible`만 `ON_SALE`을 보입니다. 키·본문이 없거나 범위가 틀린 사건은 `product-events.DLT`로 보내고 같은 배치의 나머지는 색인합니다. 계약은 `contracts/product-events/v1/`이고 `optionNames`·`skus`가 없는 구 생산자 사건은 `v1/legacy/`로 둡니다. | `RelayProductEventsServiceIT`, `ProductEventContractIT`, `ProductEventSizeIT`(최악 사건이 `TEXT`에 들어감), `ProductIndexingIT`(신형·늦게 온 구형 사건), catalog `ProductEventMessageTest`(구·신 fixture) |
-| 인기 순위 | catalog 소비자가 `order-events`를 별도 그룹 `catalog-ranking`으로 읽어 `ORDER_PAID`는 더하고 `ORDER_PARTIALLY_CANCELED`·`ORDER_CANCELED`는 뺍니다. 랭킹 전용 Redis의 1시간 버킷 24개에 사건 ID를 중복 제거 키로 Lua 한 번에 반영합니다. 창 밖 사건은 건너뛰고 5분 넘게 미래인 `paidAt`은 `order-events.catalog-ranking.DLT`로 보냅니다. 스냅샷은 5초마다 만들고, 재구축은 1시간마다 order의 판매 집계 내부 API로 새 세대를 채워 Lua 한 번으로 교체합니다(그동안의 사건은 두 곳에 기록). | `RankingLuaIT`, `RankingConsumerIT`, `RankingRebuildIT`, `CatalogRankingEndToEndTest` |
+| 인기 순위 | catalog 소비자가 `order-events`를 별도 그룹 `catalog-ranking`으로 읽어 `ORDER_PAID`는 더하고 `ORDER_PARTIALLY_CANCELED`·`ORDER_CANCELED`는 뺍니다. 랭킹 전용 Redis의 1시간 버킷 24개에 사건 ID를 중복 제거 키로 Lua 한 번에 반영합니다. 창 밖 사건은 건너뛰고 5분 넘게 미래인 `paidAt`은 `order-events.catalog-ranking.DLT`로 보냅니다. 스냅샷은 5초마다 만들고, 재구축은 1시간마다 order의 판매 집계 내부 API로 새 세대를 채워 Lua 한 번으로 교체합니다(그동안의 사건은 두 곳에 기록). 이 그룹만 첫 오프셋이 `latest`(`OrderEventListener`의 `auto.offset.reset`)입니다. `earliest`로 7일치를 다시 읽으면 재구축이 이미 센 판매를 또 더할 수 있다고 봤기 때문입니다. 그래서 커밋 오프셋이 없는 파티션(첫 배포, 파티션 증설로 생긴 새 파티션, 그룹이 비어 오프셋이 만료됨)은 그 사이 사건을 건너뛰고, 다음 정시 재구축(최대 1시간, 수동 실행 진입점은 없음)이 바로잡습니다([05](../../docs/architecture/05-deployment-aws.md) 3.1). | `RankingLuaIT`, `RankingConsumerIT`, `RankingRebuildIT`, `CatalogRankingEndToEndTest` |
 | Kafka 소비 실패 | 모든 토픽에서 일시 장애는 재시도하고, 읽을 수 없는 메시지는 각 토픽의 DLT로 보냅니다. 소비 서비스가 원인을 확인하고 재처리합니다. 재처리 식별자와 호환성은 [메시지 계약](dto.md#메시지-계약)을 따릅니다. | 소비자 통합 테스트, 리뷰 |
 
 ### 쿠폰 명령의 Kafka 전환
 
-전송 보장은 순서가 아니라 쿠폰 쪽 멱등 처리·선행 상태 검사와 주문 쪽 조건부 종료에 둡니다. 토픽·그룹 이름은 주문의 `UsageKafkaConfig`와 쿠폰의 `UsageKafkaNames`가 정하고 `UsageTopicContractTest`가 대조합니다.
+전송 보장은 순서가 아니라 쿠폰 쪽 멱등 처리·선행 상태 검사와 주문 쪽 조건부 종료에 둡니다. 토픽·그룹 이름은 주문의 `CouponReplyListener`와 쿠폰의 `UsageCommandListener`(소비자 클래스의 상수)가 정하고 `UsageTopicContractTest`가 대조합니다.
 
 | 결정 | 내용 |
 |---|---|
@@ -53,7 +53,7 @@ Kafka 전달 순서에 의존하지 않습니다. 수신 쪽에서 멱등 처리
 | 실패·DLT | 일시 장애는 0.5초 시작·2배·최대 30초 간격으로 횟수 상한 없이 재시도하므로 계속 실패하는 레코드는 그 파티션을 막습니다. 읽을 수 없는 메시지·알 수 없는 `type`·필수 필드 누락·결과 검증 실패는 재시도 없이 DLT로 갑니다. 쿠폰 서비스가 죽었거나 명령이 DLT로 가면 결과가 없으므로 주문 행이 기한마다 같은 명령을 재발행하고(복구되면 첫 건이 상태를 바꾸고 나머지는 저장된 결과를 재생) 시도 10번째부터 `ALERT` 로그를 남깁니다. 맞는 행이 없거나 이미 닫힌 결과는 로그만 남기고 ack하며, 재처리는 사람이 원인을 확인한 뒤 합니다 |
 | 옛 HTTP 엔드포인트 | 쿠폰의 `/internal/v1/usages/*/confirm`·`release`·`restore`는 지웠습니다(배포한 적이 없어 돌아갈 옛 버전이 없음). 확정·해제·복원은 Kafka 명령으로만 받고 상태 전이 시험은 `UsageCommandListenerIT`에 있습니다. 쿠폰의 내부 HTTP는 예약, `GET /internal/v1/usages` 조회, `GET /internal/v1/coupons/discounts` 할인 계산에 사용합니다. 이미 배포한 뒤에 같은 전환을 한다면 쿠폰(소비자 추가) → 주문 순서로 먼저 올리고 옛 엔드포인트는 모든 주문 인스턴스가 바뀐 뒤 지웁니다 |
 | 정리 | 종료(`DONE`·`FAILED`)한 `coupon_commands` 행은 30일 뒤 매시간 1,000건씩 지웁니다(쿠폰 명령 기록과 같은 기간). 지운 행에 늦게 온 결과는 맞는 행이 없는 결과라 로그만 남기고 ack합니다 |
-| 실행 역할 | 쿠폰의 명령 소비자와 주문의 결과 소비자는 `@WorkerOnly`입니다 |
+| 실행 역할 | 쿠폰의 명령 소비자와 주문의 결과 소비자는 각 서비스의 `worker` 모듈에 있고 `boot`가 한 jar로 함께 띄웁니다 |
 
 알려진 한계:
 
@@ -95,5 +95,5 @@ display는 Kafka를 쓰지 않습니다(전시는 api·worker 분리도 없음).
 
 알려진 한계:
 
-- order 주소는 `display.order.base-url` 하나(catalog와 같은 방식)라 운영 분배·장애 인스턴스 제외는 배포 LB 몫이고 저장소에서 검증하지 않습니다. 503 `PRODUCT_READ_BUSY`는 대수가 아니라 같은 order 인스턴스에서 display 몫(동시 2칸, `commerce.product-read.display-concurrency`)이 찼을 때 납니다. display 한 대는 order를 동시에 1건만 부르므로 대수 계약은 `D_peak ≤ (O − 1) × display-concurrency`(`D_peak` = 오토스케일 상한 + 롤링 추가 인스턴스, `O` = order 인스턴스 수)이고, 롤링에 추가 인스턴스 1대의 여유(`maximumPercent` 150%)를 주면 order 2대에서는 몫을 3으로 올려야 order 한 대가 빠진 채 롤링해도 넘지 않습니다. 넘치면 이 실패가 서킷에 세어져 30초 동안 낡은 카드(120초 한도)로 버팁니다.
+- order 주소는 `display.order.base-url` 하나(catalog와 같은 방식)라 운영 분배·장애 인스턴스 제외는 배포 LB 몫이고 저장소에서 검증하지 않습니다. 503 `PRODUCT_READ_BUSY`는 대수가 아니라 같은 order 인스턴스에서 display 몫(동시 2칸, `commerce.product-read.display-concurrency`)이 찼을 때 납니다. display 한 대는 order를 동시에 1건만 부르고, 부르는 쪽이 대상을 따로 고르므로 order가 모두 정상이어도 호출이 한 order 인스턴스에 몰릴 수 있습니다. 그래서 대수 계약은 최악의 몰림 기준인 `D_peak ≤ display-concurrency`(`D_peak` = 오토스케일 상한 + 롤링 추가 인스턴스)이고, 롤링에 추가 인스턴스 1대의 여유(`maximumPercent` 150%)를 주면 `D_peak` 3이라 몫을 3으로 올려야 넘지 않습니다. 넘치면 이 실패가 서킷에 세어져 30초 동안 낡은 카드(120초 한도)로 버팁니다.
 - 철회 지연은 DB 정상일 때 목표 3초(계약 10초)이고 종단 캐시(`Cache-Control: max-age` 최대 3초)를 포함한 실제 시간은 배포 환경에서 확인해야 합니다.
