@@ -131,6 +131,19 @@ paths:
                     - EXHIBITION_NOT_DELETABLE
         '500':
           $ref: "#/components/responses/InternalServerError"
+        '503':
+          description: 'EXHIBITION_STORE_UNAVAILABLE: 전시 DB에 닿지 못해 바꾸지 못했습니다.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                properties:
+                  code:
+                    type: string
+                    enum:
+                    - EXHIBITION_STORE_UNAVAILABLE
     get:
       summary: 기획전 조회(편집용)
       operationId: get
@@ -236,6 +249,19 @@ paths:
                     - EXHIBITION_VERSION_CONFLICT
         '500':
           $ref: "#/components/responses/InternalServerError"
+        '503':
+          description: 'EXHIBITION_STORE_UNAVAILABLE: 전시 DB에 닿지 못해 바꾸지 못했습니다.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                properties:
+                  code:
+                    type: string
+                    enum:
+                    - EXHIBITION_STORE_UNAVAILABLE
   /api/v1/display/admin/exhibitions/{exhibitionId}/publish:
     post:
       summary: 기획전 공개
@@ -303,7 +329,7 @@ paths:
         '500':
           $ref: "#/components/responses/InternalServerError"
         '503':
-          description: 'EXHIBITION_PRODUCTS_UNAVAILABLE: 상품 정보를 받지 못해 게시할 수 없습니다.'
+          description: 'EXHIBITION_PRODUCTS_UNAVAILABLE: 상품 정보를 받지 못해 게시할 수 없습니다. EXHIBITION_STORE_UNAVAILABLE: 전시 DB에 닿지 못해 바꾸지 못했습니다.'
           content:
             application/json:
               schema:
@@ -315,6 +341,7 @@ paths:
                     type: string
                     enum:
                     - EXHIBITION_PRODUCTS_UNAVAILABLE
+                    - EXHIBITION_STORE_UNAVAILABLE
   /api/v1/display/admin/exhibitions/{exhibitionId}/withdraw:
     post:
       summary: 기획전 철회
@@ -359,6 +386,19 @@ paths:
                     - EXHIBITION_NOT_FOUND
         '500':
           $ref: "#/components/responses/InternalServerError"
+        '503':
+          description: 'EXHIBITION_STORE_UNAVAILABLE: 전시 DB에 닿지 못해 바꾸지 못했습니다.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                properties:
+                  code:
+                    type: string
+                    enum:
+                    - EXHIBITION_STORE_UNAVAILABLE
   /api/v1/display/exhibitions/{exhibitionId}:
     get:
       summary: 전시 지면 조회

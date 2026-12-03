@@ -50,7 +50,7 @@ paths:
       - search-controller
       parameters:
       - in: query
-        name: keyword
+        name: q
         required: false
         schema:
           type: string
