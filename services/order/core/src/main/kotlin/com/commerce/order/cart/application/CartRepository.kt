@@ -16,7 +16,5 @@ interface CartRepository {
 
     fun entries(userId: Long): List<CartEntry>
 
-    fun lockEntries(userId: Long): List<CartEntry>
-
     fun removePurchased(userId: Long, quantities: Map<Long, Int>)
 }

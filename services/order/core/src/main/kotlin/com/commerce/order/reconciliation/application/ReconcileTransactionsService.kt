@@ -112,7 +112,6 @@ class ReconcileTransactionsService(
             )
         }
         return TransactionReconciliationResult(
-            runId = runId,
             checked = candidates.size,
             issues = issues,
         )

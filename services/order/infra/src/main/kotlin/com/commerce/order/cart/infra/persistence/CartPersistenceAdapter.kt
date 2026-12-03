@@ -51,12 +51,6 @@ class CartPersistenceAdapter(
         return cartItemQueryRepository.entries(userId)
     }
 
-    override fun lockEntries(userId: Long): List<CartEntry> {
-        return cartItemJpaRepository
-            .findAllForUpdate(userId)
-            .map { item -> CartEntry(skuId = item.skuId, quantity = item.quantity) }
-    }
-
     override fun removePurchased(userId: Long, quantities: Map<Long, Int>) {
         quantities.toSortedMap().forEach { (skuId, quantity) ->
             cartItemJpaRepository.subtractQuantity(

@@ -2,9 +2,7 @@ package com.commerce.order.cart.infra.persistence.repository
 
 import com.commerce.order.cart.infra.persistence.entity.CartItemEntity
 import com.commerce.order.cart.infra.persistence.entity.CartItemId
-import jakarta.persistence.LockModeType
 import org.springframework.data.jpa.repository.JpaRepository
-import org.springframework.data.jpa.repository.Lock
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.NativeQuery
 import org.springframework.data.jpa.repository.Query
@@ -65,14 +63,4 @@ interface CartItemJpaRepository : JpaRepository<CartItemEntity, CartItemId> {
         """,
     )
     fun deleteEmpty(userId: Long, skuId: Long): Int
-
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query(
-        """
-        select item from CartItemEntity item
-        where item.userId = :userId
-        order by item.skuId
-        """,
-    )
-    fun findAllForUpdate(userId: Long): List<CartItemEntity>
 }

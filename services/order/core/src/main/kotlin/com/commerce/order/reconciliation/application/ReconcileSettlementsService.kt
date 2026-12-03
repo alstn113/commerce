@@ -177,7 +177,6 @@ class ReconcileSettlementsService(
         settlements: List<PgSettlement>,
     ): SettlementReconciliationResult {
         val result = SettlementReconciliationResult(
-            runId = runId,
             checked = checked,
             mismatched = mismatched,
             amount = settlements.sumOf { settlement -> settlement.amount },

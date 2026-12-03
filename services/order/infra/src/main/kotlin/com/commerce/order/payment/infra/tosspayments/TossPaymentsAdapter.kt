@@ -157,7 +157,6 @@ class TossPaymentsAdapter(
                     attemptId = transaction.orderId,
                     kind = kind,
                     amount = transaction.amount,
-                    transactedAt = transaction.transactionAt,
                 )
             }
     }

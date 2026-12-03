@@ -117,7 +117,12 @@ class RepublishFirstComeService(
                 republishedAt = now,
             )
         } catch (exception: Exception) {
-            log.warn("republish t={} u={} could not be pushed back", command.templateId, command.userId, exception)
+            log.warn(
+                "republish t={} u={} could not be pushed back: {}",
+                command.templateId,
+                command.userId,
+                exception.javaClass.simpleName,
+            )
             return 0
         }
     }
