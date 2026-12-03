@@ -20,6 +20,7 @@ class NotificationEntity(
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     var id: Long? = null,
     var eventId: String,
+    var createdAt: Instant,
     var userId: Long,
     var orderId: Long,
     var type: String,
@@ -31,6 +32,7 @@ class NotificationEntity(
     var leaseToken: String? = null,
     var leaseUntil: Instant? = null,
     var sentAt: Instant? = null,
+    var providerMessageId: String? = null,
     var lastError: String? = null,
     var occurredAt: Instant? = null,
 ) {
@@ -40,7 +42,7 @@ class NotificationEntity(
             userId = userId,
             message = message,
             attempts = attempts,
-            occurredAt = occurredAt,
+            occurredAt = minOf(occurredAt ?: createdAt, createdAt),
         )
     }
 
@@ -58,6 +60,7 @@ class NotificationEntity(
         fun of(event: OrderEvent, message: String, now: Instant): NotificationEntity {
             return NotificationEntity(
                 eventId = event.eventId,
+                createdAt = now,
                 userId = event.userId,
                 orderId = event.orderId,
                 type = event.type,

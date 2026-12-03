@@ -1,6 +1,9 @@
 package com.commerce.notification.application
 
 import com.commerce.notification.application.dto.PendingNotification
+import com.commerce.notification.application.exception.BaseException
+import com.commerce.notification.application.exception.MessageRejectedException
+import com.commerce.notification.application.exception.MessageSendFailedException
 import com.commerce.notification.application.exception.MessageVendorUnavailableException
 import com.commerce.notification.domain.NotificationStatus
 import com.commerce.notification.domain.RetryPolicy
@@ -62,30 +65,20 @@ class DispatchNotificationsService(
     }
 
     private fun dispatch(notification: PendingNotification, leaseToken: String) {
-        val failure = try {
-            messageSender.send(
-                userId = notification.userId,
-                message = notification.message,
-                idempotencyKey = "notification-${notification.id}",
-            )
-            null
+        if (!notificationRepository.startSending(notification.id, leaseToken, clock.instant())) {
+            return
+        }
+        val messageId = try {
+            messageSender.send(userId = notification.userId, message = notification.message)
         } catch (ignored: MessageVendorUnavailableException) {
             postpone(notification, leaseToken)
             return
         } catch (exception: Exception) {
-            exception
+            markFailed(notification, leaseToken, exception)
+            return
         }
-        val resultRecorded = if (failure == null) {
-            notificationRepository.markSent(id = notification.id, token = leaseToken, now = clock.instant())
-        } else {
-            markFailed(notification = notification, leaseToken = leaseToken, failure = failure)
-        }
-        if (!resultRecorded) {
-            log.warn(
-                "notification {} lease lost before recording (sent={}): another dispatcher may send it again",
-                notification.id,
-                failure == null,
-            )
+        if (!notificationRepository.markSent(notification.id, leaseToken, clock.instant(), messageId)) {
+            log.warn("notification {} SES accepted but lease lost, messageId={}", notification.id, messageId)
         }
     }
 
@@ -98,11 +91,18 @@ class DispatchNotificationsService(
     }
 
     private fun markFailed(notification: PendingNotification, leaseToken: String, failure: Exception): Boolean {
-        val next = retryPolicy.afterFailure(notification.attempts)
-        if (next == NotificationStatus.DEAD) {
+        val next = when (failure) {
+            is MessageRejectedException -> NotificationStatus.DEAD
+            is MessageSendFailedException -> retryPolicy.afterFailure(notification.attempts)
+            else -> NotificationStatus.UNKNOWN
+        }
+        val backoff = RetryPolicy.backoff(notification.attempts)
+        val delay = maxOf(backoff, (failure as? MessageSendFailedException)?.retryAfter ?: Duration.ZERO)
+        if (next == NotificationStatus.DEAD || next == NotificationStatus.UNKNOWN) {
             log.error(
-                "ALERT notification {} dead after {} attempts: {}",
+                "ALERT notification {} status {} after {} attempts: {}",
                 notification.id,
+                next,
                 notification.attempts + 1,
                 failure.javaClass.simpleName,
             )
@@ -111,8 +111,8 @@ class DispatchNotificationsService(
             id = notification.id,
             token = leaseToken,
             status = next,
-            nextAttemptAt = clock.instant().plus(RetryPolicy.backoff(notification.attempts)),
-            error = (failure.message ?: UNKNOWN_ERROR).take(LAST_ERROR_MAX_LENGTH),
+            nextAttemptAt = clock.instant().plus(delay),
+            error = (failure as? BaseException)?.message?.take(LAST_ERROR_MAX_LENGTH) ?: UNKNOWN_ERROR,
         )
     }
 

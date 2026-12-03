@@ -83,7 +83,7 @@
 | order → coupon 명령 발행 | Kafka 발행 타임아웃 3초. 실패는 `PENDING`·시도 +1·백오프, 결과가 없으면 기한 뒤 같은 `commandId`로 재발행 | 없음 | — |
 | order → 토스페이먼츠 confirm | `PAYING`을 커밋한 뒤 호출. 타임아웃은 결과 불명이라 대사가 마무리 | `tosspayments` | 보내지 않았으므로 503(`PG_UNAVAILABLE`). 대사가 건드리지 않은 시도만 `READY`·주문 `PENDING`으로 되돌리고, 자동 재시도는 하지 않음 |
 | order → 토스페이먼츠 취소 | 저장한 키·금액·사유로 재시도 | `tosspayments` | `PgUnavailableException`으로 트랜잭션을 되돌려 다음 회차로(사용자 요청은 503). 14일 재전송 창은 의도 기록 시각부터 세므로 막힌 채 14일이 지나면 사람 확인으로 넘어감 |
-| notification → 문자·푸시 업체 | 실패마다 시도 +1, 5번이면 DEAD | `message-vendor` | 보내지 않고 시도도 올리지 않고 `PENDING`으로 미룸(업체 장애가 알림을 DEAD로 만들지 않게) |
+| notification → 회원 주소 조회·거래 메일 업체 | 회원 조회의 일시 장애와 SES 429는 백오프하며 기본 5회까지 시도합니다. 영구 거절은 DEAD, SES 접수가 불명확하면 UNKNOWN으로 보류합니다 | `message-vendor` | 보내지 않고 시도도 올리지 않고 `PENDING`으로 미룸(업체 장애가 알림을 DEAD로 만들지 않게) |
 | display → order 전시 상품 조회(`/internal/v1/display/products`) | 연결 300ms·읽기 700ms, 재시도 없음. 조립은 인스턴스당 전용 스레드 하나가 100개씩 순차로 부르고 청크 하나라도 실패하면 값을 저장하지 않음. 실패하면 그 지면 5초·워커 전체 2초 동안 부르지 않고 카드 제공 기한(120초) 안에서 낡은 카드를 씀 | `order-display` | 보내지 않고(`ProductSourceUnavailableException`) 같은 방식으로 낡은 카드를 쓰다 기한이 지나면 503 |
 | Redis · Kafka 발행 | 짧은 타임아웃과 503, outbox·재발행 배치 | 없음 | — |
 

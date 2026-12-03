@@ -51,6 +51,8 @@ spring:
     listener:
       ack-mode: manual   # 쿠폰 결과를 주문 DB에 반영한 뒤에만 오프셋을 넘김
 commerce:
+  toss-secret-key: ${COMMERCE_TOSS_SECRET_KEY:}
+  toss-base-url: ${COMMERCE_TOSS_BASE_URL:http://127.0.0.1:19091}
   coupon-base-url: http://localhost:8081
   pay-limit: 15m          # 결제 제한 시간
   checkout-ttl: 30m       # 주문서(checkout) 유효 시간

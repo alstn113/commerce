@@ -67,12 +67,13 @@ class TossPaymentsAdapter(
     }
 
     override fun cancel(
+        attemptId: String,
         paymentKey: String,
         reason: String,
         amount: Long,
         idempotencyKey: String,
-    ) {
-        try {
+    ): Boolean {
+        val payment = try {
             guarded {
                 tossPaymentsClient.cancel(
                     paymentKey = paymentKey,
@@ -82,10 +83,26 @@ class TossPaymentsAdapter(
                 )
             }
         } catch (exception: TossPaymentsApiException) {
-            if (exception.code != ALREADY_CANCELED_PAYMENT) {
-                throw exception
+            if (exception.code == ALREADY_CANCELED_PAYMENT) {
+                return false
             }
+            throw exception
         }
+        if (payment.paymentKey != paymentKey || payment.orderId != attemptId) {
+            return false
+        }
+        val latest = payment.cancels.orEmpty().singleOrNull { it.transactionKey == payment.lastTransactionKey }
+            ?: return false
+        val canceled = payment.totalAmount - payment.balanceAmount
+        val expectedStatus = if (payment.balanceAmount == 0L) "CANCELED" else "PARTIAL_CANCELED"
+        return payment.status == expectedStatus &&
+            payment.balanceAmount >= 0 &&
+            canceled >= amount &&
+            latest.transactionKey.isNotBlank() &&
+            latest.cancelStatus == DONE &&
+            latest.cancelAmount == amount &&
+            latest.cancelReason == reason &&
+            latest.refundableAmount == payment.balanceAmount
     }
 
     private fun <T> guarded(call: () -> T): T {
@@ -107,9 +124,17 @@ class TossPaymentsAdapter(
             paymentKey = paymentKey,
             status = when (status) {
                 "DONE" -> PgPayment.Status.APPROVED
-                "CANCELED", "PARTIAL_CANCELED" -> PgPayment.Status.CANCELED
+
+                "CANCELED" -> if (balanceAmount == 0L) PgPayment.Status.CANCELED else PgPayment.Status.UNKNOWN
+
+                "PARTIAL_CANCELED" -> {
+                    if (balanceAmount in 1 until totalAmount) PgPayment.Status.CANCELED else PgPayment.Status.UNKNOWN
+                }
+
                 "ABORTED", "EXPIRED" -> PgPayment.Status.DECLINED
+
                 "READY", "IN_PROGRESS" -> PgPayment.Status.PENDING
+
                 else -> PgPayment.Status.UNKNOWN
             },
             totalAmount = totalAmount,
@@ -123,10 +148,10 @@ class TossPaymentsAdapter(
                 from = from,
                 to = to,
             ).map { transaction ->
-                val kind = if (transaction.status == DONE) {
-                    PgTransaction.Kind.APPROVE
-                } else {
-                    PgTransaction.Kind.CANCEL
+                val kind = when (transaction.status) {
+                    DONE -> PgTransaction.Kind.APPROVE
+                    "CANCELED", "PARTIAL_CANCELED" -> PgTransaction.Kind.CANCEL
+                    else -> PgTransaction.Kind.OTHER
                 }
                 PgTransaction(
                     attemptId = transaction.orderId,

@@ -2,7 +2,8 @@
 # 결과 불명(PAYING) 대사 처리 시간(옛 E6): 시도 N건을 대사(ReconcilePaymentsService)가 한 회차에 처리하는 시간. 가짜 PG 승인 지연 300ms.
 # 만드는 법: ① 지연 3초로 앱을 띄워 승인 N건을 동시에 보냄 → PAYING 이 N건 커밋된 시점에 앱을 kill -9
 #            ② 지연 300ms·reconcile-after 5s로 order 만 다시 띄움 → 가짜 PG 메모리가 비어서 조회는 즉시 null(가짜 조회엔 지연이 없음) → 대사가 승인(confirm)을 다시 보냄(300ms) → 건당 300ms+DB
-# 대사는 건 단위 직렬(forEach)이라 한 회차 시간 ≈ N × (300ms + DB). 처리 중 PAYING 수를 0.25초 간격으로 기록.
+# 외부 모의 PG를 쓰는 버전은 order가 재시작해도 승인 기록이 남아, 대사가 PG를 조회해 완료합니다. 아래 300ms 재승인 모형은 내장 PG를 쓰는 옛 버전의 조건입니다.
+# 내장 PG 시험에서 대사는 건 단위 직렬(forEach)이라 한 회차 시간 ≈ N × (300ms + DB). 처리 중 PAYING 수를 0.25초 간격으로 기록.
 source "$(dirname "$0")/lib.sh"
 TAG=${1:-reconcile-unknown}; N=${2:-200}
 D=$OUT/$TAG; mkdir -p $D

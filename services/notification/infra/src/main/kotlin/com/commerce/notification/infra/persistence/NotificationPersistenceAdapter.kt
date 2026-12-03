@@ -31,7 +31,15 @@ class NotificationPersistenceAdapter(
     ): List<PendingNotification> {
         val expiredLeases = notificationJpaRepository.lockExpiredLeases(now, limit)
         val duePending = notificationJpaRepository.lockDuePending(now, limit - expiredLeases.size)
-        val claimed = (expiredLeases + duePending).map { entity -> entity.toPending() }
+        val (uncertain, recoverable) = expiredLeases.partition { entity -> entity.status == NotificationStatus.SENDING }
+        uncertain.forEach { entity ->
+            entity.status = NotificationStatus.UNKNOWN
+            entity.lastError = "SEND_LEASE_EXPIRED"
+            entity.leaseToken = null
+            entity.leaseUntil = null
+            entity.attempts++
+        }
+        val claimed = (recoverable + duePending).map { entity -> entity.toPending() }
         if (claimed.isNotEmpty()) {
             notificationQueryRepository.lease(
                 ids = claimed.map { notification -> notification.id },
@@ -43,8 +51,18 @@ class NotificationPersistenceAdapter(
     }
 
     @Transactional
-    override fun markSent(id: Long, token: String, now: Instant): Boolean {
-        return notificationQueryRepository.markSent(id = id, token = token, now = now) == 1L
+    override fun startSending(id: Long, token: String, now: Instant): Boolean {
+        return notificationQueryRepository.startSending(id, token, now) == 1L
+    }
+
+    @Transactional
+    override fun markSent(
+        id: Long,
+        token: String,
+        now: Instant,
+        messageId: String,
+    ): Boolean {
+        return notificationQueryRepository.markSent(id = id, token = token, now = now, messageId = messageId) == 1L
     }
 
     @Transactional

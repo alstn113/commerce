@@ -9,13 +9,11 @@ import com.commerce.order.ordering.application.ProductSalesPolicy
 import com.commerce.order.outbox.application.RelayPolicy
 import com.commerce.order.outbox.infra.coupon.CouponClient
 import com.commerce.order.outbox.infra.coupon.RestCouponClient
-import com.commerce.order.payment.infra.tosspayments.FakeTossPayments
 import com.commerce.order.product.application.ProductReadPolicy
 import com.zaxxer.hikari.HikariDataSource
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
-import org.springframework.context.annotation.Profile
 import java.time.Clock
 
 @Configuration(proxyBeanMethods = false)
@@ -94,16 +92,6 @@ class OrderConfig {
         return RestCouponClient(
             baseUrl = commerceProperties.couponBaseUrl,
             internalServiceToken = commerceProperties.internalServiceToken,
-        )
-    }
-
-    @Bean
-    @Profile("local", "test")
-    @ConditionalOnMissingBean
-    fun tossPayments(clock: Clock, commerceProperties: CommerceProperties): FakeTossPayments {
-        return FakeTossPayments(
-            clock = clock,
-            latency = commerceProperties.fakePgLatency,
         )
     }
 }

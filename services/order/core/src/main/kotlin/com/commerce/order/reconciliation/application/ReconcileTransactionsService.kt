@@ -127,15 +127,15 @@ class ReconcileTransactionsService(
         val pgApproved = pgTransactions
             .filter { transaction -> transaction.kind == PgTransaction.Kind.APPROVE }
             .associate { transaction -> transaction.attemptId to transaction.amount }
-        val pgCanceled = pgTransactions
-            .filter { transaction -> transaction.kind == PgTransaction.Kind.CANCEL }
+        val nonApprovalAttempts = pgTransactions
+            .filter { transaction -> transaction.kind != PgTransaction.Kind.APPROVE }
             .map { transaction -> transaction.attemptId }
             .toSet()
         return candidates.filter { attemptId ->
             Reconciliation.needsDetail(
                 internalPayment = ledgers[attemptId],
                 pgApprovedAmount = pgApproved[attemptId],
-                hadCancel = attemptId in pgCanceled || attemptId in internallyCanceled,
+                requiresDetail = attemptId in nonApprovalAttempts || attemptId in internallyCanceled,
             )
         }
     }

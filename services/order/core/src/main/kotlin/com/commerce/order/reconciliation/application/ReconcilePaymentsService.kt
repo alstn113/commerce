@@ -75,7 +75,7 @@ class ReconcilePaymentsService(
         if (!claimed) {
             return
         }
-        val outcome = outcomeAtPg(stuckAttempt)
+        val outcome = outcomeAtPg(stuckAttempt, now)
         if (outcome == PaymentOutcome.UNKNOWN) {
             if (isOverdue(stuckAttempt, now) && moveToManualReview(stuckAttempt.id, now)) {
                 log.error(
@@ -92,21 +92,28 @@ class ReconcilePaymentsService(
         )
     }
 
-    private fun outcomeAtPg(stuckAttempt: StuckAttempt): PaymentOutcome {
+    private fun outcomeAtPg(stuckAttempt: StuckAttempt, now: Instant): PaymentOutcome {
         try {
             return paymentGateway.outcomeOf(
                 paymentKey = stuckAttempt.paymentKey,
                 attemptId = stuckAttempt.id,
                 amount = stuckAttempt.amount,
-            ) ?: paymentGateway.confirm(
-                paymentKey = stuckAttempt.paymentKey,
-                attemptId = stuckAttempt.id,
-                amount = stuckAttempt.amount,
-            )
+            ) ?: retryConfirmation(stuckAttempt, now)
         } catch (exception: Exception) {
             log.warn("reconcile {} PG lookup failed, treat as unknown", stuckAttempt.id, exception)
             return PaymentOutcome.UNKNOWN
         }
+    }
+
+    private fun retryConfirmation(stuckAttempt: StuckAttempt, now: Instant): PaymentOutcome {
+        if (isOverdue(stuckAttempt, now)) {
+            return PaymentOutcome.UNKNOWN
+        }
+        return paymentGateway.confirm(
+            paymentKey = stuckAttempt.paymentKey,
+            attemptId = stuckAttempt.id,
+            amount = stuckAttempt.amount,
+        )
     }
 
     private fun isOverdue(stuckAttempt: StuckAttempt, now: Instant): Boolean {

@@ -28,6 +28,23 @@ class CancelOrderServiceIT : OrderIntegrationTest() {
     @Autowired lateinit var pgCancelHandler: PgCancelHandler
 
     @Test
+    fun `외부에서 먼저 취소된 결제는 이번 주문 수량의 환불로 기록하지 않는다`() {
+        val orderId = orderOf(1, product(20_000) to 1)
+        val result = pay(orderId = orderId, userId = 1)
+        val attemptId = checkNotNull(result.attemptId)
+        fakeTossPayments.cancel(
+            paymentKey = paymentKey(attemptId),
+            cancelReason = "상점 관리자 외부 취소",
+            cancelAmount = 20_000,
+            idempotencyKey = "external-cancel",
+        )
+
+        shouldThrow<CancelNeedsReviewException> { cancelAll(orderId = orderId, fault = CancelFault.CUSTOMER) }
+        orderStatus(orderId) shouldBe "PAID"
+        orderEventData(orderId = orderId, type = "ORDER_CANCELED") shouldBe emptyList()
+    }
+
+    @Test
     fun `전체 취소가 끝난 시점에 쿠폰이 유효하면 복원한다`() {
         val userCouponId = issued(
             templateId = template(),

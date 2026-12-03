@@ -11,5 +11,6 @@ data class PgTransaction(
     enum class Kind {
         APPROVE,
         CANCEL,
+        OTHER,
     }
 }

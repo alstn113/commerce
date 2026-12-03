@@ -13,7 +13,7 @@ interface NotificationJpaRepository : JpaRepository<NotificationEntity, Long> {
         nativeQuery = true,
         value = """
             SELECT * FROM notifications
-            WHERE status = 'SENDING' AND lease_until <= :now
+            WHERE status IN ('CLAIMED', 'SENDING') AND lease_until <= :now
             ORDER BY id
             LIMIT :limit
             FOR UPDATE SKIP LOCKED

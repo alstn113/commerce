@@ -165,8 +165,71 @@ paths:
           $ref: "#/components/responses/InternalServerError"
         '503':
           $ref: "#/components/responses/ServiceUnavailable"
+  /internal/v1/users/{userId}/email:
+    get:
+      summary: 거래 메일 수신 주소 조회
+      operationId: email
+      security:
+      - internalServiceToken: []
+      parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: 회원 가입 시 등록한 이메일입니다.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecipientEmailResponse"
+        '400':
+          description: 회원 ID 형식이 올바르지 않습니다.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code]
+                properties:
+                  code:
+                    type: string
+                    enum: [BAD_REQUEST]
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          description: 내부 토큰이 필요합니다.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code]
+                properties:
+                  code:
+                    type: string
+                    enum: [FORBIDDEN]
+        '404':
+          description: 회원이 없습니다.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code]
+                properties:
+                  code:
+                    type: string
+                    enum: [USER_NOT_FOUND]
+        '500':
+          $ref: "#/components/responses/InternalServerError"
+        '503':
+          $ref: "#/components/responses/ServiceUnavailable"
 components:
   securitySchemes:
+    internalServiceToken:
+      type: apiKey
+      in: header
+      name: X-Internal-Service-Token
     userJwt:
       description: user 서비스가 POST /api/v1/auth/tokens로 발급한 액세스 토큰(RS256)입니다. 관리자 경로는 roles에 ADMIN이 있어야 합니다.
       type: http
@@ -213,6 +276,13 @@ components:
                 enum:
                 - SERVICE_UNAVAILABLE
   schemas:
+    RecipientEmailResponse:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
     AccessTokenResponse:
       type: object
       required:

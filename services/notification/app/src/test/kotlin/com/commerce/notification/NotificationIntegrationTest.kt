@@ -15,6 +15,9 @@ import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import org.junit.jupiter.api.BeforeEach
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.test.context.TestConfiguration
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Primary
 import org.springframework.core.env.Environment
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.kafka.config.KafkaListenerEndpointRegistry
@@ -27,7 +30,7 @@ import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.util.UUID
 
 @SpringBootTest(
-    classes = [NotificationApplication::class],
+    classes = [NotificationApplication::class, NotificationIntegrationTest.VendorConfig::class],
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = ["notification.jobs-enabled=false"],
 )
@@ -93,6 +96,15 @@ abstract class NotificationIntegrationTest {
             .param(orderId)
             .query { resultSet, _ -> resultSet.getString(1) to resultSet.getString(2) }
             .list()
+    }
+
+    @TestConfiguration(proxyBeanMethods = false)
+    class VendorConfig {
+        @Bean
+        @Primary
+        fun fakeVendor(): FakeMessageVendorClient {
+            return FakeMessageVendorClient()
+        }
     }
 
     companion object {

@@ -68,7 +68,7 @@ ECS on Fargate를 고른 이유와 EKS 등과의 비교는 [ADR 0006](../adr/000
 | Kafka | MSK Provisioned(Kafka 4.1.x) | AZ당 브로커 1대 이상, AZ 2개면 2대 이상(출처 3·4) | 토픽 복제 수는 3절 표 「Kafka(MSK)」 |
 | Redis 3 용도 | ElastiCache(Valkey 9.0, 노드 기반·클러스터 모드 끔) 용도별 3개: 쿠폰·요청 제한 / 랭킹(`noeviction`) / 전시(`allkeys-lru`) | 퇴출 정책은 파라미터 그룹으로 정함(출처 7). Serverless를 안 쓰는 이유는 3절 표 「Redis(ElastiCache)」 `[판단]` | 랭킹 Redis를 쿠폰 Redis와 나누는 것은 IaC가 지킴(앱은 검사하지 않음). 퇴출·메모리 알림은 CloudWatch로 `[판단]` |
 | OpenSearch | OpenSearch Service 도메인 1개(3.9), 2 AZ | nori 포함 | 버전·nori는 3절 표 |
-| 비밀 | Secrets Manager | `INTERNAL_SERVICE_TOKEN`, `USER_SIGNING_KEY`(PKCS#8 PEM), DB 비밀번호를 태스크에 주입 | 앞 둘은 비면 기동에 실패하는 값 |
+| 비밀 | Secrets Manager | `INTERNAL_SERVICE_TOKEN`, `USER_SIGNING_KEY`(PKCS#8 PEM), 결제 서버용 `COMMERCE_TOSS_SECRET_KEY`, DB 비밀번호를 사용하는 태스크에 주입 | 서비스별로 필요한 값만 주입 |
 | 없음 | 서비스마다 IAM 역할 둘 `[판단]`: 실행 역할(`executionRoleArn`)과 태스크 역할(`taskRoleArn`) | 실행 역할은 ECS·Fargate 에이전트가 쓰는 권한이라 ECR 이미지 받기·CloudWatch Logs 쓰기·태스크 정의가 가리키는 Secrets Manager 값 주입을 두고, 앱 컨테이너는 이 자격 증명을 쓰지 못합니다(출처 37). 태스크 역할은 앱 컨테이너가 쓰는 권한이라 MSK IAM 접근 제어([ADR 0008](../adr/0008-broker-auth-instead-of-message-signing.md): 서비스마다 자기 토픽·소비 그룹 권한, `CreateTopic` 없음)를 여기에 둡니다. 앱은 아직 MSK IAM 인증을 설정하지 않았습니다(3절 Kafka(MSK)) | 「미확인」: 정책 문장을 정하지 않았고 올려 보지 않았음 |
 | 지표 | AMP + AMG(또는 CloudWatch) | 관리 포트는 보안 그룹으로 수집기에서만 닿게 막아야 하고(앱은 주소를 검사하지 않음) 같은 태스크의 사이드카가 아니어도 수집기가 읽을 수 있음 | AMP·AMG는 서울 지원 확인(출처 12·13). 사이드카는 3절 표 「헬스 체크·지표」 |
 | 로그 | CloudWatch Logs | 앱은 콘솔 출력만 함(로그 설정 파일 없음) | 연결 방법은 3절 표 「비밀·로그」 |
@@ -139,7 +139,7 @@ Service Connect를 구성할 때는 다음 항목을 확인합니다. 대안과 
 
 | 무엇 | 지금(로컬) | AWS에서 | 상태 | ADR 0006 `accepted`를 막나 |
 |---|---|---|---|---|
-| 결제 PG | `FakeTossPayments`는 `local`·`test` 프로필에서만 빈이 만들어지고 실제 `TossPaymentsClient` 구현이 없습니다. | 다른 프로필이면 order가 기동하지 않을 것으로 보입니다 `[판단]`(기동해 보지 않음). 가짜 PG를 AWS에서도 쓸지 별도 프로필을 둘지 정하고 `OrderConfig`를 고칩니다. | 미확인 | 예 |
+| 결제·거래 메일 | 토스페이먼츠와 Amazon SES의 HTTP 클라이언트를 사용합니다. 로컬 데모와 E2E는 모의 서버에 연결합니다. | 실서비스 연결에는 제공자 자격 증명, 검증된 발신 도메인과 실제 서비스 주소가 필요합니다. [결제](../payment-provider.md) · [거래 메일](../notification-provider.md) | 실제 계정 미검증 | 예 |
 | 헬스 체크·지표 | `/actuator/health`가 노출 목록(`include: prometheus`)에 없고 접근 기본값이 `none`, 관리 포트 기본값이 `-1`이라 ALB·ECS 헬스 체크 경로가 없어 보입니다(보안 설정은 `/actuator/health/**`를 열어 둠, 기동 안 해 봄). 지표는 인수(`--management.server.port`)로 켠 관리 포트에만 열리고(바인딩 주소는 local 프로필만 루프백) Alertmanager가 없습니다. | 헬스 경로와 수집 방식을 정합니다([모니터링](../../infra/monitoring/README.md)). **운영에서는 관리 포트가 수집기의 보안 그룹에서만 닿아야 합니다.** 앱에는 주소 검사가 없고 `prometheus` 하나만 노출하는 접근 설정만 남아 있어서, 보안 그룹이 열리면 지표가 그대로 보입니다. 수집기를 사이드카로 둘지 별도 수집기로 둘지, 알림 경로는 미정입니다. Service Connect도 essential 컨테이너의 헬스 체크가 있어야 새 태스크가 바로 트래픽을 받습니다(출처 16). | AMP·AMG 서울 지원 확인(출처 12·13), 헬스 경로·수집 방식 미확인 | 예 |
 | Kafka(MSK) | `localhost:9092`, 인증·TLS 설정이 없고 토픽은 `local`·`test` 프로필의 `KafkaTopicConfig`가 파티션 3·복제 수 1로 만들어 브로커 2대여도 복제본이 없습니다(`acks=all`은 그대로). | MSK Provisioned(Kafka 4.1.x)가 기본값 `[판단]`이고 접속 주소·TLS·IAM 접근 제어([ADR 0008](../adr/0008-broker-auth-instead-of-message-signing.md): 서비스 역할마다 토픽 권한)를 더합니다. 토픽은 앱이 아니라 IaC가 만들고 복제 수·보존은 아래 3.1 표를 따릅니다. Serverless에서 멱등 프로듀서·소비 그룹이 되는지와 접속 인증 방식은 확인 못 했고 소비 시험(`ProductIndexingIT` 등)으로 확인합니다. | 지원 확인(출처 3·4), 동작 미확인 | 예 |
 | 이미지·배포 정의 | 컨테이너 이미지 정의(Dockerfile)·CI·배포 정의가 없고 `./gradlew`·jar를 직접 실행합니다. | 이미지를 만들어 ECR에 올리고 ECS 서비스로 정의합니다(Dockerfile·CI 신설). | 미확인 | 예 |

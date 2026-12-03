@@ -227,6 +227,7 @@ class OrderPersistenceAdapter(
             paymentKey = checkNotNull(attempt.paymentKey) { "attempt ${attempt.id} has no payment key" },
             usageId = attempt.usageId,
             remainingPaid = orderUnitJpaRepository.sumActivePaid(orderId),
+            approvedAmount = attempt.amount,
             approvedAt = attempt.approvedAt,
         )
     }

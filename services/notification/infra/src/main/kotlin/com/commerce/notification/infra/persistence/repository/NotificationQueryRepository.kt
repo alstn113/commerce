@@ -13,19 +13,37 @@ class NotificationQueryRepository(private val jpaQueryFactory: JPAQueryFactory) 
     fun lease(ids: List<Long>, token: String, until: Instant): Long {
         return jpaQueryFactory
             .update(notification)
-            .set(notification.status, NotificationStatus.SENDING)
+            .set(notification.status, NotificationStatus.CLAIMED)
             .set(notification.leaseToken, token)
             .set(notification.leaseUntil, until)
             .where(notification.id.`in`(ids))
             .execute()
     }
 
-    fun markSent(id: Long, token: String, now: Instant): Long {
+    fun startSending(id: Long, token: String, now: Instant): Long {
+        return jpaQueryFactory
+            .update(notification)
+            .set(notification.status, NotificationStatus.SENDING)
+            .where(
+                notification.id.eq(id),
+                notification.status.eq(NotificationStatus.CLAIMED),
+                notification.leaseToken.eq(token),
+                notification.leaseUntil.gt(now),
+            ).execute()
+    }
+
+    fun markSent(
+        id: Long,
+        token: String,
+        now: Instant,
+        messageId: String,
+    ): Long {
         return jpaQueryFactory
             .update(notification)
             .set(notification.status, NotificationStatus.SENT)
             .set(notification.attempts, notification.attempts.add(1))
             .set(notification.sentAt, now)
+            .set(notification.providerMessageId, messageId)
             .setNull(notification.leaseToken)
             .where(notification.id.eq(id), notification.leaseToken.eq(token))
             .execute()

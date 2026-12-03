@@ -87,6 +87,20 @@ class ReconcilePaymentsServiceIT : OrderIntegrationTest() {
     }
 
     @Test
+    fun `오래된 미확정 결제가 PG에 없으면 승인을 재전송하지 않고 사람 확인으로 넘긴다`() {
+        val orderId = orderOf(1, product(20_000) to 1)
+        fakeTossPayments.inject(Fault.TIMEOUT_BEFORE)
+        pay(orderId = orderId, userId = 1).code shouldBe "PAYMENT_UNKNOWN"
+        fakeTossPayments.reset()
+        TestClock.advance(Duration.ofDays(16))
+
+        reconcilePaymentsService()
+
+        attempts(orderId).single().status shouldBe "MANUAL_REVIEW"
+        fakeTossPayments.confirmCalls.get() shouldBe 0
+    }
+
+    @Test
     fun `PG 조회조차 안 되면 30분 뒤 사람에게 넘기고 쿠폰은 예약 상태로 둔다`() {
         val userCouponId = issued(
             templateId = template(),

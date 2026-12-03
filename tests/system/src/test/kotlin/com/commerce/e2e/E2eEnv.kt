@@ -59,12 +59,15 @@ object E2eEnv {
     val notificationUrl = "http://localhost:$notificationPort"
     val catalogUrl = "http://localhost:$catalogPort"
 
-    // 왜: gateway는 서비스마다 주소 하나만 받고 가짜 PG도 주문 서버마다 따로라 둘째는 시험이 직접 부르고, 같은 DB라 첫째의 Flyway가 끝난 뒤에 띄움
+    // 왜: gateway는 서비스마다 주소 하나만 받고 둘째 주문 서버는 시험이 직접 부르고, 같은 DB라 첫째의 Flyway가 끝난 뒤에 띄움
     val orderUrls: List<String> = orderPorts.map { port -> "http://localhost:$port" }
 
     val displayUrls: List<String> = displayPorts.map { port -> "http://localhost:$port" }
 
     private val jwkSetUri = "$userUrl/.well-known/jwks.json"
+
+    private val tossUrl = startFakeProvider("toss")
+    val mailUrl = startFakeProvider("ses")
 
     val user: ServiceProcess = service(
         service = "user",
@@ -86,6 +89,8 @@ object E2eEnv {
         service = "notification",
         port = notificationPort,
         "--spring.datasource.url=${url("notification_db")}",
+        "--notification.mail.base-url=$mailUrl",
+        "--notification.mail.user-base-url=$userUrl",
         "--spring.kafka.bootstrap-servers=${kafka.bootstrapServers}",
         "--spring.security.oauth2.resourceserver.jwt.jwk-set-uri=$jwkSetUri",
     )
@@ -179,6 +184,19 @@ object E2eEnv {
         ).start()
     }
 
+    private fun startFakeProvider(provider: String): String {
+        val process = ProcessBuilder("python3", System.getProperty("e2e.fake.$provider"), "--port", "0")
+            .redirectError(ProcessBuilder.Redirect.INHERIT)
+            .start()
+        Runtime.getRuntime().addShutdownHook(Thread { process.destroyForcibly() })
+        val port = process.inputStream
+            .bufferedReader()
+            .readLine()
+            ?.toIntOrNull()
+        checkNotNull(port) { "$provider 모의 서버의 시작 포트를 읽을 수 없습니다" }
+        return "http://127.0.0.1:$port"
+    }
+
     private fun jarOf(service: String): String {
         return checkNotNull(System.getProperty("e2e.jar.$service")) { "e2e.jar.$service 시스템 속성이 없습니다" }
     }
@@ -190,6 +208,7 @@ object E2eEnv {
             "--spring.datasource.url=${url("order_db")}",
             "--spring.kafka.bootstrap-servers=${kafka.bootstrapServers}",
             "--commerce.coupon-base-url=$couponUrl",
+            "--commerce.toss-base-url=$tossUrl",
             "--commerce.reconcile-after=2s",
             "--commerce.relay-workers=2",
             "--spring.security.oauth2.resourceserver.jwt.jwk-set-uri=$jwkSetUri",

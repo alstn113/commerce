@@ -1,3 +1,8 @@
 notification:
+  mail:
+    base-url: http://127.0.0.1:18085
+    region: ap-northeast-2
+    from: orders@commerce.test
+    service-token: test-internal-service-token
   consumer-backoff:
     initial: 20ms

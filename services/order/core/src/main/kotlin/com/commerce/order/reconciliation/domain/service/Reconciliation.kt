@@ -7,8 +7,12 @@ import com.commerce.order.payment.domain.PgPayment
 import com.commerce.order.reconciliation.domain.ReconciliationIssue
 
 object Reconciliation {
-    fun needsDetail(internalPayment: InternalPayment?, pgApprovedAmount: Long?, hadCancel: Boolean): Boolean {
-        if (hadCancel || pgApprovedAmount == null || internalPayment == null || !approvedInternally(internalPayment)) {
+    fun needsDetail(internalPayment: InternalPayment?, pgApprovedAmount: Long?, requiresDetail: Boolean): Boolean {
+        if (requiresDetail ||
+            pgApprovedAmount == null ||
+            internalPayment == null ||
+            !approvedInternally(internalPayment)
+        ) {
             return true
         }
         return internalPayment.amount != pgApprovedAmount

@@ -4,6 +4,7 @@
 # B는 user 서비스까지 띄우고, 관리자 계정을 DB에서 만든 뒤 정상 결제 1회(SMOKE)가 통과해야 측정합니다.
 S=${AB_DIR:-/tmp/commerce-ab} # 전환 전 코드 worktree와 결과를 둘 곳
 C=$(cd "$(dirname "$0")/../../.." && pwd); OUT=$S/ab-out; mkdir -p $OUT
+. "$C/tests/load/providers.sh"
 . "$C/tests/images.properties" # 컨테이너 이미지 단일 출처(MYSQL_IMAGE 등)
 JDK_A=${JDK_A:-$HOME/Library/Java/JavaVirtualMachines/corretto-17.0.14/Contents/Home} # A를 빌드한 JDK
 JDK_B=${JDK_B:-$(/usr/libexec/java_home -v 25)}
@@ -22,6 +23,8 @@ for round in A1 B1 A2 B2; do
     oj=$A/order-service/build/libs/order-service.jar; cj=$A/coupon-service/build/libs/coupon-service.jar; nj=$A/notification-service/build/libs/notification-service.jar
     COMMON="--server.address=127.0.0.1"; DEV="--commerce.dev-endpoints=true"; JWKS=""; K6ENV=""
   else
+    providers_up "$B" "$OUT" || exit 1
+    trap 'providers_down "$OUT"' EXIT
     JDK=$JDK_B; FLOW=$B/tests/load/checkout/flow.js
     oj=$B/services/order/app/build/libs/order-service.jar; cj=$B/services/coupon/app/build/libs/coupon-service.jar; nj=$B/services/notification/app/build/libs/notification-service.jar
     COMMON="--spring.profiles.active=local --server.address=127.0.0.1"; DEV=""
@@ -48,6 +51,7 @@ for round in A1 B1 A2 B2; do
   curl -s localhost:18080/dev/consistency > $OUT/$round-consistency.json
   docker exec commerce-k6-mysql mysql -uroot -proot -N -e "SELECT status, COUNT(*) FROM order_db.order_events GROUP BY status;
     SELECT 'notify', status, COUNT(*) FROM notification_db.notifications GROUP BY status" > $OUT/$round-events.txt 2>/dev/null
+  providers_down "$OUT"
   kill $op $cp $np $up; wait $op $cp $np $up 2>/dev/null; sleep 3
 done
 docker rm -f commerce-k6-mysql commerce-k6-kafka >/dev/null

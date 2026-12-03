@@ -5,6 +5,7 @@
 #       tests/load/checkout/run.sh down
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
+. tests/load/providers.sh
 . tests/images.properties # 컨테이너 이미지 단일 출처(MYSQL_IMAGE 등)
 OUT=tests/load/out; mkdir -p $OUT
 JDK=${JDK:-$(/usr/libexec/java_home -v 25)} # 빌드 대상이 JDK 25
@@ -34,6 +35,7 @@ up)
   until docker exec commerce-k6-mysql mysql -uroot -proot -e "CREATE DATABASE IF NOT EXISTS coupon_db; CREATE DATABASE IF NOT EXISTS notification_db; CREATE DATABASE IF NOT EXISTS user_db" >/dev/null 2>&1; do sleep 2; done
   docker inspect commerce-k6-kafka >/dev/null 2>&1 || docker run -d --name commerce-k6-kafka -p 127.0.0.1:9092:9092 $KAFKA_IMAGE >/dev/null
   JAVA_HOME=$JDK ./gradlew -q bootJar
+  providers_up "$PWD" "$OUT" "$LATENCY"
   $JDK/bin/java -Xms256m -Xmx256m -jar services/user/app/build/libs/user-service.jar $COMMON \
     --spring.datasource.url="$(printf "$URL" user_db)" --server.port=$UP --management.server.port=$UM > $OUT/user.log 2>&1 &
   echo $! > $OUT/user.pid
@@ -43,7 +45,7 @@ up)
   echo $! > $OUT/coupon.pid
   $JDK/bin/java -Xms512m -Xmx512m -jar services/order/app/build/libs/order-service.jar $COMMON $JWKS \
     --spring.datasource.url="$(printf "$URL" order_db)" --server.port=$OP --management.server.port=$OM --commerce.coupon-base-url=http://localhost:$CP \
-    --commerce.fake-pg-latency=$LATENCY --commerce.relay-workers=${RELAY_WORKERS:-1} > $OUT/order.log 2>&1 &
+    --commerce.relay-workers=${RELAY_WORKERS:-1} > $OUT/order.log 2>&1 &
   echo $! > $OUT/order.pid
   $JDK/bin/java -Xms256m -Xmx256m -jar services/notification/app/build/libs/notification-service.jar $COMMON $JWKS \
     --spring.datasource.url="$(printf "$URL" notification_db)" --server.port=$NP --management.server.port=$NM > $OUT/notification.log 2>&1 &
@@ -73,7 +75,7 @@ k6)
     SELECT 'event_status', status, COUNT(*) FROM order_db.order_events GROUP BY status;
     SELECT 'inbox', type, COUNT(*) FROM notification_db.inbox GROUP BY type;
     SELECT 'notification', status, COUNT(*) FROM notification_db.notifications GROUP BY status;
-    SELECT 'pending_notifications', 0, COUNT(*) FROM notification_db.notifications WHERE status <> 'SENT';" > $OUT/$TAG-events.txt 2>/dev/null || true
+    SELECT 'pending_notifications', 0, COUNT(*) FROM notification_db.notifications WHERE status = 'PENDING';" > $OUT/$TAG-events.txt 2>/dev/null || true
   # 사건 발생 → 발송 지연(ms) 분포
   docker exec commerce-k6-mysql mysql -uroot -proot -N -e "SELECT TIMESTAMPDIFF(MICROSECOND, e.occurred_at, n.sent_at) DIV 1000
     FROM notification_db.notifications n JOIN notification_db.inbox e USING(event_id) WHERE n.sent_at IS NOT NULL" 2>/dev/null \
@@ -84,5 +86,6 @@ restart) # DB는 그대로 두고 앱만 다시 띄움(밀린 outbox로 릴레�
   "$0" up ;;
 down)
   kill $(cat $OUT/order.pid) $(cat $OUT/coupon.pid) $(cat $OUT/notification.pid) $(cat $OUT/user.pid) 2>/dev/null || true
+  providers_down "$OUT"
   docker rm -f commerce-k6-mysql commerce-k6-kafka >/dev/null; echo down ;;
 esac

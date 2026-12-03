@@ -6,4 +6,14 @@ data class PaymentLookupResponse(
     val status: String,
     val totalAmount: Long,
     val balanceAmount: Long,
-)
+    val lastTransactionKey: String? = null,
+    val cancels: List<Cancel>? = null,
+) {
+    data class Cancel(
+        val transactionKey: String,
+        val cancelAmount: Long,
+        val cancelReason: String,
+        val cancelStatus: String,
+        val refundableAmount: Long,
+    )
+}

@@ -46,7 +46,10 @@ class CancelHeldOrdersService(
         transactionTemplate.execute {
             val heldOrder = orderRepository.lockHeld(orderId) ?: return@execute
             if (heldOrder.remainingPaid > 0) {
-                pgCancelHandler.send(recordVoid(heldOrder))
+                pgCancelHandler.send(
+                    request = recordVoid(heldOrder),
+                    heldOrderApprovedAmount = heldOrder.approvedAmount,
+                )
             }
             val now = clock.instant()
             val activeUnits = orderRepository.activeUnits(orderId)

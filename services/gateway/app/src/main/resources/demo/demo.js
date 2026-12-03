@@ -27,7 +27,7 @@ const UNAVAILABLE = { PRODUCT_DELETED: '판매 종료', PRODUCT_SUSPENDED: '판�
 const ORDER_STATUS = { PENDING: ['결제 대기', 'warn'], PAYING: ['결제 중', 'warn'], PAID: ['결제 완료', 'ok'], HOLD: ['확인 중', 'warn'], CANCELED: ['취소됨', 'bad'], EXPIRED: ['만료', ''] };
 const ATTEMPT_STATUS = { RESERVING: '결제 준비 중', READY: '결제 대기', PAYING: '승인 요청 중', UNKNOWN: '결과 확인 중', APPROVED: '승인됨', RELEASING: '취소 처리 중', CLOSED: '종료', CANCELED: '승인 취소됨', MANUAL_REVIEW: '담당자 확인 중' };
 const NOTICE_TYPE = { ORDER_PAID: '결제 완료', PAYMENT_FAILED: '결제 실패', ORDER_PARTIALLY_CANCELED: '부분 취소', ORDER_CANCELED: '주문 취소', ORDER_EXPIRED: '주문 만료', COUPON_COMPENSATED: '보상 쿠폰' };
-const NOTICE_STATUS = { PENDING: '보내는 중', SENDING: '보내는 중', SENT: '보냄', DEAD: '보내지 못함' };
+const NOTICE_STATUS = { PENDING: '메일 대기', CLAIMED: '메일 대기', UNKNOWN: '메일 접수 확인 필요', SENDING: '메일 전송 중', SENT: '메일 업체 접수', DEAD: '메일 발송 중단' };
 const MESSAGES = {
   OUT_OF_STOCK: '재고가 부족합니다', SKU_UNAVAILABLE: '판매 중이 아닌 상품이 있습니다', CART_LIMIT_EXCEEDED: '장바구니 한도를 넘었습니다',
   CART_EMPTY: '구매할 상품을 골라 주세요', CHECKOUT_PRICE_CHANGED: '가격이 바뀌었습니다. 장바구니에서 다시 구매하기를 눌러 주세요', CHECKOUT_AMOUNT_MISMATCH: '결제 금액이 달라졌습니다. 주문서를 다시 확인해 주세요',

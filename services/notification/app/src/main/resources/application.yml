@@ -35,6 +35,11 @@ spring:
     listener:
       ack-mode: manual   # inbox 커밋이 끝난 뒤에만 오프셋을 넘깁니다
 notification:
+  mail:
+    region: ${AWS_REGION:ap-northeast-2}
+    from: ${SES_FROM:}
+    user-base-url: ${USER_BASE_URL:http://localhost:8083}
+    service-token: ${INTERNAL_SERVICE_TOKEN:}
   max-attempts: 5
   jobs-enabled: true
 resilience4j:
@@ -53,6 +58,7 @@ resilience4j:
         base-config: default
         record-exceptions:
           - com.commerce.notification.application.exception.MessageSendFailedException
+          - com.commerce.notification.application.exception.MessageDeliveryUnknownException
 management:
   server:
     port: -1   # 관리 포트는 실행 인수 --management.server.port=<서비스 포트 + 1000>로만 켠다. 바인딩 주소는 local 프로필이 127.0.0.1로 좁히고, 운영은 보안 그룹으로 수집기에서만 닿게 한다

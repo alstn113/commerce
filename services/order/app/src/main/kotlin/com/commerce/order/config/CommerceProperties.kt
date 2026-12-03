@@ -11,7 +11,6 @@ data class CommerceProperties(
     val reconcileAfter: Duration,
     val manualReviewAfter: Duration,
     val jobsEnabled: Boolean,
-    val fakePgLatency: Duration = Duration.ZERO,
     val relayWorkers: Int = 1,
     val relayLease: Duration = Duration.ofSeconds(30),
     val jobInterval: Duration = Duration.ofSeconds(10),

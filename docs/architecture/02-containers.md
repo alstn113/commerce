@@ -4,9 +4,9 @@
 
 서비스 7개는 각각 별도의 jar로 배포합니다. 로컬에서는 서비스마다 프로세스 하나를 띄웁니다. order·coupon·catalog의 API와 worker를 분리하면 실행 단위가 10개입니다.
 
-## 1. 구성도 — 동기 호출은 두 종류, 나머지는 Kafka 토픽 5개
+## 1. 구성도 — 서비스 사이의 동기 호출, 나머지는 Kafka 토픽 5개
 
-**동기 HTTP 호출.** order는 주문서를 보여 줄 때 coupon에서 할인액을 조회하고, 구매자가 쿠폰을 선택해 결제하면 사용을 예약합니다. catalog와 display는 order에서 상품 원본을 읽습니다. JWT 검증에 필요한 user의 공개 키(JWKS) 조회는 그림에서 생략했습니다.
+**동기 HTTP 호출.** order는 주문서를 보여 줄 때 coupon에서 할인액을 조회하고, 구매자가 쿠폰을 선택해 결제하면 사용을 예약합니다. catalog와 display는 order에서 상품 원본을 읽습니다. notification은 user에서 수신 주소를 조회합니다. JWT 검증에 필요한 user의 공개 키(JWKS) 조회는 그림에서 생략했습니다.
 
 ```mermaid
 flowchart TB
@@ -18,8 +18,8 @@ flowchart TB
     notif["notification"]
     catalog["catalog"]
     display["display"]
-    pg["결제 PG (가짜)"]:::ext
-    vendor["문자·푸시 업체 (가짜)"]:::ext
+    pg["토스페이먼츠 (로컬 모의 서버)"]:::ext
+    vendor["Amazon SES 거래 메일 (로컬 모의 서버)"]:::ext
 
     client --> gw
     gw --> user & order & coupon & notif & catalog & display
@@ -28,6 +28,7 @@ flowchart TB
     display -->|"/internal 읽기"| order
     order -->|"승인·조회·취소"| pg
     pg -.->|"웹훅"| gw
+    notif -->|"수신 주소"| user
     notif -->|"발송"| vendor
 
     classDef ext stroke-dasharray: 4 3
@@ -84,7 +85,7 @@ flowchart LR
 | user | – | 클라이언트, 다른 서비스의 JWKS 조회 |
 | order | coupon 할인 조회(`GET /internal/v1/coupons/discounts`, 읽기 제한 시간 1초), 쿠폰 예약(`POST /internal/v1/coupons/{id}/reserve`, 3초), 결제 PG | 클라이언트, PG [웹훅](README.md#2-용어--이-문서들에-자주-나오는-말), catalog·display의 `/internal/**`(서비스 토큰) |
 | coupon | – | 클라이언트, order의 `/internal/**`(서비스 토큰) |
-| notification | 업체(서킷 `message-vendor`) | 클라이언트 |
+| notification | user 수신 주소 조회 · 거래 메일 업체(서킷 `message-vendor`) | 클라이언트 |
 | catalog | order `/internal/v1/products`·`/internal/v1/products/scan`·`/internal/v1/products/search`·`/internal/v1/product-sales`(서킷 `order-confirm`·`order-ranking`), OpenSearch | 클라이언트 |
 | display | order `/internal/v1/display/products`(서킷 `order-display`) | 클라이언트 |
 

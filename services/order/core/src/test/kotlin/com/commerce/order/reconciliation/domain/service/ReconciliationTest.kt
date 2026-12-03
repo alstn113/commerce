@@ -48,11 +48,11 @@ class ReconciliationTest :
             )
         }
 
-        fun needsDetail(internalPayment: InternalPayment?, pgApprovedAmount: Long?, hadCancel: Boolean): Boolean {
+        fun needsDetail(internalPayment: InternalPayment?, pgApprovedAmount: Long?, requiresDetail: Boolean): Boolean {
             return Reconciliation.needsDetail(
                 internalPayment = internalPayment,
                 pgApprovedAmount = pgApprovedAmount,
-                hadCancel = hadCancel,
+                requiresDetail = requiresDetail,
             )
         }
 
@@ -138,31 +138,31 @@ class ReconciliationTest :
                 needsDetail(
                     internalPayment = internalPayment(AttemptStatus.APPROVED, approved = true),
                     pgApprovedAmount = 17_000,
-                    hadCancel = false,
+                    requiresDetail = false,
                 ) shouldBe false
             }
             it("취소가 있으면 누계를 봐야 하므로 조회한다") {
                 needsDetail(
                     internalPayment = internalPayment(AttemptStatus.APPROVED, approved = true),
                     pgApprovedAmount = 17_000,
-                    hadCancel = true,
+                    requiresDetail = true,
                 ) shouldBe true
             }
             it("PG 목록에 승인이 없거나, 우리가 승인 전이거나, 금액이 다르면 조회한다") {
                 needsDetail(
                     internalPayment = internalPayment(AttemptStatus.APPROVED, approved = true),
                     pgApprovedAmount = null,
-                    hadCancel = false,
+                    requiresDetail = false,
                 ) shouldBe true
                 needsDetail(
                     internalPayment = internalPayment(AttemptStatus.PAYING),
                     pgApprovedAmount = 17_000,
-                    hadCancel = false,
+                    requiresDetail = false,
                 ) shouldBe true
                 needsDetail(
                     internalPayment = null,
                     pgApprovedAmount = 17_000,
-                    hadCancel = false,
+                    requiresDetail = false,
                 ) shouldBe true
                 needsDetail(
                     internalPayment = internalPayment(
@@ -171,7 +171,7 @@ class ReconciliationTest :
                         amount = 16_000,
                     ),
                     pgApprovedAmount = 17_000,
-                    hadCancel = false,
+                    requiresDetail = false,
                 ) shouldBe true
             }
         }

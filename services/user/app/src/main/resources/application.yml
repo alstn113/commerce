@@ -38,3 +38,5 @@ management:
     distribution:
       slo:
         "[http.server.requests]": 100ms,500ms,1s,3s
+commerce:
+  internal-service-token: ${INTERNAL_SERVICE_TOKEN:}

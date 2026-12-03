@@ -8,5 +8,6 @@ data class HeldOrder(
     val paymentKey: String,
     val usageId: String?,
     val remainingPaid: Long,
+    val approvedAmount: Long?,
     val approvedAt: Instant?,
 )

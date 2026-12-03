@@ -14,11 +14,12 @@ interface PaymentGateway {
     fun outcomeOf(paymentKey: String, attemptId: String, amount: Long): PaymentOutcome?
 
     fun cancel(
+        attemptId: String,
         paymentKey: String,
         reason: String,
         amount: Long,
         idempotencyKey: String,
-    )
+    ): Boolean
 
     fun snapshot(attemptId: String): PgPayment?
 

@@ -7,6 +7,7 @@
 SRC=${SRC:-${TMPDIR:-/tmp}/commerce-load-checks-src}
 APPS=$SRC; [ -d "$SRC/services" ] && APPS=$SRC/services # 옛 커밋은 루트, 새 구조는 services/ 아래
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+. "$HERE/../providers.sh"
 . "$HERE/../../images.properties" # 컨테이너 이미지 단일 출처(MYSQL_IMAGE 등)
 FLOW=$HERE/../checkout/flow.js
 OUT=${OUT:-$HERE/../out/checks} # 원자료. tests/load/out은 git 제외
@@ -39,6 +40,7 @@ order_up() { # 인자: 추가 실행 인수. ORDER_XMX로 힙 조정 가능
 }
 
 apps_up() { # 인자: order 추가 실행 인수
+  providers_up "$SRC" "$RUN" "${PG_LATENCY:-300ms}" || return 1
   $JDK/bin/java -Xms256m -Xmx256m -jar $APPS/user/app/build/libs/user-service.jar $COMMON \
     --spring.datasource.url="$(printf "$URL" user_db)" --server.port=$UP --management.server.port=$UM > $RUN/user.log 2>&1 &
   echo $! > $RUN/user.pid
@@ -61,6 +63,7 @@ apps_up() { # 인자: order 추가 실행 인수
 
 stop_app() { kill -9 $(cat $RUN/$1.pid) 2>/dev/null; true; }
 all_down() {
+  providers_down "$RUN"
   for a in order coupon notification user; do stop_app $a; done
   kill $(cat $RUN/sampler.pid) 2>/dev/null
   docker rm -f load-checks-mysql load-checks-kafka load-checks-redis >/dev/null 2>&1

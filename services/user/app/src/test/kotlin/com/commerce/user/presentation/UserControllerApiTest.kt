@@ -1,6 +1,7 @@
 package com.commerce.user.presentation
 
 import com.commerce.support.HttpResult
+import com.commerce.support.InternalService
 import com.commerce.support.concurrently
 import com.commerce.user.UserIntegrationTest
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
@@ -135,6 +136,18 @@ class UserControllerApiTest : UserIntegrationTest() {
         val accessToken = login(email = "buyer@example.com", password = PASSWORD).map["accessToken"] as String
         val header = String(Base64.getUrlDecoder().decode(accessToken.substringBefore('.')))
         header shouldContain "\"kid\":\"${key["kid"]}\""
+    }
+
+    @Test
+    fun `내부 토큰이 있는 호출에만 회원의 수신 주소를 준다`() {
+        val registered = register("Receipt@Example.com")
+        val path = "/internal/v1/users/${registered.map["userId"]}/email"
+        val userToken = login("receipt@example.com", PASSWORD).map["accessToken"] as String
+        userApi.get(path).status shouldBe 401
+        userApi.withToken(userToken).get(path).status shouldBe 403
+        val internalApi = userApi.withHeader("X-Internal-Service-Token", InternalService.TOKEN)
+        internalApi.get(path).map shouldBe mapOf("email" to "receipt@example.com")
+        internalApi.get("/internal/v1/users/9999/email").status shouldBe 404
     }
 
     companion object {

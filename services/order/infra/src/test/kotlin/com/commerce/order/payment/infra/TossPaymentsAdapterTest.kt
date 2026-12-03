@@ -1,17 +1,20 @@
 package com.commerce.order.payment.infra
 
 import com.commerce.order.payment.domain.PaymentOutcome
+import com.commerce.order.payment.domain.PgTransaction
 import com.commerce.order.payment.infra.tosspayments.PgTimeoutException
 import com.commerce.order.payment.infra.tosspayments.TossPaymentsAdapter
 import com.commerce.order.payment.infra.tosspayments.TossPaymentsApiException
 import com.commerce.order.payment.infra.tosspayments.TossPaymentsClient
 import com.commerce.order.payment.infra.tosspayments.dto.PaymentLookupResponse
+import com.commerce.order.payment.infra.tosspayments.dto.TransactionResponse
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import java.time.Instant
 
 class TossPaymentsAdapterTest :
     DescribeSpec({
@@ -120,6 +123,48 @@ class TossPaymentsAdapterTest :
                 confirm() shouldBe PaymentOutcome.UNKNOWN
                 lookup() shouldBe PaymentOutcome.UNKNOWN
             }
+        }
+
+        it("마지막 취소 거래의 결제 식별자와 금액·잔액·사유·상태가 맞아야 환불을 확정한다") {
+            val cancel = PaymentLookupResponse.Cancel("tx", 300, "반품", "DONE", 700)
+            val receipt = payment("PARTIAL_CANCELED").copy(
+                balanceAmount = 700,
+                lastTransactionKey = "tx",
+                cancels = listOf(cancel),
+            )
+            val inconsistent = listOf(
+                receipt.copy(paymentKey = "another"),
+                receipt.copy(orderId = "another"),
+                receipt.copy(lastTransactionKey = "other-transaction"),
+                receipt.copy(status = "DONE"),
+                receipt.copy(balanceAmount = 0),
+                receipt.copy(cancels = null),
+                receipt.copy(cancels = listOf(cancel.copy(cancelAmount = 500))),
+                receipt.copy(cancels = listOf(cancel.copy(cancelReason = "다른 사유"))),
+                receipt.copy(cancels = listOf(cancel.copy(cancelStatus = "IN_PROGRESS"))),
+                receipt.copy(cancels = listOf(cancel.copy(refundableAmount = 500))),
+            )
+            (listOf(receipt) + inconsistent).forEach { observed ->
+                every { tossPaymentsClient.cancel("pk", "반품", 300, "idem") } returns observed
+                tossPaymentAdapter.cancel("a1", "pk", "반품", 300, "idem") shouldBe (observed == receipt)
+            }
+        }
+
+        it("승인과 완료된 전체·부분 취소만 거래로 분류하고 나머지는 상세 대사에 넘긴다") {
+            val from = Instant.EPOCH
+            val to = from.plusSeconds(100)
+            val states = listOf("DONE", "CANCELED", "PARTIAL_CANCELED", "EXPIRED", "WAITING_FOR_DEPOSIT", "NEW")
+            every { tossPaymentsClient.transactions(from, to) } returns states.map { status ->
+                TransactionResponse("tx", "pk", "a1", status, 1_000, from)
+            }
+            tossPaymentAdapter.transactions(from, to).map { it.kind } shouldBe listOf(
+                PgTransaction.Kind.APPROVE,
+                PgTransaction.Kind.CANCEL,
+                PgTransaction.Kind.CANCEL,
+                PgTransaction.Kind.OTHER,
+                PgTransaction.Kind.OTHER,
+                PgTransaction.Kind.OTHER,
+            )
         }
 
         describe("조회 상태") {

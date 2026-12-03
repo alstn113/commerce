@@ -15,7 +15,7 @@ import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 
-open class FakeTossPayments(private val clock: Clock, private val latency: Duration = Duration.ZERO) :
+open class FakeTossPayments(private val clock: Clock) :
     TossPaymentsClient,
     DevPaymentGatewayControl {
     protected class Payment(
@@ -25,6 +25,7 @@ open class FakeTossPayments(private val clock: Clock, private val latency: Durat
         val authenticatedAt: Instant,
     ) {
         var status = IN_PROGRESS
+        val cancels = mutableListOf<PaymentLookupResponse.Cancel>()
         var canceled = 0L
         var cardPending = false
 
@@ -35,6 +36,8 @@ open class FakeTossPayments(private val clock: Clock, private val latency: Durat
                 status = status,
                 totalAmount = amount,
                 balanceAmount = amount - canceled,
+                lastTransactionKey = cancels.lastOrNull()?.transactionKey,
+                cancels = cancels.toList(),
             )
         }
     }
@@ -45,7 +48,7 @@ open class FakeTossPayments(private val clock: Clock, private val latency: Durat
     private val devFaults = ConcurrentLinkedQueue<DevFault>()
     val confirmCalls = AtomicInteger()
 
-    // 왜: 다른 프로세스(e2e)가 /dev로 승인 실패를 미리 걸어 두는 통로라서 시험 안에서 쓰는 FaultyTossPayments와 따로 둠
+    // 왜: 컨트롤러 시험이 /dev를 통해 건 장애와 통합 시험이 직접 주입한 장애를 구분합니다.
     enum class DevFault {
         DECLINE,
         TIMEOUT_AFTER_APPROVE,
@@ -68,9 +71,6 @@ open class FakeTossPayments(private val clock: Clock, private val latency: Durat
         amount: Long,
         idempotencyKey: String,
     ): PaymentLookupResponse {
-        if (!latency.isZero) {
-            Thread.sleep(latency.toMillis())
-        }
         synchronized(this) {
             confirmCalls.incrementAndGet()
             checkAvailable()
@@ -215,10 +215,19 @@ open class FakeTossPayments(private val clock: Clock, private val latency: Durat
         } else {
             PARTIAL_CANCELED
         }
-        recordTransaction(
+        val transactionKey = recordTransaction(
             payment = payment,
             status = payment.status,
             amount = cancelAmount,
+        )
+        payment.cancels.add(
+            PaymentLookupResponse.Cancel(
+                transactionKey = transactionKey,
+                cancelAmount = cancelAmount,
+                cancelReason = cancelReason,
+                cancelStatus = DONE,
+                refundableAmount = payment.amount - payment.canceled,
+            ),
         )
         return payment.toResponse()
     }
@@ -266,10 +275,11 @@ open class FakeTossPayments(private val clock: Clock, private val latency: Durat
         )
     }
 
-    protected fun recordTransaction(payment: Payment, status: String, amount: Long) {
+    protected fun recordTransaction(payment: Payment, status: String, amount: Long): String {
+        val transactionKey = "tx_" + UUID.randomUUID().toString().take(TRANSACTION_KEY_LENGTH)
         recordedTransactions.add(
             TransactionResponse(
-                transactionKey = "tx_" + UUID.randomUUID().toString().take(TRANSACTION_KEY_LENGTH),
+                transactionKey = transactionKey,
                 paymentKey = payment.paymentKey,
                 orderId = payment.orderId,
                 status = status,
@@ -277,6 +287,7 @@ open class FakeTossPayments(private val clock: Clock, private val latency: Durat
                 transactionAt = clock.instant(),
             ),
         )
+        return transactionKey
     }
 
     private fun expire(payment: Payment) {

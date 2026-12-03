@@ -1,6 +1,8 @@
 package com.commerce.notification.application
 
 import com.commerce.notification.application.dto.PendingNotification
+import com.commerce.notification.application.exception.MessageRejectedException
+import com.commerce.notification.application.exception.MessageSendFailedException
 import com.commerce.notification.domain.NotificationStatus
 import com.commerce.notification.domain.RetryPolicy
 import io.kotest.core.spec.style.DescribeSpec
@@ -49,12 +51,14 @@ class DispatchNotificationsServiceTest :
                 } returns (1L..5L).map { id ->
                     PendingNotification(id = id, userId = 1, message = "m", attempts = 0)
                 }
-                every { notificationRepository.markSent(id = any(), token = any(), now = any()) } returns true
+                every { notificationRepository.startSending(any(), any(), any()) } returns true
+                every { notificationRepository.markSent(any(), any(), any(), any()) } returns true
                 var sendCount = 0
                 val slowMessageSender = object : MessageSender {
-                    override fun send(userId: Long, message: String, idempotencyKey: String) {
+                    override fun send(userId: Long, message: String): String {
                         sendCount++
                         clock.now = clock.now.plus(Duration.ofSeconds(10))
+                        return "id"
                     }
                 }
 
@@ -67,6 +71,42 @@ class DispatchNotificationsServiceTest :
                 )()
 
                 sendCount shouldBe 3
+            }
+        }
+
+        describe("업체 거절과 요청 제한") {
+            it("429는 대기 시간을 저장하고 영구 거절은 첫 시도에 닫는다") {
+                val now = Instant.parse("2026-11-26T00:00:00Z")
+                val notifications = mockk<NotificationRepository>(relaxed = true)
+                every { notifications.claim(any(), any(), any(), any()) } returns listOf(
+                    PendingNotification(1, 37, "결제 완료", 0, now),
+                    PendingNotification(2, 37, "취소 완료", 0, now),
+                )
+                every { notifications.startSending(any(), any(), any()) } returns true
+                val sender = mockk<MessageSender>()
+                every { sender.send(37, "결제 완료") } throws
+                    MessageSendFailedException("HTTP_429", Duration.ofSeconds(17))
+                every { sender.send(37, "취소 완료") } throws
+                    MessageRejectedException("SES_400")
+
+                DispatchNotificationsService(
+                    notificationRepository = notifications,
+                    messageSender = sender,
+                    clock = MovingClock(now),
+                    transactionTemplate = immediateTransactionTemplate(),
+                    retryPolicy = RetryPolicy(maxAttempts = 5),
+                )()
+
+                verify {
+                    notifications.markFailed(
+                        1,
+                        any(),
+                        NotificationStatus.PENDING,
+                        now.plusSeconds(17),
+                        "HTTP_429",
+                    )
+                }
+                verify { notifications.markFailed(2, any(), NotificationStatus.DEAD, any(), "SES_400") }
             }
         }
 
@@ -92,11 +132,13 @@ class DispatchNotificationsServiceTest :
                         occurredAt = now.minus(Duration.ofMinutes(1)),
                     ),
                 )
-                every { notificationRepository.markSent(id = any(), token = any(), now = any()) } returns true
+                every { notificationRepository.startSending(any(), any(), any()) } returns true
+                every { notificationRepository.markSent(any(), any(), any(), any()) } returns true
                 val sentMessages = mutableListOf<String>()
                 val messageSender = object : MessageSender {
-                    override fun send(userId: Long, message: String, idempotencyKey: String) {
+                    override fun send(userId: Long, message: String): String {
                         sentMessages += message
+                        return "id"
                     }
                 }
 

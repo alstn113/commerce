@@ -16,7 +16,14 @@ interface NotificationRepository {
         token: String,
     ): List<PendingNotification>
 
-    fun markSent(id: Long, token: String, now: Instant): Boolean
+    fun startSending(id: Long, token: String, now: Instant): Boolean
+
+    fun markSent(
+        id: Long,
+        token: String,
+        now: Instant,
+        messageId: String,
+    ): Boolean
 
     fun markFailed(
         id: Long,

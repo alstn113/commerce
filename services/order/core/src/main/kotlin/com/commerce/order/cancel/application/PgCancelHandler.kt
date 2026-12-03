@@ -3,6 +3,7 @@ package com.commerce.order.cancel.application
 import com.commerce.order.cancel.application.dto.PgCancelRequest
 import com.commerce.order.cancel.application.exception.CancelNeedsReviewException
 import com.commerce.order.payment.application.PaymentGateway
+import com.commerce.order.payment.domain.PgPayment
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import java.time.Clock
@@ -35,7 +36,7 @@ class PgCancelHandler(
         )
     }
 
-    fun send(request: PgCancelRequest) {
+    fun send(request: PgCancelRequest, heldOrderApprovedAmount: Long? = null) {
         if (request.requestedAt.isBefore(clock.instant().minus(SAFE_RETRY))) {
             log.error(
                 "ALERT cancel {} first sent at {}: idempotency key may have expired, not resending (check PG cancels)",
@@ -44,16 +45,31 @@ class PgCancelHandler(
             )
             throw CancelNeedsReviewException()
         }
-        paymentGateway.cancel(
+        val confirmed = paymentGateway.cancel(
+            attemptId = request.attemptId,
             paymentKey = request.paymentKey,
             reason = request.reason,
             amount = request.amount,
             idempotencyKey = request.key,
         )
+        if (!confirmed && !fullyRefundedHeldOrder(request, heldOrderApprovedAmount)) {
+            throw CancelNeedsReviewException()
+        }
         pgCancelRequestRepository.markDone(
             key = request.key,
             now = clock.instant(),
         )
+    }
+
+    private fun fullyRefundedHeldOrder(request: PgCancelRequest, approvedAmount: Long?): Boolean {
+        if (approvedAmount == null || approvedAmount < request.amount) {
+            return false
+        }
+        val payment = paymentGateway.snapshot(request.attemptId) ?: return false
+        return payment.paymentKey == request.paymentKey &&
+            payment.status == PgPayment.Status.CANCELED &&
+            payment.totalAmount == approvedAmount &&
+            payment.canceledAmount == approvedAmount
     }
 
     fun discardUnsent(keys: Collection<String>) {

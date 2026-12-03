@@ -68,12 +68,13 @@ class BacklogAgeMeterBinder(private val dataSource: DataSource, private val cloc
 
     private fun readOldest(observedAt: Instant): Instant? {
         return dataSource.connection.use { connection ->
-            QUERIES.mapNotNull { query -> oldestOf(connection, query, observedAt) }.minOrNull()
+            ACTIVE_STATES.mapNotNull { status -> oldestOf(connection, status, observedAt) }.minOrNull()
         }
     }
 
-    private fun oldestOf(connection: Connection, query: String, observedAt: Instant): Instant? {
-        return connection.prepareStatement(query).use { statement ->
+    private fun oldestOf(connection: Connection, status: String, observedAt: Instant): Instant? {
+        return connection.prepareStatement(OLDEST_QUERY).use { statement ->
+            statement.setString(1, status)
             statement.queryTimeout = QUERY_TIMEOUT_SECONDS
             statement.executeQuery().use { resultSet ->
                 if (resultSet.next()) {
@@ -89,22 +90,15 @@ class BacklogAgeMeterBinder(private val dataSource: DataSource, private val cloc
         const val METRIC_NAME = "commerce.backlog.age"
         const val PIPELINE = "notification"
         const val THREAD_NAME = "notification-backlog-age"
-        private val QUERIES = listOf(
+        private val ACTIVE_STATES = listOf("PENDING", "CLAIMED", "SENDING")
+        private val OLDEST_QUERY =
             """
             SELECT COALESCE(notification.occurred_at, inbox.occurred_at)
             FROM notifications notification FORCE INDEX (idx_notifications_status_id)
             LEFT JOIN inbox ON inbox.event_id = notification.event_id
-            WHERE notification.status = 'PENDING'
+            WHERE notification.status = ?
             ORDER BY notification.id LIMIT 1
-            """.trimIndent(),
-            """
-            SELECT COALESCE(notification.occurred_at, inbox.occurred_at)
-            FROM notifications notification FORCE INDEX (idx_notifications_status_id)
-            LEFT JOIN inbox ON inbox.event_id = notification.event_id
-            WHERE notification.status = 'SENDING'
-            ORDER BY notification.id LIMIT 1
-            """.trimIndent(),
-        )
+            """.trimIndent()
         private val REFRESH_INTERVAL: Duration = Duration.ofSeconds(15)
         private const val QUERY_TIMEOUT_SECONDS = 5
         private const val MILLIS_PER_SECOND = 1000.0

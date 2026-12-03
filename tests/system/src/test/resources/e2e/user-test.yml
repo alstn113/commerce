@@ -4,3 +4,5 @@ spring:
   datasource:
     username: root
     password: root
+commerce:
+  internal-service-token: test-internal-service-token
