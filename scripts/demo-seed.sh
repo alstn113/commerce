@@ -80,9 +80,9 @@ ensure_product() { # 인자: 이름, 생성 요청 JSON, 이전 시드 이름(�
   echo "$id"
 }
 
-create_template() { # 인자: 이름 할인액 수량 선착순(true·false). 선착순이면 대기열도 켬
+create_template() { # 인자: 이름 할인액 수량 선착순(true·false)
   call POST /api/v1/coupon-templates \
-    "{\"name\":\"$1\",\"discountType\":\"FIXED\",\"discountValue\":$2,\"minOrderAmount\":0,\"maxIssueCount\":$3,\"validDays\":30,\"firstCome\":$4,\"waitingRoom\":$4}"
+    "{\"name\":\"$1\",\"discountType\":\"FIXED\",\"discountValue\":$2,\"minOrderAmount\":0,\"maxIssueCount\":$3,\"validDays\":30,\"firstCome\":$4,\"waitingRoom\":false}"
   check "쿠폰 템플릿 $1" 200
   field 'd["templateId"]'
 }
@@ -132,14 +132,16 @@ if [ -z "$seeded" ]; then seeded=$(find_by_name '/api/v1/products?size=50' produ
 FIRST_ID=''
 NORMAL_ID=''
 if [ -n "$seeded" ] && [ -f "$STATE" ]; then
-  FIRST_ID=$(sed -n 's/^FIRST_COME_TEMPLATE_ID=//p' "$STATE")
+  FIRST_ID=$(sed -n 's/^DIRECT_FIRST_COME_TEMPLATE_ID=//p' "$STATE")
   NORMAL_ID=$(sed -n 's/^NORMAL_TEMPLATE_ID=//p' "$STATE")
 fi
-if [ -z "$FIRST_ID" ] || [ -z "$NORMAL_ID" ]; then
+if [ -z "$FIRST_ID" ]; then
   FIRST_ID=$(create_template '오픈 기념 선착순 쿠폰' 1000 3 true)
-  NORMAL_ID=$(create_template '첫 구매 할인 쿠폰' 3000 100000 false)
-  printf 'FIRST_COME_TEMPLATE_ID=%s\nNORMAL_TEMPLATE_ID=%s\n' "$FIRST_ID" "$NORMAL_ID" > "$STATE"
 fi
+if [ -z "$NORMAL_ID" ]; then
+  NORMAL_ID=$(create_template '첫 구매 할인 쿠폰' 3000 100000 false)
+fi
+printf 'DIRECT_FIRST_COME_TEMPLATE_ID=%s\nNORMAL_TEMPLATE_ID=%s\n' "$FIRST_ID" "$NORMAL_ID" > "$STATE"
 
 PRODUCT_NORMAL=$(ensure_product "$NAME_NORMAL" "{\"name\":\"$NAME_NORMAL\",\"category\":\"주방\",\"price\":19000,\"stock\":100}" '데모 일반 상품')
 PRODUCT_LAST_ONE=$(ensure_product "$NAME_LAST_ONE" "{\"name\":\"$NAME_LAST_ONE\",\"category\":\"패션잡화\",\"price\":9000,\"stock\":1}" '데모 재고 1개')
@@ -224,7 +226,7 @@ cat <<SUMMARY
   사용자   demo-a/b/c@commerce.local (비밀번호 $PASSWORD), $ADMIN_EMAIL
   상품     $NAME_NORMAL=$PRODUCT_NORMAL, $NAME_LAST_ONE=$PRODUCT_LAST_ONE, $NAME_SOLD_OUT=$PRODUCT_SOLD_OUT, $NAME_TSHIRT=$PRODUCT_TSHIRT, 미니 테이블 조명=$PRODUCT_LAMP, 도트 그리드 노트=$PRODUCT_NOTEBOOK
   카탈로그  기본 상품 30개 · 옵션 상품 $(printf '%s\n' "$option_requests" | wc -l | tr -d ' ')개
-  쿠폰     선착순(수량 3, 대기열 있음)=$FIRST_ID, 일반=$NORMAL_ID
+  쿠폰     선착순(수량 3, 바로 접수)=$FIRST_ID, 일반=$NORMAL_ID
   전시     $TITLE_PUBLISHED=$EXHIBITION_PUBLISHED, $TITLE_DRAFT=$EXHIBITION_DRAFT
 열기: $GATEWAY/demo/
 반팔 보기: $GATEWAY/demo/?first=$FIRST_ID&normal=$NORMAL_ID&exhibition=$EXHIBITION_PUBLISHED#/product/$PRODUCT_TSHIRT

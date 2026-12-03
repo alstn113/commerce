@@ -1372,58 +1372,55 @@ function showCouponStillProcessing(card) {
   paintCouponDialog(card, 'pending', '조금 더 시간이 걸리고 있어요', '창을 닫고 발급 상태를 다시 확인할 수 있어요.');
 }
 
-async function pollCoupon({ path, initialResponse, pendingStatus, pollDelayMs, isCurrentClaim }) {
+async function pollCoupon({ path, initialResponse, pendingStatus, pollDelayMs, isCurrentClaim, call = api }) {
   let result = initialResponse;
   for (let round = 0; round < COUPON_POLL_LIMIT && isCurrentClaim(); round++) {
     if (result.status !== 200 || result.json?.status !== pendingStatus) break;
     await sleep(pollDelayMs(result.json));
     if (!isCurrentClaim()) break;
-    result = await api('GET', path, undefined, { tag: 'auto' });
+    result = await call('GET', path, undefined, { tag: 'auto' });
   }
   return result;
 }
 
+async function submitFirstComeEntry(call, base, isCurrentClaim) {
+  const enter = () => call('POST', `${base}/entries`);
+  const entry = await enter();
+  if (entry.json?.code !== 'NOT_ADMITTED' || !isCurrentClaim()) return entry;
+
+  const joined = await call('POST', `${base}/queue`);
+  const queue = await pollCoupon({
+    path: `${base}/queue/me`,
+    initialResponse: joined,
+    pendingStatus: 'WAITING',
+    pollDelayMs: (status) => status.pollAfterMs || COUPON_QUEUE_DEFAULT_DELAY_MS,
+    isCurrentClaim,
+    call,
+  });
+  if (queue.status !== 200 || queue.json?.status !== 'ADMITTED' || !isCurrentClaim()) return queue;
+  return enter();
+}
+
 async function claimFirstComeCoupon(card, base, isCurrentClaim) {
   const entryPath = `${base}/entries/me`;
-  let entry = await api('GET', entryPath);
-  if (!isCurrentClaim()) return;
-  if (entry.status !== 200) {
-    couponUnavailable(card, entry);
-    return;
-  }
-  const alreadyIssued = entry.json?.status === 'ISSUED';
-  if (entry.json?.status === 'NONE') {
-    const joined = await api('POST', `${base}/queue`);
+  let alreadyIssued = false;
+  if (!card.dataset.checkEntry) {
+    const accepted = await submitFirstComeEntry(api, base, isCurrentClaim);
     if (!isCurrentClaim()) return;
-    if (joined.json?.code !== 'NO_WAITING_ROOM') {
-      const queue = await pollCoupon({
-        path: `${base}/queue/me`,
-        initialResponse: joined,
-        pendingStatus: 'WAITING',
-        pollDelayMs: (queueStatus) => queueStatus.pollAfterMs || COUPON_QUEUE_DEFAULT_DELAY_MS,
-        isCurrentClaim,
-      });
-      if (!isCurrentClaim()) return;
-      if (queue.status === 200 && queue.json?.status === 'WAITING') {
-        showCouponStillProcessing(card);
-        return;
-      }
-      if (queue.status !== 200 || queue.json?.status !== 'ADMITTED') {
-        couponUnavailable(card, queue.status === 200 ? { json: { code: 'NOT_ADMITTED' } } : queue);
-        return;
-      }
+    if (accepted.status === 200 && accepted.json?.status === 'WAITING') {
+      showCouponStillProcessing(card);
+      return;
     }
-
-    const accepted = await api('POST', `${base}/entries`);
-    if (!isCurrentClaim()) return;
-    if (accepted.status !== 202 && accepted.json?.code !== 'ALREADY_ENTERED') {
+    alreadyIssued = accepted.json?.code === 'ALREADY_ENTERED';
+    if (accepted.status !== 202 && !alreadyIssued) {
       couponUnavailable(card, accepted);
       return;
     }
-    entry = await api('GET', entryPath);
-    if (!isCurrentClaim()) return;
+    card.dataset.checkEntry = 'true';
   }
 
+  const entry = await api('GET', entryPath);
+  if (!isCurrentClaim()) return;
   const result = await pollCoupon({
     path: entryPath,
     initialResponse: entry,
@@ -1661,20 +1658,9 @@ async function crowdMember(number, stamp) {
 }
 
 async function crowdEnter(member, base, tag) {
-  if (!member.token) return { who: member.who, queue: '건너뜀', entry: '건너뜀', outcome: '로그인 실패' };
+  if (!member.token) return { who: member.who, entry: '건너뜀', outcome: '로그인 실패' };
   const call = (method, path) => retryTooMany(() => api(method, path, undefined, { token: member.token, who: member.who, tag }));
-  let queue = await call('POST', `${base}/queue`);
-  for (let round = 0; round < 60 && queue.status === 200 && queue.json?.status === 'WAITING'; round++) {
-    await sleep(queue.json.pollAfterMs || 1000);
-    queue = await call('GET', `${base}/queue/me`);
-  }
-  const admitted = queue.status === 200 && queue.json?.status === 'ADMITTED';
-  const noWaitingRoom = queue.status === 404 && queue.json?.code === 'NO_WAITING_ROOM';
-  if (!admitted && !noWaitingRoom) {
-    const outcome = queue.status === 200 ? '입장하지 못함' : errorText(queue);
-    return { who: member.who, queue: brief(queue), entry: '건너뜀', outcome };
-  }
-  const entered = await call('POST', `${base}/entries`);
+  const entered = await submitFirstComeEntry(call, base, () => true);
   let outcome = entered.json?.code ?? entered.status;
   if (entered.status === 202 || entered.json?.code === 'ALREADY_ENTERED') {
     for (let round = 0; round < 30; round++) {
@@ -1684,7 +1670,7 @@ async function crowdEnter(member, base, tag) {
       if (round < 29) await sleep(700);
     }
   }
-  return { who: member.who, queue: brief(queue), entry: entered.status, outcome };
+  return { who: member.who, entry: entered.status, outcome };
 }
 
 // ---- 동작 표: 버튼의 data-do 값과 이름이 같다 ----
@@ -1933,7 +1919,7 @@ const actions = {
       const name = `데모 선착순 ${clock()}`;
       const result = await opsApi('POST', '/api/v1/coupon-templates', {
         name,
-        discountType: 'FIXED', discountValue: 1000, minOrderAmount: 0, maxIssueCount, validDays: 30, firstCome: true, waitingRoom: true,
+        discountType: 'FIXED', discountValue: 1000, minOrderAmount: 0, maxIssueCount, validDays: 30, firstCome: true, waitingRoom: false,
       });
       const templateId = result.json?.templateId;
       if (result.status !== 200 || !Number.isSafeInteger(templateId) || templateId <= 0) {
@@ -1971,7 +1957,7 @@ const actions = {
       show('crowd-out', '동시에 응모하는 중…');
       const rows = await Promise.all(members.map((member) => crowdEnter(member, base)));
       const issued = rows.filter((row) => row.outcome === 'ISSUED').length;
-      show('crowd-out', `${count}명 중 발급 ${issued}명, 나머지 ${count - issued}명\n${rows.map((row) => `${row.who}: 대기열 ${row.queue} → 응모 ${row.entry} → ${row.outcome}`).join('\n')}`);
+      show('crowd-out', `${count}명 중 발급 ${issued}명, 나머지 ${count - issued}명\n${rows.map((row) => `${row.who}: 응모 ${row.entry} → ${row.outcome}`).join('\n')}`);
     } finally {
       button.disabled = false;
     }

@@ -58,6 +58,13 @@ sleep 3
 kill $(cat $RUN/sampler.pid) 2>/dev/null
 q -e "SELECT status, COUNT(*), MIN(accepted_at), MAX(accepted_at), MIN(decided_at), MAX(decided_at) FROM coupon_db.first_come_entries WHERE template_id = $TEMPLATE GROUP BY status" > $D/entries-status.txt
 q -e "SELECT FLOOR(UNIX_TIMESTAMP(decided_at)) s, COUNT(*) FROM coupon_db.first_come_entries WHERE template_id = $TEMPLATE AND status = 'ISSUED' GROUP BY s ORDER BY s" > $D/issued-per-second.txt
-q -e "SELECT issued_count, max_issue_count FROM coupon_db.coupon_templates WHERE id = $TEMPLATE" > $D/template-count.txt
+q -e "SELECT s.issue_count, t.max_issue_count
+      FROM coupon_db.coupon_templates t
+      JOIN coupon_db.coupon_template_stats s ON s.template_id = t.id
+      WHERE t.id = $TEMPLATE" > "$D/template-count.txt" || exit 1
+if [ ! -s "$D/template-count.txt" ]; then
+  echo "쿠폰 템플릿 $TEMPLATE 의 발급 집계를 찾을 수 없습니다." >&2
+  exit 1
+fi
 python3 $HERE/first-come-coupon-summary.py $D > $D/summary.txt
 cat $D/summary.txt $D/k6.txt | head -60
