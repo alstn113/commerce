@@ -1837,7 +1837,7 @@ paths:
   /api/v1/webhooks/toss:
     post:
       summary: 토스페이먼츠 웹훅 수신
-      description: 서명이 없으므로 본문을 믿지 않고 PG에 다시 조회해 반영합니다. 토큰 없이 부를 수 있습니다.
+      description: 서명 헤더(tosspayments-webhook-signature)는 검증하지 않고, 본문을 믿지 않고 PG에 다시 조회해 반영합니다. 토큰 없이 부를 수 있습니다.
       operationId: tossWebhook
       tags:
       - toss-payments-webhook-controller

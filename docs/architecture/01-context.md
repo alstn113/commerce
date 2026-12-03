@@ -38,7 +38,7 @@ flowchart LR
 | 토스페이먼츠 | 승인(confirm)·조회·취소·거래·정산 대조에 답하고, 결과를 웹훅으로 알림 | order → PG, PG → gateway → order | 로컬 데모는 루프백 HTTP 모의 서버를 사용합니다. [실제 API 계약·한도·재시도](../payment-provider.md) | [ADR 0002](../adr/0002-payment-result-unknown.md) |
 | 거래 메일 업체 | 가입 이메일 주소로 결제·취소 메일 접수 | notification → 업체 | SES 429는 백오프하고 접수 여부가 불명확한 건은 자동 재발송을 보류합니다. [거래 메일 계약](../notification-provider.md) | [외부 호출 장애 처리](../../.claude/rules/architecture.md#외부-호출-장애-처리) |
 
-웹훅에는 서명이 없어 본문을 믿지 않고, 우리 결제 시도가 있을 때만 PG에 다시 조회해 반영합니다.
+토스는 웹훅에 서명 헤더를 붙이지만 지금은 검증하지 않고, 본문을 믿지 않고 우리 결제 시도가 있을 때만 PG에 다시 조회해 반영합니다.
 
 ## 3. 사업 관점 — SKU로 팔고, 몰리는 곳은 네 군데
 

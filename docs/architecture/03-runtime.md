@@ -86,7 +86,7 @@ sequenceDiagram
             Note over R,O: 주문 PENDING 복귀<br/>+ 쿠폰 RELEASE 기록
         end
     end
-    PG-)O: 웹훅 (서명 없음)
+    PG-)O: 웹훅 (서명 미검증)
     Note over O: 본문을 믿지 않고<br/>PG를 다시 조회해 반영
     Note over R: 30분 넘게 결론이 없으면<br/>MANUAL_REVIEW + ALERT 로그
 ```
