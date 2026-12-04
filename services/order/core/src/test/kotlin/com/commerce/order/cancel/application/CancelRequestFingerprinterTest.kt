@@ -1,4 +1,4 @@
-package com.commerce.order.cancel.domain.service
+package com.commerce.order.cancel.application
 
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe

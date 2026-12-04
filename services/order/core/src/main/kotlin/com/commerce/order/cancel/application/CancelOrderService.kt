@@ -7,7 +7,6 @@ import com.commerce.order.cancel.application.exception.IdempotencyKeyReusedExcep
 import com.commerce.order.cancel.application.exception.InvalidCancelQuantityException
 import com.commerce.order.cancel.application.exception.NothingToCancelException
 import com.commerce.order.cancel.application.exception.OrderNotCancelableException
-import com.commerce.order.cancel.domain.service.CancelRequestFingerprinter
 import com.commerce.order.cancel.domain.service.CancelUnitSelector
 import com.commerce.order.ordering.application.OrderEventRecorder
 import com.commerce.order.ordering.application.OrderRepository
