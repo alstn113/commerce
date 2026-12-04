@@ -21,26 +21,38 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
     private val log = LoggerFactory.getLogger(javaClass)
 
     @ExceptionHandler(BaseException::class)
-    fun handleBaseException(exception: BaseException): ResponseEntity<ErrorResponse> {
-        val errorType = errorTypeOf(exception)
-        val exceptionName = exception.javaClass.simpleName
-        if (errorType.status == HttpStatus.INTERNAL_SERVER_ERROR) {
-            log.error("{} -> {}", exceptionName, errorType.code, exception)
-        } else if (errorType.status.is5xxServerError) {
-            log.warn("{} -> {}", exceptionName, errorType.code, exception)
-        } else {
-            log.info("{} -> {}", exceptionName, errorType.code)
+    fun handleBaseException(exception: BaseException, request: WebRequest): ResponseEntity<Any>? {
+        val errorType = errorTypeOf(exception) ?: return unexpectedError(exception, request)
+        if (errorType.status == HttpStatus.SERVICE_UNAVAILABLE) {
+            log.warn("{} -> {}", exception.javaClass.simpleName, errorType.code)
         }
-        return respond(errorType)
+        return super.handleExceptionInternal(
+            exception,
+            ErrorResponse(errorType.code),
+            HttpHeaders.EMPTY,
+            errorType.status,
+            request,
+        )
     }
 
     @ExceptionHandler(Exception::class)
-    fun handleException(exception: Exception): ResponseEntity<ErrorResponse>? {
+    fun handleApplicationException(exception: Exception, request: WebRequest): ResponseEntity<Any>? {
         if (DisconnectedClientHelper.isClientDisconnectedException(exception)) {
             return null
         }
+        return unexpectedError(exception, request)
+    }
+
+    private fun unexpectedError(exception: Exception, request: WebRequest): ResponseEntity<Any>? {
         log.error("unexpected {}", exception.javaClass.simpleName, exception)
-        return respond(ErrorType.INTERNAL_SERVER_ERROR)
+        val errorType = ErrorType.INTERNAL_SERVER_ERROR
+        return super.handleExceptionInternal(
+            exception,
+            ErrorResponse(errorType.code),
+            HttpHeaders.EMPTY,
+            errorType.status,
+            request,
+        )
     }
 
     override fun handleExceptionInternal(
@@ -52,23 +64,30 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
     ): ResponseEntity<Any>? {
         val errorType = standardErrorTypeOf(statusCode)
         val field = (exception as? BindException)?.fieldError?.field
-        if (statusCode.is5xxServerError) {
+        if (statusCode.isSameCodeAs(HttpStatus.INTERNAL_SERVER_ERROR)) {
             log.error("unexpected {}", exception.javaClass.simpleName, exception)
-        } else {
-            log.info("{} -> {} field={}", exception.javaClass.simpleName, errorType.code, field)
         }
-        val jsonHeaders = HttpHeaders()
-        jsonHeaders.addAll(headers)
-        // 왜: Accept를 못 맞춘 406도 본문을 쓰려면 Content-Type을 미리 정해야 함
-        jsonHeaders.contentType = MediaType.APPLICATION_JSON
-        jsonHeaders.cacheControl = CacheControl.noStore().headerValue
         return super.handleExceptionInternal(
             exception,
             ErrorResponse(code = errorType.code, field = field),
-            jsonHeaders,
+            headers,
             statusCode,
             request,
         )
+    }
+
+    override fun createResponseEntity(
+        body: Any?,
+        headers: HttpHeaders,
+        statusCode: HttpStatusCode,
+        request: WebRequest,
+    ): ResponseEntity<Any> {
+        val responseHeaders = HttpHeaders()
+        responseHeaders.addAll(headers)
+        // 왜: 요청한 형식을 지원하지 않는 경우에도 오류 본문은 JSON으로 보냅니다.
+        responseHeaders.contentType = MediaType.APPLICATION_JSON
+        responseHeaders.cacheControl = CacheControl.noStore().headerValue
+        return super.createResponseEntity(body, responseHeaders, statusCode, request)
     }
 
     private fun standardErrorTypeOf(statusCode: HttpStatusCode): ErrorType {
@@ -80,12 +99,5 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
             statusCode.is4xxClientError -> ErrorType.INVALID_EXHIBITION
             else -> ErrorType.INTERNAL_SERVER_ERROR
         }
-    }
-
-    private fun respond(errorType: ErrorType): ResponseEntity<ErrorResponse> {
-        return ResponseEntity
-            .status(errorType.status)
-            .cacheControl(CacheControl.noStore())
-            .body(ErrorResponse(errorType.code))
     }
 }

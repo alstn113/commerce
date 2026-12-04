@@ -7,7 +7,6 @@ import ch.qos.logback.core.read.ListAppender
 import com.commerce.coupon.firstcome.application.EnterFirstComeService
 import com.commerce.coupon.firstcome.application.WaitingRoomPositionHandler
 import com.commerce.coupon.firstcome.application.dto.EnterFirstComeCommand
-import com.commerce.coupon.firstcome.application.exception.WaitingRoomUnavailableException
 import com.commerce.coupon.firstcome.domain.WaitingRoomPolicy
 import com.commerce.coupon.issue.presentation.api.dto.CreateTemplateRequest
 import io.kotest.core.spec.style.DescribeSpec
@@ -165,24 +164,14 @@ class GlobalExceptionHandlerTest :
         }
 
         describe("BaseException 로그") {
-            it("503으로 매핑한 업무 실패는 작업명과 공개 오류 코드만 한 줄로 WARN에 스택과 함께 남긴다") {
-                val events = eventsWhile(Level.WARN) {
-                    GlobalExceptionHandler().handleBaseException(
-                        WaitingRoomUnavailableException(IllegalStateException("redis detail")),
-                    )
-                }
-
-                events shouldHaveSize 1
-                events.single().formattedMessage shouldBe "WaitingRoomUnavailableException -> QUEUE_UNAVAILABLE"
-                events.single().throwableProxy.className shouldBe WaitingRoomUnavailableException::class.java.name
-            }
             it("Redis가 안 돼 503이 나가면 응모 서비스는 따로 남기지 않아 WARN이 한 줄이다") {
                 var result: Pair<Int, String>? = null
                 val events = eventsWhile(Level.WARN) { result = responseOf(post("/probe/gate-down")) }
 
                 result shouldBe (503 to """{"code":"GATE_UNAVAILABLE"}""")
-                events.map { event -> event.formattedMessage } shouldBe
-                    listOf("FirstComeGateUnavailableException -> GATE_UNAVAILABLE")
+                events shouldHaveSize 1
+                events.single().formattedMessage shouldBe "FirstComeGateUnavailableException -> GATE_UNAVAILABLE"
+                events.single().throwableProxy shouldBe null
             }
             it("대기열을 못 읽어 503이 나가면 순번 조회는 따로 남기지 않아 WARN이 한 줄이다") {
                 var result: Pair<Int, String>? = null

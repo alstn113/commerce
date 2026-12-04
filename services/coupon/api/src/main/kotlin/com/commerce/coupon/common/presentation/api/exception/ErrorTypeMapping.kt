@@ -15,7 +15,7 @@ import com.commerce.coupon.issue.application.exception.FirstComeEntryRequiredExc
 import com.commerce.coupon.issue.application.exception.TemplateNotFoundException
 import com.commerce.coupon.usage.application.exception.UsageNotFoundException
 
-fun errorTypeOf(exception: BaseException): ErrorType {
+fun errorTypeOf(exception: BaseException): ErrorType? {
     return when (exception) {
         is TemplateNotFoundException -> ErrorType.TEMPLATE_NOT_FOUND
         is FirstComeEntryRequiredException -> ErrorType.USE_FIRST_COME_ENTRY
@@ -30,6 +30,6 @@ fun errorTypeOf(exception: BaseException): ErrorType {
         is WaitingRoomNotFoundException -> ErrorType.NO_WAITING_ROOM
         is WaitingRoomRecoveringException -> ErrorType.QUEUE_RECOVERING
         is UsageNotFoundException -> ErrorType.USAGE_NOT_FOUND
-        else -> ErrorType.INTERNAL_SERVER_ERROR
+        else -> null
     }
 }

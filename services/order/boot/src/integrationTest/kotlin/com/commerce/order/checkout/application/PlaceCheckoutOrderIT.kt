@@ -111,7 +111,7 @@ class PlaceCheckoutOrderIT : OrderIntegrationTest() {
                 start.await()
                 runCatching { placeWholeCart(userId) }.fold(
                     onSuccess = { "OK" },
-                    onFailure = { exception -> errorTypeOf(exception as BaseException).code },
+                    onFailure = { exception -> checkNotNull(errorTypeOf(exception as BaseException)).code },
                 )
             }
         }

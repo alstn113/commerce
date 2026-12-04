@@ -26,20 +26,32 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
         DataAccessResourceFailureException::class,
         CannotCreateTransactionException::class,
     )
-    fun handleDatabaseUnavailable(exception: Exception): ResponseEntity<ErrorResponse> {
+    fun handleDatabaseUnavailable(exception: Exception, request: WebRequest): ResponseEntity<Any>? {
         val errorType = ErrorType.SERVICE_UNAVAILABLE
         log.warn("{} -> {}", exception.javaClass.simpleName, errorType.code)
-        return ResponseEntity.status(errorType.status).body(ErrorResponse(errorType.code))
+        return super.handleExceptionInternal(
+            exception,
+            ErrorResponse(errorType.code),
+            HttpHeaders.EMPTY,
+            errorType.status,
+            request,
+        )
     }
 
     @ExceptionHandler(Exception::class)
-    fun handleException(exception: Exception): ResponseEntity<ErrorResponse>? {
+    fun handleApplicationException(exception: Exception, request: WebRequest): ResponseEntity<Any>? {
         if (DisconnectedClientHelper.isClientDisconnectedException(exception)) {
             return null
         }
-        val errorType = ErrorType.INTERNAL_SERVER_ERROR
         log.error("unexpected {}", exception.javaClass.simpleName, exception)
-        return ResponseEntity.status(errorType.status).body(ErrorResponse(errorType.code))
+        val responseType = ErrorType.INTERNAL_SERVER_ERROR
+        return super.handleExceptionInternal(
+            exception,
+            ErrorResponse(responseType.code),
+            HttpHeaders.EMPTY,
+            responseType.status,
+            request,
+        )
     }
 
     override fun handleExceptionInternal(
@@ -51,22 +63,29 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
     ): ResponseEntity<Any>? {
         val errorType = standardErrorTypeOf(statusCode)
         val field = (exception as? BindException)?.fieldError?.field
-        if (statusCode.is5xxServerError) {
+        if (statusCode.isSameCodeAs(HttpStatus.INTERNAL_SERVER_ERROR)) {
             log.error("unexpected {}", exception.javaClass.simpleName, exception)
-        } else {
-            log.info("{} -> {} field={}", exception.javaClass.simpleName, errorType.code, field)
         }
-        val jsonHeaders = HttpHeaders()
-        jsonHeaders.addAll(headers)
-        // 왜: Accept를 못 맞춘 406도 본문을 쓰려면 Content-Type을 미리 정해야 함
-        jsonHeaders.contentType = MediaType.APPLICATION_JSON
         return super.handleExceptionInternal(
             exception,
             ErrorResponse(code = errorType.code, field = field),
-            jsonHeaders,
+            headers,
             statusCode,
             request,
         )
+    }
+
+    override fun createResponseEntity(
+        body: Any?,
+        headers: HttpHeaders,
+        statusCode: HttpStatusCode,
+        request: WebRequest,
+    ): ResponseEntity<Any> {
+        val responseHeaders = HttpHeaders()
+        responseHeaders.addAll(headers)
+        // 왜: 요청한 형식을 지원하지 않는 경우에도 오류 본문은 JSON으로 보냅니다.
+        responseHeaders.contentType = MediaType.APPLICATION_JSON
+        return super.createResponseEntity(body, responseHeaders, statusCode, request)
     }
 
     private fun standardErrorTypeOf(statusCode: HttpStatusCode): ErrorType {

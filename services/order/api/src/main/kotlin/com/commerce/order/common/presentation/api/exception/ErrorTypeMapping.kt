@@ -40,7 +40,7 @@ import com.commerce.order.product.application.exception.SkuNotFoundException
 import com.commerce.order.product.application.exception.SkuOptionConflictException
 import com.commerce.order.product.application.exception.SkuUnavailableException
 
-fun errorTypeOf(exception: BaseException): ErrorType {
+fun errorTypeOf(exception: BaseException): ErrorType? {
     when (exception) {
         is CartEmptyException -> return ErrorType.CART_EMPTY
         is SelectedItemNotInCartException -> return ErrorType.SELECTED_ITEM_NOT_IN_CART
@@ -81,5 +81,5 @@ fun errorTypeOf(exception: BaseException): ErrorType {
         is ProductReadBusyException -> return ErrorType.PRODUCT_READ_BUSY
         is ProductReadTimeoutException -> return ErrorType.PRODUCT_READ_TIMEOUT
     }
-    return ErrorType.INTERNAL_SERVER_ERROR
+    return null
 }

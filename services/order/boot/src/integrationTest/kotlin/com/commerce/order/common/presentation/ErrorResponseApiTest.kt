@@ -5,8 +5,33 @@ import com.commerce.order.config.InternalServiceAuthorizationManager.Companion.I
 import com.commerce.support.InternalService
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
+import org.springframework.http.HttpHeaders
+import org.springframework.web.client.RestClient
 
 class ErrorResponseApiTest : OrderIntegrationTest() {
+    @Test
+    fun `JWT 인증 실패는 Bearer 인증 헤더를 보낸다`() {
+        val port = environment.getRequiredProperty("local.server.port")
+        val client = RestClient.builder().baseUrl("http://localhost:$port").build()
+
+        listOf(null, "invalid-token").forEach { token ->
+            val request = client.get().uri("/api/v1/cart")
+            if (token != null) {
+                request.headers { headers -> headers.setBearerAuth(token) }
+            }
+            request.exchange { _, response ->
+                response.statusCode.value() shouldBe 401
+                response.headers.getFirst(HttpHeaders.WWW_AUTHENTICATE) shouldBe "Bearer"
+                response.bodyTo(Map::class.java) shouldBe mapOf("code" to "UNAUTHORIZED")
+            }
+        }
+
+        client.get().uri("/internal/v1/products?ids=1").exchange { _, response ->
+            response.statusCode.value() shouldBe 401
+            response.headers.getFirst(HttpHeaders.WWW_AUTHENTICATE) shouldBe null
+        }
+    }
+
     @Test
     fun `없는 경로 틀린 메서드 깨진 JSON은 서비스 오류 계약의 본문을 준다`() {
         val user = orderApi.asUser(1)

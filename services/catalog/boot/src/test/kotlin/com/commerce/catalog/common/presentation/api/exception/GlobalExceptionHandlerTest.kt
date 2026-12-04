@@ -36,6 +36,12 @@ class GlobalExceptionHandlerTest :
                 throw IllegalStateException("jdbc:mysql://secret-host/db")
             }
 
+            @GetMapping("/probe/search-rejected")
+            @ResponseBody
+            fun searchRejected(): String {
+                throw ProductSearchRejectedException("query rejected")
+            }
+
             @GetMapping("/probe/disconnect")
             @ResponseBody
             fun disconnect(): String {
@@ -122,19 +128,20 @@ class GlobalExceptionHandlerTest :
             }
         }
 
-        describe("BaseException 로그") {
-            it("500으로 매핑한 업무 실패는 ERROR로 스택과 함께 한 번 남긴다") {
+        describe("예기치 않은 예외") {
+            it("공개 코드가 없는 BaseException은 공통 500 응답과 ERROR 로그를 남긴다") {
                 val events = eventsWhile(Level.ERROR) {
-                    GlobalExceptionHandler().handleBaseException(ProductSearchRejectedException("query rejected"))
+                    val request = get("/probe/search-rejected").accept(MediaType.APPLICATION_XML)
+                    val response = mockMvc.perform(request).andReturn().response
+
+                    response.status shouldBe 500
+                    response.contentType shouldBe MediaType.APPLICATION_JSON_VALUE
+                    response.contentAsString shouldBe """{"code":"INTERNAL_SERVER_ERROR"}"""
                 }
 
                 events shouldHaveSize 1
-                events.single().formattedMessage shouldBe "ProductSearchRejectedException -> INTERNAL_SERVER_ERROR"
                 events.single().throwableProxy.className shouldBe ProductSearchRejectedException::class.java.name
             }
-        }
-
-        describe("예기치 않은 예외") {
             it("500과 INTERNAL_SERVER_ERROR만 주고 원문 메시지는 싣지 않으며 ERROR 로그를 스택과 함께 한 번 남긴다") {
                 var result: Pair<Int, String>? = null
                 val events = eventsWhile(Level.ERROR) { result = responseOf(get("/probe/boom")) }

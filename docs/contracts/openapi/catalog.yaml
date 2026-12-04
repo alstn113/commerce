@@ -134,6 +134,13 @@ paths:
           $ref: "#/components/responses/InternalServerError"
         '503':
           description: 'SEARCH_UNAVAILABLE: 검색을 지금 쓸 수 없습니다.'
+          headers:
+            Retry-After:
+              description: 다시 요청하기까지 기다릴 시간(초)입니다.
+              schema:
+                type: integer
+                minimum: 0
+              example: 1
           content:
             application/json:
               schema:

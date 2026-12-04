@@ -5,8 +5,6 @@ import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import com.commerce.display.exhibition.presentation.api.dto.CreateExhibitionRequest
-import com.commerce.display.viewing.application.exception.ExhibitionUnavailableException
-import com.commerce.display.viewing.application.exception.SnapshotTooLargeException
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldHaveSize
@@ -125,29 +123,6 @@ class GlobalExceptionHandlerTest :
             it("받을 수 없는 Accept여도 406과 NOT_ACCEPTABLE 본문을 준다") {
                 val request = get("/probe/size?size=1").accept(MediaType.APPLICATION_XML)
                 responseOf(request) shouldBe (406 to """{"code":"NOT_ACCEPTABLE"}""")
-            }
-        }
-
-        describe("BaseException 로그") {
-            it("503으로 매핑한 업무 실패는 작업명과 공개 오류 코드만 한 줄로 WARN에 스택과 함께 남긴다") {
-                val events = eventsWhile(Level.WARN) {
-                    GlobalExceptionHandler().handleBaseException(
-                        ExhibitionUnavailableException("db password is secret", IllegalStateException("jdbc detail")),
-                    )
-                }
-
-                events shouldHaveSize 1
-                events.single().formattedMessage shouldBe "ExhibitionUnavailableException -> EXHIBITION_UNAVAILABLE"
-                events.single().throwableProxy.className shouldBe ExhibitionUnavailableException::class.java.name
-            }
-            it("500으로 매핑한 업무 실패는 ERROR로 스택과 함께 한 번 남긴다") {
-                val events = eventsWhile(Level.ERROR) {
-                    GlobalExceptionHandler().handleBaseException(SnapshotTooLargeException(7L, 2_000_000))
-                }
-
-                events shouldHaveSize 1
-                events.single().formattedMessage shouldBe "SnapshotTooLargeException -> INTERNAL_SERVER_ERROR"
-                events.single().throwableProxy.className shouldBe SnapshotTooLargeException::class.java.name
             }
         }
 

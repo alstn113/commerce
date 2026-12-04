@@ -10,9 +10,8 @@ import com.commerce.display.exhibition.application.exception.ExhibitionVersionCo
 import com.commerce.display.exhibition.application.exception.InvalidExhibitionException
 import com.commerce.display.viewing.application.exception.ExhibitionUnavailableException
 import com.commerce.display.viewing.application.exception.ProductSourceUnavailableException
-import com.commerce.display.viewing.application.exception.SnapshotTooLargeException
 
-fun errorTypeOf(exception: BaseException): ErrorType {
+fun errorTypeOf(exception: BaseException): ErrorType? {
     return when (exception) {
         is InvalidExhibitionException -> ErrorType.INVALID_EXHIBITION
         is ExhibitionNotFoundException -> ErrorType.EXHIBITION_NOT_FOUND
@@ -23,7 +22,6 @@ fun errorTypeOf(exception: BaseException): ErrorType {
         is ExhibitionStoreUnavailableException -> ErrorType.EXHIBITION_STORE_UNAVAILABLE
         is ExhibitionUnavailableException -> ErrorType.EXHIBITION_UNAVAILABLE
         is ProductSourceUnavailableException -> ErrorType.EXHIBITION_PRODUCTS_UNAVAILABLE
-        is SnapshotTooLargeException -> ErrorType.INTERNAL_SERVER_ERROR
-        else -> ErrorType.INTERNAL_SERVER_ERROR
+        else -> null
     }
 }

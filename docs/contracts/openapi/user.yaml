@@ -238,6 +238,13 @@ components:
   responses:
     Unauthorized:
       description: 인증이 필요하거나 토큰이 올바르지 않습니다.
+      headers:
+        WWW-Authenticate:
+          description: JWT 인증 오류에 Bearer 인증 방식을 안내합니다.
+          schema:
+            type: string
+            enum:
+            - Bearer
       content:
         application/json:
           schema:
