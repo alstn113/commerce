@@ -60,7 +60,8 @@ class SearchControllerApiTest : CatalogIntegrationTest() {
         deleteAllIndices()
 
         // 왜: 계약 검사기(atlassian)가 공백뿐인 쿼리 값을 "없음"으로 읽어 선택 매개변수도 required 위반으로 보므로 이 호출만 계약 확인에서 뺌
-        val response = catalogApi.withoutContract()
+        val response = catalogApi
+            .withoutContract()
             .get("/api/v1/catalog/search?q=  &size=50&minPrice=0&maxPrice=10000000000&sort=PRICE_DESC&category=cat-001")
 
         response.status shouldBe 200
