@@ -18,8 +18,8 @@ flowchart TB
     notif["notification"]
     catalog["catalog"]
     display["display"]
-    pg["토스페이먼츠 (로컬 모의 서버)"]:::ext
-    vendor["Amazon SES 거래 메일 (로컬 모의 서버)"]:::ext
+    pg["결제대행사(PG) (로컬 모의 서버)"]:::ext
+    vendor["메일 발송 서비스 (로컬 모의 서버)"]:::ext
 
     client --> gw
     gw --> user & order & coupon & notif & catalog & display

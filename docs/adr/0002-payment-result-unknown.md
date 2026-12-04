@@ -46,20 +46,20 @@ sequenceDiagram
     participant R as 거래 대사
     participant DB as 대사 실행 기록
     participant PG as 결제 PG
-    rect rgba(91, 157, 255, 0.14)
-        Note over R,DB: DB 트랜잭션 · 회차 시작 기록
-        R->>DB: 10시 회차 시작 기록 (08시~10시)
-    end
+    activate DB
+    Note over R,DB: DB 트랜잭션 · 회차 시작 기록
+    R->>DB: 10시 회차 시작 기록 (08시~10시)
+    deactivate DB
     R->>PG: 기간 내 거래 대조
     PG--xR: 조회 실패
     R->>DB: 13시 회차의 조회 시작 시각 확인
     DB-->>R: 완료 기록 없음 · 최초 시작 08시
     R->>PG: 08시~13시 거래 다시 대조
     PG-->>R: 조회 성공
-    rect rgba(91, 157, 255, 0.14)
-        Note over R,DB: DB 트랜잭션 · 회차 완료 기록
-        R->>DB: 모든 대상 확인 후 회차 완료 기록
-    end
+    activate DB
+    Note over R,DB: DB 트랜잭션 · 회차 완료 기록
+    R->>DB: 모든 대상 확인 후 회차 완료 기록
+    deactivate DB
 ```
 
 - **거래 대사 중단.** 첫 회차부터 실패하면 다음 실행이 그 회차의 시작 시각까지 돌아갑니다. 점검할 때는 PG가 복구된 뒤 대사 회차가 완료됐는지, 해당 결제가 처리됐는지 함께 확인합니다. [거래 대사 통합 시험](../../services/order/boot/src/integrationTest/kotlin/com/commerce/order/reconciliation/application/ReconcileTransactionsServiceIT.kt)

@@ -2,7 +2,7 @@
 
 [← 아키텍처 안내](README.md) · [다음: 02 컨테이너 →](02-containers.md)
 
-구매자와 관리자는 gateway(8000)를 통해 쇼핑과 운영 기능을 이용합니다. 로컬에서는 토스페이먼츠와 Amazon SES의 HTTP 계약을 모의 서버로 재현합니다.
+구매자와 관리자는 gateway(8000)를 통해 쇼핑과 운영 기능을 이용합니다. 로컬에서는 결제대행사(PG)와 메일 발송 서비스의 HTTP 계약을 모의 서버로 재현합니다.
 
 ## 1. 시스템 바깥 — 사람 둘, 외부 둘
 
@@ -14,8 +14,8 @@ flowchart LR
         gw["gateway :8000<br/>유일한 입구"]
         svc["서비스 6개<br/>order · notification …"]
     end
-    pg["토스페이먼츠<br/>(로컬 모의 서버)"]:::ext
-    vendor["Amazon SES 거래 메일<br/>(로컬 모의 서버)"]:::ext
+    pg["결제대행사(PG)<br/>(로컬 모의 서버)"]:::ext
+    vendor["메일 발송 서비스<br/>(로컬 모의 서버)"]:::ext
 
     buyer -->|"JWT"| gw
     admin -->|"JWT(ADMIN)"| gw
@@ -35,8 +35,8 @@ flowchart LR
 |---|---|---|---|---|
 | 구매자 | 가입·로그인, 상품 검색·조회, 장바구니·주문·결제·취소, 쿠폰 발급·선착순 응모, 인기 순위·전시 조회, 내 알림 | gateway → 각 서비스 | `Authorization: Bearer <JWT>`. 상품 조회·검색·인기·전시 조회·가입·로그인은 토큰 없이 | [인증](../../.claude/rules/architecture-edge.md#인증) |
 | 관리자 | 상품·SKU 등록·수정·삭제, 쿠폰 템플릿 생성, 전시 편집·공개·철회 | gateway → order·coupon·display | JWT `roles`에 `ADMIN`. user DB의 `users.role`을 바꿔 만들고, 로컬(`local` 프로필)에서는 user가 기동 때 `admin@commerce.local` 계정을 만듦 | 같은 문서 |
-| 토스페이먼츠 | 승인(confirm)·조회·취소·거래·정산 대조에 답하고, 결과를 웹훅으로 알림 | order → PG, PG → gateway → order | 로컬 데모는 루프백 HTTP 모의 서버를 사용합니다. [실제 API 계약·한도·재시도](../payment-provider.md) | [ADR 0002](../adr/0002-payment-result-unknown.md) |
-| 거래 메일 업체 | 가입 이메일 주소로 결제·취소 메일 접수 | notification → 업체 | SES 429는 백오프하고 접수 여부가 불명확한 건은 자동 재발송을 보류합니다. [거래 메일 계약](../notification-provider.md) | [외부 호출 장애 처리](../../.claude/rules/architecture.md#외부-호출-장애-처리) |
+| 결제대행사(PG) | 승인(confirm)·조회·취소·거래·정산 대조에 답하고, 결과를 웹훅으로 알림 | order → PG, PG → gateway → order | 로컬 데모는 루프백 HTTP 모의 서버를 사용합니다. [실제 API 계약·한도·재시도](../payment-provider.md) | [ADR 0002](../adr/0002-payment-result-unknown.md) |
+| 메일 발송 서비스 | 가입 이메일 주소로 결제·취소 메일 접수 | notification → 메일 발송 서비스 | 메일 발송 요청이 429로 거절되면 백오프하고 접수 여부가 불명확한 건은 자동 재발송을 보류합니다. [거래 메일 계약](../notification-provider.md) | [외부 호출 장애 처리](../../.claude/rules/architecture.md#외부-호출-장애-처리) |
 
 토스는 웹훅에 서명 헤더를 붙이지만 지금은 검증하지 않고, 본문을 믿지 않고 우리 결제 시도가 있을 때만 PG에 다시 조회해 반영합니다.
 

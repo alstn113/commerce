@@ -36,6 +36,6 @@ flowchart TB
 | 궁금한 점 | 문서 |
 |---|---|
 | 각 서비스는 어떤 데이터를 소유하고 어떻게 통신하나? AWS에서는 어떻게 배치하나? | [아키텍처 안내](docs/architecture/README.md) |
-| 결제 승인과 대사, 거래 메일 발송에는 어떤 제공자 계약과 한도가 적용되나? | [토스페이먼츠](docs/payment-provider.md) · [Amazon SES](docs/notification-provider.md) |
+| 결제 승인과 대사, 거래 메일 발송에는 어떤 제공자 계약과 한도가 적용되나? | [PG 연동 계약](docs/payment-provider.md) · [메일 발송 연동 계약](docs/notification-provider.md) |
 | 클라이언트가 호출하는 API와 서비스 간 메시지는 어떤 형식인가? | [API·메시지 계약](docs/contracts/README.md) |
 | 어느 정도의 트래픽을 가정했고 실제로 어디까지 측정했나? | [트래픽 가정과 부하 시험 결과](docs/traffic-assumptions.md) |

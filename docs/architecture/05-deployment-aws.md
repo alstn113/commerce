@@ -139,7 +139,7 @@ Service Connect를 구성할 때는 다음 항목을 확인합니다. 대안과 
 
 | 무엇 | 지금(로컬) | AWS에서 | 상태 | ADR 0006 `accepted`를 막나 |
 |---|---|---|---|---|
-| 결제·거래 메일 | 토스페이먼츠와 Amazon SES의 HTTP 클라이언트를 사용합니다. 로컬 데모와 E2E는 모의 서버에 연결합니다. | 실서비스 연결에는 제공자 자격 증명, 검증된 발신 도메인과 실제 서비스 주소가 필요합니다. [결제](../payment-provider.md) · [거래 메일](../notification-provider.md) | 실제 계정 미검증 | 예 |
+| 결제·거래 메일 | 외부 결제와 거래 메일을 HTTP로 연동합니다. 로컬 데모와 E2E는 각각 모의 서버에 연결합니다. | 실서비스 연결에는 제공자 자격 증명, 검증된 발신 도메인과 실제 서비스 주소가 필요합니다. [결제](../payment-provider.md) · [거래 메일](../notification-provider.md) | 실제 계정 미검증 | 예 |
 | 헬스 체크·지표 | `/actuator/health`가 노출 목록(`include: prometheus`)에 없고 접근 기본값이 `none`, 관리 포트 기본값이 `-1`이라 ALB·ECS 헬스 체크 경로가 없어 보입니다(보안 설정은 `/actuator/health/**`를 열어 둠, 기동 안 해 봄). 지표는 인수(`--management.server.port`)로 켠 관리 포트에만 열리고(바인딩 주소는 local 프로필만 루프백) Alertmanager가 없습니다. | 헬스 경로와 수집 방식을 정합니다([모니터링](../../infra/monitoring/README.md)). **운영에서는 관리 포트가 수집기의 보안 그룹에서만 닿아야 합니다.** 앱에는 주소 검사가 없고 `prometheus` 하나만 노출하는 접근 설정만 남아 있어서, 보안 그룹이 열리면 지표가 그대로 보입니다. 수집기를 사이드카로 둘지 별도 수집기로 둘지, 알림 경로는 미정입니다. Service Connect도 essential 컨테이너의 헬스 체크가 있어야 새 태스크가 바로 트래픽을 받습니다(출처 16). | AMP·AMG 서울 지원 확인(출처 12·13), 헬스 경로·수집 방식 미확인 | 예 |
 | Kafka(MSK) | `localhost:9092`, 인증·TLS 설정이 없고 토픽은 `local`·`test` 프로필의 `KafkaTopicConfig`가 파티션 3·복제 수 1로 만들어 브로커 2대여도 복제본이 없습니다(`acks=all`은 그대로). | MSK Provisioned(Kafka 4.1.x)가 기본값 `[판단]`이고 접속 주소·TLS·IAM 접근 제어([ADR 0008](../adr/0008-broker-auth-instead-of-message-signing.md): 서비스 역할마다 토픽 권한)를 더합니다. 토픽은 앱이 아니라 IaC가 만들고 복제 수·보존은 아래 3.1 표를 따릅니다. Serverless에서 멱등 프로듀서·소비 그룹이 되는지와 접속 인증 방식은 확인 못 했고 소비 시험(`ProductIndexingIT` 등)으로 확인합니다. | 지원 확인(출처 3·4), 동작 미확인 | 예 |
 | 이미지·배포 정의 | 컨테이너 이미지 정의(Dockerfile)·CI·배포 정의가 없고 `./gradlew`·jar를 직접 실행합니다. | 이미지를 만들어 ECR에 올리고 ECS 서비스로 정의합니다(Dockerfile·CI 신설). | 미확인 | 예 |
