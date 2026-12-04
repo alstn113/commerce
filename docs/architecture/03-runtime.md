@@ -6,6 +6,8 @@
 
 ## 1. 주문·결제 — 의도를 먼저 커밋하고 밖을 부른다
 
+파란 영역 하나는 DB 트랜잭션 하나입니다. 정상 흐름에서는 영역이 끝날 때 안쪽 변경을 함께 커밋합니다. 외부 호출과 메시지 발행은 실제 실행 위치에 표시합니다. 승인 요청은 상자 밖이고, 주문을 잠근 채 실행하는 PG 취소는 상자 안입니다.
+
 ```mermaid
 %%{init: {"sequence": {"width": 110, "actorMargin": 24, "diagramMarginX": 10, "messageMargin": 28}}}%%
 sequenceDiagram
@@ -18,7 +20,10 @@ sequenceDiagram
     participant N as notification
 
     C->>O: POST /api/v1/checkouts
-    Note over O: 선택한 품목·단가·수량 저장<br/>(재고·쿠폰은 안 잡음, 유효 30분)
+    rect rgba(91, 157, 255, 0.14)
+        Note over O: DB 트랜잭션 · 주문서 저장
+        O->>O: 주문서 OPEN + 선택한 품목·단가·수량
+    end
     O->>CP: 할인 계산 (HTTP, 1초, 읽기만)
     CP-->>O: 쓸 수 있는 쿠폰 + 할인액
     O-->>C: 주문서 (쿠폰 목록)
@@ -26,18 +31,35 @@ sequenceDiagram
     O->>CP: 할인 계산 (예약 아님)
     O-->>C: 결제 금액
     C->>O: POST …/checkouts/:id/orders (결제하기)
-    Note over O: 한 트랜잭션: 주문서 잠금 → 재고 차감<br/>+ PENDING 주문 (checkout_id 유일, 기한 15분)
+    rect rgba(91, 157, 255, 0.14)
+        Note over O: DB 트랜잭션 · 주문 생성
+        O->>O: 주문서·SKU 잠금 → 재고 차감 + 주문 PENDING + 주문서 ORDERED
+    end
+    rect rgba(91, 157, 255, 0.14)
+        Note over O: DB 트랜잭션 · 준비 시작
+        O->>O: 시도 RESERVING 삽입
+    end
     opt 쿠폰을 선택한 경우
         O->>CP: reserve (HTTP, 3초)
         CP-->>O: RESERVED + 할인액
     end
+    rect rgba(91, 157, 255, 0.14)
+        Note over O: DB 트랜잭션 · 준비 완료
+        O->>O: 시도 READY + 확정 금액
+    end
     O-->>C: READY (orderId, attemptId, amount)
     C->>PG: 카드 인증 → paymentKey
     C->>O: POST …/payments/confirm
-    Note over O: tx1: 금액 대조 → PAYING
+    rect rgba(91, 157, 255, 0.14)
+        Note over O: DB 트랜잭션 · 승인 시작
+        O->>O: 금액 대조 → 주문·시도 PAYING
+    end
     O->>PG: 승인 요청 (트랜잭션 밖)
     PG-->>O: 승인
-    Note over O: tx2: 시도 APPROVED · 주문 PAID<br/>+ outbox 기록
+    rect rgba(91, 157, 255, 0.14)
+        Note over O: DB 트랜잭션 · 승인 반영
+        O->>O: 시도 APPROVED + 주문 PAID + 장바구니 차감 + outbox
+    end
     O-->>C: 200 PAID
     O-)K: coupon-usage-commands
     K-)CP: CONFIRM 명령 (멱등)
@@ -66,24 +88,36 @@ sequenceDiagram
     participant R as 대사 배치
 
     C->>O: POST …/payments/confirm
-    Note over O: PAYING 커밋<br/>(쿠폰 RESERVED, 재고 차감 유지)
+    rect rgba(91, 157, 255, 0.14)
+        Note over O: DB 트랜잭션 · 승인 시작
+        O->>O: 주문·시도 PAYING
+    end
     O->>PG: 결제 승인 요청
     PG--xO: 승인 응답 타임아웃
-    Note over O: 시도 UNKNOWN<br/>(실패로 보지 않음)
+    rect rgba(91, 157, 255, 0.14)
+        Note over O: DB 트랜잭션 · 응답 유실 기록
+        O->>O: 시도 UNKNOWN · 주문 PAYING 유지
+    end
     O-->>C: 202 PAYMENT_UNKNOWN
     loop 10초마다, 1분 넘은 PAYING·UNKNOWN 시도
         R->>PG: paymentKey로 조회
         Note over R,PG: 응답의 orderId와 우리 attemptId 대조
         alt 주문 금액 전액 승인 · 취소 없음
             PG-->>R: 승인액과 잔액 일치
-            Note over R,O: 주문 PAID<br/>+ 쿠폰 CONFIRM 기록
+            rect rgba(91, 157, 255, 0.14)
+                Note over R: DB 트랜잭션 · 조회한 승인 반영
+                R->>R: 주문 PAID + 승인 결과 + outbox 기록
+            end
         else PG 기록 없음 또는 승인 전
             R->>PG: 같은 attemptId로 승인 재전송
         else 금액 불일치 또는 취소 이력
             Note over R,O: 주문은 PAYING 유지<br/>거래 대사에서 불일치 기록
         else 최종 거절
             PG-->>R: 거절
-            Note over R,O: 주문 PENDING 복귀<br/>+ 쿠폰 RELEASE 기록
+            rect rgba(91, 157, 255, 0.14)
+                Note over R: DB 트랜잭션 · 거절 반영
+                R->>R: 주문 PENDING + 쿠폰 RELEASE 명령 기록
+            end
         end
     end
     PG-)O: 웹훅 (서명 미검증)
@@ -148,17 +182,35 @@ sequenceDiagram
     participant K@{ "type": "queue" } as Kafka
     participant CP as coupon
 
-    Note over O: 결제하기: 재고 차감 + PENDING 주문<br/>(한 트랜잭션, 품절이면 여기서 끝)
+    rect rgba(91, 157, 255, 0.14)
+        Note over O: DB 트랜잭션 · 주문 생성
+        O->>O: 재고 차감 + 주문 PENDING + 주문서 ORDERED
+    end
     O->>PG: 승인 요청 (트랜잭션 밖)
     PG-->>O: 승인
-    Note over O: PAID + 쿠폰 CONFIRM 명령 outbox<br/>(같은 트랜잭션)
+    rect rgba(91, 157, 255, 0.14)
+        Note over O: DB 트랜잭션 · 승인 반영
+        O->>O: PAID + 쿠폰 CONFIRM 명령 outbox
+    end
     O->>K: CONFIRM
     K->>CP: CONFIRM
     CP-->>K: 처리 불가로 거절
     K-->>O: 거절 결과
-    Note over O: 주문 HOLD + ALERT 로그
-    O->>PG: 남은 승인액 취소 (같은 멱등키)
-    Note over O: CANCELED, 재고 복원,<br/>시도 RELEASING(쿠폰 해제 명령 기록)
+    rect rgba(91, 157, 255, 0.14)
+        Note over O: DB 트랜잭션 · 확정 거절 반영
+        O->>O: 주문 HOLD + 명령 결과 저장
+    end
+    rect rgba(91, 157, 255, 0.14)
+        Note over O: DB 트랜잭션 · 보류 주문 취소 요청 기록
+        O->>O: 주문 잠금 · 취소 멱등키와 요청 저장
+    end
+    rect rgba(91, 157, 255, 0.14)
+        Note over O: DB 트랜잭션 · 보류 주문 취소 실행과 반영
+        O->>O: 주문 다시 잠금
+        O->>PG: 남은 승인액 취소 (저장한 멱등키)
+        PG-->>O: 취소 확인
+        O->>O: CANCELED + 재고 복원 + 쿠폰 해제 명령 기록
+    end
     O->>K: RELEASE → coupon이 소비해 해제
 ```
 
@@ -186,12 +238,21 @@ sequenceDiagram
     C->>GW: POST …/entries
     GW->>CP: 요청 제한 통과
     CP->>RD: 응모·입장권·한도를<br/>한 번에 판정 → WON
-    CP->>DB: 응모 ACCEPTED 기록
+    rect rgba(91, 157, 255, 0.14)
+        Note over CP,DB: DB 트랜잭션 · 접수 기록
+        CP->>DB: 응모 ACCEPTED 저장
+    end
     CP-)K: coupon-issue-requests
     CP-->>C: 202 접수 (발급 완료 아님)
     K-)CP: 소비<br/>(coupon-issuer)
-    CP->>DB: 한도 조건부 증가 + 발급
-    Note over CP,DB: 성공 ISSUED<br/>한도 초과 REJECTED
+    rect rgba(91, 157, 255, 0.14)
+        Note over CP,DB: DB 트랜잭션 · 최종 발급 판정
+        alt 발급 여유 있음
+            CP->>DB: 발급 수 증가 + 쿠폰 생성 + 결과 ISSUED
+        else 한도 소진
+            CP->>DB: 결과 REJECTED
+        end
+    end
     C->>CP: GET …/entries/me
     CP-->>C: PENDING · ISSUED · REJECTED
     Note over CP: 30초마다 재발행 배치<br/>(결과 없는 ACCEPTED를 다시 발행)
@@ -244,7 +305,10 @@ sequenceDiagram
     participant OS as OpenSearch
 
     A->>O: PATCH /api/v1/products/:id<br/>(ADMIN)
-    Note over O: tx: 상품·SKU 변경 (version + 1)<br/>+ product_events 기록
+    rect rgba(91, 157, 255, 0.14)
+        Note over O: DB 트랜잭션 · 상품 변경
+        O->>O: 상품·SKU 변경 + 버전 증가 + product_events 기록
+    end
     O-->>A: 200
     O-)K: product-events
     K-)CT: 소비<br/>(catalog-indexer)
