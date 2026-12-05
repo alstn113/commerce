@@ -1,6 +1,7 @@
 package com.commerce.order.outbox.infra.persistence
 
 import com.commerce.order.outbox.application.OrderEventRepository
+import com.commerce.order.outbox.application.OrderEventStored
 import com.commerce.order.outbox.application.dto.ClaimedOrderEvent
 import com.commerce.order.outbox.domain.event.OrderEvent
 import com.commerce.order.outbox.infra.kafka.dto.OrderEventMessage
@@ -10,6 +11,7 @@ import com.commerce.order.outbox.infra.persistence.entity.OrderEventType
 import com.commerce.order.outbox.infra.persistence.repository.OrderEventJpaRepository
 import com.commerce.order.outbox.infra.persistence.repository.OrderEventQueryRepository
 import jakarta.persistence.EntityManager
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Transactional
 import tools.jackson.databind.ObjectMapper
@@ -24,6 +26,7 @@ class OrderEventPersistenceAdapter(
     private val orderEventQueryRepository: OrderEventQueryRepository,
     private val entityManager: EntityManager,
     private val objectMapper: ObjectMapper,
+    private val applicationEventPublisher: ApplicationEventPublisher,
 ) : OrderEventRepository {
     override fun record(
         orderId: Long,
@@ -55,6 +58,7 @@ class OrderEventPersistenceAdapter(
             ),
         )
         entityManager.flush()
+        applicationEventPublisher.publishEvent(OrderEventStored())
     }
 
     override fun claim(

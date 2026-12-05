@@ -2,6 +2,9 @@ package com.commerce.order.config
 
 import com.commerce.order.cancel.presentation.scheduler.CancelHeldOrdersScheduler
 import com.commerce.order.ordering.presentation.scheduler.ExpireUnpaidOrdersScheduler
+import com.commerce.order.outbox.presentation.scheduler.RelayOrderEventsScheduler
+import com.commerce.order.payment.presentation.scheduler.RelayCouponCommandsScheduler
+import com.commerce.order.product.presentation.scheduler.RelayProductEventsScheduler
 import com.commerce.order.reconciliation.presentation.scheduler.ReconcilePaymentsScheduler
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
@@ -51,6 +54,28 @@ class JobScheduleSettingsTest :
         }
 
         describe("릴레이 임대와 배치 주기 설정") {
+            it("주문 이벤트 복구 조회 주기는 기본 2초이고 독립적으로 바꿀 수 있다") {
+                val scheduler = RelayOrderEventsScheduler::class.java
+                intervalOf(scheduler, environmentOf(emptyMap())) shouldBe Duration.ofSeconds(2)
+                val environment = environmentOf(mapOf("commerce.order-events-poll-delay" to "PT5S"))
+                intervalOf(scheduler, environment) shouldBe Duration.ofSeconds(5)
+            }
+
+            it("상품 이벤트는 기본 5초, 쿠폰 명령은 기본 2초이고 각각 설정할 수 있다") {
+                val defaults = environmentOf(emptyMap())
+                intervalOf(RelayProductEventsScheduler::class.java, defaults) shouldBe Duration.ofSeconds(5)
+                intervalOf(RelayCouponCommandsScheduler::class.java, defaults) shouldBe Duration.ofSeconds(2)
+
+                val overrides = environmentOf(
+                    mapOf(
+                        "commerce.product-events-poll-delay" to "PT7S",
+                        "commerce.coupon-commands-poll-delay" to "PT3S",
+                    ),
+                )
+                intervalOf(RelayProductEventsScheduler::class.java, overrides) shouldBe Duration.ofSeconds(7)
+                intervalOf(RelayCouponCommandsScheduler::class.java, overrides) shouldBe Duration.ofSeconds(3)
+            }
+
             it("값을 주지 않으면 릴레이 임대는 운영 값(30초)이다") {
                 propertiesOf(emptyMap()).relayLease shouldBe Duration.ofSeconds(30)
             }

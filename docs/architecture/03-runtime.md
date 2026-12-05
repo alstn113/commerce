@@ -60,11 +60,14 @@ sequenceDiagram
     Note over O: DB 트랜잭션 · 승인 반영
     O->>O: 시도 APPROVED + 주문 PAID + 장바구니 차감 + outbox
     deactivate O
-    O-->>C: 200 PAID
-    par 주문 이벤트
+    par 결제 응답
+        O-->>C: 200 PAID
+    and 주문 이벤트
+        Note over O: 커밋 직후 비동기 발행 시작<br/>재시도는 같은 릴레이에서 폴링
         O-)K: order-events<br/>ORDER_PAID 발행
         K-)N: 알림 기록 후 발송
     and 쿠폰 사용 확정이 필요한 경우
+        Note over O: 커밋 직후 같은 방식으로 릴레이 실행 요청
         O-)K: coupon-usage-commands<br/>CONFIRM 발행
         K-)CP: CONFIRM 명령 전달
         activate CP
@@ -80,6 +83,10 @@ sequenceDiagram
 - **재시도.** 같은 주문서로 결제하기를 다시 눌러도 `orderId`는 같습니다. 주문 생성 후 쿠폰 예약에 실패하면 응답의 `orderId`로 결제 준비를 다시 할 수 있습니다. 이미 같은 쿠폰으로 `READY` 상태인 시도가 있으면 재사용합니다.
 - **쿠폰 서비스 장애.** 할인 조회에 실패해도 주문서는 열리고 `couponsAvailable=false`가 표시됩니다. 쿠폰을 선택할 수 없는 동안 선택 요청에는 503을 반환합니다.
 - **승인과 후속 처리.** order는 주문과 결제 시도를 `PAYING`으로 커밋한 뒤 `attemptId`를 멱등키로 PG에 승인을 요청합니다. 승인되면 주문을 `PAID`로 바꾸고, 장바구니 수량 차감과 outbox 기록을 함께 커밋합니다. 구매자가 쿠폰을 썼다면 이후 coupon이 `CONFIRM`을 처리합니다. 로컬 카드 인증 경로는 `/dev/toss/authenticate`입니다.
+- **주문 이벤트 발행.** 커밋이 끝나면 요청을 처리한 인스턴스에서 릴레이를 비동기로 깨웁니다. 요청은 Kafka 확인을 기다리지 않습니다. 같은 인스턴스에서 릴레이가 실행 중에 신호가 들어오면 묶어서 DB를 한 번 더 조회합니다. 놓친 신호와 재시도 대상은 같은 릴레이가 주기적으로 조회합니다(`commerce.order-events-poll-delay`, 기본 2초). 두 진입점 모두 같은 주문의 앞 사건이 발행됐는지 확인하고, 행을 임대한 뒤 한 번에 최대 50건을 보냅니다.
+- **복구 조회 2초.** 첫 실패를 DB에 기록하면 1초 뒤 재시도할 수 있습니다. 릴레이가 밀리지 않을 때 2초 주기는 재시도 가능 시각부터 다음 조회까지 약 0~2초를 더합니다. 0.5초 주기와 비교하면 한가한 인스턴스에서 정기 조회 회차가 초당 2회에서 0.5회로 줄어듭니다. 조회가 밀리거나 이전 회차가 길어지면 이보다 오래 걸릴 수 있습니다.
+- **쿠폰 사용 명령 발행.** 주문과 함께 명령을 커밋한 뒤 같은 인스턴스에서 쿠폰 명령 릴레이를 비동기로 깨웁니다. 놓친 신호, 발행 실패, 업무 결과 기한을 넘긴 명령은 같은 릴레이가 다시 조회합니다(`commerce.coupon-commands-poll-delay`, 기본 2초). 결과가 늦으면 쿠폰 확정·해제·복원이 지연되므로 복구 간격을 짧게 두되, 이전 1초 주기보다 한가한 인스턴스의 정기 조회 횟수를 절반으로 줄였습니다. 밀린 작업이 없으면 재시도 가능 시각부터 다음 조회까지 약 0~2초가 추가됩니다. 업무 결과를 기다리는 기한은 최소 30초입니다.
+- **릴레이 임대 30초.** 작업을 맡은 프로세스가 종료되거나 결과를 기록하지 못하면 임대가 끝나야 다른 워커가 회수할 수 있습니다. 주문·상품 사건은 전송 시작 기한 5초, 마지막 `send()`의 최대 대기 3초, 배치 ACK 대기 5초를 더하면 Kafka 구간에 최대 약 13초를 쓸 수 있습니다. 여기에 DB 기록과 스케줄링 여유가 필요합니다. 임대(`commerce.relay-lease`)는 상품 이벤트와 쿠폰 명령도 함께 쓰므로 값을 줄일 때 세 경로의 처리 시간을 확인합니다.
 - 근거: [잠금 순서](../../.claude/rules/architecture.md#도메인-이벤트와-잠금-순서), [쿠폰 명령의 Kafka 전환](../../.claude/rules/architecture-messaging.md#쿠폰-명령의-kafka-전환), [ADR 0001](../adr/0001-outbox-relay-bottleneck.md)·[0005](../adr/0005-outbox-claim-query.md).
 
 ## 2. 결제 결과 불명 — 실패로 보지 않고 대사가 맞춘다
@@ -325,6 +332,7 @@ sequenceDiagram
     O->>O: 상품·SKU 변경 + 버전 증가 + product_events 기록
     deactivate O
     O-->>A: 200
+    Note over O: 커밋 직후 상품 릴레이 실행 요청<br/>누락·재시도는 기본 5초 간격으로 조회
     O-)K: product-events
     K-)CT: 소비<br/>(catalog-indexer)
     Note over CT: 상품별 최신 version만 반영
@@ -342,17 +350,18 @@ sequenceDiagram
 
 - 재고 변화는 사건이 없습니다. 검색 가격·정렬은 색인 반영 전까지 지연되고, 구매 가능 여부는 order가 읽을 때 계산합니다.
 - OpenSearch 장애는 타임아웃·오류·서킷이 열림·별칭 없음 중 하나입니다. 전체 재색인은 ShedLock 임대로 worker 중 하나만 돌고, 소비를 멈추지 않는 대신 모든 worker의 색인 소비자가 스캔 중 받은 변경을 새 인덱스에도 같은 버전으로 쓴 뒤 별칭을 한 번에 바꿉니다([ADR 0010](../adr/0010-reindex-with-multiple-workers.md)). 별칭이 없는 첫 배포에는 기동 뒤 같은 임대로 한 번 만듭니다.
-- 구현 세부: 변경은 상품 행 → 모든 SKU를 PK 오름차순으로 잠근 트랜잭션이고, 릴레이는 0.5초 주기·`productId` 키입니다. 색인은 상품별 `version`을 OpenSearch의 external version으로 써서 늦게 온 옛 사건을 버립니다. 쓰기 별칭은 `products`, 검색 별칭은 판매중만 보이는 `products-visible`이고 분석기는 nori입니다.
+- 상품 행과 모든 SKU를 PK 오름차순으로 잠그고 변경과 이벤트를 함께 커밋합니다. 커밋 직후 비동기로 깨운 상품 릴레이가 `productId` 키로 발행하고, 같은 릴레이가 놓친 신호와 재시도를 조회합니다(`commerce.product-events-poll-delay`, 기본 5초). 검색은 색인과 원본 확인을 거치므로 일시적인 색인 지연을 허용합니다. 한가한 인스턴스에서 이전 0.5초 주기의 정기 조회 횟수를 10분의 1로 줄이는 대신, 발행 가능 시각부터 다음 복구 조회까지 약 0~5초가 추가될 수 있습니다.
+- 색인은 상품별 `version`을 OpenSearch의 external version으로 써서 늦게 온 옛 사건을 버립니다. 쓰기 별칭은 `products`, 검색 별칭은 판매중만 보이는 `products-visible`이고 분석기는 nori입니다.
 - 근거: [검색·랭킹의 장애 대응](../../.claude/rules/architecture-messaging.md#검색랭킹의-장애-대응), 검색 설정은 `services/catalog/boot/src/main/resources/application.yml`.
 
 ## 5. 흐름별 참여 서비스와 실행 시점
 
 | 흐름 | 누가 | 언제(트리거·주기) | 왜 |
 |---|---|---|---|
-| 1 주문·결제 | 구매자 → order → coupon·PG → Kafka → coupon·notification·catalog | 결제 요청마다. 릴레이 1초(쿠폰 명령)·0.5초(주문 사건) | 돈과 쿠폰이 어긋나지 않게 |
+| 1 주문·결제 | 구매자 → order → coupon·PG → Kafka → coupon·notification·catalog | 주문 이벤트·쿠폰 사용 명령은 커밋 직후 릴레이를 깨우고, 복구 조회는 각각 기본 2초 | 돈과 쿠폰이 어긋나지 않게 |
 | 2 결과 불명·대사 | order 대사 배치, PG 웹훅 | 10초마다(1분 지난 시도), 웹훅 도착 시 | 응답을 잃어도 돈·쿠폰이 풀리지 않게 |
 | 3 선착순 쿠폰 | 구매자 → coupon → Redis·DB·Kafka | 이벤트 시작 직후 몰림, 입장 1초·재발행 30초 | 몰려도 한도·1인 1장이 깨지지 않게 |
-| 4 상품 → 색인·검색 | 관리자 → order → catalog | 상품 변경마다, 검색 요청마다 | 검색은 후보, 가격·재고 판정은 order DB |
+| 4 상품 → 색인·검색 | 관리자 → order → catalog | 상품 변경 커밋 직후 릴레이 실행 요청, 복구 조회 기본 5초 | 검색은 후보, 가격·재고 판정은 order DB |
 
 ## 6. 관련 흐름과 설계 규칙
 

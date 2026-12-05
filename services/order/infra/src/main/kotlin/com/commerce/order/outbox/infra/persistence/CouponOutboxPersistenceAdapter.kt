@@ -1,5 +1,6 @@
 package com.commerce.order.outbox.infra.persistence
 
+import com.commerce.order.outbox.application.CouponCommandStored
 import com.commerce.order.outbox.application.CouponOutboxRepository
 import com.commerce.order.outbox.application.dto.ClaimedCouponCommand
 import com.commerce.order.outbox.domain.CouponCommand
@@ -10,6 +11,7 @@ import com.commerce.order.outbox.infra.persistence.entity.CouponCommandStatus
 import com.commerce.order.outbox.infra.persistence.repository.CouponCommandJpaRepository
 import com.commerce.order.outbox.infra.persistence.repository.CouponCommandQueryRepository
 import jakarta.persistence.EntityManager
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Transactional
 import tools.jackson.databind.ObjectMapper
@@ -22,6 +24,7 @@ class CouponOutboxPersistenceAdapter(
     private val couponCommandQueryRepository: CouponCommandQueryRepository,
     private val entityManager: EntityManager,
     private val objectMapper: ObjectMapper,
+    private val applicationEventPublisher: ApplicationEventPublisher,
 ) : CouponOutboxRepository {
     override fun enqueue(
         orderId: Long,
@@ -41,6 +44,7 @@ class CouponOutboxPersistenceAdapter(
             ),
         )
         entityManager.flush()
+        applicationEventPublisher.publishEvent(CouponCommandStored())
     }
 
     override fun claim(

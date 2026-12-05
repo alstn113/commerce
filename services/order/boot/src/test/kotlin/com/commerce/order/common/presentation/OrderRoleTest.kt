@@ -4,9 +4,11 @@ import com.commerce.order.OrderApplication
 import com.commerce.order.config.SchedulingConfig
 import com.commerce.order.ordering.presentation.api.OrderController
 import com.commerce.order.ordering.presentation.scheduler.ExpireUnpaidOrdersScheduler
+import com.commerce.order.outbox.presentation.scheduler.RelayOrderEventsScheduler
 import com.commerce.order.payment.presentation.api.DevController
 import com.commerce.order.payment.presentation.api.PaymentController
 import com.commerce.order.payment.presentation.consumer.CouponReplyListener
+import com.commerce.order.payment.presentation.scheduler.RelayCouponCommandsScheduler
 import com.commerce.order.product.presentation.api.InternalProductController
 import com.commerce.order.product.presentation.api.ProductAdminController
 import com.commerce.order.product.presentation.api.ProductController
@@ -26,9 +28,12 @@ class OrderRoleTest {
     }
 
     @Test
-    fun `jobs-enabled가 false이면 스케줄링 설정이 뜨지 않아 스케줄러가 있어도 돌지 않는다`() {
+    fun `jobs-enabled가 false이면 스케줄링 설정과 아웃박스 릴레이 활성화가 꺼진다`() {
         runOrder("--commerce.jobs-enabled=false").use { context ->
             context.backgroundTypes() shouldNotContain SchedulingConfig::class.java
+            context.backgroundTypes() shouldNotContain RelayOrderEventsScheduler::class.java
+            context.backgroundTypes() shouldNotContain RelayProductEventsScheduler::class.java
+            context.backgroundTypes() shouldNotContain RelayCouponCommandsScheduler::class.java
         }
     }
 
@@ -56,7 +61,9 @@ class OrderRoleTest {
     companion object {
         private val BACKGROUNDS = listOf(
             ExpireUnpaidOrdersScheduler::class.java,
+            RelayOrderEventsScheduler::class.java,
             RelayProductEventsScheduler::class.java,
+            RelayCouponCommandsScheduler::class.java,
             SchedulingConfig::class.java,
             CouponReplyListener::class.java,
         )
