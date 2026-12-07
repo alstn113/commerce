@@ -61,19 +61,6 @@ paths:
           $ref: "#/components/responses/BadRequest"
         '401':
           $ref: "#/components/responses/Unauthorized"
-        '403':
-          description: 'NOT_ADMITTED: 대기실에서 아직 입장하지 못했습니다.'
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                - code
-                properties:
-                  code:
-                    type: string
-                    enum:
-                    - NOT_ADMITTED
         '404':
           description: |-
             NOT_FIRST_COME: 선착순 쿠폰이 아닙니다.
@@ -238,156 +225,6 @@ paths:
           $ref: "#/components/responses/InternalServerError"
         '503':
           $ref: "#/components/responses/ServiceUnavailable"
-  /api/v1/coupon-templates/{templateId}/queue:
-    post:
-      summary: 대기열 입장
-      operationId: join
-      tags:
-      - first-come-controller
-      security:
-      - userJwt: []
-      parameters:
-      - in: path
-        name: templateId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/WaitingRoomResponse"
-        '400':
-          $ref: "#/components/responses/BadRequest"
-        '401':
-          $ref: "#/components/responses/Unauthorized"
-        '404':
-          description: |-
-            NO_WAITING_ROOM: 대기실이 없는 쿠폰입니다.
-            TEMPLATE_NOT_FOUND: 쿠폰 템플릿이 없습니다.
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                - code
-                properties:
-                  code:
-                    type: string
-                    enum:
-                    - NO_WAITING_ROOM
-                    - TEMPLATE_NOT_FOUND
-        '409':
-          description: 'SOLD_OUT: 모두 소진됐습니다.'
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                - code
-                properties:
-                  code:
-                    type: string
-                    enum:
-                    - SOLD_OUT
-        '500':
-          $ref: "#/components/responses/InternalServerError"
-        '503':
-          description: |-
-            QUEUE_RECOVERING: 대기열을 복구하는 중입니다.
-            QUEUE_UNAVAILABLE: 대기열을 쓸 수 없습니다.
-            SERVICE_UNAVAILABLE: 일시적으로 쓸 수 없습니다.
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                - code
-                properties:
-                  code:
-                    type: string
-                    enum:
-                    - QUEUE_RECOVERING
-                    - QUEUE_UNAVAILABLE
-                    - SERVICE_UNAVAILABLE
-  /api/v1/coupon-templates/{templateId}/queue/me:
-    get:
-      summary: 대기열 순번 조회
-      operationId: position
-      tags:
-      - first-come-controller
-      security:
-      - userJwt: []
-      parameters:
-      - in: path
-        name: templateId
-        required: true
-        schema:
-          type: integer
-          format: int64
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/WaitingRoomResponse"
-        '400':
-          $ref: "#/components/responses/BadRequest"
-        '401':
-          $ref: "#/components/responses/Unauthorized"
-        '404':
-          description: |-
-            NO_WAITING_ROOM: 대기실이 없는 쿠폰입니다.
-            TEMPLATE_NOT_FOUND: 쿠폰 템플릿이 없습니다.
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                - code
-                properties:
-                  code:
-                    type: string
-                    enum:
-                    - NO_WAITING_ROOM
-                    - TEMPLATE_NOT_FOUND
-        '409':
-          description: 'SOLD_OUT: 모두 소진됐습니다.'
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                - code
-                properties:
-                  code:
-                    type: string
-                    enum:
-                    - SOLD_OUT
-        '500':
-          $ref: "#/components/responses/InternalServerError"
-        '503':
-          description: |-
-            QUEUE_RECOVERING: 대기열을 복구하는 중입니다.
-            QUEUE_UNAVAILABLE: 대기열을 쓸 수 없습니다.
-            SERVICE_UNAVAILABLE: 일시적으로 쓸 수 없습니다.
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                - code
-                properties:
-                  code:
-                    type: string
-                    enum:
-                    - QUEUE_RECOVERING
-                    - QUEUE_UNAVAILABLE
-                    - SERVICE_UNAVAILABLE
   /api/v1/users/me/coupons:
     get:
       summary: 내 쿠폰 목록
@@ -749,8 +586,6 @@ components:
           format: int32
           exclusiveMinimum: 0
           maximum: 365
-        waitingRoom:
-          type: boolean
     IssuedCouponResponse:
       type: object
       required:
@@ -995,35 +830,3 @@ components:
         userCouponId:
           type: integer
           format: int64
-    WaitingRoomResponse:
-      type: object
-      required:
-      - status
-      properties:
-        etaSeconds:
-          type:
-          - integer
-          - 'null'
-          format: int64
-        passMs:
-          type:
-          - integer
-          - 'null'
-          format: int64
-        passSeconds:
-          type:
-          - integer
-          - 'null'
-          format: int64
-        pollAfterMs:
-          type:
-          - integer
-          - 'null'
-          format: int64
-        rank:
-          type:
-          - integer
-          - 'null'
-          format: int64
-        status:
-          type: string

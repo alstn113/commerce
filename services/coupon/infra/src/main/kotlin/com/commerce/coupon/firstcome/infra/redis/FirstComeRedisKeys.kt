@@ -9,22 +9,6 @@ object FirstComeRedisKeys {
         return keyOf(templateId, "count")
     }
 
-    fun queue(templateId: Long): String {
-        return keyOf(templateId, "queue")
-    }
-
-    fun passes(templateId: Long): String {
-        return keyOf(templateId, "passes")
-    }
-
-    fun admit(templateId: Long): String {
-        return keyOf(templateId, "admit")
-    }
-
-    fun sequence(templateId: Long): String {
-        return keyOf(templateId, "seq")
-    }
-
     fun entries(templateId: Long): String {
         return keyOf(templateId, "entries")
     }

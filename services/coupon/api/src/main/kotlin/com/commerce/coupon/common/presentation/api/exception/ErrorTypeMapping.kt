@@ -5,11 +5,7 @@ import com.commerce.coupon.common.application.exception.CouponSoldOutException
 import com.commerce.coupon.firstcome.application.exception.AlreadyEnteredException
 import com.commerce.coupon.firstcome.application.exception.EntryAcceptUnavailableException
 import com.commerce.coupon.firstcome.application.exception.FirstComeGateUnavailableException
-import com.commerce.coupon.firstcome.application.exception.NotAdmittedException
 import com.commerce.coupon.firstcome.application.exception.NotFirstComeException
-import com.commerce.coupon.firstcome.application.exception.WaitingRoomNotFoundException
-import com.commerce.coupon.firstcome.application.exception.WaitingRoomRecoveringException
-import com.commerce.coupon.firstcome.application.exception.WaitingRoomUnavailableException
 import com.commerce.coupon.issue.application.exception.CouponAlreadyIssuedException
 import com.commerce.coupon.issue.application.exception.FirstComeEntryRequiredException
 import com.commerce.coupon.issue.application.exception.TemplateNotFoundException
@@ -23,12 +19,8 @@ fun errorTypeOf(exception: BaseException): ErrorType? {
         is CouponSoldOutException -> ErrorType.SOLD_OUT
         is FirstComeGateUnavailableException -> ErrorType.GATE_UNAVAILABLE
         is NotFirstComeException -> ErrorType.NOT_FIRST_COME
-        is NotAdmittedException -> ErrorType.NOT_ADMITTED
         is EntryAcceptUnavailableException -> ErrorType.ACCEPT_UNAVAILABLE
         is AlreadyEnteredException -> ErrorType.ALREADY_ENTERED
-        is WaitingRoomUnavailableException -> ErrorType.QUEUE_UNAVAILABLE
-        is WaitingRoomNotFoundException -> ErrorType.NO_WAITING_ROOM
-        is WaitingRoomRecoveringException -> ErrorType.QUEUE_RECOVERING
         is UsageNotFoundException -> ErrorType.USAGE_NOT_FOUND
         else -> null
     }

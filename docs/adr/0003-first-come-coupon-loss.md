@@ -34,7 +34,6 @@ date: 2026-11-26
 
 - **이유:** Redis가 틀리거나 비어도 DB 조건이 마지막에 한도를 지키므로, Redis의 오차는 「덜 팔림」이나 「나중에 거절」로만 나타납니다.
 - **202의 뜻:** 「발급 완료」가 아니라 「접수 완료」입니다. 결과는 `PENDING` → `ISSUED`/`REJECTED`로 조회합니다.
-- 3단계(응모 앞의 대기열, 서버별 속도 제한)는 `services/coupon/boot/src/integrationTest/kotlin/com/commerce/coupon/firstcome/application/WaitingRoomIT.kt`가 다루고 이 문서의 범위 밖입니다.
 
 ### 확인 방법 (Confirmation)
 
@@ -87,6 +86,6 @@ date: 2026-11-26
 - 시험 규모가 작습니다(한도 1~10, 동시 응모 최대 20). 동시성과 복구 동작을 확인한 것이고 처리량이 아닙니다.
 - 장애 조치·유실은 키를 직접 지워 흉내 낸 것입니다. 실제 Redis 복제·클러스터 장애 조치는 재현하지 않았습니다.
 - Redis를 잃은 뒤에는 **한도보다 많은 202가 나갈 수 있고**, 그 응모자는 나중에 `REJECTED`를 받습니다(첫 번째 행 시험). 「성공 응답 뒤 쿠폰 없음」을 없앤 것이 아니라, 접수(202)와 발급을 구분하고 결과를 조회하게 한 것입니다.
-- 한 템플릿의 발급 속도는 소비자 한 개(템플릿 키 = 한 파티션)의 속도로 제한됩니다. 대기열 입장 속도 설정(`admit-per-second: 500`)은 그 속도의 어림입니다 `[가정]`.
+- 한 템플릿의 발급 속도는 소비자 한 개(템플릿 키 = 한 파티션)의 속도로 제한됩니다.
 
 [선착순 쿠폰의 최종 발급 처리](../../services/coupon/core/src/main/kotlin/com/commerce/coupon/firstcome/application/IssueFirstComeService.kt)

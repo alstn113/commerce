@@ -9,5 +9,4 @@ data class CreateTemplateCommand(
     val maxIssueCount: Int,
     val validDays: Int,
     val firstCome: Boolean,
-    val waitingRoom: Boolean,
 )

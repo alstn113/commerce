@@ -275,7 +275,7 @@ ERD의 `외부` 컬럼이 무엇을 가리키는지는 이 표가 유일한 정�
 
 | 저장소 | 쓰는 서비스 | 무엇을 두나 | 이름 | 잃으면 |
 |---|---|---|---|---|
-| Redis 6379(쿠폰용) | coupon | 선착순 한도·응모자·순번·대기열(ZSET)·입장권 | `fc:{<템플릿 ID>}:max·count·queue·passes·admit·seq·entries` | 접수를 닫고 DB 기준으로 다시 엶([ADR 0003](../adr/0003-first-come-coupon-loss.md)) |
+| Redis 6379(쿠폰용) | coupon | 선착순 한도·응모자 | `fc:{<템플릿 ID>}:max·count·entries` | 접수를 닫고 DB 기준으로 다시 엶([ADR 0003](../adr/0003-first-come-coupon-loss.md)) |
 | 같은 Redis(기본 설정) | gateway | 요청 제한 카운터 | Spring Cloud Gateway가 만듦 | 제한 없이 통과 |
 | Redis 6380(랭킹용, `noeviction`) | catalog | 1시간 버킷 24개, 사건 중복 제거 키, 인기 스냅샷 | `catalog:ranking:{popular}:bucket:<n>`·`applied:<eventId>`·`snapshot:v1`·`meta` | 1시간 주기 재구축이 유일한 보정 |
 | Redis 6381(전시용, `allkeys-lru`) | display | 지면 카드 값 | `display:exhibition:v1:<지면 ID>` | 잃어도 무해, 직접 조립 |

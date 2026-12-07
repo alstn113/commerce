@@ -62,7 +62,7 @@ flowchart LR
 | gateway | 바깥 API 라우팅, Redis 요청 제한, `/internal` 미노출 | 한 jar(`boot` 하나) | 8000 (9000) |
 | user | 가입·로그인, JWT(RS256) 발급, 공개 키(JWKS) 제공 | 한 jar(`api`를 `boot`가 조립) | 8083 (9083) |
 | order | 상품·[SKU](README.md#2-용어--이-문서들에-자주-나오는-말)(재고·가격 원본), 장바구니, 주문, 결제·취소·[대사](README.md#2-용어--이-문서들에-자주-나오는-말), 쿠폰 명령·주문 사건·상품 사건의 [outbox 릴레이](README.md#2-용어--이-문서들에-자주-나오는-말), 내부 읽기 API | 한 jar(`api`·`worker`를 `boot`가 조립) | 8080 (9080) |
-| coupon | 쿠폰 발급·사용(reserve는 HTTP, confirm·release·restore는 Kafka 명령), 선착순 응모·대기열 | 한 jar(`api`·`worker`를 `boot`가 조립) | 8081 (9081) |
+| coupon | 쿠폰 발급·사용(reserve는 HTTP, confirm·release·restore는 Kafka 명령), 선착순 응모 | 한 jar(`api`·`worker`를 `boot`가 조립) | 8081 (9081) |
 | notification | 주문 사건 수신([inbox](README.md#2-용어--이-문서들에-자주-나오는-말) 중복 제거), 알림 발송·재시도 | 한 jar(`api`·`worker`를 `boot`가 조립) | 8082 (9082) |
 | catalog | 상품 검색·인기 순위(읽기 전용, 결과는 후보·파생 데이터) | 한 jar(`api`·`worker`를 `boot`가 조립) | 8084 (9084) |
 | display | 전시 지면(기획전) 편집(ADMIN)과 고객 조회 | 한 jar(`api`·`worker`를 `boot`가 조립) | 8085 (9085) |

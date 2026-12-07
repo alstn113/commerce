@@ -31,7 +31,6 @@ class TemplatePersistenceAdapter(
         validDays: Int,
         firstCome: Boolean,
         createdAt: Instant,
-        waitingRoom: Boolean,
     ): Long {
         val template =
             CouponTemplateEntity.of(
@@ -41,7 +40,6 @@ class TemplatePersistenceAdapter(
                 validDays = validDays,
                 firstCome = firstCome,
                 createdAt = createdAt,
-                waitingRoom = waitingRoom,
             )
         entityManager.persist(template)
         val templateId = checkNotNull(template.id) { "template id not generated" }
@@ -68,7 +66,6 @@ class TemplatePersistenceAdapter(
                 templateId = checkNotNull(template.id),
                 maxIssueCount = template.maxIssueCount,
                 until = firstComeEndOf(createdAt = template.createdAt, validDays = template.validDays),
-                waitingRoom = template.waitingRoom,
             )
         }
     }

@@ -57,7 +57,6 @@ class RepublishFirstComeService(
                 maxIssueCount = event.maxIssueCount,
                 until = event.until,
                 takenUserIds = firstComeEntryRepository.takenUsers(templateId),
-                waitingRoom = event.waitingRoom,
             )
         } catch (exception: Exception) {
             log.warn("first-come event {} rebuild failed: {}", templateId, exception.javaClass.simpleName)

@@ -22,7 +22,6 @@ class SchedulerLockAnnotationTest {
 
             locks.all { lock -> lock != null } shouldBe true
             locks.map { lock -> lock.name }.shouldContainExactlyInAnyOrder(
-                "coupon-job:admit",
                 "coupon-job:republish",
                 "coupon-job:purge",
             )

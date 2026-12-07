@@ -13,7 +13,6 @@ interface TemplateRepository {
         validDays: Int,
         firstCome: Boolean,
         createdAt: Instant,
-        waitingRoom: Boolean = false,
     ): Long
 
     fun find(templateId: Long): CouponTemplate

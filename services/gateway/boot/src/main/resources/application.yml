@@ -77,7 +77,7 @@ spring:
             - id: coupon-first-come
               uri: ${gateway.upstream.coupon}
               predicates:
-                - Path=/api/v1/coupon-templates/*/entries/**,/api/v1/coupon-templates/*/queue/**
+                - Path=/api/v1/coupon-templates/*/entries/**
               filters:
                 - name: RequestRateLimiter
                   args:

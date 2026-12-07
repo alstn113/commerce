@@ -19,7 +19,7 @@ q -e "UPDATE user_db.users SET role = 'ADMIN' WHERE email = '$ADMIN_EMAIL'"
 tok() { sed -E 's/.*"accessToken":"([^"]+)".*/\1/'; }
 ADMIN=$(curl -s -X POST localhost:$UP/api/v1/auth/tokens -H 'Content-Type: application/json' -d "{\"email\":\"$ADMIN_EMAIL\",\"password\":\"$PASSWORD\"}" | tok)
 TEMPLATE=$(curl -s -X POST localhost:$CP/api/v1/coupon-templates -H "Authorization: Bearer $ADMIN" -H 'Content-Type: application/json' \
-  -d '{"name":"e4","discountType":"FIXED","discountValue":1000,"minOrderAmount":0,"maxIssueCount":1000000,"validDays":30,"firstCome":true,"waitingRoom":false}' | sed -E 's/.*"templateId":([0-9]+).*/\1/')
+  -d '{"name":"e4","discountType":"FIXED","discountValue":1000,"minOrderAmount":0,"maxIssueCount":1000000,"validDays":30,"firstCome":true}' | sed -E 's/.*"templateId":([0-9]+).*/\1/')
 echo "template=$TEMPLATE" | tee $D/template.txt
 # 사용자 가입·로그인(bcrypt 때문에 오래 걸림)
 SALT=$RANDOM; export UP PASSWORD SALT
@@ -33,7 +33,7 @@ echo "토큰 $(grep -c '^eyJ' $D/tokens.txt)개, 준비 $(( $(date +%s) - $(cat 
 grep '^eyJ' $D/tokens.txt > $D/tokens.ok; mv $D/tokens.ok $D/tokens.txt
 # 워밍업: 소수 응모로 경로 데우기(별도 템플릿)
 W=$(curl -s -X POST localhost:$CP/api/v1/coupon-templates -H "Authorization: Bearer $ADMIN" -H 'Content-Type: application/json' \
-  -d '{"name":"warm","discountType":"FIXED","discountValue":1000,"minOrderAmount":0,"maxIssueCount":1000000,"validDays":30,"firstCome":true,"waitingRoom":false}' | sed -E 's/.*"templateId":([0-9]+).*/\1/')
+  -d '{"name":"warm","discountType":"FIXED","discountValue":1000,"minOrderAmount":0,"maxIssueCount":1000000,"validDays":30,"firstCome":true}' | sed -E 's/.*"templateId":([0-9]+).*/\1/')
 head -400 $D/tokens.txt | while read t; do curl -s -o /dev/null -X POST localhost:$CP/api/v1/coupon-templates/$W/entries -H "Authorization: Bearer $t"; done
 sleep 8
 uptime > $D/load-start.txt

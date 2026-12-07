@@ -82,7 +82,7 @@ ensure_product() { # 인자: 이름, 생성 요청 JSON, 이전 시드 이름(�
 
 create_template() { # 인자: 이름 할인액 수량 선착순(true·false)
   call POST /api/v1/coupon-templates \
-    "{\"name\":\"$1\",\"discountType\":\"FIXED\",\"discountValue\":$2,\"minOrderAmount\":0,\"maxIssueCount\":$3,\"validDays\":30,\"firstCome\":$4,\"waitingRoom\":false}"
+    "{\"name\":\"$1\",\"discountType\":\"FIXED\",\"discountValue\":$2,\"minOrderAmount\":0,\"maxIssueCount\":$3,\"validDays\":30,\"firstCome\":$4}"
   check "쿠폰 템플릿 $1" 200
   field 'd["templateId"]'
 }

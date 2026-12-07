@@ -29,7 +29,6 @@ data class CreateTemplateRequest(
     @field:Max(MAX_VALID_DAYS)
     val validDays: Int,
     val firstCome: Boolean = false,
-    val waitingRoom: Boolean = false,
 ) {
     @get:JsonIgnore
     @get:AssertTrue
@@ -48,7 +47,6 @@ data class CreateTemplateRequest(
             maxIssueCount = maxIssueCount,
             validDays = validDays,
             firstCome = firstCome,
-            waitingRoom = waitingRoom,
         )
     }
 

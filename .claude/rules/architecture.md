@@ -9,7 +9,7 @@
 | 서비스 | 맡는 일 | 현재 영속성 |
 |---|---|---|
 | order | 상품(이름·옵션 축·상태·대표가·버전)·SKU(구매 단위, 재고·가격 원본)·장바구니·주문서(checkout)·주문, 결제·취소·대사, 쿠폰 명령·주문 사건·상품 사건 릴레이, 내부 읽기 API | MySQL `order_db`(JPA + Querydsl) |
-| coupon | 쿠폰 발급·사용, 명령 기록, 선착순 응모·대기열 | MySQL `coupon_db`(JPA + Querydsl). 선착순 판정은 Redis Lua |
+| coupon | 쿠폰 발급·사용, 명령 기록, 선착순 응모 | MySQL `coupon_db`(JPA + Querydsl). 선착순 판정은 Redis Lua |
 | notification | 주문 사건 수신, 알림 발송·재시도 | MySQL `notification_db`(JPA + Querydsl) |
 | user | 가입·로그인, 액세스 토큰(JWT) 발급, 공개 키(JWKS) 제공 | MySQL `user_db`(JPA). 비밀번호는 BCrypt 해시만 저장 |
 | catalog | 상품 검색·인기 순위(읽기 전용). order 데이터는 Kafka와 내부 API로만 받고, 결과는 후보·파생 데이터라 가격·재고·결제는 order(DB)가 판정합니다 | DB 없음. 색인은 OpenSearch(별칭 `products`·`products-visible`), 점수·스냅샷은 랭킹 전용 Redis(`noeviction`) |

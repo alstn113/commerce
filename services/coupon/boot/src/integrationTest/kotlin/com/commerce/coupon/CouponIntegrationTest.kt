@@ -31,7 +31,6 @@ import org.springframework.test.context.DynamicPropertySource
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = [
         "coupon.jobs-enabled=false",
-        "coupon.first-come.admit-per-second=3",
         "coupon.kafka.consumer-backoff.initial=20ms",
         "coupon.kafka.consumer-backoff.max=200ms",
     ],
@@ -77,7 +76,6 @@ abstract class CouponIntegrationTest {
         validDays: Int = 30,
         maxDiscount: Long? = null,
         firstCome: Boolean = false,
-        waitingRoom: Boolean = false,
     ): Long {
         val response = couponApi.asAdmin().post(
             path = "/api/v1/coupon-templates",
@@ -90,7 +88,6 @@ abstract class CouponIntegrationTest {
                 "maxIssueCount" to maxIssue,
                 "validDays" to validDays,
                 "firstCome" to firstCome,
-                "waitingRoom" to waitingRoom,
             ),
         )
         return (response.map["templateId"] as Number).toLong()

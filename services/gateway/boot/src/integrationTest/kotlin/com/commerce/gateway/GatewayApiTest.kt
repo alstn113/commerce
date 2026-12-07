@@ -37,13 +37,11 @@ class GatewayApiTest {
     }
 
     @Test
-    fun `선착순 입장과 대기열은 같은 한도를 나눠 쓰고 넘으면 429이다`() {
+    fun `선착순 결과 조회가 한도를 넘으면 429이다`() {
         val entries = statuses { strictGateway.get("/api/v1/coupon-templates/1/entries/me") }
 
         entries.first() shouldBe 401
         entries shouldContain 429
-        eventually { strictGateway.get("/api/v1/coupon-templates/1/queue/me").status shouldBe 401 }
-        statuses { strictGateway.post("/api/v1/coupon-templates/1/queue") } shouldContain 429
     }
 
     @Test

@@ -41,7 +41,6 @@ class CreateTemplateService(
                 validDays = command.validDays,
                 firstCome = command.firstCome,
                 createdAt = createdAt,
-                waitingRoom = command.firstCome && command.waitingRoom,
             )
         if (command.firstCome) {
             openFirstComeAfterCommit(
@@ -63,7 +62,6 @@ class CreateTemplateService(
                             templateId = templateId,
                             maxIssueCount = command.maxIssueCount,
                             until = until,
-                            waitingRoom = command.waitingRoom,
                         )
                     } catch (exception: RuntimeException) {
                         log.warn(

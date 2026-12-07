@@ -5,9 +5,7 @@ import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import com.commerce.coupon.firstcome.application.EnterFirstComeService
-import com.commerce.coupon.firstcome.application.WaitingRoomPositionHandler
 import com.commerce.coupon.firstcome.application.dto.EnterFirstComeCommand
-import com.commerce.coupon.firstcome.domain.WaitingRoomPolicy
 import com.commerce.coupon.issue.presentation.api.dto.CreateTemplateRequest
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -33,7 +31,6 @@ import org.springframework.web.bind.annotation.ResponseBody
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping
 import java.io.IOException
 import java.time.Clock
-import java.time.Duration
 
 class GlobalExceptionHandlerTest :
     DescribeSpec({
@@ -42,9 +39,6 @@ class GlobalExceptionHandlerTest :
             firstComeEntryRepository = mockk(),
             issueRequestPublisher = mockk(),
             clock = Clock.systemUTC(),
-        )
-        val waitingRoomPositionHandler = WaitingRoomPositionHandler(
-            WaitingRoomPolicy(admitPerSecond = 500, passFor = Duration.ofSeconds(60)),
         )
 
         class Probe {
@@ -70,13 +64,6 @@ class GlobalExceptionHandlerTest :
             @ResponseBody
             fun gateDown(): String {
                 enterFirstComeService(EnterFirstComeCommand(templateId = 1, userId = 7))
-                return "ok"
-            }
-
-            @GetMapping("/probe/queue-down")
-            @ResponseBody
-            fun queueDown(): String {
-                waitingRoomPositionHandler.answer(templateId = 1) { throw IllegalStateException("redis detail") }
                 return "ok"
             }
 
@@ -172,14 +159,6 @@ class GlobalExceptionHandlerTest :
                 events shouldHaveSize 1
                 events.single().formattedMessage shouldBe "FirstComeGateUnavailableException -> GATE_UNAVAILABLE"
                 events.single().throwableProxy shouldBe null
-            }
-            it("대기열을 못 읽어 503이 나가면 순번 조회는 따로 남기지 않아 WARN이 한 줄이다") {
-                var result: Pair<Int, String>? = null
-                val events = eventsWhile(Level.WARN) { result = responseOf(get("/probe/queue-down")) }
-
-                result shouldBe (503 to """{"code":"QUEUE_UNAVAILABLE"}""")
-                events.map { event -> event.formattedMessage } shouldBe
-                    listOf("WaitingRoomUnavailableException -> QUEUE_UNAVAILABLE")
             }
         }
 

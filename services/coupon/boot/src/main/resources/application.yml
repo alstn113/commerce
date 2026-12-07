@@ -23,7 +23,7 @@ spring:
   task:
     scheduling:
       pool:
-        size: 3   # 입장 배치(1초)가 재발행 배치의 Kafka 대기(건당 최대 3초)에 밀리지 않게
+        size: 2   # 재발행 배치와 정리 배치를 각각 실행합니다.
   flyway:
     validate-migration-naming: true
   security:
@@ -61,8 +61,6 @@ commerce:
 coupon:
   jobs-enabled: true
   first-come:
-    admit-per-second: 500        # 대기열 입장 속도 = 발급 소비자가 감당할 속도(어림: 초당 수백 장)
-    pass-seconds: 60             # 입장권 유효 시간(쓰지 않으면 자리는 다음 사람에게)
     local-limit-per-second: 2000 # 서버 한 대가 받는 선착순 요청 상한, 넘치면 429
 management:
   server:

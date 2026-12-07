@@ -34,7 +34,7 @@ const MESSAGES = {
   CHECKOUT_EXPIRED: '주문서가 만료되었습니다', CHECKOUT_ALREADY_ORDERED: '이미 주문한 주문서입니다', COUPON_NOT_APPLICABLE: '이 주문서에 쓸 수 없는 쿠폰입니다', COUPON_UNAVAILABLE: '쿠폰 서비스를 지금 쓸 수 없습니다',
   CARD_DECLINED: '카드사가 결제를 거절했습니다', AMOUNT_TAMPERED: '결제 금액이 맞지 않습니다', PG_UNAVAILABLE: 'PG를 지금 쓸 수 없습니다', ORDER_EXPIRED: '주문이 만료되었습니다',
   ORDER_NOT_CANCELABLE: '취소할 수 없는 주문입니다', BAD_CANCEL_QUANTITY: '취소 수량이 올바르지 않습니다', CANCEL_NEEDS_REVIEW: '자동으로 취소할 수 없어 확인이 필요합니다', IDEMPOTENCY_KEY_REUSED: '같은 취소 키로 다른 요청을 보냈습니다',
-  ALREADY_ISSUED: '이미 받은 쿠폰입니다', SOLD_OUT: '모두 소진되었습니다', ALREADY_ENTERED: '이미 응모했습니다', NOT_ADMITTED: '아직 입장하지 못했습니다', UNAUTHORIZED: '로그인이 필요하거나 토큰이 만료되었습니다',
+  ALREADY_ISSUED: '이미 받은 쿠폰입니다', SOLD_OUT: '모두 소진되었습니다', ALREADY_ENTERED: '이미 응모했습니다', UNAUTHORIZED: '로그인이 필요하거나 토큰이 만료되었습니다',
 };
 const BOT_NAMES = ['D', 'E', 'F']; // 봇 가명: 「고객 D」…
 const BOT_GAP = 250; // 봇 요청 사이 최소 간격(ms). 봇이 보내는 요청 전체가 order 쓰기 제한(주소당 초당 5) 안에 들어가게 한다
@@ -79,7 +79,6 @@ async function api(method, path, body, { token = state.token, who = state.who, h
 function brief(result) {
   const json = result.json || {};
   const parts = [result.status, typeof json.status === 'string' ? json.status : null, json.code];
-  if (json.rank != null) parts.push(`순번 ${json.rank}`);
   if (json.userCouponId != null) parts.push(`쿠폰 ${json.userCouponId}`);
   return parts.filter((part) => part != null && part !== '').join(' · ');
 }
@@ -1356,14 +1355,13 @@ function couponUnavailable(card, result) {
     paintCoupon(card, '받을 수 없음', '현재 받을 수 없는 쿠폰입니다.', true);
     if (couponDialog.open) paintCouponDialog(card, 'unavailable', '쿠폰을 받을 수 없어요', '현재 받을 수 있는 쿠폰을 둘러보세요.');
   } else {
-    const message = code === 'NOT_ADMITTED' ? '입장 시간이 지났습니다. 다시 시도해 주세요.' : errorText(result);
+    const message = errorText(result);
     paintCoupon(card, '다시 시도', message);
     if (couponDialog.open) paintCouponDialog(card, 'unavailable', '쿠폰을 받지 못했어요', message);
   }
 }
 
 const COUPON_POLL_LIMIT = 120;
-const COUPON_QUEUE_DEFAULT_DELAY_MS = 1000;
 const COUPON_RESULT_DELAY_MS = 500;
 
 function showCouponStillProcessing(card) {
@@ -1372,45 +1370,23 @@ function showCouponStillProcessing(card) {
   paintCouponDialog(card, 'pending', '조금 더 시간이 걸리고 있어요', '창을 닫고 발급 상태를 다시 확인할 수 있어요.');
 }
 
-async function pollCoupon({ path, initialResponse, pendingStatus, pollDelayMs, isCurrentClaim, call = api }) {
+async function pollCouponResult(path, initialResponse, isCurrentClaim) {
   let result = initialResponse;
   for (let round = 0; round < COUPON_POLL_LIMIT && isCurrentClaim(); round++) {
-    if (result.status !== 200 || result.json?.status !== pendingStatus) break;
-    await sleep(pollDelayMs(result.json));
+    if (result.status !== 200 || result.json?.status !== 'PENDING') break;
+    await sleep(COUPON_RESULT_DELAY_MS);
     if (!isCurrentClaim()) break;
-    result = await call('GET', path, undefined, { tag: 'auto' });
+    result = await api('GET', path, undefined, { tag: 'auto' });
   }
   return result;
-}
-
-async function submitFirstComeEntry(call, base, isCurrentClaim) {
-  const enter = () => call('POST', `${base}/entries`);
-  const entry = await enter();
-  if (entry.json?.code !== 'NOT_ADMITTED' || !isCurrentClaim()) return entry;
-
-  const joined = await call('POST', `${base}/queue`);
-  const queue = await pollCoupon({
-    path: `${base}/queue/me`,
-    initialResponse: joined,
-    pendingStatus: 'WAITING',
-    pollDelayMs: (status) => status.pollAfterMs || COUPON_QUEUE_DEFAULT_DELAY_MS,
-    isCurrentClaim,
-    call,
-  });
-  if (queue.status !== 200 || queue.json?.status !== 'ADMITTED' || !isCurrentClaim()) return queue;
-  return enter();
 }
 
 async function claimFirstComeCoupon(card, base, isCurrentClaim) {
   const entryPath = `${base}/entries/me`;
   let alreadyIssued = false;
   if (!card.dataset.checkEntry) {
-    const accepted = await submitFirstComeEntry(api, base, isCurrentClaim);
+    const accepted = await api('POST', `${base}/entries`);
     if (!isCurrentClaim()) return;
-    if (accepted.status === 200 && accepted.json?.status === 'WAITING') {
-      showCouponStillProcessing(card);
-      return;
-    }
     alreadyIssued = accepted.json?.code === 'ALREADY_ENTERED';
     if (accepted.status !== 202 && !alreadyIssued) {
       couponUnavailable(card, accepted);
@@ -1421,13 +1397,7 @@ async function claimFirstComeCoupon(card, base, isCurrentClaim) {
 
   const entry = await api('GET', entryPath);
   if (!isCurrentClaim()) return;
-  const result = await pollCoupon({
-    path: entryPath,
-    initialResponse: entry,
-    pendingStatus: 'PENDING',
-    pollDelayMs: () => COUPON_RESULT_DELAY_MS,
-    isCurrentClaim,
-  });
+  const result = await pollCouponResult(entryPath, entry, isCurrentClaim);
   if (!isCurrentClaim()) return;
   if (result.status !== 200) {
     couponUnavailable(card, result);
@@ -1919,7 +1889,7 @@ const actions = {
       const name = `데모 선착순 ${clock()}`;
       const result = await opsApi('POST', '/api/v1/coupon-templates', {
         name,
-        discountType: 'FIXED', discountValue: 1000, minOrderAmount: 0, maxIssueCount, validDays: 30, firstCome: true, waitingRoom: false,
+        discountType: 'FIXED', discountValue: 1000, minOrderAmount: 0, maxIssueCount, validDays: 30, firstCome: true,
       });
       const templateId = result.json?.templateId;
       if (result.status !== 200 || !Number.isSafeInteger(templateId) || templateId <= 0) {

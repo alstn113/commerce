@@ -24,7 +24,6 @@ class CouponTemplateEntity(
     var validDays: Int,
     var firstCome: Boolean,
     var createdAt: Instant,
-    var waitingRoom: Boolean,
 ) {
     fun toDomain(): CouponTemplate {
         return CouponTemplate(
@@ -43,7 +42,6 @@ class CouponTemplateEntity(
             validDays: Int,
             firstCome: Boolean,
             createdAt: Instant,
-            waitingRoom: Boolean,
         ): CouponTemplateEntity {
             return CouponTemplateEntity(
                 name = name,
@@ -55,7 +53,6 @@ class CouponTemplateEntity(
                 validDays = validDays,
                 firstCome = firstCome,
                 createdAt = createdAt,
-                waitingRoom = waitingRoom,
             )
         }
     }

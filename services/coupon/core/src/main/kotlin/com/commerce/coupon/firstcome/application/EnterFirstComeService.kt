@@ -7,7 +7,6 @@ import com.commerce.coupon.firstcome.application.dto.IssueFirstComeCommand
 import com.commerce.coupon.firstcome.application.exception.AlreadyEnteredException
 import com.commerce.coupon.firstcome.application.exception.EntryAcceptUnavailableException
 import com.commerce.coupon.firstcome.application.exception.FirstComeGateUnavailableException
-import com.commerce.coupon.firstcome.application.exception.NotAdmittedException
 import com.commerce.coupon.firstcome.application.exception.NotFirstComeException
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -40,10 +39,6 @@ class EnterFirstComeService(
 
             FirstComeGate.Decision.SOLD_OUT -> {
                 throw CouponSoldOutException(templateId)
-            }
-
-            FirstComeGate.Decision.NOT_ADMITTED -> {
-                throw NotAdmittedException(templateId = templateId, userId = userId)
             }
 
             FirstComeGate.Decision.SLOT_ALREADY_CLAIMED -> {

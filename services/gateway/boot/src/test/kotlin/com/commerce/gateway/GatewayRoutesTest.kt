@@ -158,7 +158,7 @@ class GatewayRoutesTest :
                 )
             }
 
-            it("선착순 입장이 쿠폰 전체 라우트보다 앞에 있다") {
+            it("선착순 응모와 결과 조회 라우트가 쿠폰 전체 라우트보다 앞에 있다") {
                 val ids = routes.map { route -> route.id }
                 (ids.indexOf("coupon-first-come") < ids.indexOf("coupon")) shouldBe true
             }

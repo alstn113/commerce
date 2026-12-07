@@ -16,21 +16,16 @@ class RedisFirstComeGate(private val stringRedisTemplate: StringRedisTemplate, p
             """
             local limitValue = redis.call('GET', KEYS[1])
             if not limitValue then return 'NONE' end
-            local limit, waitingRoomFlag = string.match(limitValue, '^(%d+)|?(%d?)$')
+            -- 기존 행사 키의 숫자 뒤에 붙은 정책 값은 건너뜁니다.
+            local limit = tonumber(string.match(limitValue, '^%d+'))
+            if not limit then return 'NONE' end
             local takenCount = redis.call('GET', KEYS[3])
             if not takenCount then return 'NONE' end
             if tonumber(takenCount) > 0 and redis.call('EXISTS', KEYS[2]) == 0 then return 'NONE' end
             if redis.call('HEXISTS', KEYS[2], ARGV[1]) == 1 then return 'ALREADY' end
-            if waitingRoomFlag == '1' then
-                local passExpiresAt = redis.call('HGET', KEYS[4], ARGV[1])
-                local redisTime = redis.call('TIME')
-                local now = tonumber(redisTime[1]) * 1000 + math.floor(tonumber(redisTime[2]) / 1000)
-                if not passExpiresAt or tonumber(passExpiresAt) <= now then return 'NOT_ADMITTED' end
-            end
-            if tonumber(takenCount) >= tonumber(limit) then return 'SOLD_OUT' end
+            if tonumber(takenCount) >= limit then return 'SOLD_OUT' end
             redis.call('INCR', KEYS[3])
             redis.call('HSET', KEYS[2], ARGV[1], ARGV[2])
-            if waitingRoomFlag == '1' then redis.call('HDEL', KEYS[4], ARGV[1]) end
             local eventExpiresAt = redis.call('PEXPIRETIME', KEYS[1])
             if eventExpiresAt > 0 and redis.call('PTTL', KEYS[2]) == -1 then
                 redis.call('PEXPIREAT', KEYS[2], eventExpiresAt)
@@ -68,17 +63,10 @@ class RedisFirstComeGate(private val stringRedisTemplate: StringRedisTemplate, p
         maxIssueCount: Int,
         until: Instant,
         takenUserIds: List<Long>,
-        waitingRoom: Boolean,
     ) {
         if (!until.isAfter(clock.instant())) {
             return
         }
-        val limitValue =
-            if (waitingRoom) {
-                "$maxIssueCount$WAITING_ROOM_SUFFIX"
-            } else {
-                maxIssueCount.toString()
-            }
         val keys =
             listOf(
                 FirstComeRedisKeys.limit(templateId),
@@ -86,7 +74,8 @@ class RedisFirstComeGate(private val stringRedisTemplate: StringRedisTemplate, p
                 FirstComeRedisKeys.takenCount(templateId),
             )
         val scriptArguments =
-            listOf(limitValue, until.toEpochMilli().toString()) + takenUserIds.map { userId -> userId.toString() }
+            listOf(maxIssueCount.toString(), until.toEpochMilli().toString()) +
+                takenUserIds.map { userId -> userId.toString() }
         stringRedisTemplate.execute(openScript, keys, *scriptArguments.toTypedArray())
     }
 
@@ -107,21 +96,15 @@ class RedisFirstComeGate(private val stringRedisTemplate: StringRedisTemplate, p
                     FirstComeRedisKeys.limit(templateId),
                     FirstComeRedisKeys.entries(templateId),
                     FirstComeRedisKeys.takenCount(templateId),
-                    FirstComeRedisKeys.passes(templateId),
                 ),
                 userId.toString(),
                 now.toEpochMilli().toString(),
             )
         return when (reply) {
             "WON" -> Decision.SLOT_CLAIMED
-            "NOT_ADMITTED" -> Decision.NOT_ADMITTED
             "ALREADY" -> Decision.SLOT_ALREADY_CLAIMED
             "SOLD_OUT" -> Decision.SOLD_OUT
             else -> Decision.NOT_FIRST_COME
         }
-    }
-
-    companion object {
-        private const val WAITING_ROOM_SUFFIX = "|1"
     }
 }

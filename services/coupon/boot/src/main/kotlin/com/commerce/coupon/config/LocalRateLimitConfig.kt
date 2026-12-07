@@ -32,6 +32,6 @@ class LocalRateLimitConfig(firstComeProperties: FirstComeProperties) : WebMvcCon
                         return false
                     }
                 },
-            ).addPathPatterns("/api/v1/coupon-templates/*/entries/**", "/api/v1/coupon-templates/*/queue/**")
+            ).addPathPatterns("/api/v1/coupon-templates/*/entries/**")
     }
 }
