@@ -91,6 +91,8 @@ object E2eEnv {
         port = notificationPort,
         "--spring.datasource.url=${url("notification_db")}",
         "--notification.alimtalk.base-url=$alimtalkUrl",
+        "--spring.data.redis.host=${redis.host}",
+        "--spring.data.redis.port=${redis.getMappedPort(Containers.VALKEY_PORT)}",
         "--spring.kafka.bootstrap-servers=${kafka.bootstrapServers}",
         "--spring.security.oauth2.resourceserver.jwt.jwk-set-uri=$jwkSetUri",
     )

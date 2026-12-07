@@ -2,12 +2,14 @@ package com.commerce.notification.config
 
 import com.commerce.notification.domain.RetryPolicy
 import com.commerce.notification.infra.sender.AlimtalkMessageVendorClient
+import com.commerce.notification.infra.sender.RedisNotificationSendLimiter
 import com.commerce.notification.infra.sender.SesMessageVendorClient
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.context.annotation.Profile
+import org.springframework.data.redis.core.StringRedisTemplate
 import tools.jackson.databind.ObjectMapper
 import java.time.Clock
 
@@ -43,6 +45,14 @@ class NotificationConfig {
         objectMapper: ObjectMapper,
     ): AlimtalkMessageVendorClient {
         return AlimtalkMessageVendorClient(baseUrl, objectMapper)
+    }
+
+    @Bean
+    fun notificationSendLimiter(
+        redis: StringRedisTemplate,
+        @Value("\${notification.send-rate-limit-per-second}") limitPerSecond: Int,
+    ): RedisNotificationSendLimiter {
+        return RedisNotificationSendLimiter(redis, limitPerSecond)
     }
 
     @Bean

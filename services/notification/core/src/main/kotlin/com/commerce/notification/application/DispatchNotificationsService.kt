@@ -21,6 +21,7 @@ class DispatchNotificationsService(
     private val clock: Clock,
     private val transactionTemplate: TransactionTemplate,
     private val retryPolicy: RetryPolicy,
+    private val sendLimiter: NotificationSendLimiter,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -65,6 +66,11 @@ class DispatchNotificationsService(
     }
 
     private fun dispatch(notification: PendingNotification, leaseToken: String) {
+        val retryAfter = sendLimiter.reserveOrRetryAfter()
+        if (retryAfter != null) {
+            postpone(notification, leaseToken, retryAfter)
+            return
+        }
         if (!notificationRepository.startSending(notification.id, leaseToken, clock.instant())) {
             return
         }
@@ -75,7 +81,7 @@ class DispatchNotificationsService(
                 idempotencyKey = notification.eventId,
             )
         } catch (ignored: MessageVendorUnavailableException) {
-            postpone(notification, leaseToken)
+            postpone(notification, leaseToken, RetryPolicy.backoff(notification.attempts))
             return
         } catch (exception: Exception) {
             markFailed(notification, leaseToken, exception)
@@ -86,11 +92,11 @@ class DispatchNotificationsService(
         }
     }
 
-    private fun postpone(notification: PendingNotification, leaseToken: String) {
+    private fun postpone(notification: PendingNotification, leaseToken: String, delay: Duration) {
         notificationRepository.postpone(
             id = notification.id,
             token = leaseToken,
-            nextAttemptAt = clock.instant().plus(RetryPolicy.backoff(notification.attempts)),
+            nextAttemptAt = clock.instant().plus(delay),
         )
     }
 

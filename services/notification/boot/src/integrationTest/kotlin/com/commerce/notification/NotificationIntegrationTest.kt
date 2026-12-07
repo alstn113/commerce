@@ -118,6 +118,8 @@ abstract class NotificationIntegrationTest {
             registry.add("spring.datasource.url") { Containers.mysql.jdbcUrl }
             registry.add("spring.datasource.username") { Containers.mysql.username }
             registry.add("spring.datasource.password") { Containers.mysql.password }
+            registry.add("spring.data.redis.host") { Containers.valkey.host }
+            registry.add("spring.data.redis.port") { Containers.valkey.getMappedPort(Containers.VALKEY_PORT) }
             registry.add("spring.kafka.bootstrap-servers") { Containers.kafka.bootstrapServers }
             registry.add("spring.security.oauth2.resourceserver.jwt.jwk-set-uri") { JwksStub.jwkSetUri }
         }

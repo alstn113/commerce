@@ -65,7 +65,7 @@ ECS on Fargate를 고른 이유와 EKS 등과의 비교는 [ADR 0006](../adr/000
 | 이미지 | ECR, 서비스당 리포지토리 | 태그 = 커밋 | Dockerfile·CI가 아직 없음(3절 표) |
 | MySQL 5개 | Aurora MySQL(8.4 호환) 클러스터 하나에 스키마 5개 | 서비스마다 DB 계정을 두고 자기 스키마 권한만 줌. 쓰기는 Writer 엔드포인트 | database-per-service의 가장 느슨한 형태(출처 11). 클러스터가 하나라 장애·부하가 같이 감 |
 | Kafka | MSK Provisioned(Kafka 4.1.x) | AZ당 브로커 1대 이상, AZ 2개면 2대 이상(출처 3·4) | 토픽 복제 수는 3절 표 「Kafka(MSK)」 |
-| Redis 3 용도 | ElastiCache(Valkey 9.0, 노드 기반·클러스터 모드 끔) 용도별 3개: 쿠폰·요청 제한 / 랭킹(`noeviction`) / 전시(`allkeys-lru`) | 퇴출 정책은 파라미터 그룹으로 정함(출처 7). Serverless를 안 쓰는 이유는 3절 표 「Redis(ElastiCache)」 `[판단]` | 랭킹 Redis를 쿠폰 Redis와 나누는 것은 IaC가 지킴(앱은 검사하지 않음). 퇴출·메모리 알림은 CloudWatch로 `[판단]` |
+| Redis 3 용도 | ElastiCache(Valkey 9.0, 노드 기반·클러스터 모드 끔) 용도별 3개: 쿠폰·요청 제한·알림 발송 한도 / 랭킹(`noeviction`) / 전시(`allkeys-lru`) | 퇴출 정책은 파라미터 그룹으로 정함(출처 7). Serverless를 안 쓰는 이유는 3절 표 「Redis(ElastiCache)」 `[판단]` | 랭킹 Redis를 쿠폰 Redis와 나누는 것은 IaC가 지킴(앱은 검사하지 않음). 퇴출·메모리 알림은 CloudWatch로 `[판단]` |
 | OpenSearch | OpenSearch Service 도메인 1개(3.9), 2 AZ | nori 포함 | 버전·nori는 3절 표 |
 | 비밀 | Secrets Manager | `INTERNAL_SERVICE_TOKEN`, `USER_SIGNING_KEY`(PKCS#8 PEM), 결제 서버용 `COMMERCE_TOSS_SECRET_KEY`, DB 비밀번호를 사용하는 태스크에 주입 | 서비스별로 필요한 값만 주입 |
 | 없음 | 서비스마다 IAM 역할 둘 `[판단]`: 실행 역할(`executionRoleArn`)과 태스크 역할(`taskRoleArn`) | 실행 역할은 ECS·Fargate 에이전트가 쓰는 권한이라 ECR 이미지 받기·CloudWatch Logs 쓰기·태스크 정의가 가리키는 Secrets Manager 값 주입을 두고, 앱 컨테이너는 이 자격 증명을 쓰지 못합니다(출처 37). 태스크 역할은 앱 컨테이너가 쓰는 권한이라 MSK IAM 접근 제어([ADR 0008](../adr/0008-broker-auth-instead-of-message-signing.md): 서비스마다 자기 토픽·소비 그룹 권한, `CreateTopic` 없음)를 여기에 둡니다. 앱은 아직 MSK IAM 인증을 설정하지 않았습니다(3절 Kafka(MSK)) | 「미확인」: 정책 문장을 정하지 않았고 올려 보지 않았음 |
@@ -79,7 +79,7 @@ ECS on Fargate를 고른 이유와 EKS 등과의 비교는 [ADR 0006](../adr/000
 | order | 결제·주문·상품 API, 내부 읽기 API, [릴레이](README.md#2-용어--이-문서들에-자주-나오는-말) 3종, [대사](README.md#2-용어--이-문서들에-자주-나오는-말)·만료·보류 취소·사건 정리, 쿠폰 결과 소비자 | 2 | 릴레이는 [임대](README.md#2-용어--이-문서들에-자주-나오는-말)로 나누고 대사류는 ShedLock이라 태스크를 늘려도 일이 겹치지 않음. 소비자는 2대여야 한 대가 내려가도 이어받음 |
 | coupon | 발급·할인 조회·사용 예약·선착순 접수, 명령 소비자, 선착순 소비자, 입장 배치, 재발행 배치 | 2 | 입장(1초)·재발행(30초)·정리 배치는 ShedLock(MySQL)이라 여러 대여도 한 곳만 돎. 입장 배치가 겹치면 입장 속도가 태스크 수만큼 곱해짐 |
 | catalog | 검색·인기 API, 색인·랭킹 소비자, 재색인·재구축·스냅샷 갱신 | 2 | 재색인은 ShedLock 임대 하나 + 새 인덱스 이중 쓰기라 몇 대여도 맞음([ADR 0010](../adr/0010-reindex-with-multiple-workers.md)). 스냅샷 갱신은 ShedLock(랭킹 Redis) 임대로 주기당 한 곳만 집계하고, 집계가 모두 멈추면 낡은 값을 최대 60초 준 뒤 503 |
-| notification | 알림 API, 주문 사건 소비자, 발송·정리 배치 | 2 | 발송은 행마다 임대 토큰, 정리는 ShedLock이라 2대가 겹치지 않음 |
+| notification | 알림 API, 주문 사건 소비자, 발송·정리 배치 | 2 | 행 임대로 발송 작업을 나누고 Valkey로 업체 한도를 공유합니다. 정리는 ShedLock을 사용합니다. |
 | display | 편집·조회 API, 다가오는 기획전 예열 배치 | 상시 2, 롤링 `maximumPercent` 150%(추가 1대), 오토스케일 상한 2 | 정상 2대를 유지하며 교체하려면 추가 1대의 여유가 필요함. 아래 「display 롤링」 |
 | user·gateway | HTTP만(스케줄러·소비자 없음) | 각 2(AZ마다 1) | user는 모든 서비스의 [JWKS](README.md#2-용어--이-문서들에-자주-나오는-말) 원천 |
 

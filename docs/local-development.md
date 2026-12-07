@@ -8,13 +8,13 @@ JDK 25, Python 3과 Docker를 준비하고 저장소 루트에서 아래 명령�
 
 ### 1. 인프라 시작
 
-처음 실행할 때 MySQL, Kafka, Valkey 세 인스턴스, OpenSearch를 띄웁니다. Valkey는 쿠폰·요청 제한, 인기 순위, 기획전 캐시 용도로 분리합니다. 아래 명령은 새 데이터베이스를 만듭니다. 기존 데모 컨테이너를 중지했다면 `docker start`로 다시 시작하세요. Flyway 체크섬이 다른 예전 DB는 보존하고 현재 스키마에는 빈 DB를 사용하세요.
+처음 실행할 때 MySQL, Kafka, Valkey 세 인스턴스, OpenSearch를 띄웁니다. Valkey는 쿠폰·요청 제한·알림 발송 한도, 인기 순위, 기획전 캐시 용도로 분리합니다. 아래 명령은 새 데이터베이스를 만듭니다. 기존 데모 컨테이너를 중지했다면 `docker start`로 다시 시작하세요. Flyway 체크섬이 다른 예전 DB는 보존하고 현재 스키마에는 빈 DB를 사용하세요.
 
 ```bash
 . tests/images.properties
 docker run -d --name demo-mysql -e MYSQL_ROOT_PASSWORD=root -p 3306:3306 "$MYSQL_IMAGE"
 docker run -d --name demo-kafka -p 9092:9092 "$KAFKA_IMAGE"
-docker run -d --name demo-redis -p 6379:6379 "$VALKEY_IMAGE"                                           # 쿠폰·gateway 요청 제한
+docker run -d --name demo-redis -p 6379:6379 "$VALKEY_IMAGE"                                           # 쿠폰·gateway 요청 제한·알림 발송 한도
 docker run -d --name demo-redis-ranking -p 6380:6379 "$VALKEY_IMAGE" --maxmemory-policy noeviction    # catalog 랭킹
 docker run -d --name demo-redis-display -p 6381:6379 "$VALKEY_IMAGE" --maxmemory-policy allkeys-lru   # display
 printf 'FROM %s\nRUN /usr/share/opensearch/bin/opensearch-plugin install --batch analysis-nori\n' "$OPENSEARCH_IMAGE" | docker build -t commerce/opensearch-nori -

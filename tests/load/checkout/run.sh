@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 사용: tests/load/checkout/run.sh up            # MySQL·Kafka + 앱 네 개(local 프로필) 기동, 관리자 계정 준비
+# 사용: tests/load/checkout/run.sh up            # MySQL·Kafka·Valkey + 앱 네 개(local 프로필) 기동, 관리자 계정 준비
 #       tests/load/checkout/run.sh smoke         # 정상 결제 1회. 실패하면 측정하지 않음
 #       tests/load/checkout/run.sh k6 RATE [HOT]  # 결제 1회 확인 → 30초 측정 + 정합성 조회
 #       tests/load/checkout/run.sh down
@@ -34,6 +34,7 @@ up)
   # 첫 기동 때 MySQL은 초기화 후 한 번 재시작합니다. 그 사이에 걸리지 않게 DB 생성이 성공할 때까지 다시 시도합니다.
   until docker exec commerce-k6-mysql mysql -uroot -proot -e "CREATE DATABASE IF NOT EXISTS coupon_db; CREATE DATABASE IF NOT EXISTS notification_db; CREATE DATABASE IF NOT EXISTS user_db" >/dev/null 2>&1; do sleep 2; done
   docker inspect commerce-k6-kafka >/dev/null 2>&1 || docker run -d --name commerce-k6-kafka -p 127.0.0.1:9092:9092 $KAFKA_IMAGE >/dev/null
+  docker inspect commerce-k6-redis >/dev/null 2>&1 || docker run -d --name commerce-k6-redis -p 127.0.0.1:6379:6379 "$VALKEY_IMAGE" >/dev/null
   JAVA_HOME=$JDK ./gradlew -q bootJar
   providers_up "$PWD" "$OUT" "$LATENCY"
   $JDK/bin/java -Xms256m -Xmx256m -jar services/user/boot/build/libs/user-service.jar $COMMON \
@@ -87,5 +88,5 @@ restart) # DB는 그대로 두고 앱만 다시 띄움(밀린 outbox로 릴레�
 down)
   kill $(cat $OUT/order.pid) $(cat $OUT/coupon.pid) $(cat $OUT/notification.pid) $(cat $OUT/user.pid) 2>/dev/null || true
   providers_down "$OUT"
-  docker rm -f commerce-k6-mysql commerce-k6-kafka >/dev/null; echo down ;;
+  docker rm -f commerce-k6-mysql commerce-k6-kafka commerce-k6-redis >/dev/null; echo down ;;
 esac

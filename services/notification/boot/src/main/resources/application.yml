@@ -16,6 +16,10 @@ spring:
       connection-timeout: 3000 # 기본 30초. 풀이 차면 3초 만에 실패해 요청 스레드와 적체 나이 갱신기가 오래 매달리지 않게 함
       data-source-properties:
         "[socketTimeout]": 30000 # 기본 무한. 응답 없는 DB에 읽기가 영영 매달리지 않게 가장 긴 질의(10초)보다 넉넉한 30초에 끊음. URL을 덮어써도 남게 URL이 아닌 여기에 둠
+  data:
+    redis:
+      connect-timeout: 200ms
+      timeout: 200ms
   flyway:
     validate-migration-naming: true
   security:
@@ -35,6 +39,7 @@ spring:
     listener:
       ack-mode: manual   # inbox 커밋이 끝난 뒤에만 오프셋을 넘깁니다
 notification:
+  send-rate-limit-per-second: ${NOTIFICATION_SEND_RATE_LIMIT_PER_SECOND:200}
   mail:
     region: ${AWS_REGION:ap-northeast-2}
     from: ${SES_FROM:}

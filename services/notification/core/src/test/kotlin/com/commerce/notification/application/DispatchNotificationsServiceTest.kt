@@ -75,6 +75,7 @@ class DispatchNotificationsServiceTest :
                     clock = clock,
                     transactionTemplate = immediateTransactionTemplate(),
                     retryPolicy = RetryPolicy(maxAttempts = 5),
+                    sendLimiter = NotificationSendLimiter { null },
                 )()
 
                 sendCount shouldBe 3
@@ -102,6 +103,7 @@ class DispatchNotificationsServiceTest :
                     clock = MovingClock(now),
                     transactionTemplate = immediateTransactionTemplate(),
                     retryPolicy = RetryPolicy(maxAttempts = 5),
+                    sendLimiter = NotificationSendLimiter { null },
                 )()
 
                 verify {
@@ -114,6 +116,29 @@ class DispatchNotificationsServiceTest :
                     )
                 }
                 verify { notifications.markFailed(2, any(), NotificationStatus.DEAD, any(), "SES_400") }
+            }
+        }
+
+        describe("업체 공유 한도") {
+            it("한도를 소진하면 발송 시작을 기록하지 않고 다음 시도만 예약한다") {
+                val now = Instant.parse("2026-11-26T00:00:00Z")
+                val notifications = mockk<NotificationRepository>(relaxed = true)
+                val sender = mockk<MessageSender>()
+                every { notifications.claim(any(), any(), any(), any()) } returns
+                    listOf(PendingNotification(1, "event-1", 37, "결제 완료", 0, now))
+
+                DispatchNotificationsService(
+                    notificationRepository = notifications,
+                    messageSender = sender,
+                    clock = MovingClock(now),
+                    transactionTemplate = immediateTransactionTemplate(),
+                    retryPolicy = RetryPolicy(maxAttempts = 5),
+                    sendLimiter = NotificationSendLimiter { Duration.ofMillis(250) },
+                )()
+
+                verify { notifications.postpone(1, any(), now.plusMillis(250)) }
+                verify(exactly = 0) { notifications.startSending(any(), any(), any()) }
+                verify(exactly = 0) { sender.send(any(), any(), any()) }
             }
         }
 
@@ -157,6 +182,7 @@ class DispatchNotificationsServiceTest :
                     clock = MovingClock(now),
                     transactionTemplate = immediateTransactionTemplate(),
                     retryPolicy = RetryPolicy(maxAttempts = 5),
+                    sendLimiter = NotificationSendLimiter { null },
                 )()
 
                 sentMessages shouldBe listOf("제때")

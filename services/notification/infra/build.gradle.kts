@@ -9,4 +9,5 @@ dependencies {
     implementation(libs.aws.sesv2)
     implementation(libs.resilience4j.spring.boot4)
     implementation(libs.micrometer.core)
+    implementation(libs.spring.boot.starter.data.redis)
 }
