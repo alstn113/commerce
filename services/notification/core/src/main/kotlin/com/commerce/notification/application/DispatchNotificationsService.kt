@@ -69,7 +69,11 @@ class DispatchNotificationsService(
             return
         }
         val messageId = try {
-            messageSender.send(userId = notification.userId, message = notification.message)
+            messageSender.send(
+                userId = notification.userId,
+                message = notification.message,
+                idempotencyKey = notification.eventId,
+            )
         } catch (ignored: MessageVendorUnavailableException) {
             postpone(notification, leaseToken)
             return
@@ -78,7 +82,7 @@ class DispatchNotificationsService(
             return
         }
         if (!notificationRepository.markSent(notification.id, leaseToken, clock.instant(), messageId)) {
-            log.warn("notification {} SES accepted but lease lost, messageId={}", notification.id, messageId)
+            log.warn("notification {} provider accepted but lease lost, messageId={}", notification.id, messageId)
         }
     }
 

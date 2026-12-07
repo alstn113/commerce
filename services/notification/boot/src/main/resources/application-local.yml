@@ -5,9 +5,3 @@ spring:
 management:
   server:
     address: 127.0.0.1   # 관리 포트를 열어도 내 PC 밖에서는 닿지 않게
-notification:
-  mail:
-    base-url: http://127.0.0.1:18085
-    region: ap-northeast-2
-    from: orders@commerce.test
-    service-token: local-internal-service-token

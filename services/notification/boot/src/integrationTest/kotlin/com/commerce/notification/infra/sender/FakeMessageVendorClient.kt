@@ -20,7 +20,7 @@ class FakeMessageVendorClient : MessageVendorClient {
         loseResponse = false
     }
 
-    override fun send(userId: Long, message: String): String {
+    override fun send(userId: Long, message: String, idempotencyKey: String): String {
         if (down) {
             throw MessageSendFailedException("SES_THROTTLED")
         }

@@ -1,7 +1,9 @@
 package com.commerce.notification.config
 
 import com.commerce.notification.domain.RetryPolicy
+import com.commerce.notification.infra.sender.AlimtalkMessageVendorClient
 import com.commerce.notification.infra.sender.SesMessageVendorClient
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -20,6 +22,11 @@ class NotificationConfig {
     @Bean
     @Profile("!local & !test")
     fun messageVendorClient(properties: MailProperties, objectMapper: ObjectMapper): SesMessageVendorClient {
+        require(
+            properties.region.isNotBlank() && properties.from.isNotBlank() && properties.serviceToken.isNotBlank(),
+        ) {
+            "SES 리전, 발신 주소, 내부 서비스 토큰을 설정해야 합니다"
+        }
         return SesMessageVendorClient.regional(
             properties.userBaseUrl,
             properties.serviceToken,
@@ -31,14 +38,11 @@ class NotificationConfig {
 
     @Bean
     @Profile("local", "test")
-    fun localMessageVendorClient(properties: MailProperties, objectMapper: ObjectMapper): SesMessageVendorClient {
-        return SesMessageVendorClient.local(
-            properties.userBaseUrl,
-            properties.serviceToken,
-            properties.from,
-            requireNotNull(properties.baseUrl),
-            objectMapper,
-        )
+    fun localMessageVendorClient(
+        @Value("\${notification.alimtalk.base-url:http://127.0.0.1:18085}") baseUrl: String,
+        objectMapper: ObjectMapper,
+    ): AlimtalkMessageVendorClient {
+        return AlimtalkMessageVendorClient(baseUrl, objectMapper)
     }
 
     @Bean

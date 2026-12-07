@@ -19,7 +19,7 @@ flowchart TB
     catalog["catalog"]
     display["display"]
     pg["결제대행사(PG) (로컬 모의 서버)"]:::ext
-    vendor["메일 발송 서비스 (로컬 모의 서버)"]:::ext
+    vendor["알림 발송 서비스 (로컬 모의 알림톡)"]:::ext
 
     client --> gw
     gw --> user & order & coupon & notif & catalog & display
@@ -83,7 +83,7 @@ flowchart LR
 | user | – | 클라이언트, 다른 서비스의 JWKS 조회 |
 | order | coupon 할인 조회(`GET /internal/v1/coupons/discounts`, 읽기 제한 시간 1초), 쿠폰 예약(`POST /internal/v1/coupons/{id}/reserve`, 3초), 결제 PG | 클라이언트, PG [웹훅](README.md#2-용어--이-문서들에-자주-나오는-말), catalog·display의 `/internal/**`(서비스 토큰) |
 | coupon | – | 클라이언트, order의 `/internal/**`(서비스 토큰) |
-| notification | user 수신 주소 조회 · 거래 메일 업체(서킷 `message-vendor`) | 클라이언트 |
+| notification | 외부 알림 업체(서킷 `message-vendor`) · SES 프로필은 user의 가입 주소 조회 | 클라이언트 |
 | catalog | order `/internal/v1/products`·`/internal/v1/products/scan`·`/internal/v1/products/search`·`/internal/v1/product-sales`(서킷 `order-confirm`·`order-ranking`), OpenSearch | 클라이언트 |
 | display | order `/internal/v1/display/products`(서킷 `order-display`) | 클라이언트 |
 

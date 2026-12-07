@@ -13,12 +13,13 @@ class MessageVendorAdapter(
 ) : MessageSender {
     private val circuitBreaker = circuitBreakerRegistry.circuitBreaker(CIRCUIT_BREAKER)
 
-    override fun send(userId: Long, message: String): String {
+    override fun send(userId: Long, message: String, idempotencyKey: String): String {
         try {
             return circuitBreaker.executeSupplier {
                 messageVendorClient.send(
                     userId = userId,
                     message = message,
+                    idempotencyKey = idempotencyKey,
                 )
             }
         } catch (exception: CallNotPermittedException) {

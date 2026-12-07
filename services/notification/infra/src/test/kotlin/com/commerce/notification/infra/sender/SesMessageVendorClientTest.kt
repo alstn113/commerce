@@ -118,7 +118,7 @@ class SesMessageVendorClientTest {
     }
 
     private fun sendReceipt(): String {
-        return client.send(userId = 37, message = "결제 완료")
+        return client.send(userId = 37, message = "결제 완료", idempotencyKey = "event-1")
     }
 
     private fun reply(exchange: HttpExchange, status: Int, body: String) {

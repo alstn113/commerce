@@ -4,7 +4,7 @@
 
 ## 준비
 
-JDK 25, Python 3과 Docker를 준비하고 저장소 루트에서 아래 명령을 실행합니다. 결제와 거래 메일은 이 PC에 띄운 모의 HTTP 서버로 보냅니다. OpenSearch의 한국어 형태소 분석 플러그인(nori)을 설치하는 첫 빌드에는 인터넷 연결이 필요합니다. 컨테이너 버전은 [이미지 목록](../tests/images.properties)에서 읽습니다.
+JDK 25, Python 3과 Docker를 준비하고 저장소 루트에서 아래 명령을 실행합니다. 결제와 알림톡은 이 PC에 띄운 모의 HTTP 서버로 보냅니다. OpenSearch의 한국어 형태소 분석 플러그인(nori)을 설치하는 첫 빌드에는 인터넷 연결이 필요합니다. 컨테이너 버전은 [이미지 목록](../tests/images.properties)에서 읽습니다.
 
 ### 1. 인프라 시작
 
@@ -32,7 +32,7 @@ docker exec demo-mysql mysql -uroot -proot -e 'CREATE DATABASE order_db; CREATE 
 
 ```bash
 python3 scripts/fake-toss.py --port 19091 &
-python3 scripts/fake-ses.py --port 18085 &
+python3 scripts/fake-alimtalk.py --port 18085 --tps 200 &
 ./gradlew bootJar
 for service in user order coupon notification catalog display gateway; do
   java -jar "services/$service/boot/build/libs/$service-service.jar" --spring.profiles.active=local > "/tmp/demo-$service.log" 2>&1 &
@@ -54,7 +54,7 @@ scripts/demo-seed.sh
 ## 데모에서 확인할 것
 
 - **구매와 취소.** 상단의 ‘둘러보기’를 누르면 다음 동작이 강조됩니다. 색상과 사이즈를 골라 장바구니에 담고, 주문서에서 쿠폰을 적용한 뒤 테스트 카드로 결제하세요. 주문 내역에서 취소하고 개발 도구의 재고 탭에서 선택한 SKU 수량이 돌아오는지 확인할 수 있습니다.
-- **거래 알림.** 결제하거나 취소한 계정으로 ‘알림’을 열면 인앱 기록과 메일 접수 상태가 보입니다. 같은 주문의 메일 수신 주소와 본문은 `curl -fsS http://127.0.0.1:18085/deliveries`로 확인합니다. 이 목록은 모의 서버가 종료되면 사라집니다. [거래 메일 계약](notification-provider.md) · [결제 계약과 대사](payment-provider.md)
+- **거래 알림.** 결제하거나 취소한 계정으로 ‘알림’을 열면 인앱 기록과 알림톡 접수 상태가 보입니다. 모의 수신자 ID와 본문은 `curl -fsS http://127.0.0.1:18085/deliveries`로 확인합니다. 이 목록은 모의 서버가 종료되면 사라집니다. [외부 알림 계약](notification-provider.md) · [결제 계약과 대사](payment-provider.md)
 - **쿠폰 발급.** 홈의 ‘쿠폰 모음’에서 쿠폰을 받고 내 계정의 쿠폰함에서 확인합니다. 선착순 쿠폰의 접수·발급 요청은 개발 도구에서 볼 수 있습니다.
 - **운영.** 상단의 ‘관리자’에서 상품과 판매 상태를 변경합니다. 개발 도구에서는 별도 운영자 계정으로 재고를 조정하거나 선착순 행사를 다시 열 수 있습니다. ‘다른 사람들 활동’을 켜면 테스트 고객의 구매 요청도 함께 표시됩니다.
 

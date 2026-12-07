@@ -2,9 +2,3 @@ spring:
   datasource:
     username: root
     password: root
-notification:
-  mail:
-    base-url: http://127.0.0.1:18085
-    region: ap-northeast-2
-    from: orders@commerce.test
-    service-token: test-internal-service-token

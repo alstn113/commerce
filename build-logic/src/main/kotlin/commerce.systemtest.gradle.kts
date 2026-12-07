@@ -94,7 +94,7 @@ val e2e = tasks.register<Test>("e2eTest") {
         inputs.file(bootJar.flatMap { jar -> jar.archiveFile })
         systemProperty("e2e.jar.${checkNotNull(app.parent).name}", bootJar.get().archiveFile.get().asFile.path)
     }
-    listOf("toss", "ses").forEach { provider ->
+    listOf("toss", "alimtalk").forEach { provider ->
         val script = rootProject.layout.projectDirectory.file("scripts/fake-$provider.py")
         inputs.file(script)
         systemProperty("e2e.fake.$provider", script.asFile.path)

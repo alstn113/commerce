@@ -39,6 +39,7 @@ class NotificationEntity(
     fun toPending(): PendingNotification {
         return PendingNotification(
             id = checkNotNull(id) { "notification not persisted" },
+            eventId = eventId,
             userId = userId,
             message = message,
             attempts = attempts,

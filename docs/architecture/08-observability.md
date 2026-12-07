@@ -23,7 +23,7 @@
 | 주문·결제 | 쿠폰 명령과 주문 이벤트 적체, 결제 재조회·거래 대사 진행 시점, 주문과 결제 API 요청 | SKU 잠금 대기와 트랜잭션 길이, PG 승인·조회·취소별 응답, 수동 확인 건수·최고 나이, 거래 불일치와 정산 자료 미도착을 분리. 재조회 적체가 0이어도 수동 확인 건은 남을 수 있습니다. |
 | 쿠폰 | 일반 발급·선착순 접수·목록 HTTP 요청, `first-come` 등 미처리 나이 | 접수·매진·중복·실패별 비율, 접수 → 발급과 발급 → 화면 표시 시간, 발급량·상태 조회량을 각각 측정. Redis 판정 지연과 접수 DB 저장, Kafka 발행·소비를 구별합니다. |
 | 검색·랭킹 | 랭킹 스냅샷 나이. 마지막 상품 색인 이벤트의 나이는 진단 패널에 표시 | 검색 폴백률과 원본 확인 실패의 명시적 카운터, 변경 → 검색 반영 지연 또는 합성 점검. 조용한 시간에 마지막 이벤트가 오래됐다는 이유로 적체라고 보지 않습니다. 랭킹은 Lua·정기 합산·재구축을 나눠 봅니다. |
-| 알림 | 주문 이벤트 발행과 알림 처리의 미처리 나이 | 인앱 알림 생성, 메일 업체 접수, 전달·반송을 분리. 발송 작업의 `UNKNOWN`과 발송 실패를 각각 확인합니다. |
+| 알림 | 주문 이벤트 발행과 알림 처리의 미처리 나이 | 인앱 알림 생성, 업체 접수, 최종 전달 결과를 분리합니다. 발송 작업의 `UNKNOWN`과 발송 실패를 각각 확인합니다. |
 | 전시 | 응답 결과, 캐시 적중·실패, 카드 나이, 조립 대기와 주문 조회 결과를 앱 지표로 노출 | 품절 표시 생략·오래된 카드·조회 중단의 비율, 편집·철회 반영 시간. 상품·기획전 ID는 지표 라벨로 사용하지 않습니다. |
 | 사용자·gateway | 사용자 서비스 HTTP 지표와 gateway 라우트·상태별 요청량 | 로그인·JWKS 장애와 인증 거절을 구분. gateway 라우트별 지연 분포 및 외부에서 보는 주문 경로를 우선 확인합니다. |
 
@@ -41,7 +41,7 @@
 | MSK | 토픽·그룹별 offset lag, 가능하면 time lag, 브로커 CPU·디스크·복제 상태와 생산 실패. 한 파티션만 밀리는지 확인합니다. | 리밸런스, 소비 처리 시간과 재시도·DLT, 앱 DB의 미처리 나이를 대조합니다. MSK lag가 누락될 수 있는 상태가 있고, offset 수와 소진 예상 시간은 고객의 처리 완료 시간과 단위가 다릅니다. [AWS MSK consumer lag](https://docs.aws.amazon.com/msk/latest/developerguide/consumer-lag.html) · [AWS MSK 브로커 지표](https://docs.aws.amazon.com/msk/latest/developerguide/metrics-details.html) |
 | ElastiCache | 노드별 `EngineCPUUtilization`과 호스트 CPU, 메모리·eviction·연결·복제 지연. 쿠폰·요청 제한, 랭킹, 전시를 용도별로 봅니다. | 노드형 배포에서 Slow Log와 Engine Log를 비교합니다. 랭킹은 판매 이벤트율과 시간대별 상품 수를 각각 늘리고, 같은 부하에서 재구축이 겹치는 판을 비교합니다. Lua·정기 합산의 엔진 실행 시간, 앱 왕복 시간, Kafka lag, 인기 API p99와 스냅샷 나이를 같은 시간대에 봅니다. [AWS ElastiCache 지표](https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/CacheMetrics.WhichShouldIMonitor.html) · [AWS ElastiCache 로그](https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/Log_Delivery.html) |
 | OpenSearch | 검색·색인 지연과 요청량, `JVMMemoryPressure`, 빈 디스크, 검색·쓰기 작업 거절, 클러스터 상태. 재색인 전후를 구분합니다. | 색인 지연과 MySQL 폴백 응답을 같이 보면 외부에선 검색이 계속 되는 동안 DB 부하가 늘어난 상황을 찾을 수 있습니다. [AWS OpenSearch CloudWatch 지표](https://docs.aws.amazon.com/opensearch-service/latest/developerguide/managedomains-cloudwatchmetrics.html) |
-| PG·메일 | PG는 승인·조회·취소별 성공률·지연·결과 미확정 비율, 메일은 업체 접수·제한·실패와 전달·반송. | 공급자 요청 추적 ID와 내부 결제 시도 ID를 권한이 제한된 운영 기록에서 연결합니다. SES를 쓴다면 전달·반송 이벤트는 별도로 설정합니다. [AWS SES 이벤트 지표](https://docs.aws.amazon.com/ses/latest/dg/event-publishing-retrieving-cloudwatch.html) |
+| PG·외부 알림 | PG는 승인·조회·취소별 성공률·지연·결과 미확정 비율을 봅니다. 외부 알림은 업체 접수·제한·실패와 전달 결과를 봅니다. | 공급자 요청 추적 ID와 내부 결제 시도 ID를 권한이 제한된 운영 기록에서 연결합니다. SES를 쓴다면 전달·반송 이벤트는 별도로 설정합니다. [AWS SES 이벤트 지표](https://docs.aws.amazon.com/ses/latest/dg/event-publishing-retrieving-cloudwatch.html) |
 
 ## 4. 주문이 느릴 때 실제로 보는 순서
 
@@ -53,7 +53,7 @@
 ## 5. 지표·로그·트레이스와 실험 결과에 남길 것
 
 - **지표는 분포와 결과를 기록합니다.** HTTP는 메서드·정규화한 라우트·상태, 워커는 작업 종류·결과처럼 값의 범위가 작은 라벨을 씁니다. 주문 ID·고객 ID·원본 URL은 라벨에서 뺍니다. p99는 인스턴스별 p99를 평균 내지 않고 공통 버킷을 합산해 계산합니다. 저부하에서는 표본 수를 함께 봅니다. [Prometheus 히스토그램](https://prometheus.io/docs/practices/histograms/)
-- **로그는 원인을 좁힐 정보를 남깁니다.** UTC 시각, 서비스·버전·태스크, 라우트, 처리 결과, 소요 시간, `trace_id`를 공통 필드로 둡니다. 외부 결과 미확정·대사 불일치·최종 실패 같은 상태 변화에 필요한 내부 식별자만 더합니다. ALB 로그에도 IP·URL 등이 남으므로 접근권한과 보존 기간을 정하고, 앱 로그·트레이스에 토큰이나 결제·메일 원문을 싣지 않습니다.
+- **로그는 원인을 좁힐 정보를 남깁니다.** UTC 시각, 서비스·버전·태스크, 라우트, 처리 결과, 소요 시간, `trace_id`를 공통 필드로 둡니다. 외부 결과 미확정·대사 불일치·최종 실패 같은 상태 변화에 필요한 내부 식별자만 더합니다. ALB 로그에도 IP·URL 등이 남으므로 접근권한과 보존 기간을 정하고, 앱 로그·트레이스에 토큰이나 결제·알림 원문을 싣지 않습니다.
 - **OpenTelemetry Java agent는 추적부터 붙이는 안이 적합합니다.** HTTP·JDBC·Kafka의 계측과 컨텍스트 전파는 실제 쓰는 라이브러리에서 확인한 뒤 Collector로 보냅니다. 기존 Micrometer·Prometheus가 지표를 계속 수집할 때는 agent의 지표·로그 export를 끕니다. DB 커넥션 풀과 Aurora 잠금, 결제 결과 확정, 쿠폰 발급 완료는 해당 관측원이나 업무 계측이 필요합니다. 오류·지연 트레이스를 더 보존하려면 샘플링 방식을 별도로 결정하고, 샘플된 트레이스는 SLI 분모로 쓰지 않습니다. [OpenTelemetry Java 계측 범위](https://opentelemetry.io/docs/zero-code/java/agent/supported-libraries/) · [OpenTelemetry 샘플링](https://opentelemetry.io/docs/concepts/sampling/)
 - **부하 시험 결과에는 재현 조건을 같이 남깁니다.** 커밋·설정과 리소스, 데이터 크기·SKU 쏠림, 캐시 준비 여부, 입력 요청률·실제 완료 건수·누락률, 시험 구간과 표본 수, p50/p95/p99, DB 풀·잠금·브로커 지연, 최종 정합성 검사를 기록합니다. 장애 실험에는 중단과 복구 시각, 최대 적체 나이와 다시 정상 범위로 돌아온 시간도 붙입니다.
 

@@ -68,7 +68,7 @@ object E2eEnv {
     private val jwkSetUri = "$userUrl/.well-known/jwks.json"
 
     private val tossUrl = startFakeProvider("toss")
-    val mailUrl = startFakeProvider("ses")
+    val alimtalkUrl = startFakeProvider("alimtalk")
 
     val user: ServiceProcess = service(
         service = "user",
@@ -90,8 +90,7 @@ object E2eEnv {
         service = "notification",
         port = notificationPort,
         "--spring.datasource.url=${url("notification_db")}",
-        "--notification.mail.base-url=$mailUrl",
-        "--notification.mail.user-base-url=$userUrl",
+        "--notification.alimtalk.base-url=$alimtalkUrl",
         "--spring.kafka.bootstrap-servers=${kafka.bootstrapServers}",
         "--spring.security.oauth2.resourceserver.jwt.jwk-set-uri=$jwkSetUri",
     )

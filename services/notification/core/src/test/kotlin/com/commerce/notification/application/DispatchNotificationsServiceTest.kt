@@ -51,6 +51,7 @@ class DispatchNotificationsServiceTest :
                 } returns (1L..5L).map { id ->
                     PendingNotification(
                         id = id,
+                        eventId = "event-$id",
                         userId = 1,
                         message = "m",
                         attempts = 0,
@@ -61,7 +62,7 @@ class DispatchNotificationsServiceTest :
                 every { notificationRepository.markSent(any(), any(), any(), any()) } returns true
                 var sendCount = 0
                 val slowMessageSender = object : MessageSender {
-                    override fun send(userId: Long, message: String): String {
+                    override fun send(userId: Long, message: String, idempotencyKey: String): String {
                         sendCount++
                         clock.now = clock.now.plus(Duration.ofSeconds(10))
                         return "id"
@@ -85,14 +86,14 @@ class DispatchNotificationsServiceTest :
                 val now = Instant.parse("2026-11-26T00:00:00Z")
                 val notifications = mockk<NotificationRepository>(relaxed = true)
                 every { notifications.claim(any(), any(), any(), any()) } returns listOf(
-                    PendingNotification(1, 37, "결제 완료", 0, now),
-                    PendingNotification(2, 37, "취소 완료", 0, now),
+                    PendingNotification(1, "event-1", 37, "결제 완료", 0, now),
+                    PendingNotification(2, "event-2", 37, "취소 완료", 0, now),
                 )
                 every { notifications.startSending(any(), any(), any()) } returns true
                 val sender = mockk<MessageSender>()
-                every { sender.send(37, "결제 완료") } throws
+                every { sender.send(37, "결제 완료", "event-1") } throws
                     MessageSendFailedException("HTTP_429", Duration.ofSeconds(17))
-                every { sender.send(37, "취소 완료") } throws
+                every { sender.send(37, "취소 완료", "event-2") } throws
                     MessageRejectedException("SES_400")
 
                 DispatchNotificationsService(
@@ -125,6 +126,7 @@ class DispatchNotificationsServiceTest :
                 } returns listOf(
                     PendingNotification(
                         id = 1,
+                        eventId = "event-1",
                         userId = 1,
                         message = "늦음",
                         attempts = 3,
@@ -132,6 +134,7 @@ class DispatchNotificationsServiceTest :
                     ),
                     PendingNotification(
                         id = 2,
+                        eventId = "event-2",
                         userId = 1,
                         message = "제때",
                         attempts = 0,
@@ -142,7 +145,7 @@ class DispatchNotificationsServiceTest :
                 every { notificationRepository.markSent(any(), any(), any(), any()) } returns true
                 val sentMessages = mutableListOf<String>()
                 val messageSender = object : MessageSender {
-                    override fun send(userId: Long, message: String): String {
+                    override fun send(userId: Long, message: String, idempotencyKey: String): String {
                         sentMessages += message
                         return "id"
                     }

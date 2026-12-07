@@ -34,7 +34,7 @@ class SesMessageVendorClient private constructor(
         .connectTimeout(TIMEOUT)
         .build()
 
-    override fun send(userId: Long, message: String): String {
+    override fun send(userId: Long, message: String, idempotencyKey: String): String {
         val address = recipient(userId)
         try {
             val response = ses.sendEmail { send ->

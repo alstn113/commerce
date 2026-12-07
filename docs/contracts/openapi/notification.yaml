@@ -101,5 +101,5 @@ components:
           type: integer
           format: int64
         status:
-          description: 거래 메일 발송 상태입니다. CLAIMED는 작업 임대, SENT는 SES 접수, UNKNOWN은 접수 여부를 확인할 수 없어 자동 재전송을 보류한 상태입니다. 인앱 알림은 모든 발송 상태에서 조회할 수 있습니다.
+          description: 외부 주문 알림의 발송 상태입니다. CLAIMED는 작업 임대, SENT는 업체 접수, UNKNOWN은 접수 여부를 확인할 수 없어 자동 재전송을 보류한 상태입니다. 인앱 알림은 모든 발송 상태에서 조회할 수 있습니다.
           type: string

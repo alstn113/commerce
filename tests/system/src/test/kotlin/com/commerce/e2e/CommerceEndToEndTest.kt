@@ -327,12 +327,15 @@ class CommerceEndToEndTest {
                 listOf("ORDER_PAID", "ORDER_CANCELED")
             notifications(userId).all { notification -> notification["status"] == "SENT" } shouldBe true
         }
-        val email = clientOf(userId).get("/api/v1/users/me").map["email"]
-        val deliveries = Http { environment.mailUrl }.get("/deliveries").body as List<*>
-        val messages = deliveries.filterIsInstance<Map<*, *>>().filter { delivery -> delivery["to"] == listOf(email) }
+        val deliveries = Http { environment.alimtalkUrl }.get("/deliveries").body as List<*>
+        val messages = deliveries.filterIsInstance<Map<*, *>>().filter { delivery ->
+            delivery["recipient"] ==
+                "demo-user-$userId"
+        }
         messages.map { delivery -> delivery["text"] }.toSet() shouldBe
             notifications(userId).map { notice -> notice["message"] }.toSet()
         messages.size shouldBe 2
+        messages.map { it["messageId"] }.toSet().size shouldBe 2
         stock(productId) shouldBe 3
         consistent()
     }
