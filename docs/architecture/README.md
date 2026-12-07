@@ -13,7 +13,7 @@
 | 재고·쿠폰의 원본은 어느 테이블입니까? 캐시는 어떻게 복구합니까? | [데이터 소유와 복구](04-data.md) |
 | 실패나 중복 전달에 서비스가 어떻게 대응합니까? | [서비스 공통 규칙](06-crosscutting.md) · [설계 결정 기록](../adr/) |
 | 응답·메시지의 필드와 오류 코드는 어디서 확인합니까? | [API·메시지 계약](../contracts/README.md) |
-| 어느 정도의 부하를 가정합니까? 어떤 기준으로 장애를 판단합니까? | [트래픽 가정과 측정](../traffic-assumptions.md) · [SLO와 오류 예산](07-slo.md) · [모니터링 실행 안내](../../infra/monitoring/README.md) |
+| 어느 정도의 부하를 가정합니까? 장애를 어떻게 판단하고 원인을 찾습니까? | [트래픽 가정과 측정](../traffic-assumptions.md) · [SLO와 오류 예산](07-slo.md) · [운영 관측](08-observability.md) · [모니터링 실행 안내](../../infra/monitoring/README.md) |
 | AWS에 배포하려면 무엇을 검증해야 합니까? | [AWS 배포 초안](05-deployment-aws.md) · [Fargate 선택](../adr/0006-aws-compute-ecs-fargate.md) · [서비스 간 통신](../adr/0009-ecs-service-connect-for-internal-calls.md) |
 
 ## 2. 용어 — 이 문서들에 자주 나오는 말
