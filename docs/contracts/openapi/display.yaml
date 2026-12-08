@@ -35,6 +35,16 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ExhibitionListResponse"
+              example:
+                items:
+                - exhibitionId: 301
+                  title: 겨울 기본 아이템
+                  status: PUBLISHED
+                  startAt: '2026-12-01T03:00:00Z'
+                  endAt: '2026-12-31T03:00:00Z'
+                  version: 3
+                  minServeVersion: 3
+                nextBefore: null
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -64,6 +74,9 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CreatedExhibitionResponse"
+              example:
+                exhibitionId: 301
+                version: 1
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -116,6 +129,8 @@ paths:
                     type: string
                     enum:
                     - EXHIBITION_NOT_FOUND
+              example:
+                code: EXHIBITION_NOT_FOUND
         '409':
           description: 'EXHIBITION_NOT_DELETABLE: 지울 수 없는 상태의 기획전입니다.'
           content:
@@ -129,6 +144,8 @@ paths:
                     type: string
                     enum:
                     - EXHIBITION_NOT_DELETABLE
+              example:
+                code: EXHIBITION_NOT_DELETABLE
         '500':
           $ref: "#/components/responses/InternalServerError"
         '503':
@@ -144,6 +161,8 @@ paths:
                     type: string
                     enum:
                     - EXHIBITION_STORE_UNAVAILABLE
+              example:
+                code: EXHIBITION_STORE_UNAVAILABLE
     get:
       summary: 기획전 조회(편집용)
       operationId: get
@@ -166,6 +185,24 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AdminExhibitionResponse"
+              example:
+                exhibitionId: 301
+                title: 겨울 기본 아이템
+                status: PUBLISHED
+                startAt: '2026-12-01T03:00:00Z'
+                endAt: '2026-12-31T03:00:00Z'
+                version: 3
+                minServeVersion: 3
+                sections:
+                - title: 겨울 티셔츠
+                  startAt: '2026-12-01T03:00:00Z'
+                  endAt: '2026-12-31T03:00:00Z'
+                  type: PRODUCT_LIST
+                  selectionType: MANUAL
+                  sortOrder: 0
+                  status: PUBLISHED
+                  productIds:
+                  - 101
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -185,6 +222,8 @@ paths:
                     type: string
                     enum:
                     - EXHIBITION_NOT_FOUND
+              example:
+                code: EXHIBITION_NOT_FOUND
         '500':
           $ref: "#/components/responses/InternalServerError"
     put:
@@ -215,6 +254,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ExhibitionVersionResponse"
+              example:
+                version: 2
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -234,6 +275,8 @@ paths:
                     type: string
                     enum:
                     - EXHIBITION_NOT_FOUND
+              example:
+                code: EXHIBITION_NOT_FOUND
         '409':
           description: 'EXHIBITION_VERSION_CONFLICT: 다른 편집과 버전이 충돌합니다.'
           content:
@@ -247,6 +290,8 @@ paths:
                     type: string
                     enum:
                     - EXHIBITION_VERSION_CONFLICT
+              example:
+                code: EXHIBITION_VERSION_CONFLICT
         '500':
           $ref: "#/components/responses/InternalServerError"
         '503':
@@ -262,6 +307,8 @@ paths:
                     type: string
                     enum:
                     - EXHIBITION_STORE_UNAVAILABLE
+              example:
+                code: EXHIBITION_STORE_UNAVAILABLE
   /api/v1/display/admin/exhibitions/{exhibitionId}/publish:
     post:
       summary: 기획전 공개
@@ -291,6 +338,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ExhibitionVersionResponse"
+              example:
+                version: 3
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -310,6 +359,8 @@ paths:
                     type: string
                     enum:
                     - EXHIBITION_NOT_FOUND
+              example:
+                code: EXHIBITION_NOT_FOUND
         '409':
           description: |-
             EXHIBITION_NOT_PUBLISHABLE: 게시할 수 없는 상태의 기획전입니다.
@@ -365,6 +416,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ExhibitionVersionResponse"
+              example:
+                version: 4
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -384,6 +437,8 @@ paths:
                     type: string
                     enum:
                     - EXHIBITION_NOT_FOUND
+              example:
+                code: EXHIBITION_NOT_FOUND
         '500':
           $ref: "#/components/responses/InternalServerError"
         '503':
@@ -399,6 +454,8 @@ paths:
                     type: string
                     enum:
                     - EXHIBITION_STORE_UNAVAILABLE
+              example:
+                code: EXHIBITION_STORE_UNAVAILABLE
   /api/v1/display/exhibitions/{exhibitionId}:
     get:
       summary: 전시 지면 조회
@@ -419,6 +476,23 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ExhibitionResponse"
+              example:
+                exhibitionId: 301
+                title: 겨울 기본 아이템
+                startAt: '2026-12-01T03:00:00Z'
+                endAt: '2026-12-31T03:00:00Z'
+                asOf: '2026-12-01T03:00:00Z'
+                version: 3
+                stale: false
+                sections:
+                - title: 겨울 티셔츠
+                  startAt: '2026-12-01T03:00:00Z'
+                  endAt: '2026-12-31T03:00:00Z'
+                  items:
+                  - productId: 101
+                    name: 데일리 코튼 티셔츠
+                    price: 25000
+                    soldOut: false
         '400':
           $ref: "#/components/responses/BadRequest"
         '404':
@@ -434,6 +508,8 @@ paths:
                     type: string
                     enum:
                     - EXHIBITION_NOT_FOUND
+              example:
+                code: EXHIBITION_NOT_FOUND
         '500':
           $ref: "#/components/responses/InternalServerError"
         '503':
@@ -449,6 +525,8 @@ paths:
                     type: string
                     enum:
                     - EXHIBITION_UNAVAILABLE
+              example:
+                code: EXHIBITION_UNAVAILABLE
 components:
   securitySchemes:
     userJwt:
@@ -473,6 +551,8 @@ components:
               field:
                 description: 입력 검증 오류에서 틀린 DTO 속성 이름입니다. 다른 오류에는 없습니다.
                 type: string
+          example:
+            code: INVALID_EXHIBITION
     Unauthorized:
       description: 인증이 필요하거나 토큰이 올바르지 않습니다.
       headers:
@@ -493,6 +573,8 @@ components:
                 type: string
                 enum:
                 - UNAUTHORIZED
+          example:
+            code: UNAUTHORIZED
     Forbidden:
       description: 권한이 없습니다.
       content:
@@ -506,6 +588,8 @@ components:
                 type: string
                 enum:
                 - FORBIDDEN
+          example:
+            code: FORBIDDEN
     InternalServerError:
       description: 예기치 않은 오류입니다.
       content:
@@ -519,6 +603,8 @@ components:
                 type: string
                 enum:
                 - INTERNAL_SERVER_ERROR
+          example:
+            code: INTERNAL_SERVER_ERROR
   schemas:
     AdminExhibitionResponse:
       type: object

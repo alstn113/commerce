@@ -20,6 +20,12 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/NotificationResponse"
+              example:
+              - id: 901
+                type: ORDER_PAID
+                orderId: 8201
+                message: '주문 #8201 결제가 완료됐어요. 결제 금액 22000원'
+                status: SENT
         '401':
           $ref: "#/components/responses/Unauthorized"
         '500':
@@ -54,6 +60,8 @@ components:
                 type: string
                 enum:
                 - UNAUTHORIZED
+          example:
+            code: UNAUTHORIZED
     InternalServerError:
       description: 예기치 않은 오류입니다.
       content:
@@ -67,6 +75,8 @@ components:
                 type: string
                 enum:
                 - INTERNAL_SERVER_ERROR
+          example:
+            code: INTERNAL_SERVER_ERROR
     ServiceUnavailable:
       description: 지금은 쓸 수 없습니다. 잠시 뒤에 다시 시도합니다.
       content:
@@ -80,6 +90,8 @@ components:
                 type: string
                 enum:
                 - SERVICE_UNAVAILABLE
+          example:
+            code: SERVICE_UNAVAILABLE
   schemas:
     NotificationResponse:
       type: object

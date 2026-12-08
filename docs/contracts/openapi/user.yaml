@@ -17,6 +17,15 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/JwkSetResponse"
+              examples:
+                publicKey:
+                  summary: 공개 키 필드 예시 (n은 축약)
+                  value:
+                    keys:
+                    - kty: RSA
+                      kid: example-key-1
+                      n: uM2f...Fq4Q
+                      e: AQAB
         '500':
           $ref: "#/components/responses/InternalServerError"
         '503':
@@ -40,6 +49,13 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AccessTokenResponse"
+              examples:
+                token:
+                  summary: 액세스 토큰은 축약 표시
+                  value:
+                    accessToken: eyJhbGciOiJSUzI1NiJ9.…
+                    tokenType: Bearer
+                    expiresIn: 900
         '400':
           description: |-
             BAD_REQUEST: 요청 형식이나 값이 올바르지 않습니다. 틀린 속성 이름이 field에 있습니다.
@@ -95,6 +111,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/RegisteredUserResponse"
+              example:
+                userId: 42
         '400':
           description: |-
             BAD_REQUEST: 요청 형식이나 값이 올바르지 않습니다. 틀린 속성 이름이 field에 있습니다.
@@ -127,6 +145,8 @@ paths:
                     type: string
                     enum:
                     - EMAIL_ALREADY_USED
+              example:
+                code: EMAIL_ALREADY_USED
         '500':
           $ref: "#/components/responses/InternalServerError"
         '503':
@@ -146,6 +166,11 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/UserResponse"
+              example:
+                userId: 42
+                name: 김하늘
+                email: haneul@example.com
+                createdAt: '2026-12-01T03:00:00Z'
         '401':
           $ref: "#/components/responses/Unauthorized"
         '404':
@@ -161,6 +186,8 @@ paths:
                     type: string
                     enum:
                     - USER_NOT_FOUND
+              example:
+                code: USER_NOT_FOUND
         '500':
           $ref: "#/components/responses/InternalServerError"
         '503':
@@ -185,6 +212,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/RecipientEmailResponse"
+              example:
+                email: haneul@example.com
         '400':
           description: 회원 ID 형식이 올바르지 않습니다.
           content:
@@ -220,6 +249,8 @@ paths:
                   code:
                     type: string
                     enum: [USER_NOT_FOUND]
+              example:
+                code: USER_NOT_FOUND
         '500':
           $ref: "#/components/responses/InternalServerError"
         '503':
@@ -256,6 +287,8 @@ components:
                 type: string
                 enum:
                 - UNAUTHORIZED
+          example:
+            code: UNAUTHORIZED
     InternalServerError:
       description: 예기치 않은 오류입니다.
       content:
@@ -269,6 +302,8 @@ components:
                 type: string
                 enum:
                 - INTERNAL_SERVER_ERROR
+          example:
+            code: INTERNAL_SERVER_ERROR
     ServiceUnavailable:
       description: 지금은 쓸 수 없습니다. 잠시 뒤에 다시 시도합니다.
       content:
@@ -282,6 +317,8 @@ components:
                 type: string
                 enum:
                 - SERVICE_UNAVAILABLE
+          example:
+            code: SERVICE_UNAVAILABLE
   schemas:
     RecipientEmailResponse:
       type: object

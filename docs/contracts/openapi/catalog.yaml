@@ -25,6 +25,15 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PopularProductsResponse"
+              example:
+                asOf: '2026-12-01T03:00:00Z'
+                items:
+                - rank: 1
+                  productId: 101
+                  name: 데일리 코튼 티셔츠
+                  price: 25000
+                stale: false
+                windowHours: 24
         '400':
           $ref: "#/components/responses/BadRequest"
         '500':
@@ -42,6 +51,8 @@ paths:
                     type: string
                     enum:
                     - POPULAR_UNAVAILABLE
+              example:
+                code: POPULAR_UNAVAILABLE
   /api/v1/catalog/search:
     get:
       summary: 상품 검색
@@ -111,6 +122,22 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SearchResponse"
+              example:
+                appliedSort: RELEVANCE
+                confirmation: CONFIRMED
+                degraded: false
+                fallbackReason: null
+                items:
+                - productId: 101
+                  name: 데일리 코튼 티셔츠
+                  category: TOP
+                  price: 25000
+                  priceVerified: true
+                  soldOut: false
+                  verified: true
+                nextCursor: null
+                notice: null
+                source: SEARCH
         '400':
           description: |-
             BAD_REQUEST: 요청 형식이나 값이 올바르지 않습니다. 틀린 속성 이름이 field에 있습니다.
@@ -130,6 +157,16 @@ paths:
                   field:
                     description: 입력 검증 오류에서 틀린 DTO 속성 이름입니다. 다른 오류에는 없습니다.
                     type: string
+              examples:
+                invalidCursor:
+                  summary: 유효하지 않은 검색 커서
+                  value:
+                    code: INVALID_CURSOR
+                invalidSize:
+                  summary: 페이지 크기 범위 초과
+                  value:
+                    code: BAD_REQUEST
+                    field: size
         '500':
           $ref: "#/components/responses/InternalServerError"
         '503':
@@ -152,6 +189,8 @@ paths:
                     type: string
                     enum:
                     - SEARCH_UNAVAILABLE
+              example:
+                code: SEARCH_UNAVAILABLE
 components:
   responses:
     BadRequest:
@@ -170,6 +209,8 @@ components:
               field:
                 description: 입력 검증 오류에서 틀린 DTO 속성 이름입니다. 다른 오류에는 없습니다.
                 type: string
+          example:
+            code: BAD_REQUEST
     InternalServerError:
       description: 예기치 않은 오류입니다.
       content:
@@ -183,6 +224,8 @@ components:
                 type: string
                 enum:
                 - INTERNAL_SERVER_ERROR
+          example:
+            code: INTERNAL_SERVER_ERROR
   schemas:
     PopularProductResponse:
       type: object
