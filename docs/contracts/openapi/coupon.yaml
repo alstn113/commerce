@@ -1,7 +1,8 @@
 openapi: 3.1.0
 info:
-  title: coupon-service
+  title: 쿠폰 API
   version: 1.0.0
+  description: 쿠폰 발급과 보유 쿠폰 조회, 선착순 응모, 주문에 적용할 쿠폰 할인 계산과 예약을 다룹니다.
 tags:
   - name: issue-controller
     x-displayName: 쿠폰 발급과 보유 목록

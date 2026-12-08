@@ -2,6 +2,8 @@
 
 [OpenAPI](openapi/)는 HTTP 요청과 응답, [AsyncAPI](asyncapi/)는 Kafka 채널과 송수신, [JSON Schema](schemas/)는 메시지 본문을 정의합니다. API나 메시지를 바꿀 때는 명세부터 수정합니다.
 
+[API 명세 보기](https://alstn113.github.io/commerce/contracts/)에서 OpenAPI 또는 AsyncAPI를 선택한 뒤 서비스별 명세를 열 수 있습니다.
+
 Node.js가 설치된 환경에서 저장소 루트의 아래 명령을 실행한 뒤 [계약 뷰어](index.html)를 브라우저에서 여세요. 명세를 고치면 명령을 다시 실행합니다. 뷰어가 CDN에서 Redoc을 불러오므로 인터넷 연결이 필요합니다.
 
 ```bash

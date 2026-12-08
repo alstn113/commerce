@@ -1,6 +1,6 @@
 asyncapi: 3.1.0
 info:
-  title: order 서비스의 메시지 계약
+  title: 주문 Kafka 메시지
   version: 1.0.0
   description: |
     주문과 상품의 변경 이벤트를 발행합니다. 쿠폰 사용 명령을 보낸 뒤 처리 결과를 주문에 반영합니다.

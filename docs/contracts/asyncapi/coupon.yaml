@@ -1,6 +1,6 @@
 asyncapi: 3.1.0
 info:
-  title: coupon 서비스의 메시지 계약
+  title: 쿠폰 Kafka 메시지
   version: 1.0.0
   description: |
     쿠폰 사용 명령을 받아 처리 결과를 발행합니다. 선착순 쿠폰은 접수와 발급을 별도로 처리합니다.
