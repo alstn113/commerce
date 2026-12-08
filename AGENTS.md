@@ -9,7 +9,7 @@
 - **기존 코드 모양을 따라 쓰지 않습니다.** 고치지 않은 위반이 남아 있을 수 있으니 규칙 문서를 기준으로 씁니다.
 - 새 계층이나 인터페이스는 어떤 정책, 트랜잭션, 변환 또는 외부 의존성을 맡는지 확인하고 추가합니다. 판단 기준은 [아키텍처](.claude/rules/architecture.md#책임과-확장점)에 둡니다.
 - 이름은 [도메인 용어와 코드 작성 규칙](.claude/rules/code-style.md)을 따르고, 함수는 `{ return }` 블록 본문으로 씁니다. 주석은 `// 왜:` 한 줄 예외만 허용합니다. 파일에는 최상위 타입을 하나만 둡니다([코드 작성](.claude/rules/code-style.md)).
-- **HTTP·메시지 모양의 원본은 `docs/contracts/`의 계약입니다.** API나 메시지를 바꾸면 계약 YAML을 먼저 고치고 코드를 맞춥니다. 어긋나면 `RouteContractTest`·API 시험·`AsyncApiParityTest`가 실패합니다([API·메시지 계약](.claude/rules/contracts.md)).
+- **HTTP API와 Kafka 메시지의 원본은 `docs/contracts/`입니다.** 경로, 인증, 응답, 메시지 구조나 전달 계약을 바꾸면 영향을 받는 명세를 먼저 맞춥니다. 순서와 검증 방법은 [API·메시지 계약](.claude/rules/contracts.md)을 따릅니다.
 - Controller는 `Request`·`Params`를 `Command`·`Query`로 만들어 Service에 넘깁니다([DTO·폴더 배치](.claude/rules/dto.md)).
 - 나가는 쪽 인터페이스는 `application/` 바로 아래에 두고, `port` 패키지와 `XxxPort` 이름은 쓰지 않습니다. 이름은 `PaymentGateway`·`MessageSender`·`EventPublisher`처럼 역할을 말하게 짓습니다([DTO·폴더 배치](.claude/rules/dto.md)).
 - Controller 본문은 `val command`(읽기는 `val query`), `val result = xxxService(command)`, `val response = XxxResponse.from(result)` 세 단계로 나눠 쓰고 한 식으로 뭉치지 않습니다. 요청 본문은 `@Valid @RequestBody` 순서입니다([코드 작성](.claude/rules/code-style.md)). 요청 처리 메서드는 모두 `ResponseEntity<T>`를 돌려주고, `ResponseEntity`는 호출마다 줄을 나눠 `return ResponseEntity`로 씁니다.
@@ -32,6 +32,12 @@
 | [테스트](.claude/rules/testing.md) | 테스트·fixture를 작성하거나 시간·공유 상태를 다룰 때 |
 | [설계 리뷰 체크리스트](.claude/rules/review-checklist.md) | 새 모델·유스케이스·인터페이스를 설계하거나 변경을 리뷰할 때 |
 
+## 구현과 문서 맞추기
+
+- 동작을 바꾸기 전에 외부 계약과 기존 테스트를 확인합니다. 새 동작은 계약을 먼저 정의하고 구현과 테스트를 맞춥니다. 기존 계약과 코드가 어긋난 경우에는 의도한 동작을 확인한 뒤 틀린 쪽을 고칩니다. 내부 리팩터링은 기존 공개 계약을 보존하고 관련 테스트로 확인합니다.
+- 변경한 동작이 이미 문서에 있으면 같은 작업에서 수정합니다. 실행 명령과 설정값은 로컬 실행 안내나 관련 운영 문서, 서비스 경계와 호출 순서는 아키텍처 문서, 선택의 근거는 해당 ADR을 확인합니다. 재시도 주기, 만료, 작업 임대 같은 값은 최신 설정과 대조하고 문서마다 반복해서 적기보다 정본을 연결합니다.
+- 학습용 원고와 사이트는 형제 저장소 `../site`에 있습니다. 구현이 바뀌어 기존 설명이 틀렸을 때 관련 문서를 찾아 함께 맞춥니다. 로컬에서 검증한 동작, 부하 가정, AWS 배포 설계안은 문서에서 범위를 밝힙니다.
+
 ## 명령어
 
 ```bash
@@ -45,7 +51,8 @@ JDK 25 툴체인을 쓰고, 통합·E2E 테스트에는 Docker가 필요합니�
 ## 변경 범위
 
 - 규칙은 `AGENTS.md`와 `.claude/rules/`에서 고칩니다. `CLAUDE.md`는 `@AGENTS.md`로 이 파일을 가져오고, Claude는 `.claude/rules/`를 자동으로 읽습니다. 다른 에이전트는 위 표의 링크를 따라 읽습니다.
-- `git push`, 원격 브랜치 생성, PR 생성은 사용자가 직접 요청할 때만 합니다.
+- `git push`, 원격 브랜치 생성, PR 생성, 배포는 사용자가 각 작업을 직접 요청할 때만 합니다. 요청한 변경만 포함되도록 스테이징과 원격에 올라갈 커밋을 각각 확인합니다. 이전 작업의 푸시 승인을 다른 변경에 이어 쓰지 않습니다.
+- API 명세 Pages는 `workflow_dispatch`로 수동 배포합니다. 푸시 트리거를 추가하지 않습니다. 배포를 요청받으면 실행이 끝난 뒤 공개 README 링크에서 OpenAPI와 AsyncAPI가 열리고 참조 스키마가 로드되는지 확인합니다.
 - 사람에게 전달하는 문서·커밋 메시지·오류 메시지는 한국어 존댓말로 씁니다.
 
 ## 커밋
