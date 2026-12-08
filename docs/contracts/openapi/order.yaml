@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: 주문 API
+  title: Order API
   version: 1.0.0
   description: 장바구니와 주문서부터 결제, 주문 취소까지 다룹니다. 상품과 재고 관리 API도 포함합니다.
 tags:

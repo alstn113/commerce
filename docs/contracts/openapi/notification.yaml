@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: 알림 API
+  title: Notification API
   version: 1.0.0
   description: 로그인한 사용자가 받은 알림을 조회합니다.
 tags:

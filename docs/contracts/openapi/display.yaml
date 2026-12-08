@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: 전시 API
+  title: Display API
   version: 1.0.0
   description: 관리자가 기획전을 편성하고 공개하면 고객이 공개된 기획전을 조회할 수 있습니다.
 tags:
