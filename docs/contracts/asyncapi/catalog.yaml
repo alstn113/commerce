@@ -3,32 +3,24 @@ info:
   title: catalog 서비스의 메시지 계약
   version: 1.0.0
   description: |
-    catalog가 Kafka로 받는 메시지입니다. 상품 사건(`product-events`)을 색인하고 주문 사건(`order-events`)으로 인기 순위를 갱신하며, 처리하지 못한 사건은 각각의 DLT로 보냅니다.
-
-    메시지에는 서명을 싣지 않고, 위조 방지는 브로커의 인증·인가가 맡습니다([ADR 0008](../../adr/0008-broker-auth-instead-of-message-signing.md)).
-    본문 모양은 `../schemas/<토픽>/v1/*.schema.json`이 정하고(본문의 `schemaVersion`과 폴더 `v1`이 버전, 선택 필드 추가만 호환 변경, 모르는 버전은 DLT),
-    전달 순서에 기대지 않고 받는 쪽의 멱등 처리가 정확성을 지킵니다. 규칙의 원문은 `.claude/rules/architecture-messaging.md`입니다.
-
-    채널은 보내는 서비스의 문서에 정의하고, 받는 서비스의 문서는 `$ref`로 그 채널을 가리킵니다. DLT 채널은 DLT로 보내는 서비스가 정의합니다.
+    상품 이벤트를 색인하고 주문 이벤트로 인기 순위를 갱신합니다.
 defaultContentType: application/json
 
 channels:
   orderEventsRankingDeadLetter:
     address: order-events.catalog-ranking.DLT
-    title: order-events.catalog-ranking.DLT · 실패 보관 (랭킹)
-    summary: catalog 랭킹이 처리하지 못한 주문 사건
+    title: 인기 순위용 주문 이벤트 DLT
     description: |
-      catalog 랭킹 소비자가 읽을 수 없거나 범위를 벗어난 사건(품목 500개 초과, 수량 범위 밖, 5분 넘게 미래인 `paidAt`)을 재시도 없이 보냅니다. 키와 본문은 원본 그대로이고, 원인은 `kafka_dlt-*` 헤더에 남습니다.
+      인기 순위 소비자가 읽을 수 없거나 집계 조건에 어긋난 메시지를 즉시 DLT로 보냅니다. 품목이 500개를 넘거나 수량이 범위를 벗어나거나 `paidAt`이 5분 넘게 미래라면 집계할 수 없습니다.
     messages:
       deadLetterRecord:
         $ref: './shared.yaml#/components/messages/DeadLetterRecord'
 
   productEventsDeadLetter:
     address: product-events.DLT
-    title: product-events.DLT · 실패 보관
-    summary: catalog가 색인하지 못한 상품 사건
+    title: 상품 이벤트 DLT
     description: |
-      키나 본문이 없거나 범위를 벗어난 사건을 catalog가 보냅니다. 같은 배치의 나머지는 색인합니다. 키·본문은 그대로이고 원인은 헤더에 남습니다. 원인을 해소한 뒤 원 토픽·키·본문 그대로 다시 넣고, 상품 내용 정정은 order에서 더 큰 `version`으로 발행합니다.
+      키나 본문이 비었거나 허용 범위를 벗어난 이벤트가 이 토픽에 들어옵니다. 원본 키와 본문이 유효하고 실패 원인을 해결했다면 같은 키와 본문으로 원래 토픽에 다시 발행할 수 있습니다. 상품 내용을 정정할 때는 order에서 더 큰 `version`으로 발행합니다.
     messages:
       deadLetterProductEvent:
         $ref: '#/components/messages/DeadLetterProductEvent'
@@ -44,9 +36,9 @@ operations:
     action: receive
     channel:
       $ref: '#/channels/orderEvents'
-    title: catalog가 주문 사건으로 인기 순위를 갱신
+    title: 주문 이벤트를 인기 순위에 반영
     description: |
-      `ORDER_PAID`는 더하고 `ORDER_PARTIALLY_CANCELED`·`ORDER_CANCELED`는 뺍니다. 나머지 종류는 건너뛰고 ack합니다. 1시간 버킷 24개에 `eventId`를 중복 제거 키로 반영하고, `paidAt`이나 `items`가 없으면 집계하지 않습니다.
+      `ORDER_PAID`는 판매량에 더하고 `ORDER_PARTIALLY_CANCELED`와 `ORDER_CANCELED`는 뺍니다. 다른 종류는 건너뛰고 ack합니다. 1시간 단위 버킷 24개를 쓰고 `eventId`로 중복을 제거합니다. `paidAt`이나 `items`가 없으면 집계할 수 없습니다.
     messages:
       - $ref: './order.yaml#/channels/orderEvents/messages/orderPaid'
       - $ref: './order.yaml#/channels/orderEvents/messages/orderPartiallyCanceled'
@@ -63,15 +55,15 @@ operations:
     action: send
     channel:
       $ref: '#/channels/orderEventsRankingDeadLetter'
-    title: catalog 랭킹이 받아들일 수 없는 주문 사건을 DLT로 보냄
+    title: 집계할 수 없는 주문 이벤트를 DLT로 발행
 
   receiveProductEvents:
     action: receive
     channel:
       $ref: '#/channels/productEvents'
-    title: catalog가 상품 사건을 색인
+    title: 상품 이벤트 색인
     description: |
-      상품별 최신 `version`을 `external` 버전으로 색인합니다. 삭제·판매중지는 문서를 남기는 상태 사건이고 별칭 `products-visible`만 `ON_SALE`을 보입니다. 키·본문이 없거나 범위가 틀린 사건은 DLT로 보내고 같은 배치의 나머지는 색인한 뒤 ack합니다. `optionNames`·`skus`는 색인하지 않고 읽지도 않습니다.
+      상품별 최신 `version`을 OpenSearch의 `external` 버전으로 씁니다. 삭제되거나 판매가 중지돼도 문서는 남기며, 검색 별칭 `products-visible`은 `ON_SALE` 상태만 보여 줍니다. 잘못된 이벤트는 DLT로 보내고 같은 배치의 나머지를 색인한 뒤 ack합니다. `optionNames`와 `skus`는 색인하거나 조회하는 데 쓰지 않습니다.
     bindings:
       kafka:
         groupId:
@@ -84,19 +76,18 @@ operations:
     action: send
     channel:
       $ref: '#/channels/productEventsDeadLetter'
-    title: catalog가 색인하지 못한 상품 사건을 DLT로 보냄
+    title: 색인할 수 없는 상품 이벤트를 DLT로 발행
 
 components:
   messages:
     DeadLetterProductEvent:
       name: DEAD_LETTER_PRODUCT_EVENT
-      title: 상품 사건 DLT 레코드
-      summary: 원본 키·본문과 거절 원인 헤더
+      title: 상품 이벤트 DLT 레코드
       description: |
-        catalog가 거절한 사건을 키·본문 그대로 보냅니다. 원인은 `x-original-partition`·`x-original-offset`·`x-dead-letter-reason` 헤더에 남습니다.
+        원본 키를 유지합니다. 아래 헤더에서 원본 위치와 실패 이유를 확인할 수 있습니다.
       contentType: application/octet-stream
       payload:
-        description: product-events 메시지의 본문 그대로입니다. 읽을 수 있었다면 PRODUCT_EVENT 스키마와 같습니다.
+        description: 원본 `product-events` 메시지의 본문입니다. 유효한 본문은 `PRODUCT_EVENT` 스키마를 따릅니다.
       headers:
         type: object
         properties:

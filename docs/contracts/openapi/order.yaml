@@ -2,6 +2,29 @@ openapi: 3.1.0
 info:
   title: order-service
   version: 1.0.0
+tags:
+  - name: cart-controller
+    x-displayName: 장바구니
+  - name: checkout-controller
+    x-displayName: 주문서
+  - name: order-controller
+    x-displayName: 주문 조회
+  - name: cancel-controller
+    x-displayName: 주문 취소
+  - name: payment-controller
+    x-displayName: 결제 준비와 승인
+  - name: product-controller
+    x-displayName: 상품 조회와 관리
+  - name: product-sku-controller
+    x-displayName: 상품 옵션과 재고
+  - name: toss-payments-webhook-controller
+    x-displayName: PG 웹훅
+  - name: internal-display-product-controller
+    x-displayName: 전시용 상품 조회
+  - name: internal-product-sales-controller
+    x-displayName: 상품 판매량 집계
+  - name: internal-product-controller
+    x-displayName: 검색용 상품 조회
 paths:
   /api/v1/cart:
     get:
@@ -16,10 +39,6 @@ paths:
           description: OK
           content:
             application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/CartLineResponse"
               example:
               - productId: 101
                 skuId: 10101
@@ -29,6 +48,10 @@ paths:
                 quantity: 1
                 purchasable: true
                 unavailableReason: null
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CartLineResponse"
         '401':
           $ref: "#/components/responses/Unauthorized"
         '500':
@@ -92,6 +115,8 @@ paths:
           description: 'SKU_NOT_FOUND: SKU가 없습니다.'
           content:
             application/json:
+              example:
+                code: SKU_NOT_FOUND
               schema:
                 type: object
                 required:
@@ -101,8 +126,6 @@ paths:
                     type: string
                     enum:
                     - SKU_NOT_FOUND
-              example:
-                code: SKU_NOT_FOUND
         '409':
           description: |-
             CART_LIMIT_EXCEEDED: 줄·수량 한도를 넘습니다.
@@ -154,6 +177,8 @@ paths:
           description: 'SKU_NOT_FOUND: SKU가 없습니다.'
           content:
             application/json:
+              example:
+                code: SKU_NOT_FOUND
               schema:
                 type: object
                 required:
@@ -163,8 +188,6 @@ paths:
                     type: string
                     enum:
                     - SKU_NOT_FOUND
-              example:
-                code: SKU_NOT_FOUND
         '409':
           description: |-
             CART_LIMIT_EXCEEDED: 줄·수량 한도를 넘습니다.
@@ -188,7 +211,7 @@ paths:
   /api/v1/checkouts:
     post:
       summary: 주문서 만들기
-      description: 장바구니에서 고른 SKU(skuIds의 중복은 하나로 셈)의 품목·단가·수량을 주문서에 얼려 둡니다. 재고와 쿠폰은 잡지 않고, 쓸 수 있는 쿠폰과 쿠폰별 할인 금액을 함께 돌려줍니다. 쿠폰 서비스를 쓸 수 없으면 couponsAvailable이 false이고 쿠폰 없이 금액을 냅니다.
+      description: 선택한 SKU의 품목, 단가, 수량을 주문서에 저장합니다. skuIds에 같은 SKU가 여러 번 있으면 한 번만 처리합니다. 재고와 쿠폰 예약 없이 사용 가능한 쿠폰과 할인액을 반환합니다. 쿠폰 서비스를 사용할 수 없으면 couponsAvailable은 false이고 쿠폰 할인 없이 결제 금액을 계산합니다.
       operationId: create
       tags:
       - checkout-controller
@@ -202,11 +225,9 @@ paths:
         required: true
       responses:
         '201':
-          description: 주문서를 만들었습니다. 본문의 checkoutId로 쿠폰을 고르고 결제하기를 합니다.
+          description: 주문서를 생성했습니다. 쿠폰 선택과 결제 요청에 checkoutId를 사용합니다.
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/CheckoutResponse"
               example:
                 checkoutId: 4201
                 status: OPEN
@@ -239,8 +260,10 @@ paths:
                   payAmount: 22000
                 priceChanged: false
                 purchasable: true
+              schema:
+                $ref: "#/components/schemas/CheckoutResponse"
         '400':
-          description: 고른 줄이 없거나(CART_EMPTY) 장바구니에 없는 SKU가 섞였습니다(SELECTED_ITEM_NOT_IN_CART).
+          description: 선택한 품목이 없거나(CART_EMPTY) 선택한 SKU가 장바구니에 없습니다(SELECTED_ITEM_NOT_IN_CART).
           content:
             application/json:
               schema:
@@ -255,12 +278,12 @@ paths:
                     - CART_EMPTY
                     - SELECTED_ITEM_NOT_IN_CART
                   field:
-                    description: 입력 검증 오류에서 틀린 DTO 속성 이름입니다. 다른 오류에는 없습니다.
+                    description: 입력 검증에 실패한 필드 이름입니다. 다른 오류에는 이 값이 없습니다.
                     type: string
         '401':
           $ref: "#/components/responses/Unauthorized"
         '409':
-          description: 판매 중이 아닌 줄이 있거나(SKU_UNAVAILABLE) 줄·수량 한도를 넘습니다(CART_LIMIT_EXCEEDED).
+          description: 선택한 SKU 중 판매할 수 없는 품목이 있거나(SKU_UNAVAILABLE) 품목 수 또는 주문 수량 한도를 초과했습니다(CART_LIMIT_EXCEEDED).
           content:
             application/json:
               schema:
@@ -280,7 +303,7 @@ paths:
   /api/v1/checkouts/{checkoutId}:
     get:
       summary: 주문서 조회
-      description: 얼려 둔 값과 지금의 가격·판매 상태를 비교해 priceChanged·purchasable로 알려 줍니다. status는 OPEN·ORDERED·EXPIRED이고 ORDERED면 orderId가 있습니다.
+      description: 주문서 가격과 현재 가격의 차이는 priceChanged로, 판매 가능 여부는 purchasable로 알려 줍니다. status는 OPEN, ORDERED, EXPIRED 중 하나이며 ORDERED에는 orderId가 있습니다.
       operationId: checkout
       tags:
       - checkout-controller
@@ -298,8 +321,6 @@ paths:
           description: 주문서입니다.
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/CheckoutResponse"
               example:
                 checkoutId: 4201
                 status: OPEN
@@ -332,6 +353,8 @@ paths:
                   payAmount: 22000
                 priceChanged: false
                 purchasable: true
+              schema:
+                $ref: "#/components/schemas/CheckoutResponse"
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -340,6 +363,8 @@ paths:
           description: 내 주문서가 아닙니다(CHECKOUT_NOT_FOUND).
           content:
             application/json:
+              example:
+                code: CHECKOUT_NOT_FOUND
               schema:
                 type: object
                 required:
@@ -349,8 +374,6 @@ paths:
                     type: string
                     enum:
                     - CHECKOUT_NOT_FOUND
-              example:
-                code: CHECKOUT_NOT_FOUND
         '500':
           $ref: "#/components/responses/InternalServerError"
         '503':
@@ -358,7 +381,7 @@ paths:
   /api/v1/checkouts/{checkoutId}/coupon:
     put:
       summary: 주문서의 쿠폰 고르기
-      description: userCouponId가 null이면 쿠폰을 뺍니다. 쿠폰을 잡지는 않고 할인 금액만 다시 계산해 주문서에 저장합니다.
+      description: userCouponId가 null이면 쿠폰 선택을 해제합니다. 할인액을 다시 계산해 주문서에 저장하며 쿠폰 예약은 결제 준비 때 합니다.
       operationId: selectCoupon
       tags:
       - checkout-controller
@@ -382,8 +405,6 @@ paths:
           description: 쿠폰과 결제 금액을 바꿨습니다.
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/CheckoutResponse"
               example:
                 checkoutId: 4201
                 status: OPEN
@@ -416,6 +437,8 @@ paths:
                   payAmount: 22000
                 priceChanged: false
                 purchasable: true
+              schema:
+                $ref: "#/components/schemas/CheckoutResponse"
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -424,6 +447,8 @@ paths:
           description: 내 주문서가 아닙니다(CHECKOUT_NOT_FOUND).
           content:
             application/json:
+              example:
+                code: CHECKOUT_NOT_FOUND
               schema:
                 type: object
                 required:
@@ -433,8 +458,6 @@ paths:
                     type: string
                     enum:
                     - CHECKOUT_NOT_FOUND
-              example:
-                code: CHECKOUT_NOT_FOUND
         '409':
           description: 이미 주문했거나(CHECKOUT_ALREADY_ORDERED) 만료됐습니다(CHECKOUT_EXPIRED).
           content:
@@ -481,7 +504,7 @@ paths:
   /api/v1/checkouts/{checkoutId}/orders:
     post:
       summary: '결제하기: 주문서로 주문을 만들고 결제를 준비'
-      description: 얼려 둔 주문서의 품목으로 주문을 만들고(재고 차감, 결제 대기 중이던 이전 주문은 대체) 주문서에서 고른 쿠폰으로 결제를 준비합니다. 주문서 하나에 주문은 하나라서 같은 요청을 다시 보내면 새 주문 없이 같은 orderId와 (아직 쓸 수 있는) 같은 attemptId·amount를 돌려줍니다. 결제 준비가 실패해도(쿠폰 거절 등) 주문은 이미 만들어졌으므로 본문에 orderId가 있고 준비만 POST /api/v1/orders/{orderId}/payments/prepare로 다시 합니다.
+      description: 주문서에 저장한 품목으로 주문을 만들고 재고를 차감합니다. 이전에 결제 대기 중인 주문이 있으면 대체하고, 선택한 쿠폰으로 결제를 준비합니다. 같은 요청을 다시 보내면 기존 orderId를 반환합니다. 결제 시도가 아직 유효하면 attemptId와 amount도 같습니다. 결제 준비가 실패해도 이미 생성한 orderId를 반환합니다. 이때는 POST /api/v1/orders/{orderId}/payments/prepare로 결제 준비만 다시 요청하세요.
       operationId: placeOrder
       tags:
       - checkout-controller
@@ -502,17 +525,17 @@ paths:
         required: true
       responses:
         '200':
-          description: 주문을 만들었고 결제를 준비했습니다. 본문의 attemptId와 amount로 PG 결제를 진행한 뒤 승인(confirm)을 요청합니다.
+          description: 주문을 생성했습니다. attemptId와 amount로 PG 결제를 진행한 뒤 승인(confirm)을 요청하세요.
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/PlaceCheckoutOrderResponse"
               example:
                 orderId: 8201
                 status: 200
                 code: READY
                 attemptId: 9ad586b7-4952-4700-8e55-749eb04163fd
                 amount: 22000
+              schema:
+                $ref: "#/components/schemas/PlaceCheckoutOrderResponse"
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -521,6 +544,8 @@ paths:
           description: 'CHECKOUT_NOT_FOUND: 내 주문서가 아닙니다.'
           content:
             application/json:
+              example:
+                code: CHECKOUT_NOT_FOUND
               schema:
                 type: object
                 required:
@@ -530,12 +555,19 @@ paths:
                     type: string
                     enum:
                     - CHECKOUT_NOT_FOUND
-              example:
-                code: CHECKOUT_NOT_FOUND
         '409':
-          description: expectedAmount가 주문서의 결제 금액과 다르거나(CHECKOUT_AMOUNT_MISMATCH) 얼린 가격과 지금 가격이 다르거나(CHECKOUT_PRICE_CHANGED) 주문서가 만료됐습니다(CHECKOUT_EXPIRED). 주문서를 다시 만들어 보여 줍니다. 재고 부족(OUT_OF_STOCK)·판매 중지(SKU_UNAVAILABLE)도 409입니다.
+          description: expectedAmount가 주문서의 결제 금액과 다르거나(CHECKOUT_AMOUNT_MISMATCH), 저장한 단가와 현재 단가가 다르거나(CHECKOUT_PRICE_CHANGED), 주문서가 만료된 경우(CHECKOUT_EXPIRED)입니다. 클라이언트에서 주문서를 다시 만든 뒤 고객에게 보여 주세요. 재고 부족(OUT_OF_STOCK)과 판매 중지(SKU_UNAVAILABLE)에도 409를 반환합니다.
           content:
             application/json:
+              examples:
+                priceChanged:
+                  summary: 주문서 생성 후 판매가 변경
+                  value:
+                    code: CHECKOUT_PRICE_CHANGED
+                outOfStock:
+                  summary: 주문할 수량 부족
+                  value:
+                    code: OUT_OF_STOCK
               schema:
                 anyOf:
                 - type: object
@@ -578,15 +610,6 @@ paths:
                       - ORDER_EXPIRED
                       - OUT_OF_STOCK
                       - SKU_UNAVAILABLE
-              examples:
-                priceChanged:
-                  summary: 주문서 생성 후 판매가 변경
-                  value:
-                    code: CHECKOUT_PRICE_CHANGED
-                outOfStock:
-                  summary: 주문할 수량 부족
-                  value:
-                    code: OUT_OF_STOCK
         '422':
           description: 쿠폰 할인 뒤 결제 금액이 0원 이하이거나 쿠폰을 거절했습니다(결제 준비와 같은 code).
           content:
@@ -705,8 +728,6 @@ paths:
           description: OK
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/OrderListResponse"
               example:
                 items:
                 - orderId: 8201
@@ -720,6 +741,8 @@ paths:
                   canceledUnitCount: 0
                   createdAt: '2026-12-01T03:00:00Z'
                 nextBefore: null
+              schema:
+                $ref: "#/components/schemas/OrderListResponse"
         '400':
           description: |-
             BAD_REQUEST: 요청 형식이나 값이 올바르지 않습니다. 틀린 속성 이름이 field에 있습니다.
@@ -737,7 +760,7 @@ paths:
                     - BAD_REQUEST
                     - INVALID_ORDER_LIST_QUERY
                   field:
-                    description: 입력 검증 오류에서 틀린 DTO 속성 이름입니다. 다른 오류에는 없습니다.
+                    description: 입력 검증에 실패한 필드 이름입니다. 다른 오류에는 이 값이 없습니다.
                     type: string
         '401':
           $ref: "#/components/responses/Unauthorized"
@@ -779,8 +802,6 @@ paths:
           description: OK
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/OrderResponse"
               example:
                 orderId: 8201
                 userId: 42
@@ -810,6 +831,8 @@ paths:
                   discount: 3000
                   paid: 22000
                   canceled: false
+              schema:
+                $ref: "#/components/schemas/OrderResponse"
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -818,6 +841,8 @@ paths:
           description: 'ORDER_NOT_FOUND: 내 주문이 아닙니다.'
           content:
             application/json:
+              example:
+                code: ORDER_NOT_FOUND
               schema:
                 type: object
                 required:
@@ -827,8 +852,6 @@ paths:
                     type: string
                     enum:
                     - ORDER_NOT_FOUND
-              example:
-                code: ORDER_NOT_FOUND
         '500':
           $ref: "#/components/responses/InternalServerError"
         '503':
@@ -869,10 +892,10 @@ paths:
           description: OK
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/RefundResponse"
               example:
                 refund: 22000
+              schema:
+                $ref: "#/components/schemas/RefundResponse"
         '400':
           description: |-
             BAD_CANCEL_QUANTITY: 취소 수량이 올바르지 않습니다.
@@ -892,7 +915,7 @@ paths:
                     - BAD_REQUEST
                     - NOTHING_TO_CANCEL
                   field:
-                    description: 입력 검증 오류에서 틀린 DTO 속성 이름입니다. 다른 오류에는 없습니다.
+                    description: 입력 검증에 실패한 필드 이름입니다. 다른 오류에는 이 값이 없습니다.
                     type: string
         '401':
           $ref: "#/components/responses/Unauthorized"
@@ -900,6 +923,8 @@ paths:
           description: 'ORDER_NOT_FOUND: 내 주문이 아닙니다.'
           content:
             application/json:
+              example:
+                code: ORDER_NOT_FOUND
               schema:
                 type: object
                 required:
@@ -909,8 +934,6 @@ paths:
                     type: string
                     enum:
                     - ORDER_NOT_FOUND
-              example:
-                code: ORDER_NOT_FOUND
         '409':
           description: |-
             CANCEL_NEEDS_REVIEW: 자동으로 취소할 수 없어 사람이 확인해야 합니다.
@@ -973,24 +996,24 @@ paths:
           description: 승인했습니다(code가 PAID).
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/PaymentResponse"
               example:
                 status: 200
                 code: PAID
                 attemptId: 9ad586b7-4952-4700-8e55-749eb04163fd
                 amount: 22000
-        '202':
-          description: PG의 승인 결과를 모르는 상태입니다(code가 PAYMENT_UNKNOWN). 실패로 보지 않고 쿠폰 예약과 재고를 쥔 채 대사가 PG에 조회해 맞춥니다. 결과는 GET /api/v1/orders/{orderId}로 조회합니다. 승인이 확인되면 status가 PAID로 바뀌고 attempts의 해당 시도가 APPROVED가 됩니다.
-          content:
-            application/json:
               schema:
                 $ref: "#/components/schemas/PaymentResponse"
+        '202':
+          description: PG 승인 결과를 확인하는 중입니다(PAYMENT_UNKNOWN). 쿠폰 예약과 확보한 재고는 PG에서 결과를 확인할 때까지 유지합니다. GET /api/v1/orders/{orderId}로 주문 상태를 조회하세요. 승인이 확인되면 주문 status는 PAID, attempts의 해당 결제 시도는 APPROVED가 됩니다.
+          content:
+            application/json:
               example:
                 status: 202
                 code: PAYMENT_UNKNOWN
                 attemptId: 9ad586b7-4952-4700-8e55-749eb04163fd
                 amount: null
+              schema:
+                $ref: "#/components/schemas/PaymentResponse"
         '400':
           description: 요청한 amount가 준비한 시도의 금액과 다릅니다(AMOUNT_TAMPERED).
           content:
@@ -1027,7 +1050,7 @@ paths:
                       enum:
                       - BAD_REQUEST
                     field:
-                      description: 입력 검증 오류에서 틀린 DTO 속성 이름입니다. 다른 오류에는 없습니다.
+                      description: 입력 검증에 실패한 필드 이름입니다. 다른 오류에는 이 값이 없습니다.
                       type: string
         '401':
           $ref: "#/components/responses/Unauthorized"
@@ -1035,6 +1058,11 @@ paths:
           description: 카드사가 거절했습니다(CARD_DECLINED).
           content:
             application/json:
+              example:
+                status: 402
+                code: CARD_DECLINED
+                attemptId: 9ad586b7-4952-4700-8e55-749eb04163fd
+                amount: null
               schema:
                 type: object
                 required:
@@ -1057,11 +1085,6 @@ paths:
                   status:
                     type: integer
                     format: int32
-              example:
-                status: 402
-                code: CARD_DECLINED
-                attemptId: 9ad586b7-4952-4700-8e55-749eb04163fd
-                amount: null
         '404':
           description: |-
             ATTEMPT_NOT_FOUND: 결제 시도가 없습니다.
@@ -1155,7 +1178,7 @@ paths:
   /api/v1/orders/{orderId}/payments/prepare:
     post:
       summary: 결제 준비
-      description: 쿠폰을 예약하고 결제 시도(attemptId)를 만듭니다. 쿠폰을 거절하면 coupon이 준 4xx 상태와 code를 그대로 돌려줍니다.
+      description: 쿠폰을 예약하고 결제 시도(attemptId)를 생성합니다. 쿠폰 서비스가 예약을 거절하면 해당 4xx 상태와 code를 반환합니다.
       operationId: prepare
       tags:
       - payment-controller
@@ -1176,16 +1199,16 @@ paths:
         required: true
       responses:
         '200':
-          description: 준비했습니다. 본문의 attemptId와 amount로 PG 결제를 진행한 뒤 승인(confirm)을 요청합니다.
+          description: attemptId와 amount로 PG 결제를 진행한 뒤 승인(confirm)을 요청하세요.
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/PaymentResponse"
               example:
                 status: 200
                 code: READY
                 attemptId: 9ad586b7-4952-4700-8e55-749eb04163fd
                 amount: 22000
+              schema:
+                $ref: "#/components/schemas/PaymentResponse"
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -1194,6 +1217,8 @@ paths:
           description: 'ORDER_NOT_FOUND: 내 주문이 아닙니다.'
           content:
             application/json:
+              example:
+                code: ORDER_NOT_FOUND
               schema:
                 type: object
                 required:
@@ -1203,8 +1228,6 @@ paths:
                     type: string
                     enum:
                     - ORDER_NOT_FOUND
-              example:
-                code: ORDER_NOT_FOUND
         '409':
           description: 주문이 이미 만료됐습니다(ORDER_EXPIRED).
           content:
@@ -1394,8 +1417,6 @@ paths:
           description: OK
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/AdminProductPageResponse"
               example:
                 items:
                 - productId: 101
@@ -1404,6 +1425,8 @@ paths:
                   price: 25000
                   status: ON_SALE
                 nextBefore: null
+              schema:
+                $ref: "#/components/schemas/AdminProductPageResponse"
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -1464,8 +1487,6 @@ paths:
           description: OK
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/ProductListResponse"
               example:
                 items:
                 - productId: 101
@@ -1474,6 +1495,8 @@ paths:
                   price: 25000
                   soldOut: false
                 nextBefore: null
+              schema:
+                $ref: "#/components/schemas/ProductListResponse"
         '400':
           $ref: "#/components/responses/BadRequest"
         '500':
@@ -1515,12 +1538,12 @@ paths:
           description: OK
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/CreatedProductResponse"
               example:
                 productId: 101
                 skuIds:
                 - 10101
+              schema:
+                $ref: "#/components/schemas/CreatedProductResponse"
         '400':
           description: |-
             BAD_REQUEST: 요청 형식이나 값이 올바르지 않습니다. 틀린 속성 이름이 field에 있습니다.
@@ -1538,7 +1561,7 @@ paths:
                     - BAD_REQUEST
                     - INVALID_SKU_OPTIONS
                   field:
-                    description: 입력 검증 오류에서 틀린 DTO 속성 이름입니다. 다른 오류에는 없습니다.
+                    description: 입력 검증에 실패한 필드 이름입니다. 다른 오류에는 이 값이 없습니다.
                     type: string
         '401':
           $ref: "#/components/responses/Unauthorized"
@@ -1548,6 +1571,8 @@ paths:
           description: 'SKU_OPTION_CONFLICT: 같은 옵션 조합의 SKU가 이미 있습니다.'
           content:
             application/json:
+              example:
+                code: SKU_OPTION_CONFLICT
               schema:
                 type: object
                 required:
@@ -1557,8 +1582,6 @@ paths:
                     type: string
                     enum:
                     - SKU_OPTION_CONFLICT
-              example:
-                code: SKU_OPTION_CONFLICT
         '500':
           $ref: "#/components/responses/InternalServerError"
         '503':
@@ -1598,6 +1621,8 @@ paths:
           description: 'PRODUCT_NOT_FOUND: 상품이 없습니다.'
           content:
             application/json:
+              example:
+                code: PRODUCT_NOT_FOUND
               schema:
                 type: object
                 required:
@@ -1607,12 +1632,12 @@ paths:
                     type: string
                     enum:
                     - PRODUCT_NOT_FOUND
-              example:
-                code: PRODUCT_NOT_FOUND
         '409':
           description: 'PRODUCT_VERSION_CONFLICT: 다른 수정과 버전이 충돌합니다.'
           content:
             application/json:
+              example:
+                code: PRODUCT_VERSION_CONFLICT
               schema:
                 type: object
                 required:
@@ -1622,8 +1647,6 @@ paths:
                     type: string
                     enum:
                     - PRODUCT_VERSION_CONFLICT
-              example:
-                code: PRODUCT_VERSION_CONFLICT
         '500':
           $ref: "#/components/responses/InternalServerError"
         '503':
@@ -1645,8 +1668,6 @@ paths:
           description: OK
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/ProductDetailResponse"
               example:
                 productId: 101
                 name: 데일리 코튼 티셔츠
@@ -1662,12 +1683,16 @@ paths:
                   price: 25000
                   soldOut: false
                 soldOut: false
+              schema:
+                $ref: "#/components/schemas/ProductDetailResponse"
         '400':
           $ref: "#/components/responses/BadRequest"
         '404':
           description: 'PRODUCT_NOT_FOUND: 상품이 없습니다.'
           content:
             application/json:
+              example:
+                code: PRODUCT_NOT_FOUND
               schema:
                 type: object
                 required:
@@ -1677,8 +1702,6 @@ paths:
                     type: string
                     enum:
                     - PRODUCT_NOT_FOUND
-              example:
-                code: PRODUCT_NOT_FOUND
         '500':
           $ref: "#/components/responses/InternalServerError"
         '503':
@@ -1725,8 +1748,6 @@ paths:
           description: OK
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/ProductAdminResponse"
               example:
                 productId: 101
                 name: 데일리 코튼 티셔츠
@@ -1745,6 +1766,8 @@ paths:
                 status: ON_SALE
                 stock: 9
                 version: 4
+              schema:
+                $ref: "#/components/schemas/ProductAdminResponse"
         '400':
           description: |-
             BAD_REQUEST: 요청 형식이나 값이 올바르지 않습니다. 틀린 속성 이름이 field에 있습니다.
@@ -1762,7 +1785,7 @@ paths:
                     - BAD_REQUEST
                     - INVALID_SKU_OPTIONS
                   field:
-                    description: 입력 검증 오류에서 틀린 DTO 속성 이름입니다. 다른 오류에는 없습니다.
+                    description: 입력 검증에 실패한 필드 이름입니다. 다른 오류에는 이 값이 없습니다.
                     type: string
         '401':
           $ref: "#/components/responses/Unauthorized"
@@ -1772,6 +1795,8 @@ paths:
           description: 'PRODUCT_NOT_FOUND: 상품이 없습니다.'
           content:
             application/json:
+              example:
+                code: PRODUCT_NOT_FOUND
               schema:
                 type: object
                 required:
@@ -1781,12 +1806,12 @@ paths:
                     type: string
                     enum:
                     - PRODUCT_NOT_FOUND
-              example:
-                code: PRODUCT_NOT_FOUND
         '409':
           description: 'PRODUCT_VERSION_CONFLICT: 다른 수정과 버전이 충돌합니다.'
           content:
             application/json:
+              example:
+                code: PRODUCT_VERSION_CONFLICT
               schema:
                 type: object
                 required:
@@ -1796,8 +1821,6 @@ paths:
                     type: string
                     enum:
                     - PRODUCT_VERSION_CONFLICT
-              example:
-                code: PRODUCT_VERSION_CONFLICT
         '500':
           $ref: "#/components/responses/InternalServerError"
         '503':
@@ -1805,7 +1828,7 @@ paths:
   /api/v1/products/{productId}/skus:
     get:
       summary: SKU와 재고 조회(관리자)
-      description: 판매 중지·삭제된 SKU와 남은 재고까지 보여 줍니다. 잠그지 않고 읽습니다.
+      description: 판매를 중지했거나 삭제한 SKU와 남은 재고도 조회합니다. 조회 시 재고 잠금은 걸지 않습니다.
       operationId: skus
       tags:
       - product-sku-controller
@@ -1824,8 +1847,6 @@ paths:
           description: OK
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/ProductAdminResponse"
               example:
                 productId: 101
                 name: 데일리 코튼 티셔츠
@@ -1844,6 +1865,8 @@ paths:
                 status: ON_SALE
                 stock: 9
                 version: 4
+              schema:
+                $ref: "#/components/schemas/ProductAdminResponse"
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -1854,6 +1877,8 @@ paths:
           description: 'PRODUCT_NOT_FOUND: 상품이 없습니다.'
           content:
             application/json:
+              example:
+                code: PRODUCT_NOT_FOUND
               schema:
                 type: object
                 required:
@@ -1863,8 +1888,6 @@ paths:
                     type: string
                     enum:
                     - PRODUCT_NOT_FOUND
-              example:
-                code: PRODUCT_NOT_FOUND
         '503':
           $ref: "#/components/responses/ServiceUnavailable"
     post:
@@ -1893,11 +1916,11 @@ paths:
           description: OK
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/AddedSkuResponse"
               example:
                 skuId: 10102
                 version: 5
+              schema:
+                $ref: "#/components/schemas/AddedSkuResponse"
         '400':
           description: |-
             BAD_REQUEST: 요청 형식이나 값이 올바르지 않습니다. 틀린 속성 이름이 field에 있습니다.
@@ -1915,7 +1938,7 @@ paths:
                     - BAD_REQUEST
                     - INVALID_SKU_OPTIONS
                   field:
-                    description: 입력 검증 오류에서 틀린 DTO 속성 이름입니다. 다른 오류에는 없습니다.
+                    description: 입력 검증에 실패한 필드 이름입니다. 다른 오류에는 이 값이 없습니다.
                     type: string
         '401':
           $ref: "#/components/responses/Unauthorized"
@@ -1925,6 +1948,8 @@ paths:
           description: 'PRODUCT_NOT_FOUND: 상품이 없습니다.'
           content:
             application/json:
+              example:
+                code: PRODUCT_NOT_FOUND
               schema:
                 type: object
                 required:
@@ -1934,8 +1959,6 @@ paths:
                     type: string
                     enum:
                     - PRODUCT_NOT_FOUND
-              example:
-                code: PRODUCT_NOT_FOUND
         '409':
           description: |-
             PRODUCT_VERSION_CONFLICT: 다른 수정과 버전이 충돌합니다.
@@ -2063,8 +2086,6 @@ paths:
           description: OK
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/ProductAdminResponse"
               example:
                 productId: 101
                 name: 데일리 코튼 티셔츠
@@ -2083,6 +2104,8 @@ paths:
                 status: ON_SALE
                 stock: 9
                 version: 4
+              schema:
+                $ref: "#/components/schemas/ProductAdminResponse"
         '400':
           description: |-
             BAD_REQUEST: 요청 형식이나 값이 올바르지 않습니다. 틀린 속성 이름이 field에 있습니다.
@@ -2102,7 +2125,7 @@ paths:
                     - INVALID_SKU_OPTIONS
                     - INVALID_SKU_STATUS
                   field:
-                    description: 입력 검증 오류에서 틀린 DTO 속성 이름입니다. 다른 오류에는 없습니다.
+                    description: 입력 검증에 실패한 필드 이름입니다. 다른 오류에는 이 값이 없습니다.
                     type: string
         '401':
           $ref: "#/components/responses/Unauthorized"
@@ -2169,7 +2192,7 @@ paths:
           $ref: "#/components/responses/ServiceUnavailable"
   /internal/v1/display/products:
     get:
-      summary: 전시용 상품 조회(display가 부름)
+      summary: 전시용 상품 조회(display)
       operationId: lookup_1
       tags:
       - internal-display-product-controller
@@ -2182,14 +2205,12 @@ paths:
         schema:
           type: string
           pattern: "^[0-9]+(,[0-9]+)*$"
-        description: '쉼표로 이은 상품 ID입니다(예: 1,2,3). 1개 이상 100개까지입니다.'
+        description: '상품 ID 1~100개를 쉼표로 구분해 보냅니다(예: 1,2,3).'
       responses:
         '200':
           description: OK
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/InternalDisplayProductsResponse"
               example:
                 items:
                 - productId: 101
@@ -2198,6 +2219,8 @@ paths:
                   purchasable: true
                   status: ON_SALE
                   version: 4
+              schema:
+                $ref: "#/components/schemas/InternalDisplayProductsResponse"
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -2261,13 +2284,13 @@ paths:
           description: OK
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/ProductSalesResponse"
               example:
                 items:
                 - productId: 101
                   quantity: 12
                 nextCursor: null
+              schema:
+                $ref: "#/components/schemas/ProductSalesResponse"
         '400':
           description: |-
             BAD_REQUEST: 요청 형식이나 값이 올바르지 않습니다. 틀린 속성 이름이 field에 있습니다.
@@ -2285,7 +2308,7 @@ paths:
                     - BAD_REQUEST
                     - INVALID_PRODUCT_SALES_QUERY
                   field:
-                    description: 입력 검증 오류에서 틀린 DTO 속성 이름입니다. 다른 오류에는 없습니다.
+                    description: 입력 검증에 실패한 필드 이름입니다. 다른 오류에는 이 값이 없습니다.
                     type: string
         '401':
           $ref: "#/components/responses/Unauthorized"
@@ -2327,12 +2350,12 @@ paths:
           description: OK
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/TopProductSalesResponse"
               example:
                 items:
                 - productId: 101
                   quantity: 12
+              schema:
+                $ref: "#/components/schemas/TopProductSalesResponse"
         '400':
           description: |-
             BAD_REQUEST: 요청 형식이나 값이 올바르지 않습니다. 틀린 속성 이름이 field에 있습니다.
@@ -2350,7 +2373,7 @@ paths:
                     - BAD_REQUEST
                     - INVALID_PRODUCT_SALES_QUERY
                   field:
-                    description: 입력 검증 오류에서 틀린 DTO 속성 이름입니다. 다른 오류에는 없습니다.
+                    description: 입력 검증에 실패한 필드 이름입니다. 다른 오류에는 이 값이 없습니다.
                     type: string
         '401':
           $ref: "#/components/responses/Unauthorized"
@@ -2378,7 +2401,7 @@ paths:
                     - SERVICE_UNAVAILABLE
   /internal/v1/products:
     get:
-      summary: 상품 id로 조회(catalog가 부름)
+      summary: 상품 ID로 조회(catalog)
       operationId: lookup
       tags:
       - internal-product-controller
@@ -2391,14 +2414,12 @@ paths:
         schema:
           type: string
           pattern: "^[0-9]+(,[0-9]+)*$"
-        description: '쉼표로 이은 상품 ID입니다(예: 1,2,3). 1개 이상 100개까지입니다.'
+        description: '상품 ID 1~100개를 쉼표로 구분해 보냅니다(예: 1,2,3).'
       responses:
         '200':
           description: OK
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/InternalProductsResponse"
               example:
                 items:
                 - productId: 101
@@ -2408,6 +2429,8 @@ paths:
                   status: ON_SALE
                   stock: 9
                   version: 4
+              schema:
+                $ref: "#/components/schemas/InternalProductsResponse"
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -2463,8 +2486,6 @@ paths:
           description: OK
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/InternalProductScanResponse"
               example:
                 items:
                 - productId: 101
@@ -2475,6 +2496,8 @@ paths:
                   stock: 9
                   version: 4
                 nextAfterId: null
+              schema:
+                $ref: "#/components/schemas/InternalProductScanResponse"
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -2558,8 +2581,6 @@ paths:
           description: OK
           content:
             application/json:
-              schema:
-                $ref: "#/components/schemas/InternalProductSearchResponse"
               example:
                 items:
                 - productId: 101
@@ -2570,6 +2591,8 @@ paths:
                   stock: 9
                   version: 4
                 nextBefore: null
+              schema:
+                $ref: "#/components/schemas/InternalProductSearchResponse"
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -2583,12 +2606,12 @@ paths:
 components:
   securitySchemes:
     serviceToken:
-      description: 서비스끼리 /internal/** 경로를 부를 때 쓰는 공유 토큰입니다. gateway는 이 경로를 바깥에 열지 않습니다.
+      description: 서비스 간 /internal/** 요청에 쓰는 공유 토큰입니다. gateway는 이 경로를 외부에 공개하지 않습니다.
       type: apiKey
       in: header
       name: X-Internal-Service-Token
     userJwt:
-      description: user 서비스가 POST /api/v1/auth/tokens로 발급한 액세스 토큰(RS256)입니다. 관리자 경로는 roles에 ADMIN이 있어야 합니다.
+      description: POST /api/v1/auth/tokens에서 발급한 액세스 토큰(RS256)입니다. 관리자 API에는 roles에 ADMIN이 있는 토큰이 필요합니다.
       type: http
       bearerFormat: JWT
       scheme: bearer
@@ -2597,6 +2620,8 @@ components:
       description: 요청이 올바르지 않습니다.
       content:
         application/json:
+          example:
+            code: BAD_REQUEST
           schema:
             type: object
             required:
@@ -2607,21 +2632,21 @@ components:
                 enum:
                 - BAD_REQUEST
               field:
-                description: 입력 검증 오류에서 틀린 DTO 속성 이름입니다. 다른 오류에는 없습니다.
+                description: 입력 검증에 실패한 필드 이름입니다. 다른 오류에는 이 값이 없습니다.
                 type: string
-          example:
-            code: BAD_REQUEST
     Unauthorized:
       description: 인증이 필요하거나 토큰이 올바르지 않습니다.
       headers:
         WWW-Authenticate:
-          description: JWT 인증 오류에 Bearer 인증 방식을 안내합니다.
+          description: JWT 인증에 실패하면 Bearer 인증 방식을 반환합니다.
           schema:
             type: string
             enum:
             - Bearer
       content:
         application/json:
+          example:
+            code: UNAUTHORIZED
           schema:
             type: object
             required:
@@ -2631,12 +2656,12 @@ components:
                 type: string
                 enum:
                 - UNAUTHORIZED
-          example:
-            code: UNAUTHORIZED
     Forbidden:
       description: 권한이 없습니다.
       content:
         application/json:
+          example:
+            code: FORBIDDEN
           schema:
             type: object
             required:
@@ -2646,12 +2671,12 @@ components:
                 type: string
                 enum:
                 - FORBIDDEN
-          example:
-            code: FORBIDDEN
     InternalServerError:
       description: 예기치 않은 오류입니다.
       content:
         application/json:
+          example:
+            code: INTERNAL_SERVER_ERROR
           schema:
             type: object
             required:
@@ -2661,12 +2686,12 @@ components:
                 type: string
                 enum:
                 - INTERNAL_SERVER_ERROR
-          example:
-            code: INTERNAL_SERVER_ERROR
     ServiceUnavailable:
-      description: 지금은 쓸 수 없습니다. 잠시 뒤에 다시 시도합니다.
+      description: 일시적으로 요청을 처리할 수 없습니다. 잠시 뒤 다시 요청하세요.
       content:
         application/json:
+          example:
+            code: SERVICE_UNAVAILABLE
           schema:
             type: object
             required:
@@ -2676,8 +2701,6 @@ components:
                 type: string
                 enum:
                 - SERVICE_UNAVAILABLE
-          example:
-            code: SERVICE_UNAVAILABLE
   schemas:
     AddCartItemRequest:
       type: object

@@ -3,22 +3,16 @@ info:
   title: order 서비스의 메시지 계약
   version: 1.0.0
   description: |
-    order가 Kafka로 보내고 받는 메시지입니다. 주문 사건(`order-events`)·상품 사건(`product-events`)·쿠폰 사용 명령(`coupon-usage-commands`)을 보내고, 쿠폰 사용 결과(`coupon-usage-results`)를 받아 주문 쪽 행에 반영하며, 반영하지 못한 결과는 DLT로 보냅니다.
-
-    메시지에는 서명을 싣지 않고, 위조 방지는 브로커의 인증·인가가 맡습니다([ADR 0008](../../adr/0008-broker-auth-instead-of-message-signing.md)).
-    본문 모양은 `../schemas/<토픽>/v1/*.schema.json`이 정하고(본문의 `schemaVersion`과 폴더 `v1`이 버전, 선택 필드 추가만 호환 변경, 모르는 버전은 DLT),
-    전달 순서에 기대지 않고 받는 쪽의 멱등 처리가 정확성을 지킵니다. 규칙의 원문은 `.claude/rules/architecture-messaging.md`입니다.
-
-    채널은 보내는 서비스의 문서에 정의하고, 받는 서비스의 문서는 `$ref`로 그 채널을 가리킵니다. DLT 채널은 DLT로 보내는 서비스가 정의합니다.
+    주문과 상품의 변경 이벤트를 발행합니다. 쿠폰 사용 명령을 보낸 뒤 처리 결과를 주문에 반영합니다.
 defaultContentType: application/json
 
 channels:
   orderEvents:
     address: order-events
-    title: order-events · 주문 사건
+    title: 주문 이벤트
     summary: order → notification, catalog(랭킹)
     description: |
-      주문 상태가 바뀔 때 order가 상태와 같은 트랜잭션에 outbox로 기록하고, 릴레이가 주문별 앞 사건이 발행된 뒤 발행합니다. 발행 뒤 완료 기록에 실패하면 같은 사건을 다시 발행하므로 `eventId`로 중복을 제거해야 합니다.
+      order는 주문 상태를 바꿀 때 같은 트랜잭션에서 이벤트를 아웃박스에 기록합니다. 릴레이는 같은 주문의 앞선 이벤트부터 발행합니다. 발행 완료를 기록하지 못하면 같은 이벤트가 다시 올 수 있으므로 소비자는 `eventId`로 중복을 제거합니다.
 
     messages:
       orderPaid:
@@ -36,10 +30,10 @@ channels:
 
   productEvents:
     address: product-events
-    title: product-events · 상품 사건
+    title: 상품 이벤트
     summary: order → catalog(색인)
     description: |
-      order가 상품·SKU 변경과 `product_events` 행을 한 트랜잭션에 기록하고(실제로 바뀐 요청만, 재고 변화는 사건이 없음), 릴레이가 발행합니다. ACK 뒤 완료 기록에 실패하면 같은 `eventId`로 다시 보냅니다. 상품별 순서에 기대지 않고 `version`이 큰 사건이 이깁니다.
+      상품이나 SKU를 관리 API에서 변경하면 order는 같은 트랜잭션에서 `product_events`에 기록합니다. 관리자가 SKU 재고만 수정해도 이벤트를 기록합니다. 주문으로 재고를 확보하거나 취소로 재고를 복원하는 흐름에서는 상품 이벤트를 만들지 않습니다. 브로커의 ACK를 받고도 완료 기록에 실패하면 릴레이는 같은 `eventId`로 다시 발행합니다. 이벤트가 늦게 도착해도 더 큰 `version`이 최신 상태입니다.
     messages:
       productCreated:
         $ref: '#/components/messages/ProductCreated'
@@ -50,12 +44,12 @@ channels:
 
   couponUsageCommands:
     address: coupon-usage-commands
-    title: coupon-usage-commands · 쿠폰 사용 명령
+    title: 쿠폰 사용 명령
     summary: order → coupon
     description: |
-      `reserve`는 동기 HTTP이고, `confirm`·`release`·`restore`는 주문 상태 변경과 같은 트랜잭션에서 outbox에 기록해 릴레이가 발행합니다. 결과가 없으면 기한(`max(30초, 백오프)`, 백오프 1·2·4…최대 60초) 뒤 같은 `commandId`로 재발행하므로 받는 쪽이 멱등으로 처리합니다.
+      `reserve`는 동기 HTTP로 요청합니다. `confirm`, `release`, `restore`는 주문 상태 변경과 함께 아웃박스에 기록한 뒤 릴레이가 발행합니다. 결과가 없으면 `max(30초, 백오프)` 뒤 같은 `commandId`로 다시 보냅니다. 백오프는 1초에서 시작해 두 배씩 늘며 최대 60초입니다. 소비자는 같은 명령을 멱등으로 처리합니다.
 
-      순서를 믿지 않습니다. 확정 전에 `RESTORE`가 오면 coupon은 상태를 바꾸지 않고 `CONFIRM_PENDING`으로 답하고, order가 백오프 뒤 같은 명령을 다시 보냅니다.
+      확정 전에 `RESTORE`가 오면 coupon은 상태를 유지하고 `CONFIRM_PENDING`을 반환합니다. order는 백오프 뒤 같은 명령을 다시 보냅니다.
     messages:
       confirm:
         $ref: '#/components/messages/UsageConfirm'
@@ -66,10 +60,9 @@ channels:
 
   couponUsageResultsDeadLetter:
     address: coupon-usage-results.DLT
-    title: coupon-usage-results.DLT · 실패 보관
-    summary: order가 반영하지 못한 결과
+    title: 쿠폰 사용 결과 DLT
     description: |
-      `kind`·`type`이 알려지지 않은 값이거나, `RESTORE`의 `DONE`인데 `outcome`이 허용 값이 아니거나, 보상인데 보상 쿠폰 ID·만료 시각이 없는 결과를 order가 보냅니다. 맞는 행이 없거나 이미 닫힌 결과는 DLT가 아니라 로그만 남기고 ack합니다.
+      order는 알 수 없는 `kind`나 `type`, `outcome`이 허용 범위를 벗어난 `RESTORE`의 `DONE` 결과, 보상 쿠폰 ID 또는 만료 시각이 빠진 보상 결과를 DLT로 보냅니다. 일치하는 명령 행이 없거나 이미 처리가 끝났다면 로그를 남긴 뒤 ack합니다.
     messages:
       deadLetterRecord:
         $ref: './shared.yaml#/components/messages/DeadLetterRecord'
@@ -82,27 +75,27 @@ operations:
     action: send
     channel:
       $ref: '#/channels/orderEvents'
-    title: order가 주문 사건을 발행
+    title: 주문 이벤트 발행
 
   sendProductEvents:
     action: send
     channel:
       $ref: '#/channels/productEvents'
-    title: order가 상품 사건을 발행
+    title: 상품 이벤트 발행
 
   sendUsageCommands:
     action: send
     channel:
       $ref: '#/channels/couponUsageCommands'
-    title: order가 쿠폰 사용 명령을 발행
+    title: 쿠폰 사용 명령 발행
 
   receiveUsageResults:
     action: receive
     channel:
       $ref: '#/channels/couponUsageResults'
-    title: order가 쿠폰 사용 결과를 주문 쪽 행에 반영
+    title: 쿠폰 사용 결과 반영
     description: |
-      소비 경계에서 `kind`·`type`이 알려진 값인지, `RESTORE`의 `DONE`은 `outcome`이 허용 값인지, `COMPENSATED`는 보상 쿠폰 ID와 읽을 수 있는 만료 시각이 있는지 확인합니다. 최종 결과(`DONE`·최종 거절)는 행이 `SENDING`·`PENDING`이면 조건부로 닫고, `RETRY`는 `SENDING`일 때만 `PENDING`으로 돌립니다. 행을 닫는 갱신에 성공한 트랜잭션만 후속 처리를 하고 커밋 뒤 ack합니다.
+      결과를 반영하기 전에 DLT 채널에 명시한 조건을 검사합니다. `COMPENSATED`에는 보상 쿠폰 ID와 파싱할 수 있는 만료 시각이 필요합니다. 최종 결과(`DONE` 또는 최종 거절)가 오면 `SENDING`이나 `PENDING`인 명령을 닫습니다. `RETRY`는 `SENDING`인 명령만 `PENDING`으로 돌립니다. 명령을 닫은 트랜잭션에서 후속 처리를 하고 커밋 뒤 ack합니다.
     bindings:
       kafka:
         groupId:
@@ -115,7 +108,7 @@ operations:
     action: send
     channel:
       $ref: '#/channels/couponUsageResultsDeadLetter'
-    title: order가 반영하지 못한 결과를 DLT로 보냄
+    title: 잘못된 쿠폰 사용 결과를 DLT로 발행
 
 components:
   messages:
@@ -191,7 +184,7 @@ components:
 
     ProductUpdated:
       name: PRODUCT_UPDATED
-      title: 상품·SKU 변경
+      title: 상품 또는 SKU 변경
       payload:
         schemaFormat: 'application/schema+json;version=draft-07'
         schema:

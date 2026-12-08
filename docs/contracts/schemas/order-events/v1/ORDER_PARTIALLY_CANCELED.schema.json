@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "ORDER_PARTIALLY_CANCELED",
-  "description": "주문 일부를 취소하고 환불한 사건입니다. notification이 알림을 만들고 catalog 랭킹이 판매량에서 뺍니다. 열린 모델입니다. 소비자(notification, catalog 랭킹)가 모르는 필드를 무시하므로 (`@JsonIgnoreProperties(ignoreUnknown = true)` 또는 Spring Boot ObjectMapper 기본값 — notification의 `ConsumerOpenModelIT`·catalog의 `ConsumerOpenModelTest`가 확인) additionalProperties를 막지 않습니다. 선택 필드를 더하는 것은 호환 변경이고, 필수 필드 추가·삭제·이름·타입·의미 변경은 `schemaVersion`을 올려 새 버전(v2 폴더)으로 냅니다.",
+  "description": "주문 일부를 취소하고 환불했습니다. 알림 서비스는 취소 안내를 만들고 카탈로그 서비스는 랭킹 집계에서 취소 수량을 뺍니다.",
   "type": "object",
   "required": [
     "schemaVersion",
@@ -16,7 +16,7 @@
     "schemaVersion": {
       "type": "integer",
       "const": 1,
-      "description": "메시지 계약의 메이저 버전입니다. 헤더가 아니라 본문에 두므로 서명하는 토픽에서는 서명 범위(`토픽\\n키\\n본문`)에 들어갑니다. 소비자는 1이 아니거나 없는 메시지를 DLT로 보냅니다."
+      "description": "메시지 계약의 메이저 버전입니다. 소비자는 1이 아니거나 없는 메시지를 DLT로 보냅니다."
     },
     "eventId": {
       "type": "string",
@@ -33,7 +33,7 @@
       "type": "integer",
       "format": "int64",
       "minimum": 1,
-      "description": "주문 ID입니다. 메시지 키와 같은 값입니다."
+      "description": "Kafka 메시지 키와 같은 주문 ID입니다."
     },
     "userId": {
       "type": "integer",
