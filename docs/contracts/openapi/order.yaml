@@ -20,6 +20,15 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/CartLineResponse"
+              example:
+              - productId: 101
+                skuId: 10101
+                name: 데일리 코튼 티셔츠
+                optionSummary: '색상: 네이비 / 사이즈: M'
+                price: 25000
+                quantity: 1
+                purchasable: true
+                unavailableReason: null
         '401':
           $ref: "#/components/responses/Unauthorized"
         '500':
@@ -92,6 +101,8 @@ paths:
                     type: string
                     enum:
                     - SKU_NOT_FOUND
+              example:
+                code: SKU_NOT_FOUND
         '409':
           description: |-
             CART_LIMIT_EXCEEDED: 줄·수량 한도를 넘습니다.
@@ -152,6 +163,8 @@ paths:
                     type: string
                     enum:
                     - SKU_NOT_FOUND
+              example:
+                code: SKU_NOT_FOUND
         '409':
           description: |-
             CART_LIMIT_EXCEEDED: 줄·수량 한도를 넘습니다.
@@ -194,6 +207,38 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CheckoutResponse"
+              example:
+                checkoutId: 4201
+                status: OPEN
+                expiresAt: '2026-12-01T03:30:00Z'
+                orderId: null
+                items:
+                - skuId: 10101
+                  name: 데일리 코튼 티셔츠
+                  optionSummary: '색상: 네이비 / 사이즈: M'
+                  quantity: 1
+                  unitPrice: 25000
+                  currentUnitPrice: 25000
+                  lineAmount: 25000
+                  priceChanged: false
+                  purchasable: true
+                totalAmount: 25000
+                discountAmount: 0
+                payAmount: 25000
+                selectedUserCouponId: null
+                couponsAvailable: true
+                coupons:
+                - userCouponId: 701
+                  name: 첫 구매 3,000원 할인
+                  discountType: FIXED
+                  discountValue: 3000
+                  minOrderAmount: 20000
+                  maxDiscount: null
+                  expiresAt: '2026-12-31T03:00:00Z'
+                  discountAmount: 3000
+                  payAmount: 22000
+                priceChanged: false
+                purchasable: true
         '400':
           description: 고른 줄이 없거나(CART_EMPTY) 장바구니에 없는 SKU가 섞였습니다(SELECTED_ITEM_NOT_IN_CART).
           content:
@@ -255,6 +300,38 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CheckoutResponse"
+              example:
+                checkoutId: 4201
+                status: OPEN
+                expiresAt: '2026-12-01T03:30:00Z'
+                orderId: null
+                items:
+                - skuId: 10101
+                  name: 데일리 코튼 티셔츠
+                  optionSummary: '색상: 네이비 / 사이즈: M'
+                  quantity: 1
+                  unitPrice: 25000
+                  currentUnitPrice: 25000
+                  lineAmount: 25000
+                  priceChanged: false
+                  purchasable: true
+                totalAmount: 25000
+                discountAmount: 0
+                payAmount: 25000
+                selectedUserCouponId: null
+                couponsAvailable: true
+                coupons:
+                - userCouponId: 701
+                  name: 첫 구매 3,000원 할인
+                  discountType: FIXED
+                  discountValue: 3000
+                  minOrderAmount: 20000
+                  maxDiscount: null
+                  expiresAt: '2026-12-31T03:00:00Z'
+                  discountAmount: 3000
+                  payAmount: 22000
+                priceChanged: false
+                purchasable: true
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -272,6 +349,8 @@ paths:
                     type: string
                     enum:
                     - CHECKOUT_NOT_FOUND
+              example:
+                code: CHECKOUT_NOT_FOUND
         '500':
           $ref: "#/components/responses/InternalServerError"
         '503':
@@ -305,6 +384,38 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CheckoutResponse"
+              example:
+                checkoutId: 4201
+                status: OPEN
+                expiresAt: '2026-12-01T03:30:00Z'
+                orderId: null
+                items:
+                - skuId: 10101
+                  name: 데일리 코튼 티셔츠
+                  optionSummary: '색상: 네이비 / 사이즈: M'
+                  quantity: 1
+                  unitPrice: 25000
+                  currentUnitPrice: 25000
+                  lineAmount: 25000
+                  priceChanged: false
+                  purchasable: true
+                totalAmount: 25000
+                discountAmount: 3000
+                payAmount: 22000
+                selectedUserCouponId: 701
+                couponsAvailable: true
+                coupons:
+                - userCouponId: 701
+                  name: 첫 구매 3,000원 할인
+                  discountType: FIXED
+                  discountValue: 3000
+                  minOrderAmount: 20000
+                  maxDiscount: null
+                  expiresAt: '2026-12-31T03:00:00Z'
+                  discountAmount: 3000
+                  payAmount: 22000
+                priceChanged: false
+                purchasable: true
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -322,6 +433,8 @@ paths:
                     type: string
                     enum:
                     - CHECKOUT_NOT_FOUND
+              example:
+                code: CHECKOUT_NOT_FOUND
         '409':
           description: 이미 주문했거나(CHECKOUT_ALREADY_ORDERED) 만료됐습니다(CHECKOUT_EXPIRED).
           content:
@@ -394,6 +507,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PlaceCheckoutOrderResponse"
+              example:
+                orderId: 8201
+                status: 200
+                code: READY
+                attemptId: 9ad586b7-4952-4700-8e55-749eb04163fd
+                amount: 22000
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -411,6 +530,8 @@ paths:
                     type: string
                     enum:
                     - CHECKOUT_NOT_FOUND
+              example:
+                code: CHECKOUT_NOT_FOUND
         '409':
           description: expectedAmount가 주문서의 결제 금액과 다르거나(CHECKOUT_AMOUNT_MISMATCH) 얼린 가격과 지금 가격이 다르거나(CHECKOUT_PRICE_CHANGED) 주문서가 만료됐습니다(CHECKOUT_EXPIRED). 주문서를 다시 만들어 보여 줍니다. 재고 부족(OUT_OF_STOCK)·판매 중지(SKU_UNAVAILABLE)도 409입니다.
           content:
@@ -457,6 +578,15 @@ paths:
                       - ORDER_EXPIRED
                       - OUT_OF_STOCK
                       - SKU_UNAVAILABLE
+              examples:
+                priceChanged:
+                  summary: 주문서 생성 후 판매가 변경
+                  value:
+                    code: CHECKOUT_PRICE_CHANGED
+                outOfStock:
+                  summary: 주문할 수량 부족
+                  value:
+                    code: OUT_OF_STOCK
         '422':
           description: 쿠폰 할인 뒤 결제 금액이 0원 이하이거나 쿠폰을 거절했습니다(결제 준비와 같은 code).
           content:
@@ -577,6 +707,19 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/OrderListResponse"
+              example:
+                items:
+                - orderId: 8201
+                  status: PAID
+                  representativeName: 데일리 코튼 티셔츠
+                  itemCount: 1
+                  totalAmount: 25000
+                  discountAmount: 3000
+                  paidAmount: 22000
+                  canceledAmount: 0
+                  canceledUnitCount: 0
+                  createdAt: '2026-12-01T03:00:00Z'
+                nextBefore: null
         '400':
           description: |-
             BAD_REQUEST: 요청 형식이나 값이 올바르지 않습니다. 틀린 속성 이름이 field에 있습니다.
@@ -638,6 +781,35 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/OrderResponse"
+              example:
+                orderId: 8201
+                userId: 42
+                status: PAID
+                activeAttemptId: 9ad586b7-4952-4700-8e55-749eb04163fd
+                couponResult: null
+                attempts:
+                - attemptId: 9ad586b7-4952-4700-8e55-749eb04163fd
+                  status: APPROVED
+                  amount: 22000
+                  usageId: 9ad586b7-4952-4700-8e55-749eb04163fd_701
+                totalAmount: 25000
+                discountAmount: 3000
+                paidAmount: 22000
+                items:
+                - itemId: 9101
+                  productId: 101
+                  skuId: 10101
+                  productName: 데일리 코튼 티셔츠
+                  optionSummary: '색상: 네이비 / 사이즈: M'
+                  quantity: 1
+                  unitPrice: 25000
+                units:
+                - unitId: 9201
+                  itemId: 9101
+                  unitPrice: 25000
+                  discount: 3000
+                  paid: 22000
+                  canceled: false
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -655,6 +827,8 @@ paths:
                     type: string
                     enum:
                     - ORDER_NOT_FOUND
+              example:
+                code: ORDER_NOT_FOUND
         '500':
           $ref: "#/components/responses/InternalServerError"
         '503':
@@ -697,6 +871,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/RefundResponse"
+              example:
+                refund: 22000
         '400':
           description: |-
             BAD_CANCEL_QUANTITY: 취소 수량이 올바르지 않습니다.
@@ -733,6 +909,8 @@ paths:
                     type: string
                     enum:
                     - ORDER_NOT_FOUND
+              example:
+                code: ORDER_NOT_FOUND
         '409':
           description: |-
             CANCEL_NEEDS_REVIEW: 자동으로 취소할 수 없어 사람이 확인해야 합니다.
@@ -797,12 +975,22 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PaymentResponse"
+              example:
+                status: 200
+                code: PAID
+                attemptId: 9ad586b7-4952-4700-8e55-749eb04163fd
+                amount: 22000
         '202':
           description: PG의 승인 결과를 모르는 상태입니다(code가 PAYMENT_UNKNOWN). 실패로 보지 않고 쿠폰 예약과 재고를 쥔 채 대사가 PG에 조회해 맞춥니다. 결과는 GET /api/v1/orders/{orderId}로 조회합니다. 승인이 확인되면 status가 PAID로 바뀌고 attempts의 해당 시도가 APPROVED가 됩니다.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/PaymentResponse"
+              example:
+                status: 202
+                code: PAYMENT_UNKNOWN
+                attemptId: 9ad586b7-4952-4700-8e55-749eb04163fd
+                amount: null
         '400':
           description: 요청한 amount가 준비한 시도의 금액과 다릅니다(AMOUNT_TAMPERED).
           content:
@@ -869,6 +1057,11 @@ paths:
                   status:
                     type: integer
                     format: int32
+              example:
+                status: 402
+                code: CARD_DECLINED
+                attemptId: 9ad586b7-4952-4700-8e55-749eb04163fd
+                amount: null
         '404':
           description: |-
             ATTEMPT_NOT_FOUND: 결제 시도가 없습니다.
@@ -988,6 +1181,11 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PaymentResponse"
+              example:
+                status: 200
+                code: READY
+                attemptId: 9ad586b7-4952-4700-8e55-749eb04163fd
+                amount: 22000
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -1005,6 +1203,8 @@ paths:
                     type: string
                     enum:
                     - ORDER_NOT_FOUND
+              example:
+                code: ORDER_NOT_FOUND
         '409':
           description: 주문이 이미 만료됐습니다(ORDER_EXPIRED).
           content:
@@ -1196,6 +1396,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AdminProductPageResponse"
+              example:
+                items:
+                - productId: 101
+                  name: 데일리 코튼 티셔츠
+                  category: TOP
+                  price: 25000
+                  status: ON_SALE
+                nextBefore: null
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -1258,6 +1466,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ProductListResponse"
+              example:
+                items:
+                - productId: 101
+                  name: 데일리 코튼 티셔츠
+                  category: TOP
+                  price: 25000
+                  soldOut: false
+                nextBefore: null
         '400':
           $ref: "#/components/responses/BadRequest"
         '500':
@@ -1301,6 +1517,10 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CreatedProductResponse"
+              example:
+                productId: 101
+                skuIds:
+                - 10101
         '400':
           description: |-
             BAD_REQUEST: 요청 형식이나 값이 올바르지 않습니다. 틀린 속성 이름이 field에 있습니다.
@@ -1337,6 +1557,8 @@ paths:
                     type: string
                     enum:
                     - SKU_OPTION_CONFLICT
+              example:
+                code: SKU_OPTION_CONFLICT
         '500':
           $ref: "#/components/responses/InternalServerError"
         '503':
@@ -1385,6 +1607,8 @@ paths:
                     type: string
                     enum:
                     - PRODUCT_NOT_FOUND
+              example:
+                code: PRODUCT_NOT_FOUND
         '409':
           description: 'PRODUCT_VERSION_CONFLICT: 다른 수정과 버전이 충돌합니다.'
           content:
@@ -1398,6 +1622,8 @@ paths:
                     type: string
                     enum:
                     - PRODUCT_VERSION_CONFLICT
+              example:
+                code: PRODUCT_VERSION_CONFLICT
         '500':
           $ref: "#/components/responses/InternalServerError"
         '503':
@@ -1421,6 +1647,21 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ProductDetailResponse"
+              example:
+                productId: 101
+                name: 데일리 코튼 티셔츠
+                category: TOP
+                price: 25000
+                optionNames:
+                - 색상
+                - 사이즈
+                skus:
+                - skuId: 10101
+                  firstOptionValue: 네이비
+                  secondOptionValue: M
+                  price: 25000
+                  soldOut: false
+                soldOut: false
         '400':
           $ref: "#/components/responses/BadRequest"
         '404':
@@ -1436,6 +1677,8 @@ paths:
                     type: string
                     enum:
                     - PRODUCT_NOT_FOUND
+              example:
+                code: PRODUCT_NOT_FOUND
         '500':
           $ref: "#/components/responses/InternalServerError"
         '503':
@@ -1484,6 +1727,24 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ProductAdminResponse"
+              example:
+                productId: 101
+                name: 데일리 코튼 티셔츠
+                category: TOP
+                price: 25000
+                optionNames:
+                - 색상
+                - 사이즈
+                skus:
+                - skuId: 10101
+                  firstOptionValue: 네이비
+                  secondOptionValue: M
+                  price: 25000
+                  status: ON_SALE
+                  stock: 9
+                status: ON_SALE
+                stock: 9
+                version: 4
         '400':
           description: |-
             BAD_REQUEST: 요청 형식이나 값이 올바르지 않습니다. 틀린 속성 이름이 field에 있습니다.
@@ -1520,6 +1781,8 @@ paths:
                     type: string
                     enum:
                     - PRODUCT_NOT_FOUND
+              example:
+                code: PRODUCT_NOT_FOUND
         '409':
           description: 'PRODUCT_VERSION_CONFLICT: 다른 수정과 버전이 충돌합니다.'
           content:
@@ -1533,6 +1796,8 @@ paths:
                     type: string
                     enum:
                     - PRODUCT_VERSION_CONFLICT
+              example:
+                code: PRODUCT_VERSION_CONFLICT
         '500':
           $ref: "#/components/responses/InternalServerError"
         '503':
@@ -1561,6 +1826,24 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ProductAdminResponse"
+              example:
+                productId: 101
+                name: 데일리 코튼 티셔츠
+                category: TOP
+                price: 25000
+                optionNames:
+                - 색상
+                - 사이즈
+                skus:
+                - skuId: 10101
+                  firstOptionValue: 네이비
+                  secondOptionValue: M
+                  price: 25000
+                  status: ON_SALE
+                  stock: 9
+                status: ON_SALE
+                stock: 9
+                version: 4
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -1580,6 +1863,8 @@ paths:
                     type: string
                     enum:
                     - PRODUCT_NOT_FOUND
+              example:
+                code: PRODUCT_NOT_FOUND
         '503':
           $ref: "#/components/responses/ServiceUnavailable"
     post:
@@ -1610,6 +1895,9 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AddedSkuResponse"
+              example:
+                skuId: 10102
+                version: 5
         '400':
           description: |-
             BAD_REQUEST: 요청 형식이나 값이 올바르지 않습니다. 틀린 속성 이름이 field에 있습니다.
@@ -1646,6 +1934,8 @@ paths:
                     type: string
                     enum:
                     - PRODUCT_NOT_FOUND
+              example:
+                code: PRODUCT_NOT_FOUND
         '409':
           description: |-
             PRODUCT_VERSION_CONFLICT: 다른 수정과 버전이 충돌합니다.
@@ -1775,6 +2065,24 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ProductAdminResponse"
+              example:
+                productId: 101
+                name: 데일리 코튼 티셔츠
+                category: TOP
+                price: 25000
+                optionNames:
+                - 색상
+                - 사이즈
+                skus:
+                - skuId: 10101
+                  firstOptionValue: 네이비
+                  secondOptionValue: M
+                  price: 25000
+                  status: ON_SALE
+                  stock: 9
+                status: ON_SALE
+                stock: 9
+                version: 4
         '400':
           description: |-
             BAD_REQUEST: 요청 형식이나 값이 올바르지 않습니다. 틀린 속성 이름이 field에 있습니다.
@@ -1882,6 +2190,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/InternalDisplayProductsResponse"
+              example:
+                items:
+                - productId: 101
+                  name: 데일리 코튼 티셔츠
+                  price: 25000
+                  purchasable: true
+                  status: ON_SALE
+                  version: 4
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -1947,6 +2263,11 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ProductSalesResponse"
+              example:
+                items:
+                - productId: 101
+                  quantity: 12
+                nextCursor: null
         '400':
           description: |-
             BAD_REQUEST: 요청 형식이나 값이 올바르지 않습니다. 틀린 속성 이름이 field에 있습니다.
@@ -2008,6 +2329,10 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/TopProductSalesResponse"
+              example:
+                items:
+                - productId: 101
+                  quantity: 12
         '400':
           description: |-
             BAD_REQUEST: 요청 형식이나 값이 올바르지 않습니다. 틀린 속성 이름이 field에 있습니다.
@@ -2074,6 +2399,15 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/InternalProductsResponse"
+              example:
+                items:
+                - productId: 101
+                  name: 데일리 코튼 티셔츠
+                  category: TOP
+                  price: 25000
+                  status: ON_SALE
+                  stock: 9
+                  version: 4
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -2131,6 +2465,16 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/InternalProductScanResponse"
+              example:
+                items:
+                - productId: 101
+                  name: 데일리 코튼 티셔츠
+                  category: TOP
+                  price: 25000
+                  status: ON_SALE
+                  stock: 9
+                  version: 4
+                nextAfterId: null
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -2216,6 +2560,16 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/InternalProductSearchResponse"
+              example:
+                items:
+                - productId: 101
+                  name: 데일리 코튼 티셔츠
+                  category: TOP
+                  price: 25000
+                  status: ON_SALE
+                  stock: 9
+                  version: 4
+                nextBefore: null
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -2255,6 +2609,8 @@ components:
               field:
                 description: 입력 검증 오류에서 틀린 DTO 속성 이름입니다. 다른 오류에는 없습니다.
                 type: string
+          example:
+            code: BAD_REQUEST
     Unauthorized:
       description: 인증이 필요하거나 토큰이 올바르지 않습니다.
       headers:
@@ -2275,6 +2631,8 @@ components:
                 type: string
                 enum:
                 - UNAUTHORIZED
+          example:
+            code: UNAUTHORIZED
     Forbidden:
       description: 권한이 없습니다.
       content:
@@ -2288,6 +2646,8 @@ components:
                 type: string
                 enum:
                 - FORBIDDEN
+          example:
+            code: FORBIDDEN
     InternalServerError:
       description: 예기치 않은 오류입니다.
       content:
@@ -2301,6 +2661,8 @@ components:
                 type: string
                 enum:
                 - INTERNAL_SERVER_ERROR
+          example:
+            code: INTERNAL_SERVER_ERROR
     ServiceUnavailable:
       description: 지금은 쓸 수 없습니다. 잠시 뒤에 다시 시도합니다.
       content:
@@ -2314,6 +2676,8 @@ components:
                 type: string
                 enum:
                 - SERVICE_UNAVAILABLE
+          example:
+            code: SERVICE_UNAVAILABLE
   schemas:
     AddCartItemRequest:
       type: object

@@ -25,6 +25,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/TemplateResponse"
+              example:
+                templateId: 201
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -57,6 +59,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/StatusResponse"
+              example:
+                status: ACCEPTED
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -136,6 +140,26 @@ paths:
             application/json:
               schema:
                 type: object
+              examples:
+                pending:
+                  summary: 발급 대기
+                  value:
+                    status: PENDING
+                    userCouponId: null
+                issued:
+                  summary: 발급 완료
+                  value:
+                    status: ISSUED
+                    userCouponId: 701
+                rejected:
+                  summary: 발급 실패
+                  value:
+                    status: REJECTED
+                    userCouponId: null
+                notEntered:
+                  summary: 응모 기록 없음
+                  value:
+                    status: NONE
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -182,6 +206,9 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/IssuedCouponResponse"
+              example:
+                userCouponId: 701
+                expiresAt: '2026-12-31T03:00:00Z'
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -199,6 +226,8 @@ paths:
                     type: string
                     enum:
                     - TEMPLATE_NOT_FOUND
+              example:
+                code: TEMPLATE_NOT_FOUND
         '409':
           description: |-
             ALREADY_ISSUED: 이미 발급받은 쿠폰입니다(본문에 userCouponId).
@@ -242,6 +271,18 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/UserCouponResponse"
+              example:
+              - userCouponId: 701
+                name: 첫 구매 3,000원 할인
+                discountType: FIXED
+                discountValue: 3000
+                minOrderAmount: 20000
+                maxDiscount: null
+                expiresAt: '2026-12-31T03:00:00Z'
+                templateId: 201
+                source: ISSUE
+                status: ISSUED
+                holderAttemptId: null
         '401':
           $ref: "#/components/responses/Unauthorized"
         '500':
@@ -279,6 +320,17 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CalculatedDiscountsResponse"
+              example:
+                coupons:
+                - userCouponId: 701
+                  name: 첫 구매 3,000원 할인
+                  discountType: FIXED
+                  discountValue: 3000
+                  minOrderAmount: 20000
+                  maxDiscount: null
+                  expiresAt: '2026-12-31T03:00:00Z'
+                  templateId: 201
+                  discountAmount: 3000
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -315,6 +367,9 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/UsageReply"
+              example:
+                usageId: 9ad586b7-4952-4700-8e55-749eb04163fd_701
+                discountAmount: 3000
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -372,6 +427,15 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/UsagesResponse"
+              example:
+                usages:
+                - usageId: 9ad586b7-4952-4700-8e55-749eb04163fd_701
+                  status: RESERVED
+                  discountAmount: 3000
+                  commands:
+                  - command: RESERVE
+                    seq: 1
+                    status: 200
         '400':
           $ref: "#/components/responses/BadRequest"
         '401':
@@ -389,6 +453,8 @@ paths:
                     type: string
                     enum:
                     - USAGE_NOT_FOUND
+              example:
+                code: USAGE_NOT_FOUND
         '500':
           $ref: "#/components/responses/InternalServerError"
         '503':
@@ -422,6 +488,8 @@ components:
               field:
                 description: 입력 검증 오류에서 틀린 DTO 속성 이름입니다. 다른 오류에는 없습니다.
                 type: string
+          example:
+            code: BAD_REQUEST
     Unauthorized:
       description: 인증이 필요하거나 토큰이 올바르지 않습니다.
       headers:
@@ -442,6 +510,8 @@ components:
                 type: string
                 enum:
                 - UNAUTHORIZED
+          example:
+            code: UNAUTHORIZED
     Forbidden:
       description: 권한이 없습니다.
       content:
@@ -455,6 +525,8 @@ components:
                 type: string
                 enum:
                 - FORBIDDEN
+          example:
+            code: FORBIDDEN
     InternalServerError:
       description: 예기치 않은 오류입니다.
       content:
@@ -468,6 +540,8 @@ components:
                 type: string
                 enum:
                 - INTERNAL_SERVER_ERROR
+          example:
+            code: INTERNAL_SERVER_ERROR
     ServiceUnavailable:
       description: 지금은 쓸 수 없습니다. 잠시 뒤에 다시 시도합니다.
       content:
@@ -481,6 +555,8 @@ components:
                 type: string
                 enum:
                 - SERVICE_UNAVAILABLE
+          example:
+            code: SERVICE_UNAVAILABLE
   schemas:
     CalculatedDiscountResponse:
       type: object
