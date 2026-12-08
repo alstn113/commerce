@@ -30,6 +30,7 @@ paths:
   /api/v1/cart:
     get:
       summary: 장바구니 조회
+      description: 장바구니에 담긴 SKU의 수량, 현재 가격, 구매 가능 여부를 조회합니다.
       operationId: cart
       tags:
       - cart-controller
@@ -62,6 +63,7 @@ paths:
   /api/v1/cart/items/{skuId}:
     delete:
       summary: 장바구니에서 SKU 빼기
+      description: SKU ID로 장바구니에서 해당 항목을 제거합니다.
       operationId: remove
       tags:
       - cart-controller
@@ -87,6 +89,7 @@ paths:
           $ref: "#/components/responses/ServiceUnavailable"
     post:
       summary: 장바구니에 SKU 담기
+      description: 지정한 SKU를 요청한 수량만큼 장바구니에 담습니다.
       operationId: add
       tags:
       - cart-controller
@@ -149,6 +152,7 @@ paths:
           $ref: "#/components/responses/ServiceUnavailable"
     put:
       summary: 장바구니 SKU 수량 바꾸기
+      description: 장바구니에 담긴 SKU의 수량을 요청한 값으로 바꿉니다.
       operationId: set
       tags:
       - cart-controller
@@ -691,6 +695,7 @@ paths:
   /api/v1/orders:
     get:
       summary: 내 주문 목록
+      description: 로그인한 사용자의 주문을 상태별로 필터링하고 커서로 이어서 조회합니다.
       operationId: list_1
       tags:
       - order-controller
@@ -786,6 +791,7 @@ paths:
   /api/v1/orders/{orderId}:
     get:
       summary: 주문 상세 조회
+      description: 주문 ID로 로그인한 사용자의 주문 품목과 현재 처리 상태를 조회합니다.
       operationId: order
       tags:
       - order-controller
@@ -860,6 +866,7 @@ paths:
   /api/v1/orders/{orderId}/cancel:
     post:
       summary: 주문 취소(전체·부분)
+      description: 주문 전체 또는 지정한 품목의 수량을 취소하고 처리 결과를 반환합니다.
       operationId: cancel
       tags:
       - cancel-controller
@@ -1337,6 +1344,7 @@ paths:
   /api/v1/orders/{orderId}/payments/{attemptId}/abandon:
     post:
       summary: 결제 시도 포기
+      description: 지정한 결제 시도를 포기해 해당 시도로 결제를 진행하지 않도록 처리합니다.
       operationId: abandon
       tags:
       - payment-controller
@@ -1457,6 +1465,7 @@ paths:
   /api/v1/products:
     get:
       summary: 상품 목록
+      description: 판매 중인 상품 목록을 조회하며 카테고리로 좁힐 수 있습니다.
       operationId: listProducts
       tags:
       - product-controller
@@ -1522,6 +1531,7 @@ paths:
                     - SERVICE_UNAVAILABLE
     post:
       summary: 상품 등록
+      description: 관리자가 이름과 카테고리를 지정해 상품을 등록하고, 필요하면 SKU도 함께 등록합니다.
       operationId: createProduct
       tags:
       - product-controller
@@ -1590,6 +1600,7 @@ paths:
   /api/v1/products/{productId}:
     delete:
       summary: 상품 삭제
+      description: 관리자가 상품 버전을 확인한 뒤 상품을 삭제합니다.
       operationId: deleteProduct
       tags:
       - product-controller
@@ -1654,6 +1665,7 @@ paths:
           $ref: "#/components/responses/ServiceUnavailable"
     get:
       summary: 상품 상세 조회
+      description: 상품 ID로 상품 상세 정보와 SKU를 조회합니다.
       operationId: getProduct
       tags:
       - product-controller
@@ -1725,6 +1737,7 @@ paths:
                     - SERVICE_UNAVAILABLE
     patch:
       summary: 상품 수정
+      description: 관리자가 상품의 기본 정보나 판매 상태를 수정합니다.
       operationId: changeProduct
       tags:
       - product-controller
@@ -1893,6 +1906,7 @@ paths:
           $ref: "#/components/responses/ServiceUnavailable"
     post:
       summary: SKU 등록
+      description: 관리자가 상품에 옵션, 가격, 재고 수량을 지정한 SKU를 추가합니다.
       operationId: addSku
       tags:
       - product-sku-controller
@@ -1985,6 +1999,7 @@ paths:
   /api/v1/products/{productId}/skus/{skuId}:
     delete:
       summary: SKU 삭제
+      description: 관리자가 SKU 버전을 확인한 뒤 상품의 해당 옵션을 삭제합니다.
       operationId: deleteSku
       tags:
       - product-sku-controller
@@ -2057,6 +2072,7 @@ paths:
           $ref: "#/components/responses/ServiceUnavailable"
     patch:
       summary: SKU 수정
+      description: 관리자가 기존 SKU의 가격, 판매 상태 또는 남은 재고를 변경합니다.
       operationId: changeSku
       tags:
       - product-sku-controller
@@ -2194,6 +2210,7 @@ paths:
   /internal/v1/display/products:
     get:
       summary: 전시용 상품 조회(display)
+      description: 기획전 서비스가 상품 ID 목록으로 전시에 필요한 상품 정보를 조회합니다.
       operationId: lookup_1
       tags:
       - internal-display-product-controller
@@ -2251,6 +2268,7 @@ paths:
   /internal/v1/product-sales:
     get:
       summary: 상품별 판매 집계(catalog 랭킹 재구축)
+      description: 카탈로그의 인기 순위 재구축에 필요한 기간별 상품 판매 집계를 커서로 조회합니다.
       operationId: list
       tags:
       - internal-product-sales-controller
@@ -2322,6 +2340,7 @@ paths:
   /internal/v1/product-sales/top:
     get:
       summary: 판매 상위 상품(측정용)
+      description: 측정에 사용할 지정 기간의 판매 상위 상품 목록을 조회합니다.
       operationId: top
       tags:
       - internal-product-sales-controller
@@ -2403,6 +2422,7 @@ paths:
   /internal/v1/products:
     get:
       summary: 상품 ID로 조회(catalog)
+      description: 카탈로그가 지정한 상품 ID 목록으로 상품 정보를 일괄 조회합니다.
       operationId: lookup
       tags:
       - internal-product-controller
@@ -2461,6 +2481,7 @@ paths:
   /internal/v1/products/scan:
     get:
       summary: 상품 전체 순회(catalog 재색인)
+      description: 카탈로그 재색인에 사용할 상품을 상품 ID 순으로 나눠 조회합니다.
       operationId: scan
       tags:
       - internal-product-controller
@@ -2528,6 +2549,7 @@ paths:
   /internal/v1/products/search:
     get:
       summary: 상품 검색(catalog의 DB 폴백)
+      description: 카탈로그가 검색 엔진을 사용할 수 없을 때 주문 데이터베이스에서 상품을 검색합니다.
       operationId: search
       tags:
       - internal-product-controller

@@ -12,6 +12,7 @@ paths:
   /api/v1/catalog/popular:
     get:
       summary: 인기 상품 목록
+      description: 인기 순위에 따라 요청한 개수만큼 상품을 반환합니다.
       operationId: popular
       tags:
       - popular-products-controller
@@ -62,6 +63,7 @@ paths:
   /api/v1/catalog/search:
     get:
       summary: 상품 검색
+      description: 검색어, 카테고리, 가격 범위로 상품을 찾고 지정한 순서로 반환합니다.
       operationId: search
       tags:
       - search-controller

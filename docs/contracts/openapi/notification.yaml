@@ -10,6 +10,7 @@ paths:
   /api/v1/users/me/notifications:
     get:
       summary: 내 알림 목록
+      description: 로그인한 사용자의 알림 메시지와 발송 상태를 조회합니다.
       operationId: list
       tags:
       - notification-controller
