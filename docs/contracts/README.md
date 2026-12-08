@@ -2,10 +2,10 @@
 
 HTTP 경로와 응답은 [OpenAPI](openapi/), Kafka 채널과 송수신 연산은 [AsyncAPI](asyncapi/), 메시지 본문은 [JSON Schema](schemas/)에서 정의합니다. API나 메시지를 바꿀 때는 해당 계약부터 수정합니다.
 
-저장소 루트에서 아래 명령을 실행한 뒤 [계약 뷰어](http://localhost:4001/contracts/)에서 서비스와 계약 종류를 고르세요. 뷰어는 인터넷 연결이 필요합니다. 실제 HTTP 요청은 gateway로 보냅니다.
+Node.js가 설치된 환경에서 저장소 루트의 아래 명령을 실행한 뒤 [계약 뷰어](index.html)를 브라우저에서 여세요. 명세를 고치면 명령을 다시 실행합니다. 뷰어가 CDN에서 Redoc을 불러오므로 인터넷 연결이 필요합니다.
 
 ```bash
-python3 -m http.server 4001 --bind 127.0.0.1 -d docs
+bash scripts/bundle-contracts.sh
 ```
 
 ## HTTP API를 바꿀 때
