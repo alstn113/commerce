@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "PRODUCT_EVENT",
-  "description": "상품·SKU가 실제로 바뀐 사건입니다(재고 변화는 사건이 없음). catalog 색인이 상품별 최신 version을 external 버전으로 색인합니다. 삭제·판매중지도 문서를 남기는 상태 사건입니다. type만 다르고 모양은 같아 스키마 하나를 세 메시지가 씁니다. 열린 모델입니다. 소비자(catalog 색인)가 모르는 필드를 무시하므로 (`@JsonIgnoreProperties(ignoreUnknown = true)` 또는 Spring Boot ObjectMapper 기본값 — catalog의 `ConsumerOpenModelTest`가 확인) additionalProperties를 막지 않습니다. 선택 필드를 더하는 것은 호환 변경이고, 필수 필드 추가·삭제·이름·타입·의미 변경은 `schemaVersion`을 올려 새 버전(v2 폴더)으로 냅니다.",
+  "description": "관리 API에서 상품이나 SKU를 변경하면 발행합니다. SKU 재고의 수동 조정도 포함됩니다. 주문의 재고 확보와 취소의 재고 복원은 상품 이벤트를 발행하지 않습니다. 카탈로그 서비스는 상품 version을 OpenSearch의 외부 버전으로 씁니다. 상품이 삭제되거나 판매 중지돼도 상태를 담은 문서를 남깁니다. 상품 이벤트 세 종류가 같은 본문 스키마를 씁니다.",
   "type": "object",
   "required": [
     "schemaVersion",
@@ -16,7 +16,7 @@
     "schemaVersion": {
       "type": "integer",
       "const": 1,
-      "description": "메시지 계약의 메이저 버전입니다. 헤더가 아니라 본문에 두므로 서명하는 토픽에서는 서명 범위(`토픽\\n키\\n본문`)에 들어갑니다. 소비자는 1이 아니거나 없는 메시지를 DLT로 보냅니다."
+      "description": "메시지 계약의 메이저 버전입니다. 소비자는 1이 아니거나 없는 메시지를 DLT로 보냅니다."
     },
     "type": {
       "type": "string",
