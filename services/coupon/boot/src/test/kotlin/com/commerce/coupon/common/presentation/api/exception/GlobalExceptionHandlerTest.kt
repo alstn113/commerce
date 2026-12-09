@@ -4,6 +4,7 @@ import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
+import com.commerce.coupon.common.application.FirstComeGate
 import com.commerce.coupon.firstcome.application.EnterFirstComeService
 import com.commerce.coupon.firstcome.application.dto.EnterFirstComeCommand
 import com.commerce.coupon.issue.presentation.api.dto.CreateTemplateRequest
@@ -36,8 +37,13 @@ class GlobalExceptionHandlerTest :
     DescribeSpec({
         val enterFirstComeService = EnterFirstComeService(
             firstComeGate = mockk { every { enter(any(), any(), any()) } throws IllegalStateException("redis detail") },
-            firstComeEntryRepository = mockk(),
             issueRequestPublisher = mockk(),
+            clock = Clock.systemUTC(),
+        )
+
+        val kafkaUnavailableService = EnterFirstComeService(
+            firstComeGate = mockk { every { enter(any(), any(), any()) } returns FirstComeGate.Decision.SLOT_CLAIMED },
+            issueRequestPublisher = mockk { every { publish(any()) } throws IllegalStateException("ack timeout") },
             clock = Clock.systemUTC(),
         )
 
@@ -64,6 +70,13 @@ class GlobalExceptionHandlerTest :
             @ResponseBody
             fun gateDown(): String {
                 enterFirstComeService(EnterFirstComeCommand(templateId = 1, userId = 7))
+                return "ok"
+            }
+
+            @PostMapping("/probe/kafka-unconfirmed")
+            @ResponseBody
+            fun kafkaUnconfirmed(): String {
+                kafkaUnavailableService(EnterFirstComeCommand(templateId = 1, userId = 7))
                 return "ok"
             }
 
@@ -118,6 +131,9 @@ class GlobalExceptionHandlerTest :
         }
 
         describe("표준 MVC 예외") {
+            it("Kafka 발행을 확인하지 못하면 503과 ACCEPT_UNAVAILABLE을 준다") {
+                responseOf(post("/probe/kafka-unconfirmed")) shouldBe (503 to """{"code":"ACCEPT_UNAVAILABLE"}""")
+            }
             it("없는 경로는 404와 NOT_FOUND를 준다") {
                 responseOf(get("/probe/none")) shouldBe (404 to """{"code":"NOT_FOUND"}""")
             }

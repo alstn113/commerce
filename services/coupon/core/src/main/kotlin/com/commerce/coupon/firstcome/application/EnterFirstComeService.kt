@@ -4,24 +4,18 @@ import com.commerce.coupon.common.application.FirstComeGate
 import com.commerce.coupon.common.application.exception.CouponSoldOutException
 import com.commerce.coupon.firstcome.application.dto.EnterFirstComeCommand
 import com.commerce.coupon.firstcome.application.dto.IssueFirstComeCommand
-import com.commerce.coupon.firstcome.application.exception.AlreadyEnteredException
-import com.commerce.coupon.firstcome.application.exception.EntryAcceptUnavailableException
 import com.commerce.coupon.firstcome.application.exception.FirstComeGateUnavailableException
+import com.commerce.coupon.firstcome.application.exception.IssueRequestAcceptanceUnavailableException
 import com.commerce.coupon.firstcome.application.exception.NotFirstComeException
-import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import java.time.Clock
-import java.time.Instant
 
 @Service
 class EnterFirstComeService(
     private val firstComeGate: FirstComeGate,
-    private val firstComeEntryRepository: FirstComeEntryRepository,
     private val issueRequestPublisher: IssueRequestPublisher,
     private val clock: Clock,
 ) {
-    private val log = LoggerFactory.getLogger(javaClass)
-
     operator fun invoke(command: EnterFirstComeCommand) {
         val templateId = command.templateId
         val userId = command.userId
@@ -41,45 +35,14 @@ class EnterFirstComeService(
                 throw CouponSoldOutException(templateId)
             }
 
-            FirstComeGate.Decision.SLOT_ALREADY_CLAIMED -> {
-                recoverMissingAcceptance(templateId = templateId, userId = userId, now = now)
+            FirstComeGate.Decision.SLOT_ALREADY_CLAIMED, FirstComeGate.Decision.SLOT_CLAIMED -> {
+                val issueCommand = IssueFirstComeCommand(templateId = templateId, userId = userId, requestedAt = now)
+                try {
+                    issueRequestPublisher.publish(issueCommand)
+                } catch (exception: Exception) {
+                    throw IssueRequestAcceptanceUnavailableException(exception)
+                }
             }
-
-            FirstComeGate.Decision.SLOT_CLAIMED -> {
-                acceptAndRequestIssuance(templateId = templateId, userId = userId, now = now)
-            }
-        }
-    }
-
-    private fun recoverMissingAcceptance(templateId: Long, userId: Long, now: Instant) {
-        val recordedEntry =
-            try {
-                firstComeEntryRepository.find(templateId = templateId, userId = userId)
-            } catch (exception: Exception) {
-                throw EntryAcceptUnavailableException(exception)
-            }
-        if (recordedEntry != null) {
-            throw AlreadyEnteredException(templateId = templateId, userId = userId)
-        }
-        acceptAndRequestIssuance(templateId = templateId, userId = userId, now = now)
-    }
-
-    private fun acceptAndRequestIssuance(templateId: Long, userId: Long, now: Instant) {
-        try {
-            firstComeEntryRepository.accept(templateId = templateId, userId = userId, acceptedAt = now)
-        } catch (exception: Exception) {
-            throw EntryAcceptUnavailableException(exception)
-        }
-        val issueCommand = IssueFirstComeCommand(templateId = templateId, userId = userId, requestedAt = now)
-        try {
-            issueRequestPublisher.publish(issueCommand)
-        } catch (exception: Exception) {
-            log.warn(
-                "issue queue failed t={} u={}, republish job will retry: {}",
-                templateId,
-                userId,
-                exception.javaClass.simpleName,
-            )
         }
     }
 }

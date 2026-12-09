@@ -254,12 +254,9 @@ sequenceDiagram
     C->>GW: POST …/entries
     GW->>CP: 요청 제한 통과
     CP->>RD: 중복 신청과 접수 한도를<br/>한 번에 판정 → WON
-    activate DB
-    Note over CP,DB: DB 트랜잭션 · 접수 기록
-    CP->>DB: 응모 ACCEPTED 저장
-    deactivate DB
     CP-)K: coupon-issue-requests
-    CP-->>C: 202 접수 (발급 완료 아님)
+    K-->>CP: 발행 ACK
+    CP-->>C: 202 접수
     K-)CP: 소비<br/>(coupon-issuer)
     activate DB
     Note over CP,DB: DB 트랜잭션 · 최종 발급 판정
@@ -270,14 +267,13 @@ sequenceDiagram
     end
     deactivate DB
     C->>CP: GET …/entries/me
-    CP-->>C: PENDING · ISSUED · REJECTED
-    Note over CP: 30초마다 재발행 배치<br/>(결과 없는 ACCEPTED를 다시 발행)
+    CP-->>C: NONE · ISSUED · REJECTED
 ```
 
 - 한도와 1인 1장의 최종 판정은 DB입니다. Redis는 거름망이라 틀려도 「덜 팔림」이나 「나중에 거절」로만 나타납니다.
 - 한 템플릿의 발급 속도는 소비자 하나(파티션 하나)의 속도로 제한됩니다.
-- 구현 세부: gateway 요청 제한은 초당 20·버스트 40이고 넘으면 429입니다. Redis는 Lua 스크립트 한 번으로 중복과 한도를 확인합니다. 발급은 `user_coupons`의 `UNIQUE(issue_key)`가 중복을 막고, 재발행 배치는 잃은 Redis 키를 DB 기준으로 다시 엽니다. 접수 메시지의 키는 `templateId`입니다.
-- 근거: [ADR 0003](../adr/0003-first-come-coupon-loss.md)(유실 재현 시험 8개, 부하 수치 없음).
+- 구현 세부: gateway 요청 제한은 초당 20·버스트 40이고 넘으면 429입니다. Redis는 Lua 스크립트 한 번으로 중복과 한도를 확인합니다. 발급은 `user_coupons`의 `UNIQUE(issue_key)`가 중복을 막습니다. Kafka ACK를 확인하지 못하면 503을 반환하고, 같은 고객은 남아 있는 자리로 다시 요청할 수 있습니다. 접수 키 유실을 감지하면 신규 접수를 닫습니다. 접수 메시지의 키는 `templateId`입니다.
+- 근거: [ADR 0003](../adr/0003-first-come-coupon-loss.md).
 
 ### 기획과 화면 설계 검토
 
@@ -289,7 +285,7 @@ sequenceDiagram
 | 발급 시 한도가 소진되는 한정 쿠폰 | 오픈 시간과 조건을 보여 주고, 「쿠폰 받기」로 한 번만 요청합니다. 접수 후 발급이 끝나면 쿠폰함에 반영하며, 소진되면 같은 버튼 자리에서 「마감」을 표시합니다. |
 | 결제 시 사용 한도가 소진되는 쿠폰 | 미리 받아 둘 수 있는 행사라면 결제 시 소진될 수 있다는 조건을 함께 표시합니다. 실제 할인과 최종 금액은 주문서에서 확인합니다. 이 정책은 현재 선착순 쿠폰 발급 흐름과 별도로 검토합니다. |
 
-일반 쿠폰은 발급을 끝내고 200으로 답합니다. 선착순 쿠폰은 접수 후 202를 돌려주며, 브라우저는 내 접수 상태를 바로 조회합니다. 아직 `PENDING`이면 500ms 뒤에 다시 조회하고, `ISSUED`를 받으면 발급 완료를 표시합니다.
+일반 쿠폰은 발급을 끝내고 200으로 답합니다. 선착순 쿠폰은 접수 후 202를 돌려주며, 브라우저는 내 접수 상태를 바로 조회합니다. 202 뒤에도 결과 조회가 `NONE`이면 500ms 뒤에 다시 조회하고, `ISSUED`를 받으면 발급 완료를 표시합니다.
 
 ## 4. 상품 변경 → 색인·검색 — 검색은 후보, 판정은 order
 
@@ -338,7 +334,7 @@ sequenceDiagram
 |---|---|---|---|
 | 1 주문·결제 | 구매자 → order → coupon·PG → Kafka → coupon·notification·catalog | 주문 이벤트·쿠폰 사용 명령은 커밋 직후 릴레이를 깨우고, 복구 조회는 각각 기본 2초 | 돈과 쿠폰이 어긋나지 않게 |
 | 2 결과 불명·대사 | order 대사 배치, PG 웹훅 | 10초마다(1분 지난 시도), 웹훅 도착 시 | 응답을 잃어도 돈·쿠폰이 풀리지 않게 |
-| 3 선착순 쿠폰 | 구매자 → coupon → Redis·DB·Kafka | 이벤트 시작 직후 몰림, 입장 1초·재발행 30초 | 몰려도 한도·1인 1장이 깨지지 않게 |
+| 3 선착순 쿠폰 | 구매자 → coupon → Redis·DB·Kafka | 이벤트 시작 직후 접수, Kafka ACK 뒤 202 | 몰려도 한도·1인 1장이 깨지지 않게 |
 | 4 상품 → 색인·검색 | 관리자 → order → catalog | 상품 변경 커밋 직후 릴레이 실행 요청, 복구 조회 기본 5초 | 검색은 후보, 가격·재고 판정은 order DB |
 
 ## 6. 관련 흐름과 설계 규칙

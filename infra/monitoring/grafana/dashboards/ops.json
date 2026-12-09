@@ -489,7 +489,7 @@
       "id": 6,
       "type": "timeseries",
       "title": "적체 나이",
-      "description": "항목이 없으면 0~15초입니다. coupon-command·first-come 120초, order-event·notification 60초, payment-recheck 180초, reconcile 30분, popular-snapshot 30초가 SLO 임계입니다. index-lag은 SLO가 아니라 장애 확인 화면에서만 봅니다.",
+      "description": "항목이 없으면 0~15초입니다. coupon-command 120초, order-event·notification 60초, payment-recheck 180초, reconcile 30분, popular-snapshot 30초가 SLO 임계입니다. index-lag은 SLO가 아니라 장애 확인 화면에서만 봅니다.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"

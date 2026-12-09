@@ -1,8 +1,8 @@
 package com.commerce.coupon.firstcome.application
 
 import com.commerce.coupon.CouponIntegrationTest
-import com.commerce.coupon.firstcome.application.dto.FirstComeResult
-import com.commerce.coupon.firstcome.domain.FirstComeEntryStatus
+import com.commerce.coupon.firstcome.application.dto.FirstComeIssueResult
+import com.commerce.coupon.firstcome.domain.FirstComeIssueResultStatus
 import com.commerce.support.Containers
 import com.commerce.support.Http
 import com.commerce.support.KafkaSupport
@@ -13,8 +13,6 @@ import com.commerce.support.valkeyCli
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
-import java.sql.Timestamp
-import java.time.Duration
 
 class FirstComeCouponIT : CouponIntegrationTest() {
     private fun apiAs(userId: Long): Http {
@@ -41,18 +39,6 @@ class FirstComeCouponIT : CouponIntegrationTest() {
             .single()
     }
 
-    private fun republishFirstComeService(): RepublishFirstComeService {
-        return applicationContext.getBean(RepublishFirstComeService::class.java)
-    }
-
-    private fun recover(templateId: Long) {
-        val republishFirstComeService = republishFirstComeService()
-        republishFirstComeService()
-        enter(templateId, 999).map["code"] shouldBe "NOT_FIRST_COME"
-        TestClock.advance(Duration.ofSeconds(31))
-        republishFirstComeService()
-    }
-
     @Test
     fun `한도 3에 20명이 동시에 응모하면 3명만 접수되고 큐를 거쳐 정확히 3장 발급된다`() {
         val templateId = template(maxIssue = 3, firstCome = true)
@@ -75,13 +61,16 @@ class FirstComeCouponIT : CouponIntegrationTest() {
     }
 
     @Test
-    fun `같은 사람이 두 번 응모하면 두 번째는 이미 응모로 거절한다`() {
-        val templateId = template(maxIssue = 10, firstCome = true)
+    fun `같은 사람이 다시 응모해도 자리가 추가 차감되지 않고 한 장만 발급된다`() {
+        val templateId = template(maxIssue = 2, firstCome = true)
         enter(templateId, 1).status shouldBe 202
-        enter(templateId, 1).map["code"] shouldBe "ALREADY_ENTERED"
+        enter(templateId, 1).status shouldBe 202
+        enter(templateId, 2).status shouldBe 202
+        enter(templateId, 3).map["code"] shouldBe "SOLD_OUT"
         eventually {
-            issuedCount(templateId) shouldBe 1
+            entryStatus(templateId, 2) shouldBe "ISSUED"
         }
+        issuedCount(templateId) shouldBe 2
     }
 
     @Test
@@ -131,54 +120,25 @@ class FirstComeCouponIT : CouponIntegrationTest() {
     }
 
     @Test
-    fun `접수됐는데 큐에 못 들어간 응모는 재발행 배치가 DB 접수 기록에서 다시 보내 발급한다`() {
-        val templateId = template(maxIssue = 5, firstCome = true)
-        val acceptedAt = Timestamp.from(TestClock.instant().minusSeconds(120))
-        couponDatabase
-            .sql(
-                """
-                INSERT INTO first_come_entries(template_id, user_id, status, accepted_at, next_attempt_at)
-                VALUES (?, 9, 'ACCEPTED', ?, ?)
-                """.trimIndent(),
-            ).params(templateId, acceptedAt, acceptedAt)
-            .update()
-        entryStatus(templateId, 9) shouldBe "PENDING"
-        republishFirstComeService()() shouldBe 1
-        eventually {
-            entryStatus(templateId, 9) shouldBe "ISSUED"
-        }
-        republishFirstComeService()() shouldBe 0
-    }
-
-    @Test
-    fun `Redis에 이벤트가 안 열렸으면 복구 배치가 DB 기준으로 다시 연다`() {
-        val templateId = template(maxIssue = 5, firstCome = true)
-        redisCli("DEL", "fc:{$templateId}:max")
-        enter(templateId, 1).map["code"] shouldBe "NOT_FIRST_COME"
-        recover(templateId)
-        enter(templateId, 1).status shouldBe 202
-    }
-
-    @Test
     fun `한 번 발급된 결과는 늦게 온 중복 처리가 거절로 덮지 않는다`() {
-        val firstComeEntryRepository = applicationContext.getBean(FirstComeEntryRepository::class.java)
+        val firstComeIssueResultRepository = applicationContext.getBean(FirstComeIssueResultRepository::class.java)
         val now = TestClock.instant()
-        firstComeEntryRepository.decide(
+        firstComeIssueResultRepository.decide(
             templateId = 1,
             userId = 1,
-            status = FirstComeEntryStatus.ISSUED,
+            status = FirstComeIssueResultStatus.ISSUED,
             userCouponId = 77,
             decidedAt = now,
         )
-        firstComeEntryRepository.decide(
+        firstComeIssueResultRepository.decide(
             templateId = 1,
             userId = 1,
-            status = FirstComeEntryStatus.REJECTED,
+            status = FirstComeIssueResultStatus.REJECTED,
             userCouponId = null,
             decidedAt = now,
         )
-        firstComeEntryRepository.find(templateId = 1, userId = 1) shouldBe
-            FirstComeResult(status = FirstComeEntryStatus.ISSUED, userCouponId = 77)
+        firstComeIssueResultRepository.find(templateId = 1, userId = 1) shouldBe
+            FirstComeIssueResult(status = FirstComeIssueResultStatus.ISSUED, userCouponId = 77)
     }
 
     @Test
@@ -192,19 +152,7 @@ class FirstComeCouponIT : CouponIntegrationTest() {
     }
 
     @Test
-    fun `Redis를 통째로 잃어도 DB 기준으로 다시 열어 한도를 넘는 접수를 받지 않는다`() {
-        val templateId = template(maxIssue = 2, firstCome = true)
-        (1L..2L).forEach { userId ->
-            enter(templateId, userId).status shouldBe 202
-        }
-        redisCli("DEL", "fc:{$templateId}:max", "fc:{$templateId}:entries", "fc:{$templateId}:count")
-        recover(templateId)
-        enter(templateId, 3).map["code"] shouldBe "SOLD_OUT"
-        enter(templateId, 1).map["code"] shouldBe "ALREADY_ENTERED"
-    }
-
-    @Test
-    fun `Redis엔 당첨인데 DB 접수가 없으면 같은 사람의 재시도로 이어서 접수한다`() {
+    fun `Valkey에 자리만 남은 사용자가 재요청하면 기존 자리로 발급한다`() {
         val templateId = template(maxIssue = 5, firstCome = true)
         redisCli("HSET", "fc:{$templateId}:entries", "8", "0")
         redisCli("INCR", "fc:{$templateId}:count")
@@ -216,13 +164,14 @@ class FirstComeCouponIT : CouponIntegrationTest() {
     }
 
     @Test
-    fun `순번 키만 잃으면 0부터 세지 않고 닫았다가 복구 배치가 DB 기준으로 다시 연다`() {
-        val templateId = template(maxIssue = 1, firstCome = true)
+    fun `접수 키가 사라지면 신규 접수를 닫고 기존 발급 결과는 조회할 수 있다`() {
+        val templateId = template(maxIssue = 2, firstCome = true)
         enter(templateId, 1).status shouldBe 202
-        redisCli("DEL", "fc:{$templateId}:count")
+        redisCli("DEL", "fc:{$templateId}:max", "fc:{$templateId}:entries", "fc:{$templateId}:count")
         enter(templateId, 2).map["code"] shouldBe "NOT_FIRST_COME"
-        recover(templateId)
-        enter(templateId, 2).map["code"] shouldBe "SOLD_OUT"
+        eventually {
+            entryStatus(templateId, 1) shouldBe "ISSUED"
+        }
     }
 
     @Test
@@ -238,19 +187,5 @@ class FirstComeCouponIT : CouponIntegrationTest() {
         }
         (expireTimeOf("fc:{$templateId}:entries") > 0) shouldBe true
         expireTimeOf("fc:{$templateId}:entries") shouldBe expireTimeOf("fc:{$templateId}:max")
-    }
-
-    @Test
-    fun `당첨 기록만 잃으면 닫았다가 복구 배치가 DB 기준으로 다시 연다`() {
-        val templateId = template(maxIssue = 2, firstCome = true)
-        enter(templateId, 1).status shouldBe 202
-        eventually {
-            entryStatus(templateId, 1) shouldBe "ISSUED"
-        }
-        redisCli("DEL", "fc:{$templateId}:entries")
-        enter(templateId, 1).map["code"] shouldBe "NOT_FIRST_COME"
-        recover(templateId)
-        enter(templateId, 1).map["code"] shouldBe "ALREADY_ENTERED"
-        enter(templateId, 2).status shouldBe 202
     }
 }

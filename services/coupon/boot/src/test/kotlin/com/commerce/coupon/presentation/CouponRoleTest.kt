@@ -3,7 +3,6 @@ package com.commerce.coupon.presentation
 import com.commerce.coupon.CouponApplication
 import com.commerce.coupon.firstcome.presentation.api.FirstComeController
 import com.commerce.coupon.firstcome.presentation.consumer.FirstComeIssueListener
-import com.commerce.coupon.firstcome.presentation.scheduler.FirstComeScheduler
 import com.commerce.coupon.usage.presentation.api.UsageController
 import com.commerce.coupon.usage.presentation.consumer.UsageCommandListener
 import com.commerce.coupon.usage.presentation.scheduler.UsageScheduler
@@ -37,7 +36,7 @@ class CouponRoleTest {
     fun `jobs-enabled를 끄면 스케줄러 빈이 있어도 스케줄링을 켜지 않아 돌지 않는다`() {
         runCoupon("--coupon.jobs-enabled=false").use { context ->
             context.backgroundTypes() shouldContainAll
-                listOf(UsageScheduler::class.java, FirstComeScheduler::class.java)
+                listOf(UsageScheduler::class.java)
             context.containsBeanDefinition(TaskManagementConfigUtils.SCHEDULED_ANNOTATION_PROCESSOR_BEAN_NAME) shouldBe
                 false
         }
@@ -54,7 +53,6 @@ class CouponRoleTest {
         private val CONTROLLERS = listOf(UsageController::class.java, FirstComeController::class.java)
         private val BACKGROUNDS = listOf(
             UsageScheduler::class.java,
-            FirstComeScheduler::class.java,
             FirstComeIssueListener::class.java,
             UsageCommandListener::class.java,
         )

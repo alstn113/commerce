@@ -55,7 +55,7 @@ class CreateTemplateService(
     private fun openFirstComeAfterCommit(templateId: Long, command: CreateTemplateCommand, until: Instant) {
         TransactionSynchronizationManager.registerSynchronization(
             object : TransactionSynchronization {
-                // 왜: 템플릿은 이미 커밋됐으니 실패로 응답하면 재시도가 행사를 하나 더 만든다. 여는 일은 DB를 보고 다시 여는 복구 배치가 마친다
+                // 왜: 템플릿은 이미 커밋됐으므로 실패로 응답하면 재시도가 행사를 하나 더 만든다.
                 override fun afterCommit() {
                     try {
                         firstComeGate.open(
@@ -65,7 +65,7 @@ class CreateTemplateService(
                         )
                     } catch (exception: RuntimeException) {
                         log.warn(
-                            "first-come open failed template={} error={}, republish job will retry",
+                            "first-come open failed template={} error={}",
                             templateId,
                             exception.javaClass.simpleName,
                         )

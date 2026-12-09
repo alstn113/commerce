@@ -57,7 +57,7 @@ date: 2026-11-30
 |---|---|---|---|
 | `display:exhibition:v1:<지면 ID>` | 지면 카드 캐시(본문 JSON, `allkeys-lru`, TTL 있음) | 붙임 | 잃어도 직접 조립합니다. 모양이 바뀌면 새 키가 미스로 채워집니다 |
 | `catalog:ranking:{popular}:snapshot:v1` | 인기 TOP 스냅샷(본문 JSON, TTL 있음) | 붙임 | 5초마다 판매 버킷에서 다시 만듭니다. 해시 태그 `{popular}`는 그대로라 같은 슬롯입니다 |
-| `fc:{<템플릿 ID>}:max·count·entries` | 선착순 수량·응모자 | 안 붙임 | 키가 바뀌면 옛 키의 당첨자·남은 수량과 새 키가 갈라져 초과·중복 발급이 납니다. 캐시처럼 버리고 다시 채울 수도 없고, 잃으면 접수를 닫고 DB 기준으로 다시 여는 절차가 필요합니다([ADR 0003](0003-first-come-coupon-loss.md)) |
+| `fc:{<템플릿 ID>}:max·count·entries` | 선착순 수량·응모자 | 안 붙임 | 키가 바뀌면 옛 키의 당첨자·남은 수량과 새 키가 갈라져 초과·중복 발급이 납니다. 캐시처럼 버리고 다시 채울 수도 없고, 유실을 확인하면 신규 접수를 닫습니다. 재개하려면 MySQL의 발급 결과와 Kafka의 미처리 요청을 함께 확인해야 합니다([ADR 0003](0003-first-come-coupon-loss.md)) |
 | `catalog:ranking:{popular}:bucket:<n>`·`applied:<eventId>`·`meta`·`lock:*`·`rebuilding`·`tmp:*` | 랭킹 원본 버킷, 중복 제거 키, 재구축 표시, 락 | 안 붙임 | 원본 집계이고 `noeviction`입니다. 바꾸면 24시간 창이 비고 중복 제거 기록이 사라져 같은 사건이 두 번 더해집니다 |
 | gateway 요청 제한 키, 프로세스 안 Caffeine 캐시 | 라이브러리 키, 인스턴스 로컬 | 해당 없음 | 키는 라이브러리가 정하고, 로컬 캐시는 배포로 사라져 버전이 섞일 수 없습니다 |
 

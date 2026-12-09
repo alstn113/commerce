@@ -34,7 +34,7 @@ const MESSAGES = {
   CHECKOUT_EXPIRED: '주문서가 만료되었습니다', CHECKOUT_ALREADY_ORDERED: '이미 주문한 주문서입니다', COUPON_NOT_APPLICABLE: '이 주문서에 쓸 수 없는 쿠폰입니다', COUPON_UNAVAILABLE: '쿠폰 서비스를 지금 쓸 수 없습니다',
   CARD_DECLINED: '카드사가 결제를 거절했습니다', AMOUNT_TAMPERED: '결제 금액이 맞지 않습니다', PG_UNAVAILABLE: 'PG를 지금 쓸 수 없습니다', ORDER_EXPIRED: '주문이 만료되었습니다',
   ORDER_NOT_CANCELABLE: '취소할 수 없는 주문입니다', BAD_CANCEL_QUANTITY: '취소 수량이 올바르지 않습니다', CANCEL_NEEDS_REVIEW: '자동으로 취소할 수 없어 확인이 필요합니다', IDEMPOTENCY_KEY_REUSED: '같은 취소 키로 다른 요청을 보냈습니다',
-  ALREADY_ISSUED: '이미 받은 쿠폰입니다', SOLD_OUT: '모두 소진되었습니다', ALREADY_ENTERED: '이미 응모했습니다', UNAUTHORIZED: '로그인이 필요하거나 토큰이 만료되었습니다',
+  ALREADY_ISSUED: '이미 받은 쿠폰입니다', SOLD_OUT: '모두 소진되었습니다', UNAUTHORIZED: '로그인이 필요하거나 토큰이 만료되었습니다',
 };
 const BOT_NAMES = ['D', 'E', 'F']; // 봇 가명: 「고객 D」…
 const BOT_GAP = 250; // 봇 요청 사이 최소 간격(ms). 봇이 보내는 요청 전체가 order 쓰기 제한(주소당 초당 5) 안에 들어가게 한다
@@ -1373,7 +1373,7 @@ function showCouponStillProcessing(card) {
 async function pollCouponResult(path, initialResponse, isCurrentClaim) {
   let result = initialResponse;
   for (let round = 0; round < COUPON_POLL_LIMIT && isCurrentClaim(); round++) {
-    if (result.status !== 200 || result.json?.status !== 'PENDING') break;
+    if (result.status !== 200 || result.json?.status !== 'NONE') break;
     await sleep(COUPON_RESULT_DELAY_MS);
     if (!isCurrentClaim()) break;
     result = await api('GET', path, undefined, { tag: 'auto' });
@@ -1383,12 +1383,10 @@ async function pollCouponResult(path, initialResponse, isCurrentClaim) {
 
 async function claimFirstComeCoupon(card, base, isCurrentClaim) {
   const entryPath = `${base}/entries/me`;
-  let alreadyIssued = false;
   if (!card.dataset.checkEntry) {
     const accepted = await api('POST', `${base}/entries`);
     if (!isCurrentClaim()) return;
-    alreadyIssued = accepted.json?.code === 'ALREADY_ENTERED';
-    if (accepted.status !== 202 && !alreadyIssued) {
+    if (accepted.status !== 202) {
       couponUnavailable(card, accepted);
       return;
     }
@@ -1405,7 +1403,7 @@ async function claimFirstComeCoupon(card, base, isCurrentClaim) {
   }
   switch (result.json?.status) {
     case 'ISSUED':
-      couponReceived(card, alreadyIssued);
+      couponReceived(card, false);
       break;
     case 'REJECTED':
       couponUnavailable(card, { json: { code: 'SOLD_OUT' } });
@@ -1630,13 +1628,13 @@ async function crowdMember(number, stamp) {
 async function crowdEnter(member, base, tag) {
   if (!member.token) return { who: member.who, entry: '건너뜀', outcome: '로그인 실패' };
   const call = (method, path) => retryTooMany(() => api(method, path, undefined, { token: member.token, who: member.who, tag }));
-  const entered = await submitFirstComeEntry(call, base, () => true);
+  const entered = await call('POST', `${base}/entries`);
   let outcome = entered.json?.code ?? entered.status;
-  if (entered.status === 202 || entered.json?.code === 'ALREADY_ENTERED') {
+  if (entered.status === 202) {
     for (let round = 0; round < 30; round++) {
       const result = await call('GET', `${base}/entries/me`);
       outcome = result.status === 200 ? result.json?.status : errorText(result);
-      if (outcome !== 'PENDING') break;
+      if (outcome !== 'NONE') break;
       if (round < 29) await sleep(700);
     }
   }
