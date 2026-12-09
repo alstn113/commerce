@@ -50,7 +50,7 @@ for round in A1 B1 A2 B2; do
   k6 run -q -e ORDER=http://localhost:18080 -e COUPON=http://localhost:18081 $K6ENV -e RATE=200 -e SALT=$RANDOM $FLOW > $OUT/$round.txt 2>&1
   sleep 8
   curl -s localhost:18080/dev/consistency > $OUT/$round-consistency.json
-  docker exec commerce-k6-mysql mysql -uroot -proot -N -e "SELECT status, COUNT(*) FROM order_db.order_events GROUP BY status;
+  docker exec commerce-k6-mysql mysql -uroot -proot -N -e "SELECT status, COUNT(*) FROM order_db.order_outbox_events GROUP BY status;
     SELECT 'notify', status, COUNT(*) FROM notification_db.notifications GROUP BY status" > $OUT/$round-events.txt 2>/dev/null
   providers_down "$OUT"
   kill $op $cp $np $up; wait $op $cp $np $up 2>/dev/null; sleep 3

@@ -40,7 +40,7 @@ BEGIN
 END//
 DELIMITER ;
 
-SET @sellable = '(SELECT MAX(skus.stock) FROM skus WHERE skus.product_id = products.id AND skus.status = ''ON_SALE'') > 0';
+SET @sellable = '(SELECT MAX(skus.available_quantity) FROM skus WHERE skus.product_id = products.id AND skus.status = ''ON_SALE'') > 0';
 SET @page = 'SELECT COUNT(*) INTO @bench_rows FROM (SELECT id, name, category, representative_amount, status, version FROM products WHERE ';
 SET @tail = ' ORDER BY id DESC LIMIT 20) AS page';
 SET @like_sql = CONCAT(@page, 'status = ''ON_SALE'' AND ', @sellable, ' AND name LIKE CONCAT(''%'', ?, ''%'')', @tail);
@@ -99,20 +99,20 @@ GROUP BY kind, keyword_class
 ORDER BY FIELD(kind, 'like', 'fulltext', 'prefix', 'category_price'), FIELD(keyword_class, 'common', 'mid', 'rare', 'absent');
 
 SELECT 'rows_found_common_like' AS label, COUNT(*) AS value
-FROM (SELECT id FROM products WHERE status = 'ON_SALE' AND (SELECT MAX(skus.stock) FROM skus WHERE skus.product_id = products.id AND skus.status = 'ON_SALE') > 0 AND name LIKE '%노트북%') AS matched;
+FROM (SELECT id FROM products WHERE status = 'ON_SALE' AND (SELECT MAX(skus.available_quantity) FROM skus WHERE skus.product_id = products.id AND skus.status = 'ON_SALE') > 0 AND name LIKE '%노트북%') AS matched;
 SELECT 'rows_found_rare_like' AS label, COUNT(*) AS value
-FROM (SELECT id FROM products WHERE status = 'ON_SALE' AND (SELECT MAX(skus.stock) FROM skus WHERE skus.product_id = products.id AND skus.status = 'ON_SALE') > 0 AND name LIKE '%칼림바%') AS matched;
+FROM (SELECT id FROM products WHERE status = 'ON_SALE' AND (SELECT MAX(skus.available_quantity) FROM skus WHERE skus.product_id = products.id AND skus.status = 'ON_SALE') > 0 AND name LIKE '%칼림바%') AS matched;
 
 EXPLAIN ANALYZE SELECT id, name, category, representative_amount, status, version FROM products
-WHERE status = 'ON_SALE' AND (SELECT MAX(skus.stock) FROM skus WHERE skus.product_id = products.id AND skus.status = 'ON_SALE') > 0 AND name LIKE '%노트북%' ORDER BY id DESC LIMIT 20;
+WHERE status = 'ON_SALE' AND (SELECT MAX(skus.available_quantity) FROM skus WHERE skus.product_id = products.id AND skus.status = 'ON_SALE') > 0 AND name LIKE '%노트북%' ORDER BY id DESC LIMIT 20;
 EXPLAIN ANALYZE SELECT id, name, category, representative_amount, status, version FROM products
-WHERE status = 'ON_SALE' AND (SELECT MAX(skus.stock) FROM skus WHERE skus.product_id = products.id AND skus.status = 'ON_SALE') > 0 AND name LIKE '%존재하지않는낱말%' ORDER BY id DESC LIMIT 20;
+WHERE status = 'ON_SALE' AND (SELECT MAX(skus.available_quantity) FROM skus WHERE skus.product_id = products.id AND skus.status = 'ON_SALE') > 0 AND name LIKE '%존재하지않는낱말%' ORDER BY id DESC LIMIT 20;
 EXPLAIN ANALYZE SELECT id, name, category, representative_amount, status, version FROM products
-WHERE MATCH(name) AGAINST ('"노트북"' IN BOOLEAN MODE) AND status = 'ON_SALE' AND (SELECT MAX(skus.stock) FROM skus WHERE skus.product_id = products.id AND skus.status = 'ON_SALE') > 0 ORDER BY id DESC LIMIT 20;
+WHERE MATCH(name) AGAINST ('"노트북"' IN BOOLEAN MODE) AND status = 'ON_SALE' AND (SELECT MAX(skus.available_quantity) FROM skus WHERE skus.product_id = products.id AND skus.status = 'ON_SALE') > 0 ORDER BY id DESC LIMIT 20;
 EXPLAIN ANALYZE SELECT id, name, category, representative_amount, status, version FROM products
-WHERE status = 'ON_SALE' AND (SELECT MAX(skus.stock) FROM skus WHERE skus.product_id = products.id AND skus.status = 'ON_SALE') > 0 AND name LIKE '삼성%' ORDER BY id DESC LIMIT 20;
+WHERE status = 'ON_SALE' AND (SELECT MAX(skus.available_quantity) FROM skus WHERE skus.product_id = products.id AND skus.status = 'ON_SALE') > 0 AND name LIKE '삼성%' ORDER BY id DESC LIMIT 20;
 EXPLAIN ANALYZE SELECT id, name, category, representative_amount, status, version FROM products
-WHERE status = 'ON_SALE' AND category = 'cat-017' AND representative_amount BETWEEN 50000 AND 500000 AND (SELECT MAX(skus.stock) FROM skus WHERE skus.product_id = products.id AND skus.status = 'ON_SALE') > 0
+WHERE status = 'ON_SALE' AND category = 'cat-017' AND representative_amount BETWEEN 50000 AND 500000 AND (SELECT MAX(skus.available_quantity) FROM skus WHERE skus.product_id = products.id AND skus.status = 'ON_SALE') > 0
 ORDER BY id DESC LIMIT 20;
 DROP PROCEDURE run_bench;
 DROP TABLE bench_result;

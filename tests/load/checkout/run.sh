@@ -73,13 +73,13 @@ k6)
     SELECT 'coupon_status', status, COUNT(*) FROM user_coupons GROUP BY status;
     SELECT 'usage_status', status, COUNT(*) FROM coupon_usages GROUP BY status;" > $OUT/$TAG-coupon.txt
   docker exec commerce-k6-mysql mysql -uroot -proot -N -e "
-    SELECT 'event_status', status, COUNT(*) FROM order_db.order_events GROUP BY status;
-    SELECT 'inbox', type, COUNT(*) FROM notification_db.inbox GROUP BY type;
+    SELECT 'event_status', status, COUNT(*) FROM order_db.order_outbox_events GROUP BY status;
+    SELECT 'inbox', event_type, COUNT(*) FROM notification_db.inbox GROUP BY event_type;
     SELECT 'notification', status, COUNT(*) FROM notification_db.notifications GROUP BY status;
     SELECT 'pending_notifications', 0, COUNT(*) FROM notification_db.notifications WHERE status = 'PENDING';" > $OUT/$TAG-events.txt 2>/dev/null || true
   # 사건 발생 → 발송 지연(ms) 분포
-  docker exec commerce-k6-mysql mysql -uroot -proot -N -e "SELECT TIMESTAMPDIFF(MICROSECOND, e.occurred_at, n.sent_at) DIV 1000
-    FROM notification_db.notifications n JOIN notification_db.inbox e USING(event_id) WHERE n.sent_at IS NOT NULL" 2>/dev/null \
+  docker exec commerce-k6-mysql mysql -uroot -proot -N -e "SELECT TIMESTAMPDIFF(MICROSECOND, e.occurred_at, n.provider_accepted_at) DIV 1000
+    FROM notification_db.notifications n JOIN notification_db.inbox e USING(event_id) WHERE n.provider_accepted_at IS NOT NULL" 2>/dev/null \
     | sort -n | awk '{a[NR]=$1} END {if (NR) printf "notify_lag_ms p50=%d p99=%d max=%d n=%d\n", a[int(NR*0.5)+1], a[int(NR*0.99)], a[NR], NR}' >> $OUT/$TAG-events.txt
   echo $TAG done ;;
 restart) # DB는 그대로 두고 앱만 다시 띄움(밀린 outbox로 릴레이 처리량을 재기 위해)

@@ -96,19 +96,19 @@ seed)
 import sys
 ids = [int(x) for x in sys.argv[1].split()]
 assert len(ids) == 200, f"상품 {len(ids)}개"
-print("TRUNCATE display_items; TRUNCATE display_sections; TRUNCATE display_pages;")
+print("TRUNCATE exhibition_section_products; TRUNCATE exhibition_sections; TRUNCATE exhibitions;")
 print("SET @start = NOW(6) - INTERVAL 1 DAY, @end = NOW(6) + INTERVAL 30 DAY;")
 start, end = "@start", "@end"
 section_id = 0
 for page in range(1, 41):
     sections, per_section = (3, 10) if page <= 20 else (4, 50)
-    print(f"INSERT INTO display_pages(id, title, status, start_at, end_at) VALUES ({page}, '측정 지면 {page}', 'PUBLISHED', {start}, {end});")
+    print(f"INSERT INTO exhibitions(id, title, status, start_at, end_at) VALUES ({page}, '측정 지면 {page}', 'PUBLISHED', {start}, {end});")
     for section in range(sections):
         section_id += 1
-        print(f"INSERT INTO display_sections(id, page_id, title, sort_order, status, start_at, end_at) VALUES ({section_id}, {page}, '구좌 {section}', {section}, 'PUBLISHED', {start}, {end});")
+        print(f"INSERT INTO exhibition_sections(id, exhibition_id, title, sort_order, status, start_at, end_at) VALUES ({section_id}, {page}, '구좌 {section}', {section}, 'PUBLISHED', {start}, {end});")
         chosen = ids[(section * per_section + page) % 200:][:per_section]
         chosen += ids[:per_section - len(chosen)]
-        print("INSERT INTO display_items(section_id, product_id, sort_order) VALUES " + ",".join(f"({section_id},{product},{position})" for position, product in enumerate(chosen)) + ";")
+        print("INSERT INTO exhibition_section_products(section_id, product_id, sort_order) VALUES " + ",".join(f"({section_id},{product},{position})" for position, product in enumerate(chosen)) + ";")
 PY
   echo "seed ok"; curl -s -o /dev/null -w 'page1=%{http_code}\n' localhost:${DP[0]}/api/v1/display/exhibitions/1 ;;
 m1)
@@ -186,7 +186,7 @@ m5)
     run_k6 m5-order 500 180 uniform -e P99=150 -e ERR=0.005 ; wait $PROBE $INJECT
     echo "== m5-order probe(첫 줄부터 상태가 바뀔 때만)"; cat $OUT/m5-order-probe.txt | tee -a $OUT/display-results.txt ;;
   db)
-    mysql_display display_db -e "UPDATE display_pages SET status='SUSPENDED', content_version = content_version + 1 WHERE id = 2"
+    mysql_display display_db -e "UPDATE exhibitions SET status='SUSPENDED', content_version = content_version + 1 WHERE id = 2"
     python3 tests/load/display/display-probe.py http://localhost:${DP[0]} 2 70 > $OUT/m5-db-probe-withdrawn.txt &
     PROBE1=$!
     python3 tests/load/display/display-probe.py http://localhost:${DP[1]} 3 70 > $OUT/m5-db-probe-live.txt &

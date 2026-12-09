@@ -87,10 +87,33 @@ create_template() { # 인자: 이름 할인액 수량 선착순(true·false)
   field 'd["templateId"]'
 }
 
+publish_exhibition() {
+  local id=$1 version=$2 title=$3 attempt
+  for attempt in 1 2 3 4 5; do
+    call POST "/api/v1/display/admin/exhibitions/$id/publish" "{\"expectedVersion\":$version}"
+    # 첫 상품 조회가 늦으면 전시 서버가 공개 요청을 거절할 수 있습니다.
+    if [ "$CODE" != 503 ] || [[ "$BODY" != *EXHIBITION_PRODUCTS_UNAVAILABLE* ]] || [ "$attempt" = 5 ]; then
+      check "전시 $title 공개" 200
+      return
+    fi
+    sleep 1
+  done
+}
+
 ensure_exhibition() { # 인자: 제목, 공개 여부, 이전 시드 제목. 전시 id를 찍음
   local id version section legacy
   id=$(find_by_name '/api/v1/display/admin/exhibitions?size=50' exhibitionId title "$1")
-  if [ -n "$id" ]; then echo "$id"; return 0; fi
+  if [ -n "$id" ]; then
+    if [ "$2" = true ]; then
+      call GET "/api/v1/display/admin/exhibitions/$id"
+      check "전시 $1 조회" 200
+      if [ "$(field 'd["status"]')" = DRAFT ]; then
+        publish_exhibition "$id" "$(field 'd["version"]')" "$1"
+      fi
+    fi
+    echo "$id"
+    return 0
+  fi
   legacy=$(find_by_name '/api/v1/display/admin/exhibitions?size=50' exhibitionId title "$3")
   section="{\"title\":\"추천 상품\",\"type\":\"PRODUCT_LIST\",\"selectionType\":\"MANUAL\",\"sortOrder\":0,\"status\":\"PUBLISHED\",$PERIOD,\"productIds\":[$PRODUCT_IDS]}"
   if [ -n "$legacy" ]; then
@@ -107,8 +130,7 @@ ensure_exhibition() { # 인자: 제목, 공개 여부, 이전 시드 제목. 전
   check "전시 $1 편성" 200
   version=$(field 'd["version"]')
   if [ -z "$legacy" ] && [ "$2" = true ]; then
-    call POST "/api/v1/display/admin/exhibitions/$id/publish" "{\"expectedVersion\":$version}"
-    check "전시 $1 공개" 200
+    publish_exhibition "$id" "$version" "$1"
   fi
   echo "$id"
 }
@@ -163,7 +185,7 @@ TSHIRT_REQUEST=$(cat <<JSON
 JSON
 )
 PRODUCT_TSHIRT=$(ensure_product "$NAME_TSHIRT" "$TSHIRT_REQUEST")
-# 왜: 12개씩 넘겨 보는 상품 목록을 재현하도록 카테고리별 고정 상품을 등록합니다.
+# 12개씩 넘겨 보는 상품 목록을 재현하도록 카테고리별 고정 상품을 등록합니다.
 while IFS='|' read -r name category price stock; do
   request=$(printf '{"name":"%s","category":"%s","price":%s,"stock":%s}' "$name" "$category" "$price" "$stock")
   ensure_product "$name" "$request" >/dev/null

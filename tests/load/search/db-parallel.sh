@@ -6,7 +6,7 @@
 # 전제: seed-products.sql로 50만 건 시드가 들어 있어야 합니다. 시작 부하(uptime)를 함께 적어 두세요.
 set -euo pipefail
 MYSQL=$1; KIND=$2; PARALLEL=$3; REPEATS=${4:-10}
-SELLABLE="(SELECT MAX(skus.stock) FROM skus WHERE skus.product_id = products.id AND skus.status = 'ON_SALE') > 0"
+SELLABLE="(SELECT MAX(skus.available_quantity) FROM skus WHERE skus.product_id = products.id AND skus.status = 'ON_SALE') > 0"
 case "$KIND" in
   fulltext) CONDITION="MATCH(name) AGAINST ('\"노트북\"' IN BOOLEAN MODE) AND status = 'ON_SALE' AND $SELLABLE" ;;
   like_absent) CONDITION="status = 'ON_SALE' AND $SELLABLE AND name LIKE '%존재하지않는낱말%'" ;;

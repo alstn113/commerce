@@ -133,7 +133,7 @@ setup()에서 관리자로 로그인해 상품·템플릿을 만듭니다. VU마
 | 300 | 〃 | 287 (드롭 189) | 247ms | 622ms | 5,072 / 3,215 | 5.4s / 20.6s | ✅ |
 | 400 | 〃 | 292 (드롭 1,792) | 1.26s | 1.63s | 10,540 / 7,023 | 18.4s / 38.6s | ✅ |
 
-- 알림 지연 = 사건 발생(`occurredAt`) → 업체 발송 완료(`sent_at`). 정합성은 위와 같고, 알림 서비스 inbox 수 = 발행된 사건 수였습니다(중복 0).
+- 알림 지연은 이벤트 발생(`occurredAt`)부터 업체 접수 확인(현재 `provider_accepted_at`)까지로 쟀습니다. 당시 알림 서비스의 inbox 수와 발행한 이벤트 수가 같았습니다.
 - 중간에 "묶음 발행"만 넣었을 때는 오히려 나빠졌습니다(200회 주문 p99 650ms). 원인은 집기 쿼리였습니다. `OR` + `ORDER BY id LIMIT`가 PK를 처음부터 훑어 **50건을 집으려고 15,049행**(발행 끝난 행 포함)을 읽고 잠갔다 풀었습니다. `(status, id)` 인덱스 + 상태별 두 쿼리로 바꾸니 50행만 읽습니다(EXPLAIN ANALYZE 3.9ms → 0.21ms). 같은 모양인 쿠폰 outbox·알림 발송 쿼리도 함께 고쳤습니다.
 
 ### 헥사고날·멀티모듈 전환 뒤 (같은 조건, 측정마다 시작 부하 기록)
@@ -318,7 +318,7 @@ java -jar services/display/boot/build/libs/display-service.jar --spring.profiles
 연결 확인:
 
 ```bash
-docker exec display-mysql mysql -uroot -proot display_db -e "SELECT id, status, content_version, min_serve_version FROM display_pages"
+docker exec display-mysql mysql -uroot -proot display_db -e "SELECT id, status, content_version, min_serve_version FROM exhibitions"
 docker exec display-redis valkey-cli --scan --pattern 'display:exhibition:v1:*'
 curl -s -o /dev/null -w '%{http_code}\n' localhost:8085/api/v1/display/exhibitions/1   # 404면 정상(지면이 없음), 503이면 DB·Redis·order 연결 확인, 000이면 기동 전
 ```

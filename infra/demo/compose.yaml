@@ -1,0 +1,96 @@
+services:
+  mysql:
+    image: ${MYSQL_IMAGE}
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+    ports: ["127.0.0.1:3306:3306"]
+    volumes: ["mysql:/var/lib/mysql"]
+    healthcheck:
+      # TCP 응답을 기다리면 초기화에만 쓰는 임시 MySQL 서버를 건너뜁니다.
+      test: [CMD, mysql, -h, 127.0.0.1, -uroot, -proot, -e, SELECT 1]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  kafka:
+    image: ${KAFKA_IMAGE}
+    environment:
+      # 호스트 JVM이 붙는 브로커와 내부 컨트롤러를 한 프로세스에서 실행합니다.
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_NODE_ID: 1
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    ports: ["127.0.0.1:9092:9092"]
+    volumes: ["kafka:/var/lib/kafka/data"]
+    healthcheck:
+      test: [CMD, /opt/kafka/bin/kafka-topics.sh, --bootstrap-server, localhost:9092, --list]
+      interval: 3s
+      timeout: 10s
+      retries: 25
+
+  valkey:
+    image: ${VALKEY_IMAGE}
+    ports: ["127.0.0.1:6379:6379"]
+    volumes: ["valkey:/data"]
+    healthcheck:
+      test: [CMD, valkey-cli, ping]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+
+  valkey-ranking:
+    image: ${VALKEY_IMAGE}
+    command: [valkey-server, --maxmemory-policy, noeviction]
+    ports: ["127.0.0.1:6380:6379"]
+    volumes: ["ranking:/data"]
+    healthcheck:
+      test: [CMD, valkey-cli, ping]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+
+  valkey-display:
+    image: ${VALKEY_IMAGE}
+    command: [valkey-server, --maxmemory-policy, allkeys-lru]
+    ports: ["127.0.0.1:6381:6379"]
+    volumes: ["display:/data"]
+    healthcheck:
+      test: [CMD, valkey-cli, ping]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+
+  opensearch:
+    build:
+      # 로컬 검색도 통합 테스트와 같은 nori 분석기를 사용합니다.
+      dockerfile_inline: |
+        FROM ${OPENSEARCH_IMAGE}
+        RUN /usr/share/opensearch/bin/opensearch-plugin install --batch analysis-nori
+    environment:
+      discovery.type: single-node
+      DISABLE_INSTALL_DEMO_CONFIG: "true"
+      DISABLE_SECURITY_PLUGIN: "true"
+      OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
+    ports: ["127.0.0.1:9200:9200"]
+    volumes: ["opensearch:/usr/share/opensearch/data"]
+    healthcheck:
+      test: [CMD, curl, -fsS, "http://127.0.0.1:9200/_cluster/health?wait_for_status=yellow&timeout=2s"]
+      interval: 3s
+      timeout: 4s
+      retries: 30
+
+volumes:
+  mysql:
+  kafka:
+  valkey:
+  ranking:
+  display:
+  opensearch:

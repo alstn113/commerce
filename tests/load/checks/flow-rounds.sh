@@ -19,7 +19,7 @@ date +%s > $D/main-start
 k6 run -q $K6ENV -e RATE=$RATE -e HOT=$HOT -e SALT=$RANDOM --summary-export $D/k6.json $FLOW > $D/k6.txt 2>&1
 sleep 6
 curl -s localhost:$OP/dev/consistency > $D/consistency.json
-q -e "SELECT 'event_status', status, COUNT(*) FROM order_db.order_events GROUP BY status" > $D/events.txt
+q -e "SELECT 'event_status', status, COUNT(*) FROM order_db.order_outbox_events GROUP BY status" > $D/events.txt
 python3 $HERE/summarize.py $D/samples.txt $(cat $D/idle-end) $(cat $D/main-start) > $D/summary.txt
 python3 - $D/k6.json >> $D/summary.txt <<'PY'
 import json, sys

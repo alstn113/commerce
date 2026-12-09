@@ -42,7 +42,7 @@ SELECT /*+ NO_MERGE(draw) */
     1
 FROM draw;
 -- 상품마다 옵션 없는 기본 SKU 하나: 판매중이면 10%가 재고 0, 나머지는 1~100. 판매중지·삭제 상품의 SKU는 상품 상태를 복제한다.
-INSERT INTO skus (product_id, price_amount, stock, status, product_status)
+INSERT INTO skus (product_id, price_amount, available_quantity, status, product_status)
 SELECT id, representative_amount, IF(RAND() < 0.1, 0, 1 + FLOOR(RAND() * 100)), 'ON_SALE', status FROM products WHERE id >= @first_product_id;
 COMMIT;
 ALTER TABLE products ADD FULLTEXT KEY ft_products_name (name) WITH PARSER ngram;
