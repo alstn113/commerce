@@ -2,6 +2,8 @@
 
 [OpenAPI](openapi/)는 HTTP 요청과 응답, [AsyncAPI](asyncapi/)는 Kafka 채널과 송수신, [JSON Schema](schemas/)는 메시지 본문을 정의합니다. API나 메시지를 바꿀 때는 명세부터 수정합니다.
 
+[API 명세 보기](https://alstn113.github.io/commerce/contracts/)에서 OpenAPI 또는 AsyncAPI를 선택한 뒤 서비스별 명세를 열 수 있습니다.
+
 Node.js가 설치된 환경에서 저장소 루트의 아래 명령을 실행한 뒤 [계약 뷰어](index.html)를 브라우저에서 여세요. 명세를 고치면 명령을 다시 실행합니다. 뷰어가 CDN에서 Redoc을 불러오므로 인터넷 연결이 필요합니다.
 
 ```bash
@@ -21,7 +23,7 @@ bash scripts/bundle-contracts.sh
 | 상황 | 클라이언트의 다음 동작 |
 |---|---|
 | 주문서에서 결제하기 | 같은 주문서로 다시 요청하면 같은 `orderId`를 받습니다. 가격이 바뀌었거나 주문서가 만료되면 주문서를 다시 만듭니다. 주문을 만든 뒤 쿠폰 문제로 결제 준비가 실패하면 응답의 `orderId`로 결제 준비만 다시 요청합니다. |
-| 결제 승인 요청에 `202 PAYMENT_UNKNOWN` 응답 | 서버가 PG의 승인 결과를 확인하는 동안 `GET /api/v1/orders/{orderId}`로 주문 상태를 조회합니다. |
+| 결제 승인 중 `202 PAYMENT_UNKNOWN`, gateway `504`, 응답 유실 | `GET /api/v1/orders/{orderId}`로 기존 주문 상태를 확인합니다. 주문이 만료된 뒤에도 서버는 PG 결과를 확인해 늦은 승인을 취소합니다. |
 | 선착순 쿠폰 응모에 `202` 응답 | Kafka가 발급 요청을 받았습니다. `GET /api/v1/coupon-templates/{templateId}/entries/me`에서 결과를 조회합니다. 202 직후 `NONE`은 결과가 아직 없다는 뜻입니다. |
 | 주문 취소 응답을 받기 전에 연결이 끊김 | 같은 `Idempotency-Key`와 같은 본문으로 다시 요청하면 처음 처리한 환불액을 받습니다. |
 

@@ -1,6 +1,6 @@
 asyncapi: 3.1.0
 info:
-  title: catalog 서비스의 메시지 계약
+  title: Catalog API
   version: 1.0.0
   description: |
     상품 이벤트를 색인하고 주문 이벤트로 인기 순위를 갱신합니다.

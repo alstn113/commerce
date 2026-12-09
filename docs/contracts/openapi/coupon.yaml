@@ -1,7 +1,8 @@
 openapi: 3.1.0
 info:
-  title: coupon-service
+  title: Coupon API
   version: 1.0.0
+  description: 쿠폰 발급과 보유 쿠폰 조회, 선착순 응모, 주문에 적용할 쿠폰 할인 계산과 예약을 다룹니다.
 tags:
   - name: issue-controller
     x-displayName: 쿠폰 발급과 보유 목록
@@ -13,6 +14,7 @@ paths:
   /api/v1/coupon-templates:
     post:
       summary: 쿠폰 템플릿 만들기
+      description: 할인 조건과 발급 조건을 정해 쿠폰 템플릿을 등록합니다.
       operationId: createTemplate
       tags:
       - issue-controller
@@ -198,6 +200,7 @@ paths:
   /api/v1/coupon-templates/{templateId}/issue:
     post:
       summary: 쿠폰 발급
+      description: 지정한 템플릿의 쿠폰을 로그인한 사용자에게 발급합니다.
       operationId: issue
       tags:
       - issue-controller
@@ -268,6 +271,7 @@ paths:
   /api/v1/users/me/coupons:
     get:
       summary: 내 쿠폰 목록
+      description: 로그인한 사용자에게 발급된 쿠폰과 각 쿠폰의 상태를 반환합니다.
       operationId: coupons
       tags:
       - issue-controller
@@ -353,6 +357,7 @@ paths:
   /internal/v1/coupons/{userCouponId}/reserve:
     post:
       summary: 쿠폰 사용 예약
+      description: 결제 시도에 사용할 쿠폰과 할인액을 확정하고 해당 쿠폰을 예약합니다.
       operationId: reserve
       tags:
       - usage-controller
@@ -415,6 +420,7 @@ paths:
   /internal/v1/usages:
     get:
       summary: 쿠폰 사용 건 조회
+      description: 쿠폰 사용 건 ID 또는 결제 시도 ID로 쿠폰 처리 상태를 조회합니다.
       operationId: find
       tags:
       - usage-controller

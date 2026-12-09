@@ -1,7 +1,8 @@
 openapi: 3.1.0
 info:
-  title: catalog-service
+  title: Catalog API
   version: 1.0.0
+  description: 상품을 검색하고 인기 상품 순위를 조회합니다.
 tags:
   - name: popular-products-controller
     x-displayName: 인기 상품
@@ -11,6 +12,7 @@ paths:
   /api/v1/catalog/popular:
     get:
       summary: 인기 상품 목록
+      description: 인기 순위에 따라 요청한 개수만큼 상품을 반환합니다.
       operationId: popular
       tags:
       - popular-products-controller
@@ -61,6 +63,7 @@ paths:
   /api/v1/catalog/search:
     get:
       summary: 상품 검색
+      description: 검색어, 카테고리, 가격 범위로 상품을 찾고 지정한 순서로 반환합니다.
       operationId: search
       tags:
       - search-controller

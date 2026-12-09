@@ -1,7 +1,8 @@
 openapi: 3.1.0
 info:
-  title: notification-service
+  title: Notification API
   version: 1.0.0
+  description: 로그인한 사용자가 받은 알림을 조회합니다.
 tags:
   - name: notification-controller
     x-displayName: 내 알림 조회
@@ -9,6 +10,7 @@ paths:
   /api/v1/users/me/notifications:
     get:
       summary: 내 알림 목록
+      description: 로그인한 사용자의 알림 메시지와 발송 상태를 조회합니다.
       operationId: list
       tags:
       - notification-controller

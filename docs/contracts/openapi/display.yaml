@@ -1,7 +1,8 @@
 openapi: 3.1.0
 info:
-  title: display-service
+  title: Display API
   version: 1.0.0
+  description: 관리자가 기획전을 편성하고 공개하면 고객이 공개된 기획전을 조회할 수 있습니다.
 tags:
   - name: admin-exhibition-controller
     x-displayName: 기획전 생성과 조회
@@ -13,6 +14,7 @@ paths:
   /api/v1/display/admin/exhibitions:
     get:
       summary: 기획전 목록
+      description: 관리자가 기획전 목록을 커서 기준으로 조회합니다.
       operationId: list
       tags:
       - admin-exhibition-controller
@@ -62,6 +64,7 @@ paths:
           $ref: "#/components/responses/InternalServerError"
     post:
       summary: 기획전 만들기
+      description: 관리자가 상품을 배치할 새 기획전을 등록합니다.
       operationId: create
       tags:
       - admin-exhibition-controller
@@ -95,6 +98,7 @@ paths:
   /api/v1/display/admin/exhibitions/{exhibitionId}:
     delete:
       summary: 기획전 삭제
+      description: 관리자가 기획전 버전을 확인한 뒤 삭제합니다.
       operationId: delete
       tags:
       - admin-exhibition-edit-controller
@@ -172,6 +176,7 @@ paths:
                     - EXHIBITION_STORE_UNAVAILABLE
     get:
       summary: 기획전 조회(편집용)
+      description: 관리자가 편집할 기획전의 구성과 현재 버전을 조회합니다.
       operationId: get
       tags:
       - admin-exhibition-controller
@@ -235,6 +240,7 @@ paths:
           $ref: "#/components/responses/InternalServerError"
     put:
       summary: 기획전 편집
+      description: 관리자가 기획전의 구성과 배치할 상품을 수정합니다.
       operationId: replace
       tags:
       - admin-exhibition-edit-controller
@@ -319,6 +325,7 @@ paths:
   /api/v1/display/admin/exhibitions/{exhibitionId}/publish:
     post:
       summary: 기획전 공개
+      description: 편집한 기획전을 고객이 볼 수 있도록 공개합니다.
       operationId: publish
       tags:
       - admin-exhibition-edit-controller
@@ -403,6 +410,7 @@ paths:
   /api/v1/display/admin/exhibitions/{exhibitionId}/withdraw:
     post:
       summary: 기획전 철회
+      description: 공개 중인 기획전을 고객 화면에서 내립니다.
       operationId: withdraw
       tags:
       - admin-exhibition-edit-controller
@@ -466,6 +474,7 @@ paths:
   /api/v1/display/exhibitions/{exhibitionId}:
     get:
       summary: 전시 지면 조회
+      description: 고객에게 공개된 기획전의 지면과 전시 상품을 반환합니다.
       operationId: get_1
       tags:
       - exhibition-controller

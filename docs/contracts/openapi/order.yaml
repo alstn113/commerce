@@ -1,7 +1,8 @@
 openapi: 3.1.0
 info:
-  title: order-service
+  title: Order API
   version: 1.0.0
+  description: 장바구니와 주문서부터 결제, 주문 취소까지 다룹니다. 상품과 재고 관리 API도 포함합니다.
 tags:
   - name: cart-controller
     x-displayName: 장바구니
@@ -29,6 +30,7 @@ paths:
   /api/v1/cart:
     get:
       summary: 장바구니 조회
+      description: 장바구니에 담긴 SKU의 수량, 현재 가격, 구매 가능 여부를 조회합니다.
       operationId: cart
       tags:
       - cart-controller
@@ -61,6 +63,7 @@ paths:
   /api/v1/cart/items/{skuId}:
     delete:
       summary: 장바구니에서 SKU 빼기
+      description: SKU ID로 장바구니에서 해당 항목을 제거합니다.
       operationId: remove
       tags:
       - cart-controller
@@ -86,6 +89,7 @@ paths:
           $ref: "#/components/responses/ServiceUnavailable"
     post:
       summary: 장바구니에 SKU 담기
+      description: 지정한 SKU를 요청한 수량만큼 장바구니에 담습니다.
       operationId: add
       tags:
       - cart-controller
@@ -148,6 +152,7 @@ paths:
           $ref: "#/components/responses/ServiceUnavailable"
     put:
       summary: 장바구니 SKU 수량 바꾸기
+      description: 장바구니에 담긴 SKU의 수량을 요청한 값으로 바꿉니다.
       operationId: set
       tags:
       - cart-controller
@@ -690,6 +695,7 @@ paths:
   /api/v1/orders:
     get:
       summary: 내 주문 목록
+      description: 로그인한 사용자의 주문을 상태별로 필터링하고 커서로 이어서 조회합니다.
       operationId: list_1
       tags:
       - order-controller
@@ -785,6 +791,7 @@ paths:
   /api/v1/orders/{orderId}:
     get:
       summary: 주문 상세 조회
+      description: 주문 ID로 로그인한 사용자의 주문 품목과 현재 처리 상태를 조회합니다.
       operationId: order
       tags:
       - order-controller
@@ -859,6 +866,7 @@ paths:
   /api/v1/orders/{orderId}/cancel:
     post:
       summary: 주문 취소(전체·부분)
+      description: 주문 전체 또는 지정한 품목의 수량을 취소하고 처리 결과를 반환합니다.
       operationId: cancel
       tags:
       - cancel-controller
@@ -874,7 +882,8 @@ paths:
       - in: header
         name: Idempotency-Key
         description: |-
-          고객이 취소를 누를 때마다 새로 만드는 키입니다. 응답을 못 받아 다시 보낼 때는 같은 키와 같은 본문을 보내야 하고,
+          고객이 취소를 누를 때마다 새로 만드는 키이며 대소문자를 구분합니다.
+          응답을 못 받아 다시 보낼 때는 같은 키와 같은 본문을 보내야 하고,
           그러면 같은 수량을 또 환불하지 않고 처음과 같은 환불액을 돌려줍니다. 다른 취소에는 다른 키를 씁니다.
         required: true
         schema:
@@ -973,6 +982,9 @@ paths:
   /api/v1/orders/{orderId}/payments/confirm:
     post:
       summary: 결제 승인
+      description: |
+        이행 기한 내에 주문에 결제가 반영되면 PAID를 반환합니다.
+        gateway에서 504를 받거나 승인 응답을 받기 전에 연결이 끊기면 GET /api/v1/orders/{orderId}로 기존 주문 상태를 확인하세요.
       operationId: confirm
       tags:
       - payment-controller
@@ -1004,7 +1016,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/PaymentResponse"
         '202':
-          description: PG 승인 결과를 확인하는 중입니다(PAYMENT_UNKNOWN). 쿠폰 예약과 확보한 재고는 PG에서 결과를 확인할 때까지 유지합니다. GET /api/v1/orders/{orderId}로 주문 상태를 조회하세요. 승인이 확인되면 주문 status는 PAID, attempts의 해당 결제 시도는 APPROVED가 됩니다.
+          description: |
+            PG 승인 결과를 확인하는 중입니다(PAYMENT_UNKNOWN). 기존 주문 상태는 GET /api/v1/orders/{orderId}로 조회합니다.
+            승인 결과가 불명확한 동안 이행 기한까지 재고와 쿠폰 예약을 유지합니다. 이행 기한은 재고 확보 시점부터 기본 30분입니다.
+            기한 내에 승인을 반영하면 주문은 PAID가 됩니다. 기한을 넘겨 주문이 EXPIRED가 되면 이후 확인한 승인은 별도로 취소합니다.
           content:
             application/json:
               example:
@@ -1102,7 +1117,7 @@ paths:
                     - ATTEMPT_NOT_FOUND
                     - ORDER_NOT_FOUND
         '409':
-          description: 시도가 승인할 수 있는 상태가 아니거나 주문이 만료됐습니다.
+          description: 시도가 승인할 수 있는 상태가 아니거나 주문이 만료됐습니다. PG가 승인했더라도 예약 기한을 넘긴 주문에는 ORDER_EXPIRED를 반환할 수 있습니다.
           content:
             application/json:
               schema:
@@ -1336,6 +1351,7 @@ paths:
   /api/v1/orders/{orderId}/payments/{attemptId}/abandon:
     post:
       summary: 결제 시도 포기
+      description: 지정한 결제 시도를 포기해 해당 시도로 결제를 진행하지 않도록 처리합니다.
       operationId: abandon
       tags:
       - payment-controller
@@ -1456,6 +1472,7 @@ paths:
   /api/v1/products:
     get:
       summary: 상품 목록
+      description: 판매 중인 상품 목록을 조회하며 카테고리로 좁힐 수 있습니다.
       operationId: listProducts
       tags:
       - product-controller
@@ -1521,6 +1538,7 @@ paths:
                     - SERVICE_UNAVAILABLE
     post:
       summary: 상품 등록
+      description: 관리자가 이름과 카테고리를 지정해 상품을 등록하고, 필요하면 SKU도 함께 등록합니다.
       operationId: createProduct
       tags:
       - product-controller
@@ -1589,6 +1607,7 @@ paths:
   /api/v1/products/{productId}:
     delete:
       summary: 상품 삭제
+      description: 관리자가 상품 버전을 확인한 뒤 상품을 삭제합니다.
       operationId: deleteProduct
       tags:
       - product-controller
@@ -1653,6 +1672,7 @@ paths:
           $ref: "#/components/responses/ServiceUnavailable"
     get:
       summary: 상품 상세 조회
+      description: 상품 ID로 상품 상세 정보와 SKU를 조회합니다.
       operationId: getProduct
       tags:
       - product-controller
@@ -1724,6 +1744,7 @@ paths:
                     - SERVICE_UNAVAILABLE
     patch:
       summary: 상품 수정
+      description: 관리자가 상품의 기본 정보나 판매 상태를 수정합니다.
       operationId: changeProduct
       tags:
       - product-controller
@@ -1892,6 +1913,7 @@ paths:
           $ref: "#/components/responses/ServiceUnavailable"
     post:
       summary: SKU 등록
+      description: 관리자가 상품에 옵션, 가격, 재고 수량을 지정한 SKU를 추가합니다.
       operationId: addSku
       tags:
       - product-sku-controller
@@ -1984,6 +2006,7 @@ paths:
   /api/v1/products/{productId}/skus/{skuId}:
     delete:
       summary: SKU 삭제
+      description: 관리자가 SKU 버전을 확인한 뒤 상품의 해당 옵션을 삭제합니다.
       operationId: deleteSku
       tags:
       - product-sku-controller
@@ -2056,6 +2079,7 @@ paths:
           $ref: "#/components/responses/ServiceUnavailable"
     patch:
       summary: SKU 수정
+      description: 관리자가 기존 SKU의 가격, 판매 상태 또는 남은 재고를 변경합니다.
       operationId: changeSku
       tags:
       - product-sku-controller
@@ -2193,6 +2217,7 @@ paths:
   /internal/v1/display/products:
     get:
       summary: 전시용 상품 조회(display)
+      description: 기획전 서비스가 상품 ID 목록으로 전시에 필요한 상품 정보를 조회합니다.
       operationId: lookup_1
       tags:
       - internal-display-product-controller
@@ -2250,6 +2275,7 @@ paths:
   /internal/v1/product-sales:
     get:
       summary: 상품별 판매 집계(catalog 랭킹 재구축)
+      description: 카탈로그의 인기 순위 재구축에 필요한 기간별 상품 판매 집계를 커서로 조회합니다.
       operationId: list
       tags:
       - internal-product-sales-controller
@@ -2321,6 +2347,7 @@ paths:
   /internal/v1/product-sales/top:
     get:
       summary: 판매 상위 상품(측정용)
+      description: 측정에 사용할 지정 기간의 판매 상위 상품 목록을 조회합니다.
       operationId: top
       tags:
       - internal-product-sales-controller
@@ -2402,6 +2429,7 @@ paths:
   /internal/v1/products:
     get:
       summary: 상품 ID로 조회(catalog)
+      description: 카탈로그가 지정한 상품 ID 목록으로 상품 정보를 일괄 조회합니다.
       operationId: lookup
       tags:
       - internal-product-controller
@@ -2460,6 +2488,7 @@ paths:
   /internal/v1/products/scan:
     get:
       summary: 상품 전체 순회(catalog 재색인)
+      description: 카탈로그 재색인에 사용할 상품을 상품 ID 순으로 나눠 조회합니다.
       operationId: scan
       tags:
       - internal-product-controller
@@ -2527,6 +2556,7 @@ paths:
   /internal/v1/products/search:
     get:
       summary: 상품 검색(catalog의 DB 폴백)
+      description: 카탈로그가 검색 엔진을 사용할 수 없을 때 주문 데이터베이스에서 상품을 검색합니다.
       operationId: search
       tags:
       - internal-product-controller
@@ -3201,7 +3231,7 @@ components:
           - DELETED
         stock:
           type: integer
-          format: int32
+          format: int64
         version:
           type: integer
           format: int64
@@ -3301,12 +3331,14 @@ components:
         itemCount:
           type: integer
           format: int32
+          description: 주문 품목 줄 수입니다. 같은 SKU를 한 줄에서 여러 개 구매해도 한 줄로 셉니다.
         orderId:
           type: integer
           format: int64
         paidAmount:
           type: integer
           format: int64
+          description: 할인 적용 후 금액입니다. 승인 전에도 값이 있으며 취소 금액은 별도로 확인합니다.
         representativeName:
           type: string
         status:
@@ -3366,6 +3398,7 @@ components:
         paidAmount:
           type: integer
           format: int64
+          description: 할인 적용 후 금액입니다. 승인 여부는 주문 상태로 확인합니다.
         status:
           type: string
         totalAmount:
@@ -3399,6 +3432,7 @@ components:
         paid:
           type: integer
           format: int64
+          description: 이 낱개에 배분한 할인을 적용한 금액입니다. 취소 여부는 canceled로 확인합니다.
         unitId:
           type: integer
           format: int64
@@ -3524,7 +3558,7 @@ components:
           - DELETED
         stock:
           type: integer
-          format: int32
+          format: int64
         version:
           type: integer
           format: int64
@@ -3711,7 +3745,7 @@ components:
           - DELETED
         stock:
           type: integer
-          format: int32
+          format: int64
     TopProductSalesResponse:
       type: object
       required:
