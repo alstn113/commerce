@@ -132,7 +132,7 @@ paths:
   /api/v1/coupon-templates/{templateId}/entries/me:
     get:
       summary: 선착순 응모 결과 조회
-      description: status는 결과 없음(NONE), 발급 완료(ISSUED), 발급 실패(REJECTED) 중 하나입니다. 202 직후 NONE이면 아직 처리 중이므로 다시 조회할 수 있습니다. ISSUED의 userCouponId에 쿠폰 ID가 있습니다.
+      description: 행사 화면에서 Valkey에 반영된 내 발급 결과를 조회합니다. status는 결과 없음(NONE), 발급 완료(ISSUED), 발급 실패(REJECTED) 중 하나입니다. NONE은 화면에 보여줄 결과가 아직 없다는 뜻이며 발급 실패를 의미하지 않습니다. 이 조회는 MySQL로 넘어가지 않습니다. ISSUED의 userCouponId에 쿠폰 ID가 있습니다. 보유 쿠폰은 내 쿠폰 목록에서 확인할 수 있습니다.
       operationId: entry
       tags:
       - first-come-controller

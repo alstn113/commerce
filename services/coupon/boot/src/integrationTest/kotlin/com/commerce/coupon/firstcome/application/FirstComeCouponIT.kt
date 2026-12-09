@@ -3,6 +3,7 @@ package com.commerce.coupon.firstcome.application
 import com.commerce.coupon.CouponIntegrationTest
 import com.commerce.coupon.firstcome.application.dto.FirstComeIssueResult
 import com.commerce.coupon.firstcome.domain.FirstComeIssueResultStatus
+import com.commerce.coupon.firstcome.infra.redis.FirstComeRedisKeys
 import com.commerce.support.Containers
 import com.commerce.support.Http
 import com.commerce.support.KafkaSupport
@@ -53,9 +54,10 @@ class FirstComeCouponIT : CouponIntegrationTest() {
 
         eventually {
             issuedCount(templateId) shouldBe 3
+            winners.map { userId -> entryStatus(templateId, userId) } shouldContainExactlyInAnyOrder
+                List(3) { "ISSUED" }
         }
         statsCount(templateId) shouldBe 3
-        winners.map { userId -> entryStatus(templateId, userId) } shouldContainExactlyInAnyOrder List(3) { "ISSUED" }
         val loser = responses.first { (_, response) -> response.status != 202 }.first
         entryStatus(templateId, loser) shouldBe "NONE"
     }
@@ -172,6 +174,28 @@ class FirstComeCouponIT : CouponIntegrationTest() {
         eventually {
             entryStatus(templateId, 1) shouldBe "ISSUED"
         }
+    }
+
+    @Test
+    fun `행사 결과 키가 없어도 발급된 쿠폰은 DB에 남고 행사 조회는 NONE을 반환한다`() {
+        val templateId = template(maxIssue = 2, firstCome = true)
+        val resultKey = FirstComeRedisKeys.result(templateId, 1)
+        enter(templateId, 1).status shouldBe 202
+        eventually {
+            entryStatus(templateId, 1) shouldBe "ISSUED"
+        }
+        issuedCount(templateId) shouldBe 1
+
+        redisCli("DEL", resultKey)
+        entryStatus(templateId, 1) shouldBe "NONE"
+        entryStatus(templateId, 1) shouldBe "NONE"
+
+        enter(templateId, 1).status shouldBe 202
+        eventually {
+            entryStatus(templateId, 1) shouldBe "ISSUED"
+        }
+        issuedCount(templateId) shouldBe 1
+        statsCount(templateId) shouldBe 1
     }
 
     @Test
