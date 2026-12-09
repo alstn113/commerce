@@ -129,6 +129,60 @@ paths:
                     - ACCEPT_UNAVAILABLE
                     - GATE_UNAVAILABLE
                     - SERVICE_UNAVAILABLE
+  /api/v1/coupon-templates/{templateId}/entries/availability:
+    get:
+      summary: 선착순 쿠폰 행사 접수 자리 조회
+      description: Valkey에서 현재 남은 접수 자리를 조회합니다. 0이면 매진이고, 행사 키가 없거나 접수를 열 수 없는 상태면 null입니다. 응답 이후 수량이 바뀔 수 있으며 신청 가능 여부는 응모 API에서 다시 판단합니다.
+      operationId: firstComeAvailability
+      tags:
+      - first-come-controller
+      security: []
+      parameters:
+      - in: path
+        name: templateId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: 현재 남은 접수 자리
+          content:
+            application/json:
+              examples:
+                open:
+                  value: { remainingSlots: 3 }
+                soldOut:
+                  value: { remainingSlots: 0 }
+                closed:
+                  value: { remainingSlots: null }
+              schema:
+                type: object
+                required: [remainingSlots]
+                properties:
+                  remainingSlots:
+                    type: [integer, 'null']
+                    format: int32
+                    minimum: 0
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '429':
+          $ref: "#/components/responses/FirstComeRateLimited"
+        '500':
+          $ref: "#/components/responses/InternalServerError"
+        '503':
+          description: Valkey에서 접수 상태를 조회할 수 없습니다.
+          content:
+            application/json:
+              example: { code: GATE_UNAVAILABLE }
+              schema:
+                type: object
+                required: [code]
+                properties:
+                  code:
+                    enum: [GATE_UNAVAILABLE, SERVICE_UNAVAILABLE]
   /api/v1/coupon-templates/{templateId}/entries/me:
     get:
       summary: 선착순 응모 결과 조회

@@ -1291,6 +1291,7 @@ async function pageCoupons(my, [selectedKind, selectedId]) {
         ${offer.discountValue ? `<p class="coupon-card-amount">${won(offer.discountValue)} 할인</p>` : ''}
         <h2 id="${id}-name" tabindex="-1">${esc(offer.name)}</h2>
         <p class="coupon-card-meta">${firstCome ? '선착순 · 수량 소진 시 마감' : '주문서에서 사용'}</p>
+        ${firstCome ? '<p class="coupon-card-meta" data-availability></p>' : ''}
       </div></div>
       <div class="coupon-card-side">
         <button class="btn primary coupon-offer-button" type="button" data-do="claimCoupon" aria-haspopup="dialog" aria-describedby="${id}-name">쿠폰 받기</button>
@@ -1303,15 +1304,29 @@ async function pageCoupons(my, [selectedKind, selectedId]) {
 
   const selectedCard = $(`coupon-${selectedKind}-${Number(selectedId)}`);
   if (selectedCard) selectedCard.querySelector('button').focus();
-  if (!state.token || !cards.length) return;
+  const firstComeCards = [...view.querySelectorAll('.coupon-offer[data-kind="first"]')];
+  await Promise.all(firstComeCards.map(async (card) => {
+    const path = `${couponTemplatePath(card.dataset.templateId)}/entries/availability`;
+    const result = await api('GET', path, undefined, { token: null });
+    if (!alive(my)) return;
 
-  const token = state.token;
-  const owned = await api('GET', '/api/v1/users/me/coupons');
-  if (!alive(my) || token !== state.token || owned.status !== 200 || !Array.isArray(owned.json)) return;
-  const ownedIds = new Set(owned.json.filter((coupon) => coupon.source !== 'COMPENSATION').map((coupon) => coupon.templateId));
-  view.querySelectorAll('.coupon-offer').forEach((card) => {
-    if (ownedIds.has(Number(card.dataset.templateId)) && !card.querySelector('button').disabled) couponReceived(card, true);
-  });
+    const availability = card.querySelector('[data-availability]');
+    if (result.status !== 200) {
+      availability.textContent = '남은 접수 자리를 확인할 수 없어요.';
+      return;
+    }
+    const remaining = result.json?.remainingSlots;
+    if (remaining === null) {
+      if (!card.querySelector('button').disabled && !card.dataset.checkEntry) card.hidden = true;
+      return;
+    }
+    if (Number.isInteger(remaining)) {
+      availability.textContent = remaining > 0 ? `남은 접수 자리 ${remaining.toLocaleString()}개` : '현재 남은 접수 자리 없음';
+    }
+  }));
+  if (alive(my) && firstComeCards.length && !view.querySelector('.coupon-offer:not([hidden])')) {
+    view.querySelector('.coupon-rows').innerHTML = empty('지금 받을 수 있는 쿠폰이 없습니다');
+  }
 }
 
 function paintCoupon(card, label, message, disabled = false) {

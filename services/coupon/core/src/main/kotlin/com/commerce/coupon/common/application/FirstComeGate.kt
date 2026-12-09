@@ -13,5 +13,7 @@ interface FirstComeGate {
 
     fun open(templateId: Long, maxIssueCount: Int, until: Instant)
 
+    fun remainingSlots(templateId: Long): Int?
+
     fun enter(templateId: Long, userId: Long, now: Instant): Decision
 }

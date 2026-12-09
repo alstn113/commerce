@@ -41,6 +41,27 @@ class FirstComeCouponIT : CouponIntegrationTest() {
     }
 
     @Test
+    fun `로그인하지 않아도 남은 접수 자리를 조회하고 행사 키가 사라지면 자리 없음으로 표시한다`() {
+        val templateId = template(maxIssue = 1, firstCome = true)
+        val path = "/api/v1/coupon-templates/$templateId/entries/availability"
+
+        couponApi.get(path).map shouldBe mapOf("remainingSlots" to 1)
+        couponApi.get(path).map shouldBe mapOf("remainingSlots" to 1)
+
+        enter(templateId, 1).status shouldBe 202
+        couponApi.get(path).map shouldBe mapOf("remainingSlots" to 0)
+
+        redisCli("DEL", "fc:{$templateId}:entries")
+        couponApi.get(path).map shouldBe mapOf("remainingSlots" to null)
+
+        redisCli("DEL", "fc:{$templateId}:max", "fc:{$templateId}:count")
+        couponApi.get(path).map shouldBe mapOf("remainingSlots" to null)
+        eventually {
+            entryStatus(templateId, 1) shouldBe "ISSUED"
+        }
+    }
+
+    @Test
     fun `한도 3에 20명이 동시에 응모하면 3명만 접수되고 큐를 거쳐 정확히 3장 발급된다`() {
         val templateId = template(maxIssue = 3, firstCome = true)
         val responses = concurrently(20) { index -> 100L + index to enter(templateId, 100L + index) }

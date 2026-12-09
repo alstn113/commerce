@@ -37,6 +37,14 @@ class GatewayApiTest {
     }
 
     @Test
+    fun `선착순 행사 조회도 제한 경로를 거쳐 쿠폰에 전달한다`() {
+        val availability = statuses { strictGateway.get("/api/v1/coupon-templates/1/entries/availability") }
+
+        availability.first() shouldBe 401
+        availability shouldContain 429
+    }
+
+    @Test
     fun `선착순 결과 조회가 한도를 넘으면 429이다`() {
         val entries = statuses { strictGateway.get("/api/v1/coupon-templates/1/entries/me") }
 
