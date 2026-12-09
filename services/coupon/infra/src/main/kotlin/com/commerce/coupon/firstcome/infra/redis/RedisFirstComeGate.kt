@@ -55,6 +55,18 @@ class RedisFirstComeGate(private val stringRedisTemplate: StringRedisTemplate, p
             String::class.java,
         )
 
+    private val availabilityScript =
+        DefaultRedisScript(
+            """
+            local limit = string.match(redis.call('GET', KEYS[1]) or '', '^%d+')
+            local takenCount = tonumber(redis.call('GET', KEYS[3]))
+            if not limit or not takenCount then return -1 end
+            if takenCount > 0 and redis.call('EXISTS', KEYS[2]) == 0 then return -1 end
+            return math.max(0, tonumber(limit) - takenCount)
+            """.trimIndent(),
+            Long::class.java,
+        )
+
     private val openScript =
         DefaultRedisScript(
             """
@@ -79,6 +91,11 @@ class RedisFirstComeGate(private val stringRedisTemplate: StringRedisTemplate, p
         val scriptArguments =
             listOf(maxIssueCount.toString(), until.toEpochMilli().toString())
         stringRedisTemplate.execute(openScript, eventKeys(templateId), *scriptArguments.toTypedArray())
+    }
+
+    override fun remainingSlots(templateId: Long): Int? {
+        val remaining = checkNotNull(stringRedisTemplate.execute(availabilityScript, eventKeys(templateId)))
+        return if (remaining < 0) null else remaining.toInt()
     }
 
     override fun enter(templateId: Long, userId: Long, now: Instant): Decision {

@@ -285,6 +285,11 @@ sequenceDiagram
     participant W as coupon 워커
     participant DB as coupon_db
 
+    C->>GW: GET …/entries/availability
+    GW->>CP: 행사 자리 조회
+    CP->>RD: 행사 한도와 접수 수 조회
+    CP-->>C: 조회 시점에 남은 접수 자리
+
     C->>GW: POST …/entries
     GW->>CP: 요청 제한 통과
     CP->>RD: 자리 확보 + Stream에 발급 요청 기록 (Lua)
@@ -316,6 +321,7 @@ sequenceDiagram
 ```
 
 - 한도와 1인 1장의 최종 판정은 MySQL입니다. Valkey의 접수 기록이 과거로 돌아가 추가 요청을 받아도 MySQL에서 발급을 한도로 제한합니다.
+- 행사 화면은 Valkey의 남은 접수 자리를 읽습니다. 행사 키가 없어지면 접수가 닫힌 것으로 보고, 데모에서 해당 카드를 숨깁니다. 조회와 신청 사이 수량은 바뀔 수 있어서 신청할 때 다시 판정합니다.
 - 행사 화면은 내 발급 결과를 Valkey에서만 조회합니다. 캐시에 결과가 없으면 `NONE`을 반환합니다. 내 쿠폰함의 보유 쿠폰은 MySQL에서 조회합니다.
 - 한 템플릿의 발급 속도는 소비자 하나(파티션 하나)의 속도로 제한됩니다.
 - gateway 요청 제한은 초당 20·버스트 40이고 넘으면 429입니다. 접수 요청과 복구 워커는 모두 `templateId`를 키로 발행합니다. `user_coupons`의 `UNIQUE(issue_key)`가 중복 발급을 막습니다.

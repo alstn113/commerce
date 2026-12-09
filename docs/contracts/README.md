@@ -24,6 +24,7 @@ bash scripts/bundle-contracts.sh
 |---|---|
 | 주문서에서 결제하기 | 같은 주문서로 다시 요청하면 같은 `orderId`를 받습니다. 가격이 바뀌었거나 주문서가 만료되면 주문서를 다시 만듭니다. 주문을 만든 뒤 쿠폰 문제로 결제 준비가 실패하면 응답의 `orderId`로 결제 준비만 다시 요청합니다. |
 | 결제 승인 중 `202 PAYMENT_UNKNOWN`, gateway `504`, 응답 유실 | `GET /api/v1/orders/{orderId}`로 기존 주문 상태를 확인합니다. 주문이 만료된 뒤에도 서버는 PG 결과를 확인해 늦은 승인을 취소합니다. |
+| 선착순 쿠폰 행사 자리 조회 | `GET /api/v1/coupon-templates/{templateId}/entries/availability`는 로그인 없이 Valkey에서 남은 접수 자리를 조회합니다. `0`은 매진, `null`은 접수가 열려 있지 않다는 뜻입니다. |
 | 선착순 쿠폰 응모에 `202` 응답 | Kafka가 발급 요청을 받았습니다. `GET /api/v1/coupon-templates/{templateId}/entries/me`에서 Valkey에 반영된 결과를 조회합니다. `NONE`이면 행사 화면에 표시할 결과가 아직 없습니다. |
 | 주문 취소 응답을 받기 전에 연결이 끊김 | 같은 `Idempotency-Key`와 같은 본문으로 다시 요청하면 처음 처리한 환불액을 받습니다. |
 
