@@ -103,6 +103,7 @@ class ReindexProductsHandlerTest :
 
             it("새 인덱스를 만든 뒤 소비자가 알아챌 시간을 기다린 다음에야 스캔한다") {
                 val fixture = Fixture(propagation = Duration.ofMillis(20))
+                every { fixture.productIndex.liveIndexName() } returns "products-v3"
                 val startedAt = System.nanoTime()
 
                 fixture.handler.reindex()
