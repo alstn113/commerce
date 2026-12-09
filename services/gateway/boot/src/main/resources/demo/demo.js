@@ -1375,22 +1375,27 @@ function couponUnavailable(card, result) {
   }
 }
 
-const COUPON_POLL_LIMIT = 120;
+const COUPON_POLL_TIMEOUT_MS = 30_000;
 const COUPON_RESULT_DELAY_MS = 500;
+const COUPON_RESULT_MAX_DELAY_MS = 5_000;
 
 function showCouponStillProcessing(card) {
   paintCoupon(card, '발급 상태 확인', '버튼을 눌러 발급 상태를 확인해 주세요.');
   if (!couponDialog.open) return;
-  paintCouponDialog(card, 'pending', '조금 더 시간이 걸리고 있어요', '창을 닫고 발급 상태를 다시 확인할 수 있어요.');
+  paintCouponDialog(card, 'pending', '조금 더 시간이 걸리고 있어요', '나중에 발급 상태를 다시 확인하거나 쿠폰함을 열어 보세요.');
 }
 
 async function pollCouponResult(path, initialResponse, isCurrentClaim) {
   let result = initialResponse;
-  for (let round = 0; round < COUPON_POLL_LIMIT && isCurrentClaim(); round++) {
-    if (result.status !== 200 || result.json?.status !== 'NONE') break;
-    await sleep(COUPON_RESULT_DELAY_MS);
-    if (!isCurrentClaim()) break;
+  let delay = COUPON_RESULT_DELAY_MS;
+  const deadline = Date.now() + COUPON_POLL_TIMEOUT_MS;
+  while (isCurrentClaim() && result.status === 200 && result.json?.status === 'NONE') {
+    const wait = Math.min(delay + Math.floor(Math.random() * 251), COUPON_RESULT_MAX_DELAY_MS);
+    if (Date.now() + wait >= deadline) break;
+    await sleep(wait);
+    if (!isCurrentClaim() || Date.now() >= deadline) break;
     result = await api('GET', path, undefined, { tag: 'auto' });
+    delay = Math.min(delay * 2, COUPON_RESULT_MAX_DELAY_MS);
   }
   return result;
 }
@@ -1405,6 +1410,8 @@ async function claimFirstComeCoupon(card, base, isCurrentClaim) {
       return;
     }
     card.dataset.checkEntry = 'true';
+    await sleep(200 + Math.floor(Math.random() * 301));
+    if (!isCurrentClaim()) return;
   }
 
   const entry = await api('GET', entryPath);
