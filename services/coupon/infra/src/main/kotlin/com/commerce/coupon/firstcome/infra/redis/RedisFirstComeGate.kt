@@ -41,14 +41,8 @@ class RedisFirstComeGate(private val stringRedisTemplate: StringRedisTemplate, p
             local takenCount = redis.call('GET', KEYS[3])
             local hasLimit = redis.call('EXISTS', KEYS[1]) == 1
             local hasEntries = redis.call('EXISTS', KEYS[2]) == 1
-            if hasLimit and takenCount and (tonumber(takenCount) == 0 or hasEntries) then return 0 end
-            redis.call('DEL', KEYS[2], KEYS[3])
-            local restoredCount = 0
-            for argumentIndex = 3, #ARGV do
-                redis.call('HSET', KEYS[2], ARGV[argumentIndex], '0')
-                restoredCount = restoredCount + 1
-            end
-            redis.call('SET', KEYS[3], restoredCount)
+            if hasLimit or takenCount or hasEntries then return 0 end
+            redis.call('SET', KEYS[3], 0)
             redis.call('SET', KEYS[1], ARGV[1])
             for keyIndex = 1, 3 do
                 redis.call('PEXPIREAT', KEYS[keyIndex], ARGV[2])
@@ -58,12 +52,7 @@ class RedisFirstComeGate(private val stringRedisTemplate: StringRedisTemplate, p
             Long::class.java,
         )
 
-    override fun open(
-        templateId: Long,
-        maxIssueCount: Int,
-        until: Instant,
-        takenUserIds: List<Long>,
-    ) {
+    override fun open(templateId: Long, maxIssueCount: Int, until: Instant) {
         if (!until.isAfter(clock.instant())) {
             return
         }
@@ -74,18 +63,8 @@ class RedisFirstComeGate(private val stringRedisTemplate: StringRedisTemplate, p
                 FirstComeRedisKeys.takenCount(templateId),
             )
         val scriptArguments =
-            listOf(maxIssueCount.toString(), until.toEpochMilli().toString()) +
-                takenUserIds.map { userId -> userId.toString() }
+            listOf(maxIssueCount.toString(), until.toEpochMilli().toString())
         stringRedisTemplate.execute(openScript, keys, *scriptArguments.toTypedArray())
-    }
-
-    override fun isOpen(templateId: Long): Boolean {
-        if (stringRedisTemplate.hasKey(FirstComeRedisKeys.limit(templateId)) != true) {
-            return false
-        }
-        val takenCount =
-            stringRedisTemplate.opsForValue().get(FirstComeRedisKeys.takenCount(templateId))?.toLong() ?: return false
-        return takenCount == 0L || stringRedisTemplate.hasKey(FirstComeRedisKeys.entries(templateId)) == true
     }
 
     override fun enter(templateId: Long, userId: Long, now: Instant): Decision {

@@ -2,6 +2,8 @@
 
 [프로젝트 개요](../README.md) · [서비스별 포트](architecture/02-containers.md#서비스별-포트)
 
+이전 쿠폰 V1을 이미 적용한 로컬 DB는 새 V1의 Flyway 검증을 통과하지 못합니다. 필요한 데이터를 보관한 뒤 새 데모 DB를 준비하세요.
+
 ## 준비
 
 JDK 25, Python 3과 Docker를 준비하고 저장소 루트에서 아래 명령을 실행합니다. 결제와 알림톡은 이 PC에 띄운 모의 HTTP 서버로 보냅니다. OpenSearch의 한국어 형태소 분석 플러그인(nori)을 설치하는 첫 빌드에는 인터넷 연결이 필요합니다. 컨테이너 버전은 [이미지 목록](../tests/images.properties)에서 읽습니다.

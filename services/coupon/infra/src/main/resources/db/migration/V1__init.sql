@@ -60,18 +60,13 @@ CREATE TABLE coupon_usage_commands (
     PRIMARY KEY (usage_id, sequence)
 );
 
-CREATE TABLE first_come_entries (
+CREATE TABLE first_come_issue_results (
     template_id     BIGINT      NOT NULL,
     user_id         BIGINT      NOT NULL,
     status          VARCHAR(10) NOT NULL,
     user_coupon_id  BIGINT      NULL,
-    accepted_at     DATETIME(6) NULL,
-    decided_at      DATETIME(6) NULL,
-    republish_count INT         NOT NULL DEFAULT 0,
-    next_attempt_at DATETIME(6) NULL,
-    PRIMARY KEY (template_id, user_id),
-    KEY idx_first_come_entries_status_accepted_at (status, accepted_at),
-    KEY idx_first_come_entries_status_next_attempt_at (status, next_attempt_at)
+    decided_at      DATETIME(6) NOT NULL,
+    PRIMARY KEY (template_id, user_id)
 );
 
 CREATE TABLE shedlock (

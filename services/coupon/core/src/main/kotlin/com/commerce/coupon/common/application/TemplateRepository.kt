@@ -1,6 +1,5 @@
 package com.commerce.coupon.common.application
 
-import com.commerce.coupon.common.application.dto.FirstComeEvent
 import com.commerce.coupon.common.domain.CouponTemplate
 import com.commerce.coupon.common.domain.DiscountPolicy
 import java.time.Instant
@@ -22,6 +21,4 @@ interface TemplateRepository {
     fun lockIssueCount(templateId: Long): Int?
 
     fun incrementIssueCount(templateId: Long): Boolean
-
-    fun openFirstComeEvents(now: Instant): List<FirstComeEvent>
 }

@@ -1,10 +1,8 @@
 package com.commerce.coupon.common.infra.persistence
 
 import com.commerce.coupon.common.application.TemplateRepository
-import com.commerce.coupon.common.application.dto.FirstComeEvent
 import com.commerce.coupon.common.domain.CouponTemplate
 import com.commerce.coupon.common.domain.DiscountPolicy
-import com.commerce.coupon.common.domain.firstComeEndOf
 import com.commerce.coupon.common.infra.persistence.entity.CouponTemplateEntity
 import com.commerce.coupon.common.infra.persistence.entity.CouponTemplateStatsEntity
 import com.commerce.coupon.common.infra.persistence.repository.CouponTemplateJpaRepository
@@ -58,16 +56,6 @@ class TemplatePersistenceAdapter(
     override fun find(templateId: Long): CouponTemplate {
         val template = checkNotNull(couponTemplateJpaRepository.findByIdOrNull(templateId)) { "template $templateId" }
         return template.toDomain()
-    }
-
-    override fun openFirstComeEvents(now: Instant): List<FirstComeEvent> {
-        return couponTemplateJpaRepository.findOpenFirstComeEvents(now).map { template ->
-            FirstComeEvent(
-                templateId = checkNotNull(template.id),
-                maxIssueCount = template.maxIssueCount,
-                until = firstComeEndOf(createdAt = template.createdAt, validDays = template.validDays),
-            )
-        }
     }
 
     override fun incrementIssueCount(templateId: Long): Boolean {

@@ -11,7 +11,7 @@ order·coupon·notification·user·display는 각자의 MySQL 스키마를 관�
 | 서비스 | 원본(system of record) | 파생·캐시(잃어도 복구) |
 |---|---|---|
 | order | 상품·SKU(재고·가격), 장바구니, 주문서, 주문·결제 시도·PG 취소 요청, outbox 3종, 대사 기록 | 없음 |
-| coupon | 쿠폰 템플릿·발급·사용·명령 기록·선착순 응모(DB가 원장) | Redis 선착순 판정(거름망) |
+| coupon | 쿠폰 템플릿·발급·사용·명령 기록·선착순 발급 결과 | Redis 선착순 판정(거름망) |
 | notification | 알림, 수신 기록(inbox) | – |
 | user | 사용자 계정(BCrypt 해시) | – |
 | display | 전시 지면·구좌·편성 | Redis 카드 값, 인스턴스 로컬 캐시 |
@@ -173,9 +173,9 @@ erDiagram
 erDiagram
     coupon_templates ||--|| coupon_template_stats : "template_id"
     coupon_templates ||--o{ user_coupons : "template_id"
-    coupon_templates ||--o{ first_come_entries : "template_id"
+    coupon_templates ||--o{ first_come_issue_results : "template_id"
     user_coupons ||--o{ coupon_usages : "user_coupon_id"
-    user_coupons |o--o| first_come_entries : "user_coupon_id"
+    user_coupons |o--o| first_come_issue_results : "user_coupon_id"
     coupon_usages ||--o{ coupon_usage_commands : "usage_id"
 
     coupon_templates {
@@ -201,14 +201,18 @@ erDiagram
         기본키 usage_id FK
         기본키 sequence
     }
-    first_come_entries {
-        기본키 template_id FK
+    first_come_issue_results {
+        기본키 template_id
         기본키 user_id
+        값 status
         참조 user_coupon_id
+        값 decided_at
     }
 ```
 
 `user_coupons.issue_key`가 유일해서 1인 1장이 지켜지고, `source_usage_id`는 보상 쿠폰이 어느 사용에서 나왔는지 가리킵니다. `coupon_usages.usage_id`는 `결제시도ID_쿠폰ID` 모양이고, 같은 결제 시도와 같은 쿠폰의 사용 기록은 하나만 만들어집니다(`payment_attempt_id`+`user_coupon_id` 유일).
+
+발급 워커는 `first_come_issue_results`에 `ISSUED` 또는 `REJECTED`를 기록합니다. 접수 API가 남기는 DB 행은 없습니다.
 
 ## 4. notification·user·display — 작은 스키마 셋
 
@@ -266,7 +270,7 @@ ERD의 `외부` 컬럼이 무엇을 가리키는지는 이 표가 유일한 정�
 | order `orders.user_id`·`carts.user_id`·`cart_items.user_id`·`order_events.user_id` | user `users.id` | JWT `sub`를 그대로 씀(user를 부르지 않음) | 확인하지 않음. 가입 삭제 기능이 없음 |
 | order `payment_attempts.user_coupon_id`·`usage_id`, `coupon_commands.usage_id` | coupon `user_coupons.id`, `coupon_usages.usage_id` | `usage_id`는 order가 `결제시도ID_쿠폰ID`로 만들어 reserve 요청에 실음 | 쿠폰이 멱등으로 처리, 결과 사건은 `usageId`·`orderId`·`type`이 같아야 반영 |
 | coupon `coupon_usages.order_id`·`payment_attempt_id` | order `orders.id`, `payment_attempts.id` | reserve 요청 본문 | 쿠폰 쪽은 값만 보관하고 order를 조회하지 않음 |
-| coupon `user_coupons.user_id`·`first_come_entries.user_id` | user `users.id` | JWT `sub` | 위와 같음 |
+| coupon `user_coupons.user_id`·`first_come_issue_results.user_id` | user `users.id` | JWT `sub` | 위와 같음 |
 | notification `notifications.user_id`·`order_id`, `inbox.order_id`·`event_id` | user, order, `order_events.event_id` | `order-events` 사건의 값. `eventId`로 중복 제거 | 사건을 못 받으면 알림이 없음. order가 재발행 |
 | display `display_items.product_id` | order `products.id` | 조회 때 order `/internal/v1/display/products`로 이름·가격·판매 상태를 조립해 Redis에 캐시 | order는 없는 상품 ID를 응답에서 생략하고, 캐시 카드는 120초 안에서만 제공 |
 | catalog 색인 `productId`, 랭킹 member | order `products.id` | `product-events`(색인), `order-events`(랭킹), order 내부 읽기 API(재확인·재구축) | 재색인·재구축이 보정. 검색 응답은 order에서 가격·상태를 다시 확인 |

@@ -2,9 +2,8 @@ package com.commerce.coupon.common.presentation.api.exception
 
 import com.commerce.coupon.common.application.exception.BaseException
 import com.commerce.coupon.common.application.exception.CouponSoldOutException
-import com.commerce.coupon.firstcome.application.exception.AlreadyEnteredException
-import com.commerce.coupon.firstcome.application.exception.EntryAcceptUnavailableException
 import com.commerce.coupon.firstcome.application.exception.FirstComeGateUnavailableException
+import com.commerce.coupon.firstcome.application.exception.IssueRequestAcceptanceUnavailableException
 import com.commerce.coupon.firstcome.application.exception.NotFirstComeException
 import com.commerce.coupon.issue.application.exception.CouponAlreadyIssuedException
 import com.commerce.coupon.issue.application.exception.FirstComeEntryRequiredException
@@ -19,8 +18,7 @@ fun errorTypeOf(exception: BaseException): ErrorType? {
         is CouponSoldOutException -> ErrorType.SOLD_OUT
         is FirstComeGateUnavailableException -> ErrorType.GATE_UNAVAILABLE
         is NotFirstComeException -> ErrorType.NOT_FIRST_COME
-        is EntryAcceptUnavailableException -> ErrorType.ACCEPT_UNAVAILABLE
-        is AlreadyEnteredException -> ErrorType.ALREADY_ENTERED
+        is IssueRequestAcceptanceUnavailableException -> ErrorType.ACCEPT_UNAVAILABLE
         is UsageNotFoundException -> ErrorType.USAGE_NOT_FOUND
         else -> null
     }

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 선착순 쿠폰 소비 상한(옛 E4). 응모 초당 500 요청 20초(대기열 끔) → 응모는 Redis 판정 + 응모 기록 + Kafka 발행, 발급은 소비자(한 템플릿 = 한 파티션 = 소비자 한 개)가 건당 SQL 6회·커밋.
+# 선착순 쿠폰 소비 상한(옛 E4). 응모 초당 500 요청 20초(대기열 끔) → 응모는 Valkey 판정 + Kafka ACK, 발급은 소비자가 처리(한 템플릿은 한 파티션에 발행).
 # 사용자 USERS명을 미리 가입·로그인해 토큰 파일을 만들고(xargs 병렬), k6가 사용자마다 한 번씩 응모. 응모 끝난 뒤에도 소비자가 비울 때까지 1초마다 상태를 기록.
 source "$(dirname "$0")/lib.sh"
 TAG=${1:-first-come-coupon-rate500}; RATE=${2:-500}; DUR=${3:-20s}; USERS=${4:-10000}
@@ -40,7 +40,7 @@ uptime > $D/load-start.txt
 # 1초 기록: 응모 상태별 수 + 쿠폰 지표(소비자 지연·건당 시간·풀)
 ( while true; do
     now=$(python3 -c 'import time; print(f"{time.time():.3f}")')
-    st=$(q -e "SELECT status, COUNT(*) FROM coupon_db.first_come_entries WHERE template_id = $TEMPLATE GROUP BY status" | tr '\t\n' ': ' )
+    st=$(q -e "SELECT status, COUNT(*) FROM coupon_db.first_come_issue_results WHERE template_id = $TEMPLATE GROUP BY status" | tr '\t\n' ': ' )
     m=$(curl -s -m 2 localhost:$CM/actuator/prometheus | grep -E '^(spring_kafka_listener_seconds_(count|sum)\{[^}]*coupon-issuer|kafka_consumer_fetch_manager_records_lag\{[^}]*coupon-issue-requests|hikaricp_connections_(active|pending)|process_cpu_usage)' | sed -E 's/\{[^}]*(topic="[^"]*")?[^}]*\}/ /' | tr '\n' ' ')
     echo "$now | $st | $m"
     sleep 1
@@ -49,15 +49,17 @@ echo $! > $RUN/sampler.pid
 date +%s > $D/main-start
 k6 run -q -e TOKENS=$D/tokens.txt -e TEMPLATE=$TEMPLATE -e RATE=$RATE -e DUR=$DUR --summary-export $D/k6.json $HERE/first-come-coupon.js > $D/k6.txt 2>&1
 date +%s > $D/main-end
-# 소비자가 비울 때까지(최대 180초) 기다림
+# 최종 결과 건수가 202 건수에 도달할 때까지 최대 180초 기다림
+accepted=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["metrics"].get("accepted", {}).get("count", 0))' "$D/k6.json")
 for i in $(seq 1 180); do
-  left=$(q -e "SELECT COUNT(*) FROM coupon_db.first_come_entries WHERE template_id = $TEMPLATE AND status = 'ACCEPTED'")
-  [ "$left" = "0" ] && break; sleep 1
+  decided=$(q -e "SELECT COUNT(*) FROM coupon_db.first_come_issue_results WHERE template_id = $TEMPLATE")
+  [ "$decided" -ge "$accepted" ] && break
+  sleep 1
 done
 sleep 3
 kill $(cat $RUN/sampler.pid) 2>/dev/null
-q -e "SELECT status, COUNT(*), MIN(accepted_at), MAX(accepted_at), MIN(decided_at), MAX(decided_at) FROM coupon_db.first_come_entries WHERE template_id = $TEMPLATE GROUP BY status" > $D/entries-status.txt
-q -e "SELECT FLOOR(UNIX_TIMESTAMP(decided_at)) s, COUNT(*) FROM coupon_db.first_come_entries WHERE template_id = $TEMPLATE AND status = 'ISSUED' GROUP BY s ORDER BY s" > $D/issued-per-second.txt
+q -e "SELECT status, COUNT(*), MIN(decided_at), MAX(decided_at) FROM coupon_db.first_come_issue_results WHERE template_id = $TEMPLATE GROUP BY status" > $D/entries-status.txt
+q -e "SELECT FLOOR(UNIX_TIMESTAMP(decided_at)) s, COUNT(*) FROM coupon_db.first_come_issue_results WHERE template_id = $TEMPLATE AND status = 'ISSUED' GROUP BY s ORDER BY s" > $D/issued-per-second.txt
 q -e "SELECT s.issue_count, t.max_issue_count
       FROM coupon_db.coupon_templates t
       JOIN coupon_db.coupon_template_stats s ON s.template_id = t.id

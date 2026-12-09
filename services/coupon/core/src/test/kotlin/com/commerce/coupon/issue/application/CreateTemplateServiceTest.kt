@@ -27,12 +27,12 @@ class CreateTemplateServiceTest :
         )
 
         describe("선착순 템플릿이 커밋된 뒤 행사를 여는 데 실패하면") {
-            it("예외를 던지지 않고 만든 템플릿 ID를 돌려준다(여는 일은 복구 배치가 맡음)") {
+            it("이미 커밋한 템플릿 ID를 반환한다") {
                 val templateRepository = mockk<TemplateRepository> {
                     every { create(any(), any(), any(), any(), any(), any()) } returns 42
                 }
                 val firstComeGate = mockk<FirstComeGate> {
-                    every { open(any(), any(), any(), any()) } throws IllegalStateException("valkey timeout")
+                    every { open(any(), any(), any()) } throws IllegalStateException("valkey timeout")
                 }
                 val service = CreateTemplateService(
                     templateRepository = templateRepository,
@@ -48,7 +48,7 @@ class CreateTemplateServiceTest :
                     TransactionSynchronizationManager.clearSynchronization()
                 }
 
-                verify(exactly = 1) { firstComeGate.open(42, 100, any(), any()) }
+                verify(exactly = 1) { firstComeGate.open(42, 100, any()) }
             }
         }
     })

@@ -22,7 +22,7 @@ bash scripts/bundle-contracts.sh
 |---|---|
 | 주문서에서 결제하기 | 같은 주문서로 다시 요청하면 같은 `orderId`를 받습니다. 가격이 바뀌었거나 주문서가 만료되면 주문서를 다시 만듭니다. 주문을 만든 뒤 쿠폰 문제로 결제 준비가 실패하면 응답의 `orderId`로 결제 준비만 다시 요청합니다. |
 | 결제 승인 요청에 `202 PAYMENT_UNKNOWN` 응답 | 서버가 PG의 승인 결과를 확인하는 동안 `GET /api/v1/orders/{orderId}`로 주문 상태를 조회합니다. |
-| 선착순 쿠폰 응모에 `202` 응답 | 서버가 발급 요청을 접수했습니다. `GET /api/v1/coupon-templates/{templateId}/entries/me`로 발급 결과를 조회합니다. |
+| 선착순 쿠폰 응모에 `202` 응답 | Kafka가 발급 요청을 받았습니다. `GET /api/v1/coupon-templates/{templateId}/entries/me`에서 결과를 조회합니다. 202 직후 `NONE`은 결과가 아직 없다는 뜻입니다. |
 | 주문 취소 응답을 받기 전에 연결이 끊김 | 같은 `Idempotency-Key`와 같은 본문으로 다시 요청하면 처음 처리한 환불액을 받습니다. |
 
 오류 코드와 인증 조건은 [주문 명세](openapi/order.yaml)와 [쿠폰 명세](openapi/coupon.yaml)에서 확인하세요. [인증과 gateway 경계](../../.claude/rules/architecture-edge.md)

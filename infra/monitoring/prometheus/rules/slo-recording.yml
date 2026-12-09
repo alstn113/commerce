@@ -6,7 +6,6 @@ groups:
         labels: {slo: coupon-followup}
         expr: |
           (min(commerce_backlog_age_seconds{pipeline="coupon-command"} <= bool 120) or on() vector(0))
-          * (min(commerce_backlog_age_seconds{pipeline="first-come"} <= bool 120) or on() vector(0))
       - record: slo:fresh_ok:bool
         labels: {slo: notification-fresh}
         expr: |

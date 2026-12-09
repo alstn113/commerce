@@ -31,7 +31,7 @@ channels:
     title: 선착순 쿠폰 발급 접수
     summary: coupon → coupon
     description: |
-      HTTP 202는 DB에 접수를 기록했다는 뜻입니다. coupon은 접수한 뒤 `templateId`를 키로 발행합니다. 발행에 실패하거나 결과를 받지 못하면 배치가 다시 발행합니다.
+      coupon은 Valkey에서 자리를 확보한 뒤 `templateId`를 키로 발행합니다. Kafka ACK를 확인하면 HTTP 202를 반환합니다. 발행을 확인하지 못하면 같은 사용자가 다시 요청해 기존 자리로 재발행할 수 있습니다.
     messages:
       issueRequest:
         $ref: '#/components/messages/IssueRequest'
@@ -88,7 +88,7 @@ operations:
       $ref: '#/channels/couponIssueRequests'
     title: 선착순 쿠폰 발급
     description: |
-      같은 템플릿의 쿠폰은 사용자마다 한 번만 발급합니다. 발급을 커밋한 뒤 ack합니다. Redis에서 발급 자리를 확보했는데 DB에 접수를 기록하지 못하면 같은 사용자가 재요청해 접수를 이어갈 수 있습니다.
+      소비자는 `(templateId, userId)`의 최종 결과가 있으면 다시 발급하지 않습니다. 처음 처리한 결과는 MySQL에 커밋하고, 트랜잭션이 끝난 뒤 소비 확인을 남깁니다.
     bindings:
       kafka:
         groupId:

@@ -9,7 +9,6 @@ tests:
     interval: 1m
     input_series:
       - &coupon_command {series: 'commerce_backlog_age_seconds{pipeline="coupon-command",application="order",role="all"}', values: '0+0x200'}
-      - &first_come {series: 'commerce_backlog_age_seconds{pipeline="first-come",application="coupon",role="all"}', values: '0+0x200'}
       - &order_event {series: 'commerce_backlog_age_seconds{pipeline="order-event",application="order",role="all"}', values: '0+0x200'}
       - &notification {series: 'commerce_backlog_age_seconds{pipeline="notification",application="notification",role="all"}', values: '0+0x200'}
       - &payment_recheck {series: 'commerce_backlog_age_seconds{pipeline="payment-recheck",application="order",role="all"}', values: '0+0x200'}
@@ -37,7 +36,6 @@ tests:
     interval: 1m
     input_series:
       - *coupon_command
-      - *first_come
       - *order_event
       - *notification
       - *payment_recheck
@@ -61,7 +59,6 @@ tests:
     interval: 1m
     input_series:
       - *coupon_command
-      - *first_come
       - *order_event
       - *notification
       - *payment_recheck
@@ -81,7 +78,6 @@ tests:
     interval: 1m
     input_series:
       - *coupon_command
-      - *first_come
       - *order_event
       - *notification
       - *payment_recheck
@@ -117,7 +113,6 @@ tests:
   - name: 신선도형에서 필수 pipeline 하나만 빠져도 그 SLO만 page가 울린다
     interval: 1m
     input_series:
-      - *coupon_command
       - *order_event
       - *notification
       - *payment_recheck
@@ -164,8 +159,7 @@ tests:
   - name: 재기동 직후 시리즈가 사라졌다 다시 나타나는 구간은 나쁨으로 기록된다
     interval: 1m
     input_series:
-      - {series: 'commerce_backlog_age_seconds{pipeline="coupon-command",application="order",role="all"}', values: '0+0x100'}
-      - {series: 'commerce_backlog_age_seconds{pipeline="first-come",application="coupon",role="all"}', values: '0+0x19 _x20 0+0x60'}
+      - {series: 'commerce_backlog_age_seconds{pipeline="coupon-command",application="order",role="all"}', values: '0+0x19 _x20 0+0x60'}
     promql_expr_test:
       - expr: slo:fresh_ok:bool{slo="coupon-followup"}
         eval_time: 10m
@@ -188,7 +182,6 @@ tests:
     input_series:
       - {series: 'commerce_backlog_age_seconds{pipeline="coupon-command",application="order",role="api"}', values: '0+0x200'}
       - {series: 'commerce_backlog_age_seconds{pipeline="coupon-command",application="order",role="worker"}', values: '0+60x200'}
-      - *first_come
       - *order_event
       - *notification
       - *payment_recheck
@@ -220,7 +213,6 @@ tests:
     input_series:
       - {series: 'commerce_backlog_age_seconds{pipeline="coupon-command",application="order",role="api"}', values: '0+0x200'}
       - {series: 'commerce_backlog_age_seconds{pipeline="coupon-command",application="order",role="worker"}', values: 'NaN+0x200'}
-      - *first_come
       - *order_event
       - *notification
       - *payment_recheck
@@ -245,7 +237,6 @@ tests:
     interval: 1m
     input_series:
       - *coupon_command
-      - *first_come
       - *order_event
       - *notification
       - *payment_recheck
@@ -269,7 +260,6 @@ tests:
     interval: 1m
     input_series:
       - *coupon_command
-      - *first_come
       - *order_event
       - *notification
       - *payment_recheck
