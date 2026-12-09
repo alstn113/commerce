@@ -23,6 +23,7 @@ class SchedulerLockAnnotationTest {
             locks.all { lock -> lock != null } shouldBe true
             locks.map { lock -> lock.name }.shouldContainExactlyInAnyOrder(
                 "coupon-job:purge",
+                "coupon-job:republish-issue-requests",
             )
             locks.forEach { lock ->
                 (Duration.parse(lock.lockAtMostFor) >= KEEP_ALIVE_MINIMUM) shouldBe true

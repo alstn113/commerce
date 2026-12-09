@@ -6,6 +6,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import com.commerce.coupon.common.application.FirstComeGate
 import com.commerce.coupon.firstcome.application.EnterFirstComeService
+import com.commerce.coupon.firstcome.application.PublishIssueRequest
 import com.commerce.coupon.firstcome.application.dto.EnterFirstComeCommand
 import com.commerce.coupon.issue.presentation.api.dto.CreateTemplateRequest
 import io.kotest.core.spec.style.DescribeSpec
@@ -32,18 +33,24 @@ import org.springframework.web.bind.annotation.ResponseBody
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping
 import java.io.IOException
 import java.time.Clock
+import java.time.Instant
 
 class GlobalExceptionHandlerTest :
     DescribeSpec({
         val enterFirstComeService = EnterFirstComeService(
             firstComeGate = mockk { every { enter(any(), any(), any()) } throws IllegalStateException("redis detail") },
-            issueRequestPublisher = mockk(),
+            publishIssueRequest = mockk(),
             clock = Clock.systemUTC(),
         )
 
         val kafkaUnavailableService = EnterFirstComeService(
-            firstComeGate = mockk { every { enter(any(), any(), any()) } returns FirstComeGate.Decision.SLOT_CLAIMED },
-            issueRequestPublisher = mockk { every { publish(any()) } throws IllegalStateException("ack timeout") },
+            firstComeGate = mockk {
+                every { enter(any(), any(), any()) } returns FirstComeGate.Decision.Accepted("1-0", Instant.EPOCH)
+            },
+            publishIssueRequest = PublishIssueRequest(
+                issueRequestPublisher = mockk { every { publish(any()) } throws IllegalStateException("ack timeout") },
+                issueRequestOutbox = mockk(),
+            ),
             clock = Clock.systemUTC(),
         )
 

@@ -13,6 +13,10 @@ object FirstComeRedisKeys {
         return keyOf(templateId, "entries")
     }
 
+    fun issueRequests(templateId: Long): String {
+        return keyOf(templateId, "issue-requests")
+    }
+
     fun result(templateId: Long, userId: Long): String {
         return "fc:result:$templateId:$userId"
     }

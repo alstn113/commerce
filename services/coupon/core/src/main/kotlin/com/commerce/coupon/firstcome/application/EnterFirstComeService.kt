@@ -4,6 +4,7 @@ import com.commerce.coupon.common.application.FirstComeGate
 import com.commerce.coupon.common.application.exception.CouponSoldOutException
 import com.commerce.coupon.firstcome.application.dto.EnterFirstComeCommand
 import com.commerce.coupon.firstcome.application.dto.IssueFirstComeCommand
+import com.commerce.coupon.firstcome.application.dto.PendingIssueRequest
 import com.commerce.coupon.firstcome.application.exception.FirstComeGateUnavailableException
 import com.commerce.coupon.firstcome.application.exception.IssueRequestAcceptanceUnavailableException
 import com.commerce.coupon.firstcome.application.exception.NotFirstComeException
@@ -13,7 +14,7 @@ import java.time.Clock
 @Service
 class EnterFirstComeService(
     private val firstComeGate: FirstComeGate,
-    private val issueRequestPublisher: IssueRequestPublisher,
+    private val publishIssueRequest: PublishIssueRequest,
     private val clock: Clock,
 ) {
     operator fun invoke(command: EnterFirstComeCommand) {
@@ -27,18 +28,19 @@ class EnterFirstComeService(
                 throw FirstComeGateUnavailableException(exception)
             }
         when (decision) {
-            FirstComeGate.Decision.NOT_FIRST_COME -> {
+            FirstComeGate.Decision.NotFirstCome -> {
                 throw NotFirstComeException(templateId)
             }
 
-            FirstComeGate.Decision.SOLD_OUT -> {
+            FirstComeGate.Decision.SoldOut -> {
                 throw CouponSoldOutException(templateId)
             }
 
-            FirstComeGate.Decision.SLOT_ALREADY_CLAIMED, FirstComeGate.Decision.SLOT_CLAIMED -> {
-                val issueCommand = IssueFirstComeCommand(templateId = templateId, userId = userId, requestedAt = now)
+            is FirstComeGate.Decision.Accepted -> {
+                val issueCommand = IssueFirstComeCommand(templateId, userId, decision.requestedAt)
+                val pending = PendingIssueRequest(decision.streamId, issueCommand)
                 try {
-                    issueRequestPublisher.publish(issueCommand)
+                    publishIssueRequest(pending)
                 } catch (exception: Exception) {
                     throw IssueRequestAcceptanceUnavailableException(exception)
                 }

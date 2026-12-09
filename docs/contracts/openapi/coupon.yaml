@@ -49,7 +49,7 @@ paths:
   /api/v1/coupon-templates/{templateId}/entries:
     post:
       summary: 선착순 쿠폰 응모
-      description: 선착순 쿠폰 발급 요청을 접수하고, 결과는 응모 결과 조회 API에서 확인할 수 있습니다.
+      description: Valkey에서 응모 자리를 확보하면서 발급 요청을 기록합니다. Kafka가 발급 요청의 저장을 확인한 경우에만 202를 반환합니다. 발급 여부는 응모 결과 조회 API에서 확인하세요.
       operationId: enter
       tags:
       - first-come-controller
@@ -113,8 +113,8 @@ paths:
           $ref: "#/components/responses/InternalServerError"
         '503':
           description: |-
-            ACCEPT_UNAVAILABLE: Kafka 발행을 확인하지 못했습니다. 같은 사용자가 다시 응모하면 기존 자리로 발급 요청을 다시 보냅니다.
-            GATE_UNAVAILABLE: 선착순 응모를 일시적으로 처리할 수 없습니다.
+            ACCEPT_UNAVAILABLE: Kafka에 발급 요청이 저장됐는지 확인하지 못했습니다. 이미 저장됐거나 복구 워커가 나중에 발행할 수 있으므로, 같은 계정으로 GET /api/v1/coupon-templates/{templateId}/entries/me에서 결과를 확인하세요. 다시 응모해도 같은 자리로 처리합니다.
+            GATE_UNAVAILABLE: Valkey의 자리 확보 결과를 확인하지 못했습니다. 요청이 이미 기록됐을 수 있으므로 같은 계정으로 GET /api/v1/coupon-templates/{templateId}/entries/me에서 결과를 확인하세요.
             SERVICE_UNAVAILABLE: 일시적으로 쓸 수 없습니다.
           content:
             application/json:
@@ -132,7 +132,7 @@ paths:
   /api/v1/coupon-templates/{templateId}/entries/me:
     get:
       summary: 선착순 응모 결과 조회
-      description: 행사 화면에서 Valkey에 반영된 내 발급 결과를 조회합니다. status는 결과 없음(NONE), 발급 완료(ISSUED), 발급 실패(REJECTED) 중 하나입니다. NONE은 화면에 보여줄 결과가 아직 없다는 뜻이며 발급 실패를 의미하지 않습니다. 이 조회는 MySQL로 넘어가지 않습니다. ISSUED의 userCouponId에 쿠폰 ID가 있습니다. 보유 쿠폰은 내 쿠폰 목록에서 확인할 수 있습니다.
+      description: 행사 화면에서 Valkey에 반영된 내 발급 결과를 조회합니다. 응모 API가 202 또는 503(ACCEPT_UNAVAILABLE, GATE_UNAVAILABLE)을 반환한 뒤 같은 계정으로 조회할 수 있습니다. status는 결과 없음(NONE), 발급 완료(ISSUED), 발급 실패(REJECTED) 중 하나입니다. NONE은 화면에 보여줄 결과가 아직 없다는 뜻이며 발급 실패를 의미하지 않습니다. 이 조회는 MySQL로 넘어가지 않습니다. ISSUED의 userCouponId에 쿠폰 ID가 있습니다. 보유 쿠폰은 내 쿠폰 목록에서 확인할 수 있습니다.
       operationId: entry
       tags:
       - first-come-controller

@@ -279,37 +279,47 @@ sequenceDiagram
     autonumber
     actor C as 구매자
     participant GW as gateway
-    participant CP as coupon
-    participant RD as Redis
-    participant DB as coupon_db
+    participant CP as coupon API
+    participant RD as Valkey
     participant K@{ "type": "queue" } as Kafka
+    participant W as coupon 워커
+    participant DB as coupon_db
 
     C->>GW: POST …/entries
     GW->>CP: 요청 제한 통과
-    CP->>RD: 중복 신청과 접수 한도를<br/>한 번에 판정 → WON
-    CP-)K: coupon-issue-requests
-    K-->>CP: 발행 ACK
-    CP-->>C: 202 접수
-    K-)CP: 소비<br/>(coupon-issuer)
+    CP->>RD: 자리 확보 + Stream에 발급 요청 기록 (Lua)
+    CP-)K: coupon-issue-requests 즉시 발행
+    alt Kafka ACK 확인
+        K-->>CP: 발행 ACK
+        CP->>RD: Stream 항목 삭제 시도 (XDEL)
+        CP-->>C: 202 접수
+    else Kafka ACK 미확인
+        CP-->>C: 503 ACCEPT_UNAVAILABLE
+        W->>RD: 오래 남은 Stream 요청을 읽음
+        W-)K: 같은 발급 요청을 다시 발행
+        K-->>W: 발행 ACK
+        W->>RD: Stream 항목 삭제 (XDEL)
+    end
+    K-)W: 소비<br/>(coupon-issuer)
     activate DB
-    Note over CP,DB: DB 트랜잭션 · 최종 발급 판정
+    Note over W,DB: DB 트랜잭션 · 최종 발급 판정
     alt 발급 여유 있음
-        CP->>DB: 발급 수 증가 + 쿠폰 생성 + 결과 ISSUED
+        W->>DB: 발급 수 증가 + 쿠폰 생성 + 결과 ISSUED
     else 한도 소진
-        CP->>DB: 결과 REJECTED
+        W->>DB: 결과 REJECTED
     end
     deactivate DB
-    CP->>RD: MySQL 커밋 뒤 최종 결과 반영
+    W->>RD: MySQL 커밋 뒤 최종 결과 반영
     C->>CP: GET …/entries/me
     CP->>RD: 내 발급 결과 조회
     CP-->>C: NONE · ISSUED · REJECTED
 ```
 
-- 한도와 1인 1장의 최종 판정은 DB입니다. Redis는 거름망이라 틀려도 「덜 팔림」이나 「나중에 거절」로만 나타납니다.
+- 한도와 1인 1장의 최종 판정은 MySQL입니다. Valkey의 접수 기록이 과거로 돌아가 추가 요청을 받아도 MySQL에서 발급을 한도로 제한합니다.
 - 행사 화면은 내 발급 결과를 Valkey에서만 조회합니다. 캐시에 결과가 없으면 `NONE`을 반환합니다. 내 쿠폰함의 보유 쿠폰은 MySQL에서 조회합니다.
 - 한 템플릿의 발급 속도는 소비자 하나(파티션 하나)의 속도로 제한됩니다.
-- 구현 세부: gateway 요청 제한은 초당 20·버스트 40이고 넘으면 429입니다. Redis는 Lua 스크립트 한 번으로 중복과 한도를 확인합니다. 발급은 `user_coupons`의 `UNIQUE(issue_key)`가 중복을 막습니다. Kafka ACK를 확인하지 못하면 503을 반환하고, 같은 고객은 남아 있는 자리로 다시 요청할 수 있습니다. 접수 키 유실을 감지하면 신규 접수를 닫습니다. 접수 메시지의 키는 `templateId`입니다.
-- 근거: [ADR 0003](../adr/0003-first-come-coupon-loss.md).
+- gateway 요청 제한은 초당 20·버스트 40이고 넘으면 429입니다. 접수 요청과 복구 워커는 모두 `templateId`를 키로 발행합니다. `user_coupons`의 `UNIQUE(issue_key)`가 중복 발급을 막습니다.
+- API가 자리 확보 직후 중단돼도 Stream에 남은 요청은 복구 워커가 다시 보낼 수 있습니다. 기록된 지 10초가 지난 항목을 5초 고정 지연으로 조회합니다. ACK 뒤 삭제에 실패하면 재발행될 수 있습니다. 세부 기준은 [ADR 0003](../adr/0003-first-come-coupon-loss.md)에 있습니다.
 
 ### 기획과 화면 설계 검토
 
@@ -321,7 +331,7 @@ sequenceDiagram
 | 발급 시 한도가 소진되는 한정 쿠폰 | 오픈 시간과 조건을 보여 주고, 「쿠폰 받기」로 한 번만 요청합니다. 접수 후 발급이 끝나면 쿠폰함에 반영하며, 소진되면 같은 버튼 자리에서 「마감」을 표시합니다. |
 | 결제 시 사용 한도가 소진되는 쿠폰 | 미리 받아 둘 수 있는 행사라면 결제 시 소진될 수 있다는 조건을 함께 표시합니다. 실제 할인과 최종 금액은 주문서에서 확인합니다. 이 정책은 현재 선착순 쿠폰 발급 흐름과 별도로 검토합니다. |
 
-일반 쿠폰은 발급을 끝내고 200으로 답합니다. 선착순 쿠폰은 접수 후 202를 돌려주며, 브라우저는 200~500ms 사이에 첫 발급 결과를 조회합니다. `NONE`일 때만 재조회 대기를 500ms부터 두 배씩 늘립니다. 최대 250ms의 지터를 더하고 재조회 간격은 5초를 넘기지 않습니다. 최종 결과를 받거나 약 30초가 지나면 자동 조회를 끝냅니다.
+일반 쿠폰은 발급을 끝내고 200으로 답합니다. 선착순 쿠폰의 브라우저는 202 또는 503(`ACCEPT_UNAVAILABLE`, `GATE_UNAVAILABLE`)을 받으면 200~500ms 사이에 첫 발급 결과를 조회합니다. `NONE`일 때만 재조회 대기를 500ms부터 두 배씩 늘립니다. 최대 250ms의 지터를 더하고 재조회 간격은 5초를 넘기지 않습니다. 최종 결과를 받거나 약 30초가 지나면 자동 조회를 끝냅니다. 응모가 확인되지 않은 상태에서 다시 신청하면 기존 결과를 먼저 조회합니다.
 
 ## 4. 상품 변경 → 색인·검색 — 검색은 후보, 판정은 order
 
