@@ -375,7 +375,7 @@ sequenceDiagram
 ```
 
 - 재고 변화는 사건이 없습니다. 검색 가격·정렬은 색인 반영 전까지 지연되고, 구매 가능 여부는 order가 읽을 때 계산합니다.
-- OpenSearch 장애는 타임아웃·오류·서킷이 열림·별칭 없음 중 하나입니다. 전체 재색인은 ShedLock 임대로 worker 중 하나만 돌고, 소비를 멈추지 않는 대신 모든 worker의 색인 소비자가 스캔 중 받은 변경을 새 인덱스에도 같은 버전으로 쓴 뒤 별칭을 한 번에 바꿉니다([ADR 0010](../adr/0010-reindex-with-multiple-workers.md)). 별칭이 없는 첫 배포에는 기동 뒤 같은 임대로 한 번 만듭니다.
+- OpenSearch 장애는 타임아웃·오류·서킷이 열림·별칭 없음 중 하나입니다. 전체 재색인은 ShedLock 임대로 worker 중 하나만 돌고, 소비를 멈추지 않는 대신 모든 worker의 색인 소비자가 스캔 중 받은 변경을 새 인덱스에도 같은 버전으로 쓴 뒤 별칭을 한 번에 바꿉니다([ADR 0010](../adr/0010-reindex-with-multiple-workers.md)). 별칭이 없는 첫 배포에는 기동 뒤 같은 임대로 첫 인덱스를 만듭니다. 이중 쓰기 전파는 기다리지 않습니다. 스캔을 마치고 별칭을 연결하면 소비자가 그동안 대기한 변경을 반영합니다.
 - 상품 행과 모든 SKU를 PK 오름차순으로 잠그고 변경과 이벤트를 함께 커밋합니다. 커밋 직후 비동기로 깨운 상품 릴레이가 `productId` 키로 발행하고, 같은 릴레이가 놓친 신호와 재시도를 조회합니다(`commerce.product-events-poll-delay`, 기본 5초). 검색은 색인과 원본 확인을 거치므로 일시적인 색인 지연을 허용합니다. 한가한 인스턴스에서 이전 0.5초 주기의 정기 조회 횟수를 10분의 1로 줄이는 대신, 발행 가능 시각부터 다음 복구 조회까지 약 0~5초가 추가될 수 있습니다.
 - 색인은 상품별 `version`을 OpenSearch의 external version으로 써서 늦게 온 옛 사건을 버립니다. 쓰기 별칭은 `products`, 검색 별칭은 판매중만 보이는 `products-visible`이고 분석기는 nori입니다.
 - 근거: [검색·랭킹의 장애 대응](../../.claude/rules/architecture-messaging.md#검색랭킹의-장애-대응), 검색 설정은 `services/catalog/boot/src/main/resources/application.yml`.

@@ -23,7 +23,9 @@ class ReindexProductsHandler(
         try {
             val indexName = productIndex.createBuildingIndex()
             builtIndexName = indexName
-            awaitConsumersMirroring()
+            if (productIndex.liveIndexName() != null) {
+                awaitConsumersMirroring()
+            }
             val loaded = loadAll(indexName)
             productIndex.refresh(indexName)
             val scanned = (loaded.indexed + loaded.stale).toLong()

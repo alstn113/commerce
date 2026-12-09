@@ -2,6 +2,7 @@ package com.commerce.catalog.indexing.application
 
 import com.commerce.catalog.CatalogIntegrationTest
 import com.commerce.catalog.ProductEvents
+import com.commerce.catalog.common.application.exception.ProductSourceUnavailableException
 import com.commerce.catalog.indexing.application.exception.IndexUnavailableException
 import com.commerce.support.eventually
 import io.kotest.assertions.throwables.shouldThrow
@@ -34,6 +35,26 @@ class BootstrapReindexIT : CatalogIntegrationTest() {
         bootstrapReindexService().shouldBeNull()
 
         orderStub.scanRequests.shouldBeEmpty()
+    }
+
+    @Test
+    fun `두 번째 페이지에서 적재가 실패하면 별칭을 열지 않고 다음 실행에서 처음부터 읽는다`() {
+        deleteAllIndices()
+        stubProducts(count = 101, nameOf = { id -> "삼성전자 노트북 $id" })
+        orderStub.scanFailsFromPage = 2
+
+        shouldThrow<ProductSourceUnavailableException> { bootstrapReindexService() }
+
+        productIndex.liveIndexName().shouldBeNull()
+        indexNames("products*").shouldBeEmpty()
+        orderStub.scanRequests.toList() shouldBe listOf(0L, 100L)
+
+        orderStub.scanFailsFromPage = Int.MAX_VALUE
+        val result = bootstrapReindexService()
+
+        result?.scanned shouldBe 101
+        orderStub.scanRequests.toList() shouldBe listOf(0L, 100L, 0L, 100L)
+        versionOf(101) shouldBe 3
     }
 
     @Test
