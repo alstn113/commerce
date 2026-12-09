@@ -22,7 +22,7 @@ import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.TimeUnit
 
-// 왜: 규칙과 상태 전이의 정본은 coupon 모듈이라 여기는 order가 보는 REST 예약·Kafka 명령·결과의 입출력만 같은 모양으로 낸다
+// 규칙과 상태 전이의 정본은 coupon 모듈이라 여기는 order가 보는 REST 예약·Kafka 명령·결과의 입출력만 같은 모양으로 낸다
 object CouponSimulator {
     class Reply(
         val outcome: String,
@@ -440,7 +440,7 @@ object CouponSimulator {
         }
     }
 
-    // 왜: 해제가 예약보다 먼저 도착하면 그 시도의 늦은 예약을 막으려고 닫힌 사용 건을 먼저 남긴다
+    // 해제가 예약보다 먼저 도착하면 그 시도의 늦은 예약을 막으려고 닫힌 사용 건을 먼저 남긴다
     private fun leaveTombstone(usageId: String, hash: String): Reply {
         val separator = usageId.lastIndexOf('_')
         val userCouponId = usageId.substring(separator + 1).toLongOrNull()

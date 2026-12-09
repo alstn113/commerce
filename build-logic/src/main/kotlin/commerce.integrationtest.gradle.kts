@@ -9,7 +9,7 @@ dependencies {
     testImplementation(project(":tests:support"))
 }
 
-// 왜: 컨테이너·Spring 컨텍스트를 띄우는 시험을 따로 모아 `test`는 Docker 없이 빨리 돌게 함
+// 컨테이너·Spring 컨텍스트를 띄우는 시험을 따로 모아 `test`는 Docker 없이 빨리 돌게 함
 val integrationTest = testing.suites.register<JvmTestSuite>("integrationTest") {
     dependencies {
         implementation(project())

@@ -30,7 +30,7 @@ interface SkuJpaRepository : JpaRepository<SkuEntity, Long> {
     @Query(
         """
         update SkuEntity sku
-        set sku.stock = sku.stock + :quantity
+        set sku.availableQuantity = sku.availableQuantity + :quantity
         where sku.id = :id
         """,
     )

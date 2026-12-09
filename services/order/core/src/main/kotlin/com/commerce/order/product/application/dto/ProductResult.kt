@@ -9,18 +9,18 @@ data class ProductResult(
     val name: String,
     val category: String,
     val price: Long,
-    val stock: Int,
+    val availableQuantity: Long,
     val status: ProductStatus,
     val version: Long,
 ) {
     companion object {
-        fun from(product: Product, stock: Int): ProductResult {
+        fun from(product: Product, availableQuantity: Long): ProductResult {
             return ProductResult(
                 id = product.id,
                 name = product.name,
                 category = product.category,
                 price = product.price,
-                stock = stock,
+                availableQuantity = availableQuantity,
                 status = product.status,
                 version = product.version,
             )
@@ -29,7 +29,7 @@ data class ProductResult(
         fun from(snapshot: ProductSnapshot): ProductResult {
             return from(
                 product = snapshot.product,
-                stock = snapshot.availableStock,
+                availableQuantity = snapshot.availableQuantity,
             )
         }
     }

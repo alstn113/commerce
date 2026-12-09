@@ -7,8 +7,8 @@ import jakarta.persistence.Id
 import jakarta.persistence.Table
 
 @Entity
-@Table(name = "display_items")
-class ExhibitionItemEntity(
+@Table(name = "exhibition_section_products")
+class ExhibitionSectionProductEntity(
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     var id: Long? = null,

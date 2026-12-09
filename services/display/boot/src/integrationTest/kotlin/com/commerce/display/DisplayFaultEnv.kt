@@ -18,7 +18,7 @@ object DisplayFaultEnv {
     private const val SOCKET_TIMEOUT_MILLIS = 1_000
     private val paused = ConcurrentHashMap.newKeySet<String>()
 
-    // 왜: 일시 정지 시험은 순차로 돌아 같은 JVM의 일반 앱과 MySQL을 나눠 써도 겹치지 않아, 컨테이너를 하나 더 띄우지 않음
+    // 일시 정지 시험은 순차로 돌아 같은 JVM의 일반 앱과 MySQL을 나눠 써도 겹치지 않아, 컨테이너를 하나 더 띄우지 않음
     private val mysql: MySQLContainer
         get() {
             return Containers.mysql
@@ -35,7 +35,7 @@ object DisplayFaultEnv {
         }
 
     val app: ServletWebServerApplicationContext by lazy {
-        // 왜: 소켓 시간 제한이 짧아 마이그레이션이 끊기지 않도록 일반 앱이 먼저 스키마를 만든 뒤 띄움
+        // 소켓 시간 제한이 짧아 마이그레이션이 끊기지 않도록 일반 앱이 먼저 스키마를 만든 뒤 띄움
         DisplayEnv.app
         DisplayEnv.startApp(TestClock, jdbcUrl, "--display.head.lease=${HEAD_LEASE.toMillis()}ms")
     }

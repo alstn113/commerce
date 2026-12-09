@@ -198,7 +198,7 @@ class BacklogAgeMeterBinderIT : OrderIntegrationTest() {
         orderDatabase
             .sql(
                 """
-                INSERT INTO coupon_commands (order_id, command, usage_id, payload, status, next_attempt_at, created_at)
+                INSERT INTO coupon_usage_commands (order_id, command, usage_id, payload, status, next_attempt_at, created_at)
                 VALUES (1, 'confirm', 'usage', '{}', :status, :createdAt, :createdAt)
                 """.trimIndent(),
             ).param("status", status)
@@ -210,7 +210,7 @@ class BacklogAgeMeterBinderIT : OrderIntegrationTest() {
         orderDatabase
             .sql(
                 """
-                INSERT INTO order_events (event_id, order_id, user_id, type, payload, status, next_attempt_at, created_at)
+                INSERT INTO order_outbox_events (event_id, order_id, user_id, type, payload, status, next_attempt_at, created_at)
                 VALUES (UUID(), 1, 1, 'ORDER_PAID', '{}', :status, :createdAt, :createdAt)
                 """.trimIndent(),
             ).param("status", status)

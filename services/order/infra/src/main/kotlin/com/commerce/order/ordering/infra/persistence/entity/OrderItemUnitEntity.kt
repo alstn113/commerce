@@ -1,7 +1,7 @@
 package com.commerce.order.ordering.infra.persistence.entity
 
-import com.commerce.order.ordering.application.dto.OrderUnitResult
-import com.commerce.order.ordering.domain.OrderUnit
+import com.commerce.order.ordering.application.dto.OrderItemUnitResult
+import com.commerce.order.ordering.domain.OrderItemUnit
 import jakarta.persistence.Entity
 import jakarta.persistence.GeneratedValue
 import jakarta.persistence.GenerationType
@@ -10,38 +10,38 @@ import jakarta.persistence.Table
 import java.time.Instant
 
 @Entity
-@Table(name = "order_units")
-class OrderUnitEntity(
+@Table(name = "order_item_units")
+class OrderItemUnitEntity(
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     var id: Long? = null,
     var orderId: Long,
-    var itemId: Long,
+    var orderItemId: Long,
     var skuId: Long,
     var productId: Long,
     var unitPrice: Long,
     var discountAmount: Long = 0,
-    var paidAmount: Long,
+    var amountAfterDiscount: Long,
     var canceledAt: Instant? = null,
 ) {
-    fun toDomain(): OrderUnit {
-        return OrderUnit(
-            id = checkNotNull(id) { "order unit not persisted" },
-            itemId = itemId,
+    fun toDomain(): OrderItemUnit {
+        return OrderItemUnit(
+            id = checkNotNull(id) { "order item unit not persisted" },
+            orderItemId = orderItemId,
             productId = productId,
             skuId = skuId,
             price = unitPrice,
-            paid = paidAmount,
+            amountAfterDiscount = amountAfterDiscount,
         )
     }
 
-    fun toResult(): OrderUnitResult {
-        return OrderUnitResult(
+    fun toResult(): OrderItemUnitResult {
+        return OrderItemUnitResult(
             unitId = checkNotNull(id),
-            itemId = itemId,
+            orderItemId = orderItemId,
             unitPrice = unitPrice,
             discount = discountAmount,
-            paid = paidAmount,
+            amountAfterDiscount = amountAfterDiscount,
             canceled = canceledAt != null,
         )
     }

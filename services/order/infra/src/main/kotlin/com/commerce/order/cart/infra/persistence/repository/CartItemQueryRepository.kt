@@ -42,7 +42,7 @@ class CartItemQueryRepository(private val queryFactory: JPAQueryFactory) {
                 sku.firstOptionValue,
                 sku.secondOptionValue,
                 sku.priceAmount,
-                sku.stock,
+                sku.availableQuantity,
                 sku.status,
                 sku.productStatus,
                 item.quantity,
@@ -63,7 +63,7 @@ class CartItemQueryRepository(private val queryFactory: JPAQueryFactory) {
                     firstOptionValue = checkNotNull(tuple.get(sku.firstOptionValue)),
                     secondOptionValue = checkNotNull(tuple.get(sku.secondOptionValue)),
                     price = checkNotNull(tuple.get(sku.priceAmount)),
-                    stock = checkNotNull(tuple.get(sku.stock)),
+                    availableQuantity = checkNotNull(tuple.get(sku.availableQuantity)),
                     status = checkNotNull(tuple.get(sku.status)),
                     productStatus = checkNotNull(tuple.get(sku.productStatus)),
                 )

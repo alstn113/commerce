@@ -16,9 +16,9 @@ interface TemplateRepository {
 
     fun find(templateId: Long): CouponTemplate
 
-    fun findIssueCount(templateId: Long): Int?
+    fun findIssuedCount(templateId: Long): Int?
 
-    fun lockIssueCount(templateId: Long): Int?
+    fun lockIssuedCount(templateId: Long): Int?
 
-    fun incrementIssueCount(templateId: Long): Boolean
+    fun incrementIssuedCount(templateId: Long): Boolean
 }

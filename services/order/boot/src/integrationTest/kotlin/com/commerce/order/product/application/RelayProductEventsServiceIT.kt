@@ -114,14 +114,14 @@ class RelayProductEventsServiceIT : OrderIntegrationTest() {
 
     private fun lease(eventId: Long, until: Instant) {
         orderDatabase
-            .sql("UPDATE product_events SET status = 'SENDING', lease_token = ?, lease_until = ? WHERE id = ?")
+            .sql("UPDATE product_outbox_events SET status = 'SENDING', lease_token = ?, lease_until = ? WHERE id = ?")
             .params(LEASE_TOKEN, until.toTimestamp(), eventId)
             .update()
     }
 
     private fun eventIds(productId: Long): List<Long> {
         return orderDatabase
-            .sql("SELECT id FROM product_events WHERE product_id = ? ORDER BY id")
+            .sql("SELECT id FROM product_outbox_events WHERE product_id = ? ORDER BY id")
             .param(productId)
             .query { resultSet, _ -> resultSet.getLong(1) }
             .list()
@@ -129,7 +129,7 @@ class RelayProductEventsServiceIT : OrderIntegrationTest() {
 
     private fun statuses(productId: Long): List<String> {
         return orderDatabase
-            .sql("SELECT status FROM product_events WHERE product_id = ? ORDER BY id")
+            .sql("SELECT status FROM product_outbox_events WHERE product_id = ? ORDER BY id")
             .param(productId)
             .query { resultSet, _ -> resultSet.getString(1) }
             .list()
@@ -137,7 +137,7 @@ class RelayProductEventsServiceIT : OrderIntegrationTest() {
 
     private fun eventAttempts(productId: Long): List<Int> {
         return orderDatabase
-            .sql("SELECT attempts FROM product_events WHERE product_id = ? ORDER BY id")
+            .sql("SELECT attempts FROM product_outbox_events WHERE product_id = ? ORDER BY id")
             .param(productId)
             .query { resultSet, _ -> resultSet.getInt(1) }
             .list()

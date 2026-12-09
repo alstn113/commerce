@@ -77,6 +77,7 @@ class PgCancelHandler(
     }
 
     companion object {
+        const val NET_CANCEL_REASON = "주문 종료 뒤 확인된 승인 취소(망취소)"
         val SAFE_RETRY: Duration = Duration.ofDays(14)
     }
 }

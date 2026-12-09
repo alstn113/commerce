@@ -75,7 +75,7 @@ class OrderClientContractIT {
         private val salesQueries = CopyOnWriteArrayList<Map<String, String>>()
         private val lookupQueries = CopyOnWriteArrayList<Map<String, String>>()
 
-        // 왜: 제공자(order)의 응답 대신 계약 fixture를 그대로 내주는 서버. 서비스 토큰은 서버가 확인함
+        // 제공자(order)의 응답 대신 계약 fixture를 그대로 내주는 서버. 서비스 토큰은 서버가 확인함
         private val order = StubHttpServer("order-contract").also { server ->
             server.route("/internal/v1/product-sales") { exchange ->
                 val query = server.queryOf(exchange)

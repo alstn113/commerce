@@ -22,7 +22,7 @@ class SkuEntity(
     var firstOptionValue: String,
     var secondOptionValue: String,
     var priceAmount: Long,
-    var stock: Int,
+    var availableQuantity: Long,
     @Enumerated(EnumType.STRING)
     var status: SkuStatus,
     @Enumerated(EnumType.STRING)
@@ -36,7 +36,7 @@ class SkuEntity(
             firstOptionValue = firstOptionValue,
             secondOptionValue = secondOptionValue,
             price = priceAmount,
-            stock = stock,
+            availableQuantity = availableQuantity,
             status = status,
             productStatus = productStatus,
         )

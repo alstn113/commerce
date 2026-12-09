@@ -15,7 +15,7 @@ class PurgeCommandLogsServiceIT : CouponIntegrationTest() {
     }
 
     private fun commandCount(): Int {
-        return couponDatabase.sql("SELECT COUNT(*) FROM coupon_usage_commands").query(Int::class.java).single()
+        return couponDatabase.sql("SELECT COUNT(*) FROM coupon_usage_command_results").query(Int::class.java).single()
     }
 
     private fun usageCount(): Int {

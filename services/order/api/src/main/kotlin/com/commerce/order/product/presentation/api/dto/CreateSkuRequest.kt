@@ -13,7 +13,7 @@ data class CreateSkuRequest(
     @field:Max(Product.MAX_PRICE)
     val price: Long,
     @field:PositiveOrZero
-    @field:Max(Sku.MAX_STOCK.toLong())
+    @field:Max(Sku.MAX_STOCK_INPUT.toLong())
     val stock: Int,
     @field:Size(max = Sku.MAX_OPTION_VALUE_LENGTH)
     val firstOptionValue: String? = null,
@@ -23,7 +23,7 @@ data class CreateSkuRequest(
     fun toNewSku(): NewSku {
         return NewSku(
             price = price,
-            stock = stock,
+            availableQuantity = stock,
             firstOptionValue = firstOptionValue.orEmpty(),
             secondOptionValue = secondOptionValue.orEmpty(),
         )

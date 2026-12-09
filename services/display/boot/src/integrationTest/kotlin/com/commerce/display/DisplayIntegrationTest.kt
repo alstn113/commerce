@@ -104,7 +104,7 @@ abstract class DisplayIntegrationTest {
 
     fun pageRow(exhibitionId: Long): Map<String, Any> {
         return displayDatabase
-            .sql("SELECT status, content_version, min_serve_version FROM display_pages WHERE id = ?")
+            .sql("SELECT status, content_version, min_serve_version FROM exhibitions WHERE id = ?")
             .param(exhibitionId)
             .query { resultSet, _ ->
                 mapOf(

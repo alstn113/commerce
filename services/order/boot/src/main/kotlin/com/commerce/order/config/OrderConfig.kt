@@ -43,6 +43,7 @@ class OrderConfig {
     fun paymentPolicy(commerceProperties: CommerceProperties): PaymentPolicy {
         return PaymentPolicy(
             payLimit = commerceProperties.payLimit,
+            reservationLimit = commerceProperties.reservationLimit,
             reconcileAfter = commerceProperties.reconcileAfter,
             manualReviewAfter = commerceProperties.manualReviewAfter,
         )

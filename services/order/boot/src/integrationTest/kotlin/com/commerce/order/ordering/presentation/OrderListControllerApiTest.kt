@@ -288,6 +288,8 @@ class OrderListControllerApiTest : OrderIntegrationTest() {
         val itemBody = (body["items"] as List<Map<String, Any?>>).single()
         itemBody.keys shouldBe
             setOf("itemId", "skuId", "productId", "productName", "optionSummary", "unitPrice", "quantity")
+        val orderItemId = (itemBody["itemId"] as Number).toLong()
+        unitBodies.map { unit -> (unit["itemId"] as Number).toLong() } shouldBe listOf(orderItemId, orderItemId)
         (itemBody["productId"] as Number).toLong() shouldBe productId
         itemBody["productName"] shouldBe "상세 상품"
         itemBody["unitPrice"] shouldBe 10_000

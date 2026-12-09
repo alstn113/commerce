@@ -3,7 +3,6 @@ package com.commerce.notification.infra.persistence.entity
 import com.commerce.notification.application.dto.NotificationResult
 import com.commerce.notification.application.dto.PendingNotification
 import com.commerce.notification.domain.NotificationStatus
-import com.commerce.notification.domain.OrderEvent
 import jakarta.persistence.Entity
 import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
@@ -23,7 +22,7 @@ class NotificationEntity(
     var createdAt: Instant,
     var userId: Long,
     var orderId: Long,
-    var type: String,
+    var eventType: String,
     var message: String,
     @Enumerated(EnumType.STRING)
     var status: NotificationStatus,
@@ -31,7 +30,7 @@ class NotificationEntity(
     var nextAttemptAt: Instant,
     var leaseToken: String? = null,
     var leaseUntil: Instant? = null,
-    var sentAt: Instant? = null,
+    var providerAcceptedAt: Instant? = null,
     var providerMessageId: String? = null,
     var lastError: String? = null,
     var occurredAt: Instant,
@@ -51,25 +50,9 @@ class NotificationEntity(
         return NotificationResult(
             id = checkNotNull(id) { "notification not persisted" },
             orderId = orderId,
-            type = type,
+            eventType = eventType,
             message = message,
-            status = status.name,
+            status = status,
         )
-    }
-
-    companion object {
-        fun of(event: OrderEvent, message: String, now: Instant): NotificationEntity {
-            return NotificationEntity(
-                eventId = event.eventId,
-                createdAt = now,
-                userId = event.userId,
-                orderId = event.orderId,
-                type = event.type,
-                message = message,
-                status = NotificationStatus.PENDING,
-                nextAttemptAt = now,
-                occurredAt = event.occurredAt,
-            )
-        }
     }
 }

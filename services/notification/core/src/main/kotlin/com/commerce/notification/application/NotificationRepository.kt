@@ -7,7 +7,7 @@ import com.commerce.notification.domain.OrderEvent
 import java.time.Instant
 
 interface NotificationRepository {
-    fun insert(event: OrderEvent, message: String, now: Instant)
+    fun insertIfAbsent(event: OrderEvent, message: String, now: Instant)
 
     fun claim(
         limit: Int,
@@ -18,7 +18,7 @@ interface NotificationRepository {
 
     fun startSending(id: Long, token: String, now: Instant): Boolean
 
-    fun markSent(
+    fun markProviderAccepted(
         id: Long,
         token: String,
         now: Instant,

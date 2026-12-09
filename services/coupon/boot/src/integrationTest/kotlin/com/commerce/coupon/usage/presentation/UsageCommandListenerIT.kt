@@ -435,7 +435,7 @@ class UsageCommandListenerIT : CouponIntegrationTest() {
 
     private fun commandLogCount(usageId: String, sequence: Int): Int {
         return couponDatabase
-            .sql("SELECT COUNT(*) FROM coupon_usage_commands WHERE usage_id = ? AND sequence = ?")
+            .sql("SELECT COUNT(*) FROM coupon_usage_command_results WHERE usage_id = ? AND sequence = ?")
             .params(usageId, sequence)
             .query(Int::class.java)
             .single()

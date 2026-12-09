@@ -27,6 +27,7 @@ class SchedulerLockAnnotationTest {
                 "order-job:expire",
                 "order-job:hold",
                 "order-job:reconcile",
+                "order-job:reconcile-closed-payments",
                 "order-job:reconcile-transactions",
                 "order-job:reconcile-settlements",
                 "order-job:purge",

@@ -1,10 +1,10 @@
 package com.commerce.order.ordering.domain
 
-data class OrderUnit(
+data class OrderItemUnit(
     val id: Long,
-    val itemId: Long,
+    val orderItemId: Long,
     val productId: Long,
     val skuId: Long,
     val price: Long,
-    val paid: Long,
+    val amountAfterDiscount: Long,
 )

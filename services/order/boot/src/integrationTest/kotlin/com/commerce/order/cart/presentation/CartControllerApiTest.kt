@@ -13,8 +13,8 @@ class CartControllerApiTest : OrderIntegrationTest() {
     fun `장바구니는 SKU id 경로로 담고 응답에 SKU와 옵션 요약과 구매 가능 여부가 실린다`() {
         val created = productWithSkus(
             skus = listOf(
-                NewSku(price = 10_000, stock = 5, firstOptionValue = "빨강", secondOptionValue = "M"),
-                NewSku(price = 12_000, stock = 1, firstOptionValue = "파랑", secondOptionValue = "M"),
+                NewSku(price = 10_000, availableQuantity = 5, firstOptionValue = "빨강", secondOptionValue = "M"),
+                NewSku(price = 12_000, availableQuantity = 1, firstOptionValue = "파랑", secondOptionValue = "M"),
             ),
         )
         val (redMedium, blueMedium) = created.skuIds
@@ -50,8 +50,8 @@ class CartControllerApiTest : OrderIntegrationTest() {
     fun `없는 SKU는 404, 판매 불가 SKU는 409, 한도 초과는 409, 수량이 0 이하이면 400이다`() {
         val created = productWithSkus(
             skus = listOf(
-                NewSku(price = 1_000, stock = 5, firstOptionValue = "정상"),
-                NewSku(price = 1_000, stock = 5, firstOptionValue = "중지"),
+                NewSku(price = 1_000, availableQuantity = 5, firstOptionValue = "정상"),
+                NewSku(price = 1_000, availableQuantity = 5, firstOptionValue = "중지"),
             ),
             optionNames = listOf("옵션"),
         )
@@ -84,8 +84,8 @@ class CartControllerApiTest : OrderIntegrationTest() {
     fun `수량 한도와 SKU 문제가 함께 있으면 POST와 PUT 모두 없는 SKU, 판매 불가, 한도 초과 순으로 답한다`() {
         val created = productWithSkus(
             skus = listOf(
-                NewSku(price = 1_000, stock = 5, firstOptionValue = "정상"),
-                NewSku(price = 1_000, stock = 5, firstOptionValue = "중지"),
+                NewSku(price = 1_000, availableQuantity = 5, firstOptionValue = "정상"),
+                NewSku(price = 1_000, availableQuantity = 5, firstOptionValue = "중지"),
             ),
             optionNames = listOf("옵션"),
         )
@@ -111,7 +111,8 @@ class CartControllerApiTest : OrderIntegrationTest() {
 
     @Test
     fun `장바구니와 주문은 토큰 없이 쓸 수 없고 남의 장바구니는 보이지 않는다`() {
-        val created = productWithSkus(skus = listOf(NewSku(price = 1_000, stock = 5)), optionNames = emptyList())
+        val created =
+            productWithSkus(skus = listOf(NewSku(price = 1_000, availableQuantity = 5)), optionNames = emptyList())
         val skuId = created.skuIds.single()
 
         orderApi.post("/api/v1/cart/items/$skuId", mapOf("quantity" to 1)).status shouldBe 401
@@ -125,8 +126,8 @@ class CartControllerApiTest : OrderIntegrationTest() {
     fun `주문 응답의 품목에는 SKU와 옵션 요약이 실리고 부분 취소는 품목 id로 한다`() {
         val created = productWithSkus(
             skus = listOf(
-                NewSku(price = 10_000, stock = 5, firstOptionValue = "빨강", secondOptionValue = "M"),
-                NewSku(price = 12_000, stock = 5, firstOptionValue = "파랑", secondOptionValue = "M"),
+                NewSku(price = 10_000, availableQuantity = 5, firstOptionValue = "빨강", secondOptionValue = "M"),
+                NewSku(price = 12_000, availableQuantity = 5, firstOptionValue = "파랑", secondOptionValue = "M"),
             ),
         )
         val (redMedium, blueMedium) = created.skuIds
@@ -154,8 +155,8 @@ class CartControllerApiTest : OrderIntegrationTest() {
     fun `판매 불가 줄이 있는 장바구니로 주문서를 만들면 409 SKU_UNAVAILABLE이고 한도를 넘으면 409 CART_LIMIT_EXCEEDED다`() {
         val created = productWithSkus(
             skus = listOf(
-                NewSku(price = 1_000, stock = 5, firstOptionValue = "정상"),
-                NewSku(price = 1_000, stock = 5, firstOptionValue = "중지"),
+                NewSku(price = 1_000, availableQuantity = 5, firstOptionValue = "정상"),
+                NewSku(price = 1_000, availableQuantity = 5, firstOptionValue = "중지"),
             ),
             optionNames = listOf("옵션"),
         )

@@ -16,7 +16,7 @@ data class ProductSkuResult(
                 firstOptionValue = sku.firstOptionValue,
                 secondOptionValue = sku.secondOptionValue,
                 price = sku.price,
-                soldOut = sku.stock <= 0,
+                soldOut = sku.availableQuantity <= 0,
             )
         }
     }

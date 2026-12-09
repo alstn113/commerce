@@ -20,8 +20,9 @@ class IssueCouponServiceIT : CouponIntegrationTest() {
         connection.autoCommit = false
         connection
             .createStatement()
-            .executeQuery("SELECT issue_count FROM coupon_template_stats WHERE template_id = $templateId FOR UPDATE")
-            .close()
+            .executeQuery(
+                "SELECT issued_count FROM coupon_issuance_counters WHERE template_id = $templateId FOR UPDATE",
+            ).close()
     }
 
     private fun openCouponDbConnection(): Connection {
@@ -85,7 +86,7 @@ class IssueCouponServiceIT : CouponIntegrationTest() {
 
             val issuing = CompletableFuture.supplyAsync { issue(templateId, 1) }
             eventually(10_000) {
-                lockWaiters("coupon_template_stats") shouldBeGreaterThan 0
+                lockWaiters("coupon_issuance_counters") shouldBeGreaterThan 0
             }
             consistently(300) {
                 issuing.isDone shouldBe false
@@ -93,7 +94,7 @@ class IssueCouponServiceIT : CouponIntegrationTest() {
 
             holder
                 .createStatement()
-                .executeUpdate("UPDATE coupon_template_stats SET issue_count = 1 WHERE template_id = $templateId")
+                .executeUpdate("UPDATE coupon_issuance_counters SET issued_count = 1 WHERE template_id = $templateId")
             holder.commit()
 
             val response = issuing.get(10, TimeUnit.SECONDS)

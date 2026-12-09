@@ -264,14 +264,14 @@ abstract class CatalogIntegrationTest {
 
         val orderStub = OrderStub()
 
-        // 왜: 운영 랭킹 Redis처럼 메모리 상한과 noeviction을 걸어 쿠폰용 Containers.valkey와 따로 둠
+        // 운영 랭킹 Redis처럼 메모리 상한과 noeviction을 걸어 쿠폰용 Containers.valkey와 따로 둠
         val rankingRedis: GenericContainer<*> by lazy {
             Containers
                 .valkeyWithMemoryLimit(RANKING_REDIS_MAX_MEMORY, "noeviction")
                 .also { container -> container.start() }
         }
 
-        // 왜: 소비자를 띄우는 다른 시험이 먼저 돌면 브로커가 토픽을 파티션 1개로 자동 생성해 이 시험의 파티션 수 기대가 어긋남
+        // 소비자를 띄우는 다른 시험이 먼저 돌면 브로커가 토픽을 파티션 1개로 자동 생성해 이 시험의 파티션 수 기대가 어긋남
         fun createTopics() {
             KafkaSupport.createTopic(ProductEventTopics.PRODUCT_EVENTS, PRODUCT_EVENT_PARTITIONS)
             KafkaSupport.createTopic(OrderEventListener.ORDER_EVENTS_TOPIC, ORDER_EVENT_PARTITIONS)

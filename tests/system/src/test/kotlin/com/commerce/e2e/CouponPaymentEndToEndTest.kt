@@ -61,7 +61,7 @@ class CouponPaymentEndToEndTest {
         eventually { couponSteps.status(customer, couponId) shouldBe "ISSUED" }
     }
 
-    // 왜: 쿠폰이 풀려도 첫 시도는 해제 결과가 order에 닿아야 닫히므로 그 전의 준비는 409(진행 중인 시도)로 거절됨
+    // 쿠폰이 풀려도 첫 시도는 해제 결과가 order에 닿아야 닫히므로 그 전의 준비는 409(진행 중인 시도)로 거절됨
     private fun prepareAgain(orderId: Long, couponId: Long): PaymentPreparation {
         var preparation: PaymentPreparation? = null
         eventually { preparation = paymentSteps.prepare(account = customer, orderId = orderId, couponId = couponId) }

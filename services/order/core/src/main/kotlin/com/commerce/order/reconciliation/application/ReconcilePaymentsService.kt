@@ -45,7 +45,7 @@ class ReconcilePaymentsService(
     private fun handleFailure(stuckAttempt: StuckAttempt, now: Instant, exception: Exception) {
         log.warn("reconcile {} failed, next round", stuckAttempt.id, exception)
         if (isOverdue(stuckAttempt, now) && handOverAfterFailure(stuckAttempt.id)) {
-            log.error("ALERT attempt {} could not be applied for 30m, handed to manual review", stuckAttempt.id)
+            log.error("ALERT attempt {} could not be applied, handed to manual review", stuckAttempt.id)
             return
         }
         try {
@@ -79,7 +79,7 @@ class ReconcilePaymentsService(
         if (outcome == PaymentOutcome.UNKNOWN) {
             if (isOverdue(stuckAttempt, now) && moveToManualReview(stuckAttempt.id, now)) {
                 log.error(
-                    "ALERT attempt {} unresolved, handed to manual review (coupon stays RESERVED)",
+                    "ALERT attempt {} unresolved, handed to manual review",
                     stuckAttempt.id,
                 )
             }
@@ -106,7 +106,9 @@ class ReconcilePaymentsService(
     }
 
     private fun retryConfirmation(stuckAttempt: StuckAttempt, now: Instant): PaymentOutcome {
-        if (isOverdue(stuckAttempt, now)) {
+        if (isOverdue(stuckAttempt, now) ||
+            !paymentResultHandler.maySendApproval(stuckAttempt.orderId, stuckAttempt.id)
+        ) {
             return PaymentOutcome.UNKNOWN
         }
         return paymentGateway.confirm(

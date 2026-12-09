@@ -1,6 +1,6 @@
 package com.commerce.order.ordering.presentation.api.dto
 
-import com.commerce.order.ordering.application.dto.OrderUnitResult
+import com.commerce.order.ordering.application.dto.OrderItemUnitResult
 
 data class OrderUnitResponse(
     val unitId: Long,
@@ -11,13 +11,13 @@ data class OrderUnitResponse(
     val canceled: Boolean,
 ) {
     companion object {
-        fun from(result: OrderUnitResult): OrderUnitResponse {
+        fun from(result: OrderItemUnitResult): OrderUnitResponse {
             return OrderUnitResponse(
                 unitId = result.unitId,
-                itemId = result.itemId,
+                itemId = result.orderItemId,
                 unitPrice = result.unitPrice,
                 discount = result.discount,
-                paid = result.paid,
+                paid = result.amountAfterDiscount,
                 canceled = result.canceled,
             )
         }

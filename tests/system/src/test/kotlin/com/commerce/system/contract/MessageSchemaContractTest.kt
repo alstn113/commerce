@@ -229,7 +229,7 @@ class MessageSchemaContractTest {
             return schemaDirectory().walkTopDown().filter { file -> file.name.endsWith(".schema.json") }.toList()
         }
 
-        // 왜: 서비스마다 AsyncAPI 문서가 있고 shared.yaml은 문서가 아니라 공유하는 메시지·트레이트 조각임
+        // 서비스마다 AsyncAPI 문서가 있고 shared.yaml은 문서가 아니라 공유하는 메시지·트레이트 조각임
         private fun asyncApiFiles(): List<File> {
             return File(contractsDirectory(), "asyncapi")
                 .listFiles { file -> file.name.endsWith(".yaml") && file.name != "shared.yaml" }

@@ -2,15 +2,15 @@ package com.commerce.order.outbox.infra.persistence.repository
 
 import com.commerce.order.outbox.domain.CouponCommandReference
 import com.commerce.order.outbox.infra.persistence.entity.CouponCommandStatus
-import com.commerce.order.outbox.infra.persistence.entity.QCouponCommandEntity
+import com.commerce.order.outbox.infra.persistence.entity.QCouponUsageCommandEntity
 import com.querydsl.core.types.dsl.BooleanExpression
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
 import java.time.Instant
 
 @Repository
-class CouponCommandQueryRepository(private val queryFactory: JPAQueryFactory) {
-    private val entry = QCouponCommandEntity.couponCommandEntity
+class CouponUsageCommandQueryRepository(private val queryFactory: JPAQueryFactory) {
+    private val entry = QCouponUsageCommandEntity.couponUsageCommandEntity
 
     fun awaitResult(id: Long, token: String, resultDeadline: Instant): Boolean {
         val updated = queryFactory

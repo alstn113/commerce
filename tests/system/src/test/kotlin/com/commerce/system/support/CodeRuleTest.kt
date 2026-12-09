@@ -27,7 +27,7 @@ class CodeRuleTest :
                 migrationScripts.size shouldBeGreaterThan 3
             }
 
-            it("마이그레이션 SQL의 주석은 줄 전체를 쓰는 왜 한 줄이다") {
+            it("마이그레이션 SQL의 주석은 줄 전체를 쓴다") {
                 val violations = migrationScripts.flatMap { migrationScript ->
                     findCommentViolations(
                         path = migrationScript.path,
@@ -46,7 +46,7 @@ class CodeRuleTest :
                 violations.shouldBeEmpty()
             }
 
-            it("주석은 줄 전체를 쓰는 왜 한 줄이다") {
+            it("Kotlin과 Gradle 주석은 줄 전체를 쓴다") {
                 val violations = (sourceFiles + buildScripts).flatMap { sourceFile ->
                     findCommentViolations(sourceFile.path, sourceFile.lines)
                 }
@@ -234,7 +234,7 @@ class CodeRuleTest :
                 val lines = listOf(
                     "        val result = issueAccessTokenService(command)",
                     "        enterFirstComeService(command)",
-                    "        val entry = getFirstComeEntryService(query) ?: return StatusResponse(\"NONE\")",
+                    "        val entry = getFirstComeIssueRequestService(query) ?: return StatusResponse(\"NONE\")",
                     "        val result = retryOnDuplicateKey { reserveCouponService(command) }",
                     "    private val registerUserService: RegisterUserService,",
                 )
@@ -308,31 +308,30 @@ class CodeRuleTest :
                 lines.filter { line -> containsComment(line) }.size shouldBe 1
             }
 
-            it("줄 전체를 쓰는 왜 주석은 세 개 이상이어도 허용한다") {
+            it("접두어 없는 독립 한 줄 주석을 허용한다") {
                 val lines = listOf(
-                    "    // 왜: 상품 ID 순으로 잠가 교착을 피합니다",
-                    "    // 왜: 승인 결과가 불명확하면 다음 대사에서 확인합니다",
-                    "    // 왜: 재전송에는 처음 저장한 멱등키를 사용합니다",
+                    "    // 상품 ID 순으로 잠가 교착을 피합니다",
+                    "    // 승인 결과가 불명확하면 다음 대사에서 확인합니다",
+                    "    // 재전송에는 처음 저장한 멱등키를 사용합니다",
                 )
                 findCommentViolations("Sample.kt", lines).shouldBeEmpty()
             }
 
-            it("왜 주석이 아닌 주석과 KDoc과 줄 끝 주석과 본문 없는 왜 주석은 위반이다") {
+            it("KDoc, 줄 끝 주석, 빈 주석, TODO는 위반이다") {
                 val lines = listOf(
-                    "// 주문을 만든다",
                     "/** 설명 */",
-                    "val quantity = 1 // 왜: 줄 끝",
-                    "// 왜: ",
+                    "val quantity = 1 // 줄 끝",
+                    "// ",
+                    "// TODO: 후속 작업",
                 )
                 findCommentViolations("Sample.kt", lines).size shouldBe 4
             }
 
-            it("SQL은 줄 전체를 쓰는 왜 주석만 허용하고 줄 끝 주석과 블록 주석은 위반이다") {
+            it("SQL은 접두어 없는 한 줄 주석을 허용하고 줄 끝 주석과 블록 주석은 거절한다") {
                 val lines = listOf(
-                    "-- 왜: 집계 쿼리는 사용자와 시각으로 검색합니다",
-                    "-- 왜: 재발행할 때는 같은 명령 번호를 사용합니다",
-                    "-- 왜: 만료 대상은 결제 기한 순으로 읽습니다",
-                    "-- 설명",
+                    "-- 집계 쿼리는 사용자와 시각으로 검색합니다",
+                    "-- 재발행할 때는 같은 명령 번호를 사용합니다",
+                    "-- TODO: 후속 작업",
                     "status VARCHAR(10) NOT NULL, -- PENDING / SENT",
                     "/* 블록 */",
                     "INSERT INTO notes VALUES ('--')",
@@ -348,9 +347,11 @@ class CodeRuleTest :
         }
     })
 
-private const val ALLOWED_COMMENT_PREFIX = "// 왜: "
+private const val ALLOWED_COMMENT_PREFIX = "// "
 
-private const val ALLOWED_SQL_COMMENT_PREFIX = "-- 왜: "
+private const val ALLOWED_SQL_COMMENT_PREFIX = "-- "
+
+private val TODO_COMMENT = Regex("^TODO\\b", RegexOption.IGNORE_CASE)
 
 private val SOURCE_SETS =
     listOf("src/main/kotlin", "src/test/kotlin", "src/testFixtures/kotlin", "src/integrationTest/kotlin")
@@ -480,7 +481,11 @@ private fun containsSqlComment(line: String): Boolean {
 
 private fun isAllowedComment(line: String, allowedPrefix: String): Boolean {
     val trimmed = line.trimStart()
-    return trimmed.startsWith(allowedPrefix) && trimmed.removePrefix(allowedPrefix).isNotBlank()
+    if (!trimmed.startsWith(allowedPrefix)) {
+        return false
+    }
+    val comment = trimmed.removePrefix(allowedPrefix).trimStart()
+    return comment.isNotBlank() && !TODO_COMMENT.containsMatchIn(comment)
 }
 
 private fun findCommentViolations(

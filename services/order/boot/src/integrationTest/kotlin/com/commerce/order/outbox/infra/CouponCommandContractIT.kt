@@ -26,7 +26,7 @@ class CouponCommandContractIT : OrderIntegrationTest() {
         val objectMapper = jacksonObjectMapper()
         val expected = Contracts.fixture("coupon-usage-commands/v1/$fixture.json")
         val commandId = objectMapper.readTree(expected)["commandId"].asLong()
-        orderDatabase.sql("ALTER TABLE coupon_commands AUTO_INCREMENT = $commandId").update()
+        orderDatabase.sql("ALTER TABLE coupon_usage_commands AUTO_INCREMENT = $commandId").update()
         couponOutboxRepository.enqueue(
             orderId = FIXTURE_ORDER_ID,
             usageId = FIXTURE_USAGE_ID,

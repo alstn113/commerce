@@ -48,7 +48,7 @@ class ReconcileTransactionsServiceIT : OrderIntegrationTest() {
                 orderId = orderId,
                 userId = 1,
                 idempotencyKey = UUID.randomUUID().toString(),
-                quantities = mapOf(units(orderId).first().itemId to 1),
+                quantities = mapOf(units(orderId).first().orderItemId to 1),
                 fault = CancelFault.CUSTOMER,
             ),
         )
@@ -142,7 +142,7 @@ class ReconcileTransactionsServiceIT : OrderIntegrationTest() {
                 orderId = orderId,
                 userId = 1,
                 idempotencyKey = UUID.randomUUID().toString(),
-                quantities = mapOf(units(orderId).first().itemId to 1),
+                quantities = mapOf(units(orderId).first().orderItemId to 1),
                 fault = CancelFault.CUSTOMER,
             ),
         )

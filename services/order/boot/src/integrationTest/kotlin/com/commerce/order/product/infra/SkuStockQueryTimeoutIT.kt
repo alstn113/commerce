@@ -19,7 +19,7 @@ class SkuStockQueryTimeoutIT : OrderIntegrationTest() {
         val elapsed = lockTable("skus") {
             val startedAt = System.nanoTime()
             shouldThrow<QueryTimeoutException> {
-                skuRepository.availableStockOf(
+                skuRepository.availableQuantityOf(
                     productIds = listOf(productId),
                     queryTimeout = Duration.ofSeconds(2),
                 )
@@ -28,9 +28,9 @@ class SkuStockQueryTimeoutIT : OrderIntegrationTest() {
         }
 
         (elapsed >= Duration.ofMillis(1_500)) shouldBe true
-        skuRepository.availableStockOf(
+        skuRepository.availableQuantityOf(
             productIds = listOf(productId),
             queryTimeout = Duration.ofSeconds(2),
-        ) shouldBe mapOf(productId to 100)
+        ) shouldBe mapOf(productId to 100L)
     }
 }

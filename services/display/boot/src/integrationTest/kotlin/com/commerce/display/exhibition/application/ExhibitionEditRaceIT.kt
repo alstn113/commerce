@@ -75,7 +75,7 @@ class ExhibitionEditRaceIT : DisplayIntegrationTest() {
         }
 
         published.status shouldBe 404
-        displayDatabase.sql("SELECT COUNT(*) FROM display_pages").query(Int::class.java).single() shouldBe 0
+        displayDatabase.sql("SELECT COUNT(*) FROM exhibitions").query(Int::class.java).single() shouldBe 0
     }
 
     @Test
@@ -141,7 +141,7 @@ class ExhibitionEditRaceIT : DisplayIntegrationTest() {
     }
 
     private fun lockPage(connection: Connection, exhibitionId: Long) {
-        connection.prepareStatement("SELECT id FROM display_pages WHERE id = ? FOR UPDATE").use { statement ->
+        connection.prepareStatement("SELECT id FROM exhibitions WHERE id = ? FOR UPDATE").use { statement ->
             statement.setLong(1, exhibitionId)
             statement.executeQuery().use { resultSet -> check(resultSet.next()) }
         }
@@ -154,7 +154,7 @@ class ExhibitionEditRaceIT : DisplayIntegrationTest() {
                 SELECT COUNT(DISTINCT waits.REQUESTING_ENGINE_LOCK_ID)
                 FROM performance_schema.data_lock_waits waits
                 JOIN performance_schema.data_locks locks ON locks.ENGINE_LOCK_ID = waits.REQUESTING_ENGINE_LOCK_ID
-                WHERE locks.OBJECT_NAME = 'display_pages'
+                WHERE locks.OBJECT_NAME = 'exhibitions'
                 """.trimIndent(),
             ).query(Int::class.java)
             .single()

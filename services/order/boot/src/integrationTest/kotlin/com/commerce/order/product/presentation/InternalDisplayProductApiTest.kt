@@ -35,8 +35,8 @@ class InternalDisplayProductApiTest : OrderIntegrationTest() {
 
     @Test
     fun `응답은 계약 fixture와 같은 필드만 갖고 없는 id는 응답에서 빠진다`() {
-        val onSaleId = product(299_000, stock = 5, name = "애플워치 SE 44mm")
-        val soldOutId = product(9_900, stock = 0, name = "무선 충전 패드")
+        val onSaleId = product(299_000, availableQuantity = 5, name = "애플워치 SE 44mm")
+        val soldOutId = product(9_900, availableQuantity = 0, name = "무선 충전 패드")
 
         val response = internalApi.get("/internal/v1/display/products?ids=$soldOutId,987654,$onSaleId,$onSaleId")
 
@@ -57,9 +57,9 @@ class InternalDisplayProductApiTest : OrderIntegrationTest() {
     fun `가격은 판매중 SKU의 대표가이고 판매중이 아닌 SKU의 재고는 구매 가능에 세지 않는다`() {
         val created = productWithSkus(
             skus = listOf(
-                NewSku(price = 30_000, stock = 0, firstOptionValue = "빨강", secondOptionValue = "M"),
-                NewSku(price = 20_000, stock = 3, firstOptionValue = "파랑", secondOptionValue = "M"),
-                NewSku(price = 25_000, stock = 0, firstOptionValue = "파랑", secondOptionValue = "L"),
+                NewSku(price = 30_000, availableQuantity = 0, firstOptionValue = "빨강", secondOptionValue = "M"),
+                NewSku(price = 20_000, availableQuantity = 3, firstOptionValue = "파랑", secondOptionValue = "M"),
+                NewSku(price = 25_000, availableQuantity = 0, firstOptionValue = "파랑", secondOptionValue = "L"),
             ),
         )
 

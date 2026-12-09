@@ -10,7 +10,7 @@ class SkuTest :
             id = 9001,
             firstOptionValue = "빨강",
             secondOptionValue = "M",
-            stock = 10,
+            availableQuantity = 10,
         )
 
         describe("구매 가능") {
@@ -41,7 +41,7 @@ class SkuTest :
                 val changed = redMedium.change(SkuChange(price = 250_000, status = SkuStatus.SUSPENDED))
 
                 changed shouldBe redMedium.copy(price = 250_000, status = SkuStatus.SUSPENDED)
-                changed.stock shouldBe 10
+                changed.availableQuantity shouldBe 10L
             }
 
             it("가격은 1원부터 상품 최대가까지다") {

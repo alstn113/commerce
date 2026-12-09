@@ -17,16 +17,16 @@ class ProductSnapshotTest :
                     version = 3,
                 ),
                 skus = listOf(
-                    sku(id = 1, price = 10_000, stock = 3),
-                    sku(id = 2, price = 20_000, stock = 4, status = SkuStatus.SUSPENDED),
-                    sku(id = 3, price = 5_000, stock = 9, status = SkuStatus.DELETED),
+                    sku(id = 1, price = 10_000, availableQuantity = 3),
+                    sku(id = 2, price = 20_000, availableQuantity = 4, status = SkuStatus.SUSPENDED),
+                    sku(id = 3, price = 5_000, availableQuantity = 9, status = SkuStatus.DELETED),
                 ),
             )
         }
 
         describe("판매 가능 재고와 살아 있는 SKU") {
             it("재고 합은 판매중 SKU만 더한다") {
-                snapshot().availableStock shouldBe 3
+                snapshot().availableQuantity shouldBe 3L
             }
 
             it("삭제된 SKU는 살아 있는 SKU에서 빠진다") {

@@ -33,7 +33,7 @@ class FirstComeCouponIT : CouponIntegrationTest() {
 
     private fun statsCount(templateId: Long): Int {
         return couponDatabase
-            .sql("SELECT issue_count FROM coupon_template_stats WHERE template_id = ?")
+            .sql("SELECT issued_count FROM coupon_issuance_counters WHERE template_id = ?")
             .param(templateId)
             .query(Int::class.java)
             .single()

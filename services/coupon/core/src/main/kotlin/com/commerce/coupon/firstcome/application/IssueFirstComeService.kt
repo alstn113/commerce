@@ -33,7 +33,7 @@ class IssueFirstComeService(
         }
         val now = clock.instant()
         val issueKey = issueKeyOf(userId = command.userId, templateId = command.templateId)
-        if (!templateRepository.incrementIssueCount(command.templateId)) {
+        if (!templateRepository.incrementIssuedCount(command.templateId)) {
             log.warn(
                 "first-come over limit at DB t={} u={} (gate let more in than the limit)",
                 command.templateId,

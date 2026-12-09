@@ -18,7 +18,7 @@ data class ProductDetailResponse(
                 name = result.product.name,
                 category = result.product.category,
                 price = result.product.price,
-                soldOut = result.product.stock <= 0,
+                soldOut = result.product.availableQuantity <= 0,
                 optionNames = result.optionNames,
                 skus = result.skus.map { sku -> ProductSkuResponse.from(sku) },
             )

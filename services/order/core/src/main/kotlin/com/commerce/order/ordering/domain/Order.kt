@@ -7,15 +7,17 @@ data class Order(
     val userId: Long,
     val status: OrderStatus,
     val total: Long,
-    val paid: Long,
-    val payDeadline: Instant,
+    val amountAfterDiscount: Long,
+    val paymentStartDeadline: Instant,
+    val reservationDeadline: Instant = paymentStartDeadline,
+    val activeAttemptId: String? = null,
 ) {
     val isPayable: Boolean
         get() {
             return status == OrderStatus.PENDING
         }
 
-    fun isExpiredAt(now: Instant): Boolean {
-        return !payDeadline.isAfter(now)
+    fun hasPaymentStartDeadlineElapsed(now: Instant): Boolean {
+        return !paymentStartDeadline.isAfter(now)
     }
 }

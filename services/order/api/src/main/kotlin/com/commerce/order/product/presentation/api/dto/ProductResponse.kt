@@ -16,7 +16,7 @@ data class ProductResponse(
                 name = result.name,
                 category = result.category,
                 price = result.price,
-                soldOut = result.stock <= 0,
+                soldOut = result.availableQuantity <= 0,
             )
         }
     }

@@ -13,7 +13,7 @@ import org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.ComponentScan
 
-// 왜: 스냅샷 어댑터와 Redis 저장소만 띄움(JPA·Flyway 자동 구성은 켜지 않아 DB 없이 뜸)
+// 스냅샷 어댑터와 Redis 저장소만 띄움(JPA·Flyway 자동 구성은 켜지 않아 DB 없이 뜸)
 @SpringBootConfiguration
 @ImportAutoConfiguration(DataRedisAutoConfiguration::class, JacksonAutoConfiguration::class)
 @EnableConfigurationProperties(SnapshotCacheProperties::class)

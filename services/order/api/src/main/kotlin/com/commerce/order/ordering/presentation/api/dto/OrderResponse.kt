@@ -23,7 +23,7 @@ data class OrderResponse(
                 status = result.status,
                 totalAmount = result.totalAmount,
                 discountAmount = result.discountAmount,
-                paidAmount = result.paidAmount,
+                paidAmount = result.amountAfterDiscount,
                 activeAttemptId = result.activeAttemptId,
                 couponResult = result.couponResult,
                 items = result.items.map { item -> OrderItemResponse.from(item) },

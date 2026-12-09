@@ -20,7 +20,7 @@ class EnsureAdminService(
         if (currentUser == null && insertAdmin(email, command)) {
             return EnsureAdminResult.CREATED
         }
-        // 왜: 조회 직후 다른 요청이 같은 이메일을 먼저 등록할 수 있음
+        // 조회 직후 다른 요청이 같은 이메일을 먼저 등록할 수 있음
         val existingUser = currentUser ?: checkNotNull(userRepository.findByEmail(email)) { "admin email vanished" }
         if (existingUser.role == UserRole.ADMIN) {
             return EnsureAdminResult.ALREADY_ADMIN

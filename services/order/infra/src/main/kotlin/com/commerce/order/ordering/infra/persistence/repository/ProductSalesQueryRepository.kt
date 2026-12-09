@@ -5,7 +5,7 @@ import com.commerce.order.ordering.application.dto.ProductSaleResult
 import com.commerce.order.ordering.domain.OrderStatus
 import com.commerce.order.ordering.domain.ProductSalesCursor
 import com.commerce.order.ordering.infra.persistence.entity.QOrderEntity
-import com.commerce.order.ordering.infra.persistence.entity.QOrderUnitEntity
+import com.commerce.order.ordering.infra.persistence.entity.QOrderItemUnitEntity
 import com.commerce.order.payment.infra.persistence.entity.QPaymentAttemptEntity
 import com.querydsl.core.Tuple
 import com.querydsl.core.types.dsl.NumberExpression
@@ -21,7 +21,7 @@ class ProductSalesQueryRepository(
 ) {
     private val attempt = QPaymentAttemptEntity.paymentAttemptEntity
     private val order = QOrderEntity.orderEntity
-    private val unit = QOrderUnitEntity.orderUnitEntity
+    private val unit = QOrderItemUnitEntity.orderItemUnitEntity
 
     fun findApprovedAttempts(
         from: Instant,

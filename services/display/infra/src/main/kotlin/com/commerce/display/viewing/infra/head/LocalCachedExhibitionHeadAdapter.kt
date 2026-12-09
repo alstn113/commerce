@@ -115,7 +115,7 @@ class LocalCachedExhibitionHeadAdapter(
     }
 
     private fun loadStartedAfter(exhibitionId: Long, requestedAt: Long): Entry {
-        // 왜: 요청보다 먼저 시작한 읽기에 합류하면 이미 커밋된 쓰기를 못 볼 수 있어, 그런 읽기가 끝나면 한 번 더 읽는다
+        // 요청보다 먼저 시작한 읽기에 합류하면 이미 커밋된 쓰기를 못 볼 수 있어, 그런 읽기가 끝나면 한 번 더 읽는다
         var loaded = awaitLoad(exhibitionId, requestedAt)
         if (loaded.confirmedAtNanos - requestedAt < 0) {
             loaded = awaitLoad(exhibitionId, requestedAt)

@@ -27,7 +27,7 @@ class OrderEventContractIT : OrderIntegrationTest() {
             occurredAt = Instant.parse("2026-11-27T01:02:03.456Z"),
         )
         val payload = orderDatabase
-            .sql("SELECT payload FROM order_events")
+            .sql("SELECT payload FROM order_outbox_events")
             .query(String::class.java)
             .single()
         val objectMapper = jacksonObjectMapper()

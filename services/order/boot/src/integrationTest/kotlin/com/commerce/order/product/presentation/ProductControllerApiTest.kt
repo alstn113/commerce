@@ -18,7 +18,7 @@ class ProductControllerApiTest : OrderIntegrationTest() {
         byUser.map["code"] shouldBe "FORBIDDEN"
         val byAdmin = orderApi.asAdmin().post(path = "/api/v1/products", body = body)
         byAdmin.status shouldBe 200
-        stock((byAdmin.map["productId"] as Number).toLong()) shouldBe 5
+        availableQuantity((byAdmin.map["productId"] as Number).toLong()) shouldBe 5
     }
 
     @Test
@@ -141,8 +141,8 @@ class ProductControllerApiTest : OrderIntegrationTest() {
 
     @Test
     fun `상세는 누구나 보고 재고는 숫자 대신 soldOut만 보이고 판매중이 아니면 404다`() {
-        val onSaleId = product(10_000, stock = 3)
-        val soldOutId = product(20_000, stock = 0)
+        val onSaleId = product(10_000, availableQuantity = 3)
+        val soldOutId = product(20_000, availableQuantity = 0)
         val suspendedId = product(30_000)
         val deletedId = product(40_000)
         val admin = orderApi.asAdmin()
@@ -273,10 +273,10 @@ class ProductControllerApiTest : OrderIntegrationTest() {
     fun `옵션 상품 상세는 판매중인 SKU만 id 순서로 보여 주고 대표가와 SKU별 품절을 알려 준다`() {
         val created = productWithSkus(
             skus = listOf(
-                NewSku(price = 12_000, stock = 0, firstOptionValue = "파랑", secondOptionValue = "M"),
-                NewSku(price = 10_000, stock = 3, firstOptionValue = "빨강", secondOptionValue = "M"),
-                NewSku(price = 9_000, stock = 3, firstOptionValue = "초록", secondOptionValue = "M"),
-                NewSku(price = 8_000, stock = 3, firstOptionValue = "노랑", secondOptionValue = "M"),
+                NewSku(price = 12_000, availableQuantity = 0, firstOptionValue = "파랑", secondOptionValue = "M"),
+                NewSku(price = 10_000, availableQuantity = 3, firstOptionValue = "빨강", secondOptionValue = "M"),
+                NewSku(price = 9_000, availableQuantity = 3, firstOptionValue = "초록", secondOptionValue = "M"),
+                NewSku(price = 8_000, availableQuantity = 3, firstOptionValue = "노랑", secondOptionValue = "M"),
             ),
         )
         val (blue, red, green, yellow) = created.skuIds

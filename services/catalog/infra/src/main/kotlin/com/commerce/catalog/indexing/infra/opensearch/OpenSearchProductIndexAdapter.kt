@@ -47,7 +47,7 @@ class OpenSearchProductIndexAdapter(
     private val settingsJson = ClassPathResource(SETTINGS_RESOURCE).getContentAsString(Charsets.UTF_8)
     private val mappingsJson = ClassPathResource(MAPPINGS_RESOURCE).getContentAsString(Charsets.UTF_8)
 
-    // 왜: 재색인 중에는 어느 worker가 받은 사건이든 새 인덱스에도 같은 버전으로 써야 별칭 교체 뒤에 빠지지 않는다
+    // 재색인 중에는 어느 worker가 받은 사건이든 새 인덱스에도 같은 버전으로 써야 별칭 교체 뒤에 빠지지 않는다
     override fun index(documents: List<ProductDocument>): ProductIndexOutcome {
         val outcome = bulk(ProductIndexNames.WRITE_ALIAS, documents)
         if (reindexTargetExists.get(ProductIndexNames.REINDEX_TARGET_ALIAS) { alias -> aliasExists(alias) }) {

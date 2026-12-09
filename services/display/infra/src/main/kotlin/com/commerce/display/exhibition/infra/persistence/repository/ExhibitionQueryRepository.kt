@@ -131,27 +131,29 @@ class ExhibitionQueryRepository(private val jdbcClient: JdbcClient) {
     companion object {
         private const val FIND_OUTLINES_SQL = """
             SELECT id, title, status, start_at, end_at, content_version, min_serve_version
-            FROM display_pages
+            FROM exhibitions
             WHERE id < ?
             ORDER BY id DESC
             LIMIT ?
         """
         private const val FIND_STARTING_SQL = """
             SELECT id, title, status, start_at, end_at, content_version, min_serve_version
-            FROM display_pages
+            FROM exhibitions
             WHERE status = 'PUBLISHED' AND start_at > ? AND start_at <= ?
             ORDER BY start_at, id
         """
         private const val FIND_WITH_SECTIONS_SQL = """
-            SELECT p.id, p.title, p.status, p.start_at, p.end_at, p.content_version, p.min_serve_version,
-                   s.id AS section_id, s.type AS section_type, s.selection_type AS selection_type,
-                   s.title AS section_title, s.sort_order AS section_sort_order, s.status AS section_status,
-                   s.start_at AS section_start_at, s.end_at AS section_end_at, i.product_id AS product_id
-            FROM display_pages p
-            LEFT JOIN display_sections s ON s.page_id = p.id
-            LEFT JOIN display_items i ON i.section_id = s.id
-            WHERE p.id = ?
-            ORDER BY s.sort_order, s.id, i.sort_order, i.id
+            SELECT exhibition.id, exhibition.title, exhibition.status, exhibition.start_at, exhibition.end_at,
+                   exhibition.content_version, exhibition.min_serve_version,
+                   section.id AS section_id, section.type AS section_type, section.selection_type,
+                   section.title AS section_title, section.sort_order AS section_sort_order,
+                   section.status AS section_status, section.start_at AS section_start_at, section.end_at AS section_end_at,
+                   placement.product_id
+            FROM exhibitions exhibition
+            LEFT JOIN exhibition_sections section ON section.exhibition_id = exhibition.id
+            LEFT JOIN exhibition_section_products placement ON placement.section_id = section.id
+            WHERE exhibition.id = ?
+            ORDER BY section.sort_order, section.id, placement.sort_order, placement.id
         """
     }
 }

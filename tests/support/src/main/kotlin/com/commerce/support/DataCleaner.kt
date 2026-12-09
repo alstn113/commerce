@@ -34,7 +34,7 @@ object DataCleaner {
         }
     }
 
-    // 왜: TRUNCATE는 빈 테이블에도 테이블을 새로 만드는 DDL이라 테이블마다 약 10ms라서, 행이 적으면 DELETE로 지우고 자동 증가 값이 올라간 테이블만 1로 되돌린다(행이 많으면 TRUNCATE). 자동 증가 값은 information_schema 통계 캐시를 끈 Containers.mysql에서만 믿을 수 있다
+    // TRUNCATE는 빈 테이블에도 테이블을 새로 만드는 DDL이라 테이블마다 약 10ms라서, 행이 적으면 DELETE로 지우고 자동 증가 값이 올라간 테이블만 1로 되돌린다(행이 많으면 TRUNCATE). 자동 증가 값은 information_schema 통계 캐시를 끈 Containers.mysql에서만 믿을 수 있다
     private fun cappedRowCounts(jdbcClient: JdbcClient, tables: List<TableState>): Map<String, Int> {
         val query = tables.joinToString(" UNION ALL ") { table ->
             "SELECT '${table.name}', COUNT(*) FROM (SELECT 1 FROM `${table.name}` LIMIT ${DELETE_ROW_LIMIT + 1}) AS capped"

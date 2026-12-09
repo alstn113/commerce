@@ -43,7 +43,7 @@ class SkuLockPlanIT : OrderIntegrationTest() {
     private fun reversedProduct(): List<Long> {
         return productWithSkus(
             skus = listOf("z", "y", "x", "w").map { value ->
-                NewSku(price = 1_000, stock = 100, firstOptionValue = value)
+                NewSku(price = 1_000, availableQuantity = 100, firstOptionValue = value)
             },
             optionNames = listOf("옵션"),
         ).skuIds
@@ -71,7 +71,7 @@ class SkuLockPlanIT : OrderIntegrationTest() {
         }
 
         listOf(orderLockSql, adminLockSql).forEach { sql ->
-            // 왜: FORCE INDEX (PRIMARY) 범위 읽기는 ORDER BY 없이도 같은 계획이라 EXPLAIN으로는 정렬 절 삭제를 못 잡습니다
+            // FORCE INDEX (PRIMARY) 범위 읽기는 ORDER BY 없이도 같은 계획이라 EXPLAIN으로는 정렬 절 삭제를 못 잡습니다
             sql shouldContain Regex("order\\s+by\\s+id\\s+for\\s+update", RegexOption.IGNORE_CASE)
             val plan = planOf(literalIds(sql, skuIds))
             plan.type shouldBe "range"
@@ -87,8 +87,8 @@ class SkuLockPlanIT : OrderIntegrationTest() {
                 .sql(
                     """
                     INSERT INTO orders (
-                        user_id, checkout_id, status, total_amount, discount_amount, paid_amount,
-                        pay_deadline, created_at, item_count, representative_name
+                        user_id, checkout_id, status, total_amount, discount_amount, amount_after_discount,
+                        payment_start_deadline, created_at, line_item_count, representative_name
                     ) VALUES (
                         1, $index, 'PENDING', 1000, 0, 1000, '2099-01-01 00:00:00', '2026-11-01 00:00:00', 1, '시드$index'
                     )
@@ -117,7 +117,7 @@ class SkuLockPlanIT : OrderIntegrationTest() {
                 .sql(
                     """
                     INSERT INTO skus (
-                        product_id, first_option_value, second_option_value, price_amount, stock, status, product_status
+                        product_id, first_option_value, second_option_value, price_amount, available_quantity, status, product_status
                     ) VALUES $values
                     """.trimIndent(),
                 ).update()

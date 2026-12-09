@@ -28,7 +28,7 @@ class ReindexProductsHandler(
             productIndex.refresh(indexName)
             val scanned = (loaded.indexed + loaded.stale).toLong()
             val actual = productIndex.documentCount(indexName)
-            // 왜: 스캔 중 온 사건이 스캔에 없던 상품을 새 인덱스에 더 넣을 수 있어 같아야 하는 값이 아니라 하한이다
+            // 스캔 중 온 사건이 스캔에 없던 상품을 새 인덱스에 더 넣을 수 있어 같아야 하는 값이 아니라 하한이다
             if (actual < scanned) {
                 throw ReindexFailedException("new index $indexName holds $actual documents, expected at least $scanned")
             }
@@ -60,7 +60,7 @@ class ReindexProductsHandler(
         }
     }
 
-    // 왜: 모든 worker의 소비자가 새 인덱스를 보기 전에 스캔하면 그 사이 옛 인덱스에만 쓴 사건이 새 인덱스에서 빠진다
+    // 모든 worker의 소비자가 새 인덱스를 보기 전에 스캔하면 그 사이 옛 인덱스에만 쓴 사건이 새 인덱스에서 빠진다
     private fun awaitConsumersMirroring() {
         try {
             Thread.sleep(indexingPolicy.reindexTargetPropagation.toMillis())

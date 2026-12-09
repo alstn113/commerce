@@ -522,10 +522,10 @@ private const val APPLICATION_LAYER = "application"
 private const val INFRA_LAYER = "infra"
 private const val PRESENTATION_LAYER = "presentation"
 
-// 왜: 컴파일러가 Kotlin 표준 라이브러리와 null 표기(org.jetbrains.annotations)를 바이트코드에 직접 남김
+// 컴파일러가 Kotlin 표준 라이브러리와 null 표기(org.jetbrains.annotations)를 바이트코드에 직접 남김
 private val STANDARD_PACKAGES = arrayOf("java..", "kotlin..", "org.jetbrains.annotations..")
 
-// 왜: ArchUnit의 시험 판별은 build/classes/kotlin/test만 시험으로 봐서 testFixtures·integrationTest를 main으로 읽음
+// ArchUnit의 시험 판별은 build/classes/kotlin/test만 시험으로 봐서 testFixtures·integrationTest를 main으로 읽음
 private val EXTRA_TEST_CLASSES = listOf("/build/classes/kotlin/testFixtures/", "/build/classes/kotlin/integrationTest/")
 
 private val NOT_EXTRA_TESTS =

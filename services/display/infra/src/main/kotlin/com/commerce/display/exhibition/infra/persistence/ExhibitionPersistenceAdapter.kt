@@ -5,28 +5,28 @@ import com.commerce.display.exhibition.domain.DisplayStatus
 import com.commerce.display.exhibition.domain.Exhibition
 import com.commerce.display.exhibition.domain.ExhibitionOutline
 import com.commerce.display.exhibition.domain.ExhibitionSection
-import com.commerce.display.exhibition.infra.persistence.entity.ExhibitionItemEntity
-import com.commerce.display.exhibition.infra.persistence.entity.ExhibitionPageEntity
+import com.commerce.display.exhibition.infra.persistence.entity.ExhibitionEntity
 import com.commerce.display.exhibition.infra.persistence.entity.ExhibitionSectionEntity
-import com.commerce.display.exhibition.infra.persistence.repository.ExhibitionItemJpaRepository
-import com.commerce.display.exhibition.infra.persistence.repository.ExhibitionPageJpaRepository
+import com.commerce.display.exhibition.infra.persistence.entity.ExhibitionSectionProductEntity
+import com.commerce.display.exhibition.infra.persistence.repository.ExhibitionJpaRepository
 import com.commerce.display.exhibition.infra.persistence.repository.ExhibitionQueryRepository
 import com.commerce.display.exhibition.infra.persistence.repository.ExhibitionSectionJpaRepository
+import com.commerce.display.exhibition.infra.persistence.repository.ExhibitionSectionProductJpaRepository
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
 
 @Component
 class ExhibitionPersistenceAdapter(
-    private val exhibitionPageJpaRepository: ExhibitionPageJpaRepository,
+    private val exhibitionJpaRepository: ExhibitionJpaRepository,
     private val exhibitionSectionJpaRepository: ExhibitionSectionJpaRepository,
-    private val exhibitionItemJpaRepository: ExhibitionItemJpaRepository,
     private val exhibitionQueryRepository: ExhibitionQueryRepository,
+    private val exhibitionSectionProductJpaRepository: ExhibitionSectionProductJpaRepository,
 ) : ExhibitionRepository {
     @Transactional
     override fun insert(title: String, startAt: Instant, endAt: Instant): Exhibition {
-        val saved = exhibitionPageJpaRepository.save(
-            ExhibitionPageEntity(
+        val saved = exhibitionJpaRepository.save(
+            ExhibitionEntity(
                 title = title,
                 status = DisplayStatus.DRAFT,
                 startAt = startAt,
@@ -59,27 +59,27 @@ class ExhibitionPersistenceAdapter(
 
     @Transactional
     override fun bumpVersion(exhibitionId: Long, expectedVersion: Long): Boolean {
-        return exhibitionPageJpaRepository.bumpVersion(exhibitionId, expectedVersion) == 1
+        return exhibitionJpaRepository.bumpVersion(exhibitionId, expectedVersion) == 1
     }
 
     @Transactional
     override fun overwrite(replacement: Exhibition, minServeVersion: Long) {
-        exhibitionPageJpaRepository.overwriteHead(
+        exhibitionJpaRepository.overwriteHead(
             id = replacement.id,
             title = replacement.title,
             startAt = replacement.startAt,
             endAt = replacement.endAt,
             minServeVersion = minServeVersion,
         )
-        exhibitionItemJpaRepository.deleteByPageId(replacement.id)
-        exhibitionSectionJpaRepository.deleteByPageId(replacement.id)
+        exhibitionSectionProductJpaRepository.deleteByExhibitionId(replacement.id)
+        exhibitionSectionJpaRepository.deleteByExhibitionId(replacement.id)
         replacement.sections.forEach { section -> insertSection(replacement.id, section) }
     }
 
     @Transactional
     override fun publish(exhibitionId: Long, expectedVersion: Long): Long? {
         val newVersion = expectedVersion + 1
-        val updated = exhibitionPageJpaRepository.publish(
+        val updated = exhibitionJpaRepository.publish(
             id = exhibitionId,
             expectedVersion = expectedVersion,
             newVersion = newVersion,
@@ -89,27 +89,27 @@ class ExhibitionPersistenceAdapter(
 
     @Transactional
     override fun suspend(exhibitionId: Long): Long? {
-        if (exhibitionPageJpaRepository.suspend(exhibitionId) == 0) {
+        if (exhibitionJpaRepository.suspend(exhibitionId) == 0) {
             return null
         }
-        return exhibitionPageJpaRepository.findContentVersion(exhibitionId)
+        return exhibitionJpaRepository.findContentVersion(exhibitionId)
     }
 
     @Transactional
     override fun deleteDraft(exhibitionId: Long, expectedVersion: Long): Boolean {
-        val deleted = exhibitionPageJpaRepository.deleteDraft(exhibitionId, expectedVersion, DisplayStatus.DRAFT)
+        val deleted = exhibitionJpaRepository.deleteDraft(exhibitionId, expectedVersion, DisplayStatus.DRAFT)
         if (deleted == 0) {
             return false
         }
-        exhibitionItemJpaRepository.deleteByPageId(exhibitionId)
-        exhibitionSectionJpaRepository.deleteByPageId(exhibitionId)
+        exhibitionSectionProductJpaRepository.deleteByExhibitionId(exhibitionId)
+        exhibitionSectionJpaRepository.deleteByExhibitionId(exhibitionId)
         return true
     }
 
-    private fun insertSection(pageId: Long, section: ExhibitionSection) {
+    private fun insertSection(exhibitionId: Long, section: ExhibitionSection) {
         val saved = exhibitionSectionJpaRepository.save(
             ExhibitionSectionEntity(
-                pageId = pageId,
+                exhibitionId = exhibitionId,
                 type = section.type,
                 selectionType = section.selectionType,
                 title = section.title,
@@ -119,9 +119,13 @@ class ExhibitionPersistenceAdapter(
                 endAt = section.endAt,
             ),
         )
-        exhibitionItemJpaRepository.saveAll(
+        exhibitionSectionProductJpaRepository.saveAll(
             section.productIds.mapIndexed { position, productId ->
-                ExhibitionItemEntity(sectionId = checkNotNull(saved.id), productId = productId, sortOrder = position)
+                ExhibitionSectionProductEntity(
+                    sectionId = checkNotNull(saved.id),
+                    productId = productId,
+                    sortOrder = position,
+                )
             },
         )
     }

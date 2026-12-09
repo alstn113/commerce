@@ -8,5 +8,5 @@ data class ChangeSkuCommand(
     val expectedVersion: Long? = null,
     val price: Long? = null,
     val status: SkuStatus? = null,
-    val stock: Int? = null,
+    val availableQuantity: Int? = null,
 )

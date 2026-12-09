@@ -1,7 +1,7 @@
 package com.commerce.order.payment.infra.persistence.repository
 
 import com.commerce.order.ordering.infra.persistence.entity.QOrderEntity
-import com.commerce.order.ordering.infra.persistence.entity.QOrderUnitEntity
+import com.commerce.order.ordering.infra.persistence.entity.QOrderItemUnitEntity
 import com.commerce.order.payment.domain.AttemptStatus
 import com.commerce.order.payment.domain.InternalPayment
 import com.commerce.order.payment.infra.persistence.entity.QPaymentAttemptEntity
@@ -17,7 +17,7 @@ import java.time.Instant
 class PaymentAttemptQueryRepository(private val queryFactory: JPAQueryFactory) {
     private val attempt = QPaymentAttemptEntity.paymentAttemptEntity
     private val order = QOrderEntity.orderEntity
-    private val unit = QOrderUnitEntity.orderUnitEntity
+    private val unit = QOrderItemUnitEntity.orderItemUnitEntity
 
     fun move(
         id: String,
@@ -133,7 +133,7 @@ class PaymentAttemptQueryRepository(private val queryFactory: JPAQueryFactory) {
 
     private fun canceledPaid(canceled: BooleanExpression): Expression<Long> {
         return JPAExpressions
-            .select(unit.paidAmount.sumLong())
+            .select(unit.amountAfterDiscount.sumLong())
             .from(order, unit)
             .where(unit.orderId.eq(order.id), order.activeAttemptId.eq(attempt.id), canceled)
     }

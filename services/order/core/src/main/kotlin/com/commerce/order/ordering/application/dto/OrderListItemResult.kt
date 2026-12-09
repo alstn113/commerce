@@ -7,10 +7,10 @@ data class OrderListItemResult(
     val status: String,
     val totalAmount: Long,
     val discountAmount: Long,
-    val paidAmount: Long,
+    val amountAfterDiscount: Long,
     val canceledAmount: Long,
     val canceledUnitCount: Int,
-    val itemCount: Int,
+    val lineItemCount: Int,
     val representativeName: String,
     val createdAt: Instant,
 )

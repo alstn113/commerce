@@ -28,7 +28,7 @@ class ProductSearchPlanIT : OrderIntegrationTest() {
         orderDatabase
             .sql(
                 """
-                INSERT INTO skus (product_id, price_amount, stock, status, product_status)
+                INSERT INTO skus (product_id, price_amount, available_quantity, status, product_status)
                 SELECT id, representative_amount, IF(id % 10 = 0, 0, 5), 'ON_SALE', status FROM products
                 """.trimIndent(),
             ).update()

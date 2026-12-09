@@ -1,0 +1,112 @@
+package com.commerce.order.reconciliation.application
+
+import com.commerce.order.cancel.application.PgCancelHandler
+import com.commerce.order.cancel.application.PgCancelRequestRepository
+import com.commerce.order.cancel.application.dto.PgCancelRequest
+import com.commerce.order.common.application.PaymentPolicy
+import com.commerce.order.ordering.application.OrderRepository
+import com.commerce.order.ordering.domain.OrderStatus
+import com.commerce.order.payment.application.ExpiredOrderPaymentRecoveryRepository
+import com.commerce.order.payment.application.PaymentAttemptRepository
+import com.commerce.order.payment.application.PaymentGateway
+import com.commerce.order.payment.application.dto.ExpiredOrderPaymentRecovery
+import com.commerce.order.payment.domain.PgPayment
+import org.slf4j.LoggerFactory
+import org.springframework.stereotype.Service
+import org.springframework.transaction.support.TransactionTemplate
+import java.time.Clock
+
+@Service
+class ReconcileExpiredOrderPaymentsService(
+    private val expiredOrderPaymentRecoveryRepository: ExpiredOrderPaymentRecoveryRepository,
+    private val paymentAttemptRepository: PaymentAttemptRepository,
+    private val orderRepository: OrderRepository,
+    private val pgCancelRequestRepository: PgCancelRequestRepository,
+    private val paymentGateway: PaymentGateway,
+    private val pgCancelHandler: PgCancelHandler,
+    private val paymentPolicy: PaymentPolicy,
+    private val clock: Clock,
+    private val transactionTemplate: TransactionTemplate,
+) {
+    private val log = LoggerFactory.getLogger(javaClass)
+
+    operator fun invoke(): Int {
+        val due = expiredOrderPaymentRecoveryRepository.findDue(clock.instant(), BATCH_SIZE)
+        due.forEach { recovery ->
+            try {
+                reconcile(recovery)
+            } catch (exception: Exception) {
+                log.warn(
+                    "reconcile payment attempt {} for expired order failed, will retry",
+                    recovery.attemptId,
+                    exception,
+                )
+            }
+        }
+        return due.size
+    }
+
+    private fun reconcile(recovery: ExpiredOrderPaymentRecovery) {
+        val attemptId = recovery.attemptId
+        val now = clock.instant()
+        if (!expiredOrderPaymentRecoveryRepository.claim(attemptId, now, now.plus(paymentPolicy.reconcileAfter))) {
+            return
+        }
+        val payment = paymentGateway.snapshot(attemptId) ?: return
+        val attempt = checkNotNull(paymentAttemptRepository.find(attemptId))
+        check(
+            payment.paymentKey == paymentAttemptRepository.findPaymentKey(attemptId) &&
+                payment.totalAmount == attempt.amount,
+        ) {
+            "종료 주문의 PG 결제 키 또는 금액이 내부 시도와 다릅니다. 시도 ID $attemptId"
+        }
+        val request = transactionTemplate.execute {
+            val order = checkNotNull(orderRepository.lock(recovery.orderId))
+            check(order.status == OrderStatus.EXPIRED && order.activeAttemptId == attemptId)
+            decide(attemptId, payment)
+        }
+        if (request != null) {
+            pgCancelHandler.send(request)
+        }
+    }
+
+    private fun decide(attemptId: String, payment: PgPayment): PgCancelRequest? {
+        if (payment.status == PgPayment.Status.DECLINED) {
+            val recovery = checkNotNull(expiredOrderPaymentRecoveryRepository.find(attemptId))
+            check(recovery.approvedAt == null) {
+                "승인을 확인했던 결제 시도 ${attemptId}가 PG에서 실패 상태입니다."
+            }
+            expiredOrderPaymentRecoveryRepository.complete(attemptId)
+            return null
+        }
+        if (!payment.wasApproved) {
+            return null
+        }
+        val now = clock.instant()
+        val balance = payment.totalAmount - payment.canceledAmount
+        val key = "void:$attemptId"
+        check(balance in 0..payment.totalAmount)
+        expiredOrderPaymentRecoveryRepository.recordApproval(attemptId, now)
+        if (balance == 0L) {
+            check(payment.status == PgPayment.Status.CANCELED)
+            pgCancelRequestRepository.markDone(key, now)
+            expiredOrderPaymentRecoveryRepository.complete(attemptId)
+            return null
+        }
+        val request = pgCancelHandler.record(
+            key = key,
+            attemptId = attemptId,
+            paymentKey = payment.paymentKey,
+            amount = balance,
+            reason = PgCancelHandler.NET_CANCEL_REASON,
+        )
+        check(request.amount == balance && request.paymentKey == payment.paymentKey) {
+            "종료 주문의 PG 취소 잔액이 기존 요청과 다릅니다. 시도 ID $attemptId"
+        }
+        return request
+    }
+
+    companion object {
+        private const val BATCH_SIZE = 10
+    }
+}

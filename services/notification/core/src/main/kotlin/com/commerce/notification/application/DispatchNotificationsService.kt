@@ -87,7 +87,13 @@ class DispatchNotificationsService(
             markFailed(notification, leaseToken, exception)
             return
         }
-        if (!notificationRepository.markSent(notification.id, leaseToken, clock.instant(), messageId)) {
+        val recorded = notificationRepository.markProviderAccepted(
+            id = notification.id,
+            token = leaseToken,
+            now = clock.instant(),
+            messageId = messageId,
+        )
+        if (!recorded) {
             log.warn("notification {} provider accepted but lease lost, messageId={}", notification.id, messageId)
         }
     }

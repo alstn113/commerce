@@ -103,7 +103,7 @@ object GatewayEnv {
                 "--commerce.rate-limit.$name.burst-capacity=$burstCapacity",
             )
         }
-        // 왜: 관리 하위 컨텍스트는 실행 인수보다 시스템 속성(시험 작업이 -1로 줌)을 먼저 읽어서 관리 포트를 여는 동안만 바꿈
+        // 관리 하위 컨텍스트는 실행 인수보다 시스템 속성(시험 작업이 -1로 줌)을 먼저 읽어서 관리 포트를 여는 동안만 바꿈
         val previous = System.getProperty(MANAGEMENT_PORT_KEY)
         System.setProperty(MANAGEMENT_PORT_KEY, managementPort.toString())
         try {

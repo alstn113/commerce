@@ -11,14 +11,14 @@ object Contracts {
         return resource.readText()
     }
 
-    // 왜: 토픽 폴더 아래(legacy 포함)의 fixture를 jar 안에서도 찾아 `<토픽>/v1/…` 상대 경로로 돌려줌
+    // 토픽 폴더 아래(legacy 포함)의 fixture를 jar 안에서도 찾아 `<토픽>/v1/…` 상대 경로로 돌려줌
     fun fixturePaths(topic: String): List<String> {
         return PathMatchingResourcePatternResolver()
             .getResources("classpath*:contracts/$topic/**/*.json")
             .map { resource -> resource.url.toString().substringAfter("/contracts/") }
     }
 
-    // 왜: 생산자가 나중에 필드를 더해도 소비자가 읽어야 하므로 모든 객체에 모르는 필드를 얹어 소비자 모델이 열려 있는지 봄
+    // 생산자가 나중에 필드를 더해도 소비자가 읽어야 하므로 모든 객체에 모르는 필드를 얹어 소비자 모델이 열려 있는지 봄
     fun withUnknownFields(path: String): String {
         val json = jacksonObjectMapper().readTree(fixture(path))
         addUnknownFields(json)

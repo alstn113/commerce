@@ -87,26 +87,29 @@ class ReconcilePaymentsServiceIT : OrderIntegrationTest() {
     }
 
     @Test
-    fun `오래된 미확정 결제가 PG에 없으면 승인을 재전송하지 않고 사람 확인으로 넘긴다`() {
+    fun `주문 만료 작업이 늦어도 예약 상한을 지난 결제는 승인을 재전송하지 않는다`() {
         val orderId = orderOf(1, product(20_000) to 1)
-        fakeTossPayments.inject(Fault.TIMEOUT_BEFORE)
+        TestClock.advance(Duration.ofMinutes(14))
+        fakeTossPayments.inject(Fault.CARD_COMPANY_TIMEOUT)
         pay(orderId = orderId, userId = 1).code shouldBe "PAYMENT_UNKNOWN"
-        fakeTossPayments.reset()
-        TestClock.advance(Duration.ofDays(16))
+        TestClock.advance(Duration.ofMinutes(16))
 
         reconcilePaymentsService()
 
-        attempts(orderId).single().status shouldBe "MANUAL_REVIEW"
-        fakeTossPayments.confirmCalls.get() shouldBe 0
+        fakeTossPayments.confirmCalls.get() shouldBe 1
+        orderEventData(orderId, "ORDER_PAID") shouldBe emptyList()
+        expireUnpaidOrdersService()
+        orderStatus(orderId) shouldBe "EXPIRED"
     }
 
     @Test
-    fun `PG 조회조차 안 되면 30분 뒤 사람에게 넘기고 쿠폰은 예약 상태로 둔다`() {
+    fun `PG 조회가 계속 실패해도 예약 상한이 되면 주문을 닫고 재고와 쿠폰을 반환한다`() {
         val userCouponId = issued(
             templateId = template(),
             userId = 1,
         )
-        val orderId = orderOf(1, product(20_000) to 1)
+        val productId = product(20_000, availableQuantity = 1)
+        val orderId = orderOf(1, productId to 1)
         fakeTossPayments.inject(Fault.TIMEOUT_BEFORE)
         pay(
             orderId = orderId,
@@ -117,10 +120,15 @@ class ReconcilePaymentsServiceIT : OrderIntegrationTest() {
         TestClock.advance(Duration.ofMinutes(2))
         reconcilePaymentsService()
         attempts(orderId).single().status shouldBe "UNKNOWN"
-        TestClock.advance(Duration.ofMinutes(30))
+        TestClock.advance(Duration.ofMinutes(28))
+        expireUnpaidOrdersService() shouldBe 1
         reconcilePaymentsService()
-        attempts(orderId).single().status shouldBe "MANUAL_REVIEW"
-        couponStatus(userCouponId) shouldBe "RESERVED"
+        relayAll()
+
+        orderStatus(orderId) shouldBe "EXPIRED"
+        availableQuantity(productId) shouldBe 1
+        couponStatus(userCouponId) shouldBe "ISSUED"
+        fakeTossPayments.confirmCalls.get() shouldBe 1
     }
 
     @Test

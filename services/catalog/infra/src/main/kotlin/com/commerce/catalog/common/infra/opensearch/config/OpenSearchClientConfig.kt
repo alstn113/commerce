@@ -34,7 +34,7 @@ class OpenSearchClientConfig {
     }
 
     companion object {
-        // 왜: 응답 제한은 반응기가 이 주기로 깨어날 때만 확인돼 기본 1초면 검색 제한 250ms가 1초 뒤에야 실패로 처리됨
+        // 응답 제한은 반응기가 이 주기로 깨어날 때만 확인돼 기본 1초면 검색 제한 250ms가 1초 뒤에야 실패로 처리됨
         private val SELECT_INTERVAL: Timeout = Timeout.ofMilliseconds(50)
     }
 }

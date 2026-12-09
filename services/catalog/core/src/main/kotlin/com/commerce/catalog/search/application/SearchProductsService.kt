@@ -43,7 +43,7 @@ class SearchProductsService(
             if (cursor != null) {
                 throw InvalidCursorException("a search cursor cannot continue after falling back", exception)
             }
-            // 왜: 폴백까지 실패하면 503의 WARN 한 건을 GlobalExceptionHandler가 남기므로 폴백이 성공했을 때만 남김
+            // 폴백까지 실패하면 503의 WARN 한 건을 GlobalExceptionHandler가 남기므로 폴백이 성공했을 때만 남김
             val result = fallback(query, null, exception.reason, queryHash)
             log.warn("search fell back to the database: {}", exception.reason)
             return result
@@ -70,7 +70,7 @@ class SearchProductsService(
             items += item
         }
         val hasMoreCandidates = examinedCount < candidates.size || candidates.size >= limit
-        // 왜: 후보가 모두 걸러진 페이지도 다음 조회에서 같은 후보를 건너뛰어야 함
+        // 후보가 모두 걸러진 페이지도 다음 조회에서 같은 후보를 건너뛰어야 함
         val lastExaminedCandidate = candidates.getOrNull(examinedCount - 1)
         val nextCursor = if (hasMoreCandidates && lastExaminedCandidate != null) {
             searchCursorCodec.encode(
@@ -95,7 +95,7 @@ class SearchProductsService(
         )
     }
 
-    // 왜: 커서에 서명이 없어 DB 커서를 클라이언트가 만들 수 있으므로, 검색이 정말 안 될 때만 받아 order DB 부하를 못 만들게 함
+    // 커서에 서명이 없어 DB 커서를 클라이언트가 만들 수 있으므로, 검색이 정말 안 될 때만 받아 order DB 부하를 못 만들게 함
     private fun requireSearchUnavailable(query: SearchProductsQuery) {
         try {
             productSearcher.search(indexCriteriaOf(query), null, PROBE_LIMIT)

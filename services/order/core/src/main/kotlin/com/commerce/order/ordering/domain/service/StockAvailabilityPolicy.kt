@@ -9,7 +9,7 @@ object StockAvailabilityPolicy {
             return Availability.UNAVAILABLE
         }
         val short = requested.any { (skuId, quantity) ->
-            skus.getValue(skuId).stock + (returning[skuId] ?: 0) < quantity
+            skus.getValue(skuId).availableQuantity < quantity.toLong() - (returning[skuId] ?: 0)
         }
         if (short) {
             return Availability.OUT_OF_STOCK

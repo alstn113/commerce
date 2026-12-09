@@ -58,7 +58,7 @@ class CreateProductService(
     }
 
     private fun draftOf(newSku: NewSku, optionNames: List<String>): Sku {
-        require(newSku.price in 1..Product.MAX_PRICE && newSku.stock in 0..Sku.MAX_STOCK)
+        require(newSku.price in 1..Product.MAX_PRICE && newSku.availableQuantity in 0..Sku.MAX_STOCK_INPUT)
         val firstOptionValue = SkuOptionPolicy.normalize(newSku.firstOptionValue)
         val secondOptionValue = SkuOptionPolicy.normalize(newSku.secondOptionValue)
         if (!SkuOptionPolicy.isValid(optionNames, firstOptionValue, secondOptionValue)) {
@@ -70,7 +70,7 @@ class CreateProductService(
             firstOptionValue = firstOptionValue,
             secondOptionValue = secondOptionValue,
             price = newSku.price,
-            stock = newSku.stock,
+            availableQuantity = newSku.availableQuantity.toLong(),
             status = SkuStatus.ON_SALE,
             productStatus = ProductStatus.ON_SALE,
         )

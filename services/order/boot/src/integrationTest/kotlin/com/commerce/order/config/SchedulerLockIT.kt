@@ -28,7 +28,7 @@ class SchedulerLockIT : OrderIntegrationTest() {
         return LockConfiguration(Instant.now(), name, lockAtMostFor, Duration.ZERO)
     }
 
-    // 왜: 잠금 만료는 DB 시계로 재서 시험이 시계를 못 움직이니 만료 시각을 앞당겨 그만큼 지난 것으로 만듦
+    // 잠금 만료는 DB 시계로 재서 시험이 시계를 못 움직이니 만료 시각을 앞당겨 그만큼 지난 것으로 만듦
     private fun passDatabaseTime(name: String, elapsed: Duration) {
         orderDatabase
             .sql("UPDATE shedlock SET lock_until = lock_until - INTERVAL ? SECOND WHERE name = ?")

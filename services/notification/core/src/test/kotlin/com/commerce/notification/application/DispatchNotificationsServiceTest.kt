@@ -59,7 +59,7 @@ class DispatchNotificationsServiceTest :
                     )
                 }
                 every { notificationRepository.startSending(any(), any(), any()) } returns true
-                every { notificationRepository.markSent(any(), any(), any(), any()) } returns true
+                every { notificationRepository.markProviderAccepted(any(), any(), any(), any()) } returns true
                 var sendCount = 0
                 val slowMessageSender = object : MessageSender {
                     override fun send(userId: Long, message: String, idempotencyKey: String): String {
@@ -167,7 +167,7 @@ class DispatchNotificationsServiceTest :
                     ),
                 )
                 every { notificationRepository.startSending(any(), any(), any()) } returns true
-                every { notificationRepository.markSent(any(), any(), any(), any()) } returns true
+                every { notificationRepository.markProviderAccepted(any(), any(), any(), any()) } returns true
                 val sentMessages = mutableListOf<String>()
                 val messageSender = object : MessageSender {
                     override fun send(userId: Long, message: String, idempotencyKey: String): String {

@@ -10,7 +10,7 @@ import org.springframework.boot.jpa.autoconfigure.JpaProperties
 import org.springframework.boot.kafka.autoconfigure.KafkaProperties
 import javax.sql.DataSource
 
-// 왜: 점·밑줄·대문자가 든 맵 키("[enable.idempotence]" 등)가 잘리거나 소문자로 바뀌면 설정이 조용히 빠지므로 키 원문 그대로 묶이는지 본다
+// 점·밑줄·대문자가 든 맵 키("[enable.idempotence]" 등)가 잘리거나 소문자로 바뀌면 설정이 조용히 빠지므로 키 원문 그대로 묶이는지 본다
 class MapKeyBindingIT : OrderIntegrationTest() {
     @Autowired lateinit var kafkaProperties: KafkaProperties
 

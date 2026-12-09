@@ -93,7 +93,7 @@ class ProductSalesQueryIT : OrderIntegrationTest() {
             userCouponId = userCouponId,
         )
         orderDatabase
-            .sql("UPDATE coupon_commands SET payload = ? WHERE command = 'confirm'")
+            .sql("UPDATE coupon_usage_commands SET payload = ? WHERE command = 'confirm'")
             .param("{\"discountAmount\":1,\"seq\":2}")
             .update()
         relayAll()
@@ -186,7 +186,7 @@ class ProductSalesQueryIT : OrderIntegrationTest() {
                 orderId = orderId,
                 userId = userId,
                 idempotencyKey = UUID.randomUUID().toString(),
-                quantities = quantity?.let { count -> mapOf(units(orderId).first().itemId to count) },
+                quantities = quantity?.let { count -> mapOf(units(orderId).first().orderItemId to count) },
                 fault = CancelFault.CUSTOMER,
             ),
         )

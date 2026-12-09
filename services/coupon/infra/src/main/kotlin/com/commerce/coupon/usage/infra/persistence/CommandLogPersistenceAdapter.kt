@@ -6,10 +6,10 @@ import com.commerce.coupon.usage.application.dto.LoggedCommand
 import com.commerce.coupon.usage.application.dto.UsageCommandResult
 import com.commerce.coupon.usage.application.dto.UsageOutcome
 import com.commerce.coupon.usage.application.dto.UsageReply
-import com.commerce.coupon.usage.infra.persistence.entity.CouponUsageCommandEntity
 import com.commerce.coupon.usage.infra.persistence.entity.CouponUsageCommandId
-import com.commerce.coupon.usage.infra.persistence.repository.CouponUsageCommandJpaRepository
+import com.commerce.coupon.usage.infra.persistence.entity.UsageCommandResultEntity
 import com.commerce.coupon.usage.infra.persistence.repository.CouponUsageQueryRepository
+import com.commerce.coupon.usage.infra.persistence.repository.UsageCommandResultJpaRepository
 import jakarta.persistence.EntityManager
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Repository
@@ -20,14 +20,14 @@ import java.time.Instant
 @Repository
 @Transactional
 class CommandLogPersistenceAdapter(
-    private val couponUsageCommandJpaRepository: CouponUsageCommandJpaRepository,
+    private val usageCommandResultJpaRepository: UsageCommandResultJpaRepository,
     private val couponUsageQueryRepository: CouponUsageQueryRepository,
     private val entityManager: EntityManager,
     private val objectMapper: ObjectMapper,
 ) : CommandLogRepository {
     override fun find(usageId: String, sequence: Int): LoggedCommand? {
         val commandId = CouponUsageCommandId(usageId = usageId, sequence = sequence)
-        val command = couponUsageCommandJpaRepository.findByIdOrNull(commandId) ?: return null
+        val command = usageCommandResultJpaRepository.findByIdOrNull(commandId) ?: return null
         val reply = objectMapper.readValue(command.responseBody, UsageReply::class.java)
         return LoggedCommand(requestHash = command.requestHash, result = reply.toResult())
     }
@@ -41,7 +41,7 @@ class CommandLogPersistenceAdapter(
         now: Instant,
     ) {
         entityManager.persist(
-            CouponUsageCommandEntity(
+            UsageCommandResultEntity(
                 usageId = usageId,
                 sequence = sequence,
                 command = command,
@@ -55,7 +55,7 @@ class CommandLogPersistenceAdapter(
     }
 
     override fun list(usageId: String): List<CommandLogRecord> {
-        return couponUsageCommandJpaRepository.findAllByUsageIdOrderBySequence(usageId).map { command ->
+        return usageCommandResultJpaRepository.findAllByUsageIdOrderBySequence(usageId).map { command ->
             CommandLogRecord(
                 sequence = command.sequence,
                 command = command.command,
@@ -69,7 +69,7 @@ class CommandLogPersistenceAdapter(
         if (usageIds.isEmpty()) {
             return 0
         }
-        couponUsageCommandJpaRepository.deleteAllByUsageIds(usageIds)
+        usageCommandResultJpaRepository.deleteAllByUsageIds(usageIds)
         return usageIds.size
     }
 

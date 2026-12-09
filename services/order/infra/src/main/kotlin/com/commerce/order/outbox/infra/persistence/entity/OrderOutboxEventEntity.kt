@@ -11,8 +11,8 @@ import jakarta.persistence.Table
 import java.time.Instant
 
 @Entity
-@Table(name = "order_events")
-class OrderEventEntity(
+@Table(name = "order_outbox_events")
+class OrderOutboxEventEntity(
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     var id: Long? = null,

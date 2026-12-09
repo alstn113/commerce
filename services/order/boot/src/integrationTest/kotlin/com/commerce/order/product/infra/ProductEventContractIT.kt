@@ -30,7 +30,7 @@ class ProductEventContractIT : OrderIntegrationTest() {
             occurredAt = Instant.parse("2026-11-27T01:02:03.456Z"),
         )
         val payload = orderDatabase
-            .sql("SELECT payload FROM product_events")
+            .sql("SELECT payload FROM product_outbox_events")
             .query(String::class.java)
             .single()
         val objectMapper = jacksonObjectMapper()
@@ -52,7 +52,7 @@ class ProductEventContractIT : OrderIntegrationTest() {
                     firstOptionValue = "빨강",
                     secondOptionValue = "M",
                     price = 299_000,
-                    stock = 12,
+                    availableQuantity = 12,
                     status = SkuStatus.ON_SALE,
                     productStatus = productStatus,
                 ),
@@ -61,7 +61,7 @@ class ProductEventContractIT : OrderIntegrationTest() {
                     firstOptionValue = "파랑",
                     secondOptionValue = "L",
                     price = 309_000,
-                    stock = 12,
+                    availableQuantity = 12,
                     status = SkuStatus.SUSPENDED,
                     productStatus = productStatus,
                 ),
@@ -70,7 +70,7 @@ class ProductEventContractIT : OrderIntegrationTest() {
                     firstOptionValue = "초록",
                     secondOptionValue = "S",
                     price = 289_000,
-                    stock = 12,
+                    availableQuantity = 12,
                     status = SkuStatus.DELETED,
                     productStatus = productStatus,
                 ),
@@ -86,7 +86,7 @@ class ProductEventContractIT : OrderIntegrationTest() {
                     firstOptionValue = "",
                     secondOptionValue = "",
                     price = 299_000,
-                    stock = 12,
+                    availableQuantity = 12,
                     status = SkuStatus.ON_SALE,
                     productStatus = ProductStatus.ON_SALE,
                 )

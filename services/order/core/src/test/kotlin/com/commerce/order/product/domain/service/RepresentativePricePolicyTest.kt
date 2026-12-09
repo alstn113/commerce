@@ -21,7 +21,7 @@ class RepresentativePricePolicyTest :
 
             it("품절인 SKU도 대표가가 된다") {
                 RepresentativePricePolicy.of(
-                    listOf(sku(id = 10_000, price = 10_000, stock = 0), sku(id = 20_000, price = 20_000)),
+                    listOf(sku(id = 10_000, price = 10_000, availableQuantity = 0), sku(id = 20_000, price = 20_000)),
                 ) shouldBe 10_000
             }
 

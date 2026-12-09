@@ -4,7 +4,7 @@ import com.commerce.order.cart.application.CartRepository
 import com.commerce.order.common.application.PaymentPolicy
 import com.commerce.order.ordering.application.dto.OrderLine
 import com.commerce.order.ordering.application.exception.PriceChangedException
-import com.commerce.order.ordering.domain.OrderUnit
+import com.commerce.order.ordering.domain.OrderItemUnit
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.mockk.clearAllMocks
@@ -69,19 +69,29 @@ class OrderPlacementHandlerTest :
                 }
             }
             every { orderLineHandler.decreaseStock(any()) } just runs
-            every { orderRepository.insert(any(), any(), any(), any(), any()) } returns orderId
+            every { orderRepository.insert(any(), any(), any(), any(), any(), any()) } returns orderId
         }
 
         describe("주문서의 줄로 주문 만들기") {
             it("이전 결제 대기 주문의 수량을 돌아올 재고로 세고 새 주문을 만든 뒤 대체로 만료한다") {
                 every { orderRepository.lockPendingIds(userId) } returns listOf(41L)
-                every { orderRepository.activeUnits(41L) } returns
+                every { orderRepository.activeItemUnits(41L) } returns
                     listOf(
-                        OrderUnit(id = 1, itemId = 1, productId = 1, skuId = 1, price = 1_000, paid = 1_000),
+                        OrderItemUnit(
+                            id = 1,
+                            orderItemId = 1,
+                            productId = 1,
+                            skuId = 1,
+                            price = 1_000,
+                            amountAfterDiscount = 1_000,
+                        ),
                     )
 
                 place()
 
+                verify(exactly = 1) {
+                    orderRepository.insert(userId, checkoutId, now.plusSeconds(900), any(), now, now.plusSeconds(1_800))
+                }
                 verify(exactly = 1) { orderLineHandler.checkStockBeforeLocking(requested, mapOf(1L to 1)) }
                 verify(exactly = 1) { orderExpiryHandler.expire(orderId = 41L, now = now, superseded = true) }
             }
@@ -109,7 +119,7 @@ class OrderPlacementHandlerTest :
 
                 shouldThrow<PriceChangedException> { place() }
 
-                verify(exactly = 0) { orderRepository.insert(any(), any(), any(), any(), any()) }
+                verify(exactly = 0) { orderRepository.insert(any(), any(), any(), any(), any(), any()) }
                 verify(exactly = 0) { orderLineHandler.decreaseStock(any()) }
                 verify(exactly = 0) { orderExpiryHandler.expire(any(), any(), any()) }
             }

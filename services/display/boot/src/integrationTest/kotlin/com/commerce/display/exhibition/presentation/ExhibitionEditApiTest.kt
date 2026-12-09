@@ -41,8 +41,9 @@ class ExhibitionEditApiTest : DisplayIntegrationTest() {
         replaced.status shouldBe 200
         val read = adminApi.get("/api/v1/display/admin/exhibitions/$id")
         (read.map["sections"] as List<*>).shouldBeEmpty()
-        displayDatabase.sql("SELECT COUNT(*) FROM display_items").query(Int::class.java).single() shouldBe 0
-        displayDatabase.sql("SELECT COUNT(*) FROM display_sections").query(Int::class.java).single() shouldBe 0
+        displayDatabase.sql("SELECT COUNT(*) FROM exhibition_section_products").query(Int::class.java).single() shouldBe
+            0
+        displayDatabase.sql("SELECT COUNT(*) FROM exhibition_sections").query(Int::class.java).single() shouldBe 0
     }
 
     @Test
@@ -228,7 +229,7 @@ class ExhibitionEditApiTest : DisplayIntegrationTest() {
 
         adminApi.get("/api/v1/display/admin/exhibitions/$draft").status shouldBe 404
         displayDatabase
-            .sql("SELECT COUNT(*) FROM display_items WHERE product_id = 2")
+            .sql("SELECT COUNT(*) FROM exhibition_section_products WHERE product_id = 2")
             .query(Int::class.java)
             .single() shouldBe 0
     }

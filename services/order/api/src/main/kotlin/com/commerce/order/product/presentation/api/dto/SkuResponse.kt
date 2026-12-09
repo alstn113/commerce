@@ -8,7 +8,7 @@ data class SkuResponse(
     val firstOptionValue: String,
     val secondOptionValue: String,
     val price: Long,
-    val stock: Int,
+    val stock: Long,
     val status: SkuStatus,
 ) {
     companion object {
@@ -18,7 +18,7 @@ data class SkuResponse(
                 firstOptionValue = result.firstOptionValue,
                 secondOptionValue = result.secondOptionValue,
                 price = result.price,
-                stock = result.stock,
+                stock = result.availableQuantity,
                 status = result.status,
             )
         }

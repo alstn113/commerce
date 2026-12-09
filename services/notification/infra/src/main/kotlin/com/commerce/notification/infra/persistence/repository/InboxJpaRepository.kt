@@ -11,14 +11,14 @@ interface InboxJpaRepository : JpaRepository<InboxEntity, String> {
     @Query(
         nativeQuery = true,
         value = """
-            INSERT IGNORE INTO inbox(event_id, order_id, type, occurred_at, received_at)
-            VALUES (:eventId, :orderId, :type, :occurredAt, :receivedAt)
+            INSERT IGNORE INTO inbox(event_id, order_id, event_type, occurred_at, received_at)
+            VALUES (:eventId, :orderId, :eventType, :occurredAt, :receivedAt)
         """,
     )
     fun insertIgnore(
         eventId: String,
         orderId: Long,
-        type: String,
+        eventType: String,
         occurredAt: Instant,
         receivedAt: Instant,
     ): Int

@@ -230,7 +230,7 @@ class SearchApiIT : CatalogIntegrationTest() {
         }
     }
 
-    // 왜: OpenSearch가 죽어도 order DB 폴백이 200으로 답해 시험이 통과하므로, 폴백을 보려는 시험만 fromOpenSearch를 끔
+    // OpenSearch가 죽어도 order DB 폴백이 200으로 답해 시험이 통과하므로, 폴백을 보려는 시험만 fromOpenSearch를 끔
     private fun search(query: String, fromOpenSearch: Boolean = true): Map<String, Any?> {
         val response = catalogApi.get("/api/v1/catalog/search?$query")
         response.status shouldBe 200

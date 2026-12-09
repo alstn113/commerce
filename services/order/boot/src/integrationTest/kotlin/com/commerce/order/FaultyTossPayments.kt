@@ -23,6 +23,13 @@ class FaultyTossPayments(clock: Clock) : FakeTossPayments(clock) {
 
     private val faults = ConcurrentLinkedQueue<Fault>()
     val lookups = AtomicInteger()
+    val cancelCalls = AtomicInteger()
+
+    @Volatile var afterConfirm: (() -> Unit)? = null
+
+    @Volatile var beforeLookupByOrderId: (() -> Unit)? = null
+
+    @Volatile var loseNextCancelResponse = false
 
     @Volatile var down = false
 
@@ -40,8 +47,39 @@ class FaultyTossPayments(clock: Clock) : FakeTossPayments(clock) {
         clear()
         faults.clear()
         lookups.set(0)
+        cancelCalls.set(0)
+        afterConfirm = null
+        beforeLookupByOrderId = null
+        loseNextCancelResponse = false
         down = false
         lookupDown = false
+    }
+
+    override fun confirm(
+        paymentKey: String,
+        orderId: String,
+        amount: Long,
+        idempotencyKey: String,
+    ): PaymentLookupResponse {
+        val response = super.confirm(paymentKey, orderId, amount, idempotencyKey)
+        afterConfirm?.invoke()
+        return response
+    }
+
+    @Synchronized
+    override fun cancel(
+        paymentKey: String,
+        cancelReason: String,
+        cancelAmount: Long,
+        idempotencyKey: String,
+    ): PaymentLookupResponse {
+        cancelCalls.incrementAndGet()
+        val response = super.cancel(paymentKey, cancelReason, cancelAmount, idempotencyKey)
+        if (loseNextCancelResponse) {
+            loseNextCancelResponse = false
+            throw PgTimeoutException()
+        }
+        return response
     }
 
     @Synchronized
@@ -127,6 +165,7 @@ class FaultyTossPayments(clock: Clock) : FakeTossPayments(clock) {
     }
 
     override fun getByOrderId(orderId: String): PaymentLookupResponse? {
+        beforeLookupByOrderId?.invoke()
         lookups.incrementAndGet()
         if (down || lookupDown) {
             throw PgTimeoutException()

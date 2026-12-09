@@ -10,9 +10,14 @@ class ProductSkuControllerApiTest : OrderIntegrationTest() {
         first: String,
         second: String,
         price: Int = 10_000,
-        stock: Int = 5,
+        availableQuantity: Int = 5,
     ): Map<String, Any?> {
-        return mapOf("firstOptionValue" to first, "secondOptionValue" to second, "price" to price, "stock" to stock)
+        return mapOf(
+            "firstOptionValue" to first,
+            "secondOptionValue" to second,
+            "price" to price,
+            "stock" to availableQuantity,
+        )
     }
 
     private fun optionProduct(): HttpResult {
@@ -21,7 +26,7 @@ class ProductSkuControllerApiTest : OrderIntegrationTest() {
             body = mapOf(
                 "name" to "옵션 상품",
                 "optionNames" to listOf("색상", "사이즈"),
-                "skus" to listOf(sku("빨강", "M"), sku("파랑", "M", price = 12_000, stock = 7)),
+                "skus" to listOf(sku("빨강", "M"), sku("파랑", "M", price = 12_000, availableQuantity = 7)),
             ),
         )
     }

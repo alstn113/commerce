@@ -52,9 +52,9 @@ class CancelHeldOrdersService(
                 )
             }
             val now = clock.instant()
-            val activeUnits = orderRepository.activeUnits(orderId)
+            val activeUnits = orderRepository.activeItemUnits(orderId)
             orderRepository.restockActiveUnits(orderId)
-            orderRepository.cancelUnits(
+            orderRepository.cancelItemUnits(
                 orderId = orderId,
                 units = activeUnits,
                 now = now,

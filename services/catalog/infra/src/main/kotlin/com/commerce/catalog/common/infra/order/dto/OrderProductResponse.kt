@@ -8,7 +8,7 @@ data class OrderProductResponse(
     val name: String,
     val category: String,
     val price: Long,
-    val stock: Int,
+    val stock: Long,
     val status: String,
     val version: Long,
 )

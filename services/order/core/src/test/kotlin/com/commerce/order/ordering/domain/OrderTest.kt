@@ -14,8 +14,8 @@ class OrderTest :
                 userId = 7,
                 status = status,
                 total = 10_000,
-                paid = 10_000,
-                payDeadline = deadline,
+                amountAfterDiscount = 10_000,
+                paymentStartDeadline = deadline,
             )
         }
 
@@ -26,10 +26,10 @@ class OrderTest :
         }
         describe("결제 기한") {
             it("기한 전이면 만료가 아니다") {
-                order(OrderStatus.PENDING).isExpiredAt(deadline.minusMillis(1)) shouldBe false
+                order(OrderStatus.PENDING).hasPaymentStartDeadlineElapsed(deadline.minusMillis(1)) shouldBe false
             }
             it("기한 시각이 되면 만료다") {
-                order(OrderStatus.PENDING).isExpiredAt(deadline) shouldBe true
+                order(OrderStatus.PENDING).hasPaymentStartDeadlineElapsed(deadline) shouldBe true
             }
         }
     })

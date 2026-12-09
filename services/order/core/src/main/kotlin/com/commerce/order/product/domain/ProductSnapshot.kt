@@ -8,9 +8,9 @@ data class ProductSnapshot(val product: Product, val skus: List<Sku>) {
             return skus.filter { sku -> sku.isAlive }
         }
 
-    val availableStock: Int
+    val availableQuantity: Long
         get() {
-            return skus.filter { sku -> sku.status == SkuStatus.ON_SALE }.sumOf { sku -> sku.stock }
+            return skus.filter { sku -> sku.status == SkuStatus.ON_SALE }.sumOf { sku -> sku.availableQuantity }
         }
 
     fun sku(skuId: Long): Sku? {

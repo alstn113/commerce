@@ -22,10 +22,10 @@ import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 
 class CartLimitIT : OrderIntegrationTest() {
-    private fun manySkus(count: Int, stock: Int = 1_000): List<Long> {
+    private fun manySkus(count: Int, availableQuantity: Int = 1_000): List<Long> {
         return productWithSkus(
             skus = (1..count).map { index ->
-                NewSku(price = 1_000, stock = stock, firstOptionValue = "옵션$index")
+                NewSku(price = 1_000, availableQuantity = availableQuantity, firstOptionValue = "옵션$index")
             },
             optionNames = listOf("옵션"),
         ).skuIds
@@ -138,9 +138,9 @@ class CartLimitIT : OrderIntegrationTest() {
     fun `없는 SKU는 404이고 판매 불가 SKU는 담거나 수량을 올릴 수 없지만 지우는 것은 언제나 된다`() {
         val (productId, suspended, deleted, alive) = productWithSkus(
             skus = listOf(
-                NewSku(price = 1_000, stock = 5, firstOptionValue = "중지"),
-                NewSku(price = 1_000, stock = 5, firstOptionValue = "삭제"),
-                NewSku(price = 1_000, stock = 5, firstOptionValue = "정상"),
+                NewSku(price = 1_000, availableQuantity = 5, firstOptionValue = "중지"),
+                NewSku(price = 1_000, availableQuantity = 5, firstOptionValue = "삭제"),
+                NewSku(price = 1_000, availableQuantity = 5, firstOptionValue = "정상"),
             ),
             optionNames = listOf("옵션"),
         ).let { created -> listOf(created.productId) + created.skuIds }
@@ -164,10 +164,10 @@ class CartLimitIT : OrderIntegrationTest() {
     fun `장바구니 줄은 판매 불가 사유와 함께 남고 사유는 상품·SKU·재고 순으로 알려 준다`() {
         val created = productWithSkus(
             skus = listOf(
-                NewSku(price = 1_000, stock = 5, firstOptionValue = "정상"),
-                NewSku(price = 1_000, stock = 1, firstOptionValue = "부족"),
-                NewSku(price = 1_000, stock = 5, firstOptionValue = "중지"),
-                NewSku(price = 1_000, stock = 5, firstOptionValue = "삭제"),
+                NewSku(price = 1_000, availableQuantity = 5, firstOptionValue = "정상"),
+                NewSku(price = 1_000, availableQuantity = 1, firstOptionValue = "부족"),
+                NewSku(price = 1_000, availableQuantity = 5, firstOptionValue = "중지"),
+                NewSku(price = 1_000, availableQuantity = 5, firstOptionValue = "삭제"),
             ),
             optionNames = listOf("옵션"),
         )
@@ -194,7 +194,7 @@ class CartLimitIT : OrderIntegrationTest() {
 
     @Test
     fun `주문 생성은 잠근 줄 가운데 고른 줄을 다시 검사해 한도를 넘으면 SKU 잠금 전에 거절한다`() {
-        val skuIds = manySkus(CartLimits.MAX_LINES + 1, stock = 10)
+        val skuIds = manySkus(CartLimits.MAX_LINES + 1, availableQuantity = 10)
         skuIds.forEach { skuId ->
             orderDatabase
                 .sql("INSERT INTO cart_items (user_id, sku_id, quantity) VALUES (1, ?, 1)")
@@ -210,7 +210,7 @@ class CartLimitIT : OrderIntegrationTest() {
 
     @Test
     fun `장바구니 전체가 한도를 넘어도 고른 줄이 한도 안이면 주문하고 나머지는 장바구니에 남는다`() {
-        val skuIds = manySkus(CartLimits.MAX_LINES + 1, stock = 10)
+        val skuIds = manySkus(CartLimits.MAX_LINES + 1, availableQuantity = 10)
         skuIds.forEach { skuId ->
             orderDatabase
                 .sql("INSERT INTO cart_items (user_id, sku_id, quantity) VALUES (1, ?, 1)")

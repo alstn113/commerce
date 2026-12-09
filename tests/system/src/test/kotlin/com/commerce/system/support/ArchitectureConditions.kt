@@ -19,7 +19,7 @@ private const val MODIFYING = "org.springframework.data.jpa.repository.Modifying
 
 private val MODULE_PATH_PATTERN = Regex("/services/\\w+/(core|infra|api|worker|boot)/build/")
 
-// 왜: 계층 이름이 패키지에 여럿 있으면 이 순서로 먼저 나온 것이 그 클래스의 계층
+// 계층 이름이 패키지에 여럿 있으면 이 순서로 먼저 나온 것이 그 클래스의 계층
 private val LAYER_PRIORITY = listOf("domain", "application", "presentation", "infra")
 
 private val DEPENDENCY_TYPE_SUFFIXES =

@@ -53,7 +53,7 @@ class ChangeProductServiceIT : OrderIntegrationTest() {
         orderDatabase
             .sql(
                 """
-                INSERT INTO product_events
+                INSERT INTO product_outbox_events
                     (event_id, product_id, version, type, payload, status, next_attempt_at, created_at)
                 VALUES (?, ?, 2, 'PRODUCT_UPDATED', '{}', 'PUBLISHED', ?, ?)
                 """.trimIndent(),
@@ -148,16 +148,16 @@ class ChangeProductServiceIT : OrderIntegrationTest() {
 
     @Test
     fun `재고 차감과 복구는 version을 올리지 않고 사건도 남기지 않는다`() {
-        val productId = product(10_000, stock = 5)
+        val productId = product(10_000, availableQuantity = 5)
 
         val orderId = orderOf(1, productId to 2)
-        stock(productId) shouldBe 3
+        availableQuantity(productId) shouldBe 3
         productVersion(productId) shouldBe 1
         TestClock.advance(Duration.ofMinutes(16))
         expireUnpaidOrdersService()
         orderStatus(orderId) shouldBe "EXPIRED"
 
-        stock(productId) shouldBe 5
+        availableQuantity(productId) shouldBe 5
         productVersion(productId) shouldBe 1
         productEvents(productId).size shouldBe 1
     }
@@ -207,7 +207,7 @@ class ChangeProductServiceIT : OrderIntegrationTest() {
 
     private fun pendingEventCount(productId: Long): Int {
         return orderDatabase
-            .sql("SELECT COUNT(*) FROM product_events WHERE product_id = ? AND status = 'PENDING'")
+            .sql("SELECT COUNT(*) FROM product_outbox_events WHERE product_id = ? AND status = 'PENDING'")
             .param(productId)
             .query(Int::class.java)
             .single()

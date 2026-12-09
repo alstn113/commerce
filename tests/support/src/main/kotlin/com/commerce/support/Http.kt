@@ -45,7 +45,7 @@ class Http(
         )
     }
 
-    // 왜: 계약 밖의 입력 형태(빈 값·반복 매개변수, 선언하지 않은 본문 속성)를 서버가 받아들이는지 보는 시험만 계약 확인에서 뺌
+    // 계약 밖의 입력 형태(빈 값·반복 매개변수, 선언하지 않은 본문 속성)를 서버가 받아들이는지 보는 시험만 계약 확인에서 뺌
     fun withoutContract(): Http {
         return Http(
             accessToken = accessToken,

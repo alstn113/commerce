@@ -24,10 +24,10 @@ import java.util.concurrent.TimeUnit
 class SkuAdminRaceIT : OrderIntegrationTest() {
     private data class ReversedProduct(val productId: Long, val skuIds: List<Long>)
 
-    private fun reversedProduct(stock: Int = 100): ReversedProduct {
+    private fun reversedProduct(availableQuantity: Int = 100): ReversedProduct {
         val created = productWithSkus(
             skus = listOf("z", "y", "x").map { value ->
-                NewSku(price = 1_000, stock = stock, firstOptionValue = value)
+                NewSku(price = 1_000, availableQuantity = availableQuantity, firstOptionValue = value)
             },
             optionNames = listOf("옵션"),
         )
@@ -90,7 +90,9 @@ class SkuAdminRaceIT : OrderIntegrationTest() {
     @Test
     fun `관리자가 상품 이름과 옵션 축 이름을 바꾸는 동안 들어온 주문은 둘 다 새 값으로 확정된다`() {
         val created = productWithSkus(
-            skus = listOf(NewSku(price = 10_000, stock = 5, firstOptionValue = "빨강", secondOptionValue = "M")),
+            skus = listOf(
+                NewSku(price = 10_000, availableQuantity = 5, firstOptionValue = "빨강", secondOptionValue = "M"),
+            ),
         )
         val skuId = created.skuIds.single()
 
@@ -113,7 +115,9 @@ class SkuAdminRaceIT : OrderIntegrationTest() {
     @Test
     fun `관리자가 가격까지 함께 바꾸는 동안 들어온 주문은 얼린 가격과 달라 거절되고 새 주문서의 주문은 새 값으로 확정된다`() {
         val created = productWithSkus(
-            skus = listOf(NewSku(price = 10_000, stock = 5, firstOptionValue = "빨강", secondOptionValue = "M")),
+            skus = listOf(
+                NewSku(price = 10_000, availableQuantity = 5, firstOptionValue = "빨강", secondOptionValue = "M"),
+            ),
         )
         val skuId = created.skuIds.single()
 
@@ -129,7 +133,7 @@ class SkuAdminRaceIT : OrderIntegrationTest() {
         }
 
         (placed.exceptionOrNull()?.cause is PriceChangedException) shouldBe true
-        stock(created.productId) shouldBe 5
+        availableQuantity(created.productId) shouldBe 5
         val orderId = place(userId = 1)
         val order = orderResultOf(orderId)
         order.totalAmount shouldBe 30_000L
@@ -140,7 +144,8 @@ class SkuAdminRaceIT : OrderIntegrationTest() {
 
     @Test
     fun `주문이 마지막 재고를 먼저 잡고 있으면 판매 중지는 기다렸다가 적용되고 주문은 그대로 성립한다`() {
-        val created = productWithSkus(skus = listOf(NewSku(price = 1_000, stock = 1)), optionNames = emptyList())
+        val created =
+            productWithSkus(skus = listOf(NewSku(price = 1_000, availableQuantity = 1)), optionNames = emptyList())
         add(userId = 1, skuId = created.skuIds.single())
         val placed = CountDownLatch(1)
         val release = CountDownLatch(1)
@@ -168,13 +173,14 @@ class SkuAdminRaceIT : OrderIntegrationTest() {
             pool.shutdownNow()
         }
 
-        stock(created.productId) shouldBe 0
+        availableQuantity(created.productId) shouldBe 0
         mismatchedStatuses() shouldBe 0
     }
 
     @Test
     fun `판매 중지가 먼저 잠그고 있으면 기다리던 주문은 판매 불가로 거절되고 재고는 그대로다`() {
-        val created = productWithSkus(skus = listOf(NewSku(price = 1_000, stock = 1)), optionNames = emptyList())
+        val created =
+            productWithSkus(skus = listOf(NewSku(price = 1_000, availableQuantity = 1)), optionNames = emptyList())
         add(userId = 1, skuId = created.skuIds.single())
         val suspending = CountDownLatch(1)
         val commit = CountDownLatch(1)
@@ -201,14 +207,15 @@ class SkuAdminRaceIT : OrderIntegrationTest() {
         }
 
         failure?.cause?.javaClass shouldBe SkuUnavailableException::class.java
-        stock(created.productId) shouldBe 1
+        availableQuantity(created.productId) shouldBe 1
         orderDatabase.sql("SELECT COUNT(*) FROM orders").query(Int::class.java).single() shouldBe 0
         mismatchedStatuses() shouldBe 0
     }
 
     @Test
     fun `품절된 SKU의 주문 요청은 SKU 행 잠금을 기다리지 않고 바로 거절된다`() {
-        val created = productWithSkus(skus = listOf(NewSku(price = 1_000, stock = 0)), optionNames = emptyList())
+        val created =
+            productWithSkus(skus = listOf(NewSku(price = 1_000, availableQuantity = 0)), optionNames = emptyList())
         val skuId = created.skuIds.single()
         add(userId = 1, skuId = skuId)
         val holding = CountDownLatch(1)
@@ -237,7 +244,8 @@ class SkuAdminRaceIT : OrderIntegrationTest() {
     @Test
     fun `판매 중지와 마지막 재고 주문이 마음대로 겹쳐도 재고는 음수가 되지 않고 상태 복제는 어긋나지 않는다`() {
         repeat(ROUNDS) {
-            val created = productWithSkus(skus = listOf(NewSku(price = 1_000, stock = 1)), optionNames = emptyList())
+            val created =
+                productWithSkus(skus = listOf(NewSku(price = 1_000, availableQuantity = 1)), optionNames = emptyList())
             val skuId = created.skuIds.single()
             val userId = 100L + created.productId
             add(userId = userId, skuId = skuId)
@@ -263,7 +271,7 @@ class SkuAdminRaceIT : OrderIntegrationTest() {
 
     @Test
     fun `관리자의 상품 상태 변경이 모든 SKU를 잠그는 동안 SKU 순서가 옵션 순서와 반대여도 다SKU 주문과 교착하지 않는다`() {
-        val (productId, skuIds) = reversedProduct(stock = 10_000)
+        val (productId, skuIds) = reversedProduct(availableQuantity = 10_000)
         val pool = Executors.newFixedThreadPool(8)
         repeat(ROUNDS) { round ->
             val userIds = (0 until 6).map { index -> 1_000L + round * 10 + index }
@@ -301,7 +309,7 @@ class SkuAdminRaceIT : OrderIntegrationTest() {
 
     @Test
     fun `부분 취소가 SKU를 역순으로 돌려주는 동안 들어온 새 주문과도 교착하지 않는다`() {
-        val (_, skuIds) = reversedProduct(stock = 10_000)
+        val (_, skuIds) = reversedProduct(availableQuantity = 10_000)
         val pool = Executors.newFixedThreadPool(8)
         repeat(ROUNDS) { round ->
             val buyer = 5_000L + round
@@ -342,7 +350,7 @@ class SkuAdminRaceIT : OrderIntegrationTest() {
 
     @Test
     fun `같은 사용자의 결제 승인과 새 주문이 겹쳐도 교착하지 않는다`() {
-        val (_, skuIds) = reversedProduct(stock = 10_000)
+        val (_, skuIds) = reversedProduct(availableQuantity = 10_000)
         val pool = Executors.newFixedThreadPool(2)
         repeat(ROUNDS) { round ->
             val userId = 7_000L + round

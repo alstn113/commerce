@@ -10,6 +10,7 @@ import jakarta.persistence.GeneratedValue
 import jakarta.persistence.GenerationType
 import jakarta.persistence.Id
 import jakarta.persistence.Table
+import java.time.Duration
 import java.time.Instant
 
 @Entity
@@ -24,15 +25,16 @@ class OrderEntity(
     var status: OrderStatus,
     var totalAmount: Long,
     var discountAmount: Long = 0,
-    var paidAmount: Long,
+    var amountAfterDiscount: Long,
     var activeAttemptId: String? = null,
-    var payDeadline: Instant,
+    var paymentStartDeadline: Instant,
     var createdAt: Instant,
+    var reservationDeadline: Instant? = null,
     var cancelCompletedAt: Instant? = null,
     @Enumerated(EnumType.STRING)
     var cancelFault: CancelFault? = null,
     var couponResult: String? = null,
-    var itemCount: Int,
+    var lineItemCount: Int,
     var representativeName: String,
     var canceledUnitCount: Int = 0,
     var canceledAmount: Long = 0,
@@ -43,8 +45,14 @@ class OrderEntity(
             userId = userId,
             status = status,
             total = totalAmount,
-            paid = paidAmount,
-            payDeadline = payDeadline,
+            amountAfterDiscount = amountAfterDiscount,
+            paymentStartDeadline = paymentStartDeadline,
+            reservationDeadline = reservationDeadline ?: createdAt.plus(LEGACY_RESERVATION_LIMIT),
+            activeAttemptId = activeAttemptId,
         )
+    }
+
+    companion object {
+        val LEGACY_RESERVATION_LIMIT: Duration = Duration.ofMinutes(30)
     }
 }

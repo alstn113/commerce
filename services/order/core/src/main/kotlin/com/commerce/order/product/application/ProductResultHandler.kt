@@ -11,14 +11,14 @@ class ProductResultHandler(private val skuRepository: SkuRepository) {
         if (products.isEmpty()) {
             return emptyList()
         }
-        val stocks = skuRepository.availableStockOf(
+        val stocks = skuRepository.availableQuantityOf(
             productIds = products.map { product -> product.id },
             queryTimeout = queryTimeout,
         )
         return products.map { product ->
             ProductResult.from(
                 product = product,
-                stock = stocks[product.id] ?: 0,
+                availableQuantity = stocks[product.id] ?: 0,
             )
         }
     }

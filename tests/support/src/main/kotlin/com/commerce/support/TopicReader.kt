@@ -56,7 +56,7 @@ class TopicReader(bootstrapServers: String, topic: String) : AutoCloseable {
         }
     }
 
-    // 왜: assign으로 읽고 오프셋을 커밋하지 않아 그룹 탈퇴·커밋 요청을 기다릴 일이 없고, 기본 close()는 이 대기로 0.3초씩 걸림
+    // assign으로 읽고 오프셋을 커밋하지 않아 그룹 탈퇴·커밋 요청을 기다릴 일이 없고, 기본 close()는 이 대기로 0.3초씩 걸림
     override fun close() {
         consumer.close(Duration.ZERO)
     }

@@ -3,9 +3,12 @@ package com.commerce.order.reconciliation.application
 import com.commerce.order.cancel.application.PgCancelHandler
 import com.commerce.order.cancel.application.dto.PgCancelRequest
 import com.commerce.order.ordering.application.OrderRepository
+import com.commerce.order.ordering.domain.OrderStatus
+import com.commerce.order.payment.application.ExpiredOrderPaymentRecoveryRepository
 import com.commerce.order.payment.application.PaymentAttemptRepository
 import com.commerce.order.payment.application.PaymentGateway
 import com.commerce.order.payment.application.PaymentResultHandler
+import com.commerce.order.payment.application.dto.PayOutcome
 import com.commerce.order.payment.domain.PaymentOutcome
 import com.commerce.order.payment.domain.PgPayment
 import com.commerce.order.payment.domain.PgTransaction
@@ -30,6 +33,7 @@ class ReconcileTransactionsService(
     private val reconciliationRepository: ReconciliationRepository,
     private val orderRepository: OrderRepository,
     private val pgCancelHandler: PgCancelHandler,
+    private val expiredOrderPaymentRecoveryRepository: ExpiredOrderPaymentRecoveryRepository,
     private val transactionTemplate: TransactionTemplate,
     private val clock: Clock,
 ) {
@@ -167,45 +171,42 @@ class ReconcileTransactionsService(
 
     private fun actOn(issue: ReconciliationIssue, attemptId: String, pgPayment: PgPayment?): String {
         if (issue == ReconciliationIssue.APPLY_APPROVAL) {
-            paymentResultHandler.applyOutcome(
+            val result = paymentResultHandler.applyOutcome(
                 orderId = checkNotNull(paymentAttemptRepository.find(attemptId)).orderId,
                 attemptId = attemptId,
                 outcome = PaymentOutcome.APPROVED,
             )
-            return "승인 반영"
+            return when (result) {
+                PayOutcome.PAID -> "승인 반영"
+                PayOutcome.ORDER_EXPIRED -> "주문 종료, 결제 취소 확인 대상"
+                else -> MANUAL_REVIEW_ACTION
+            }
         }
         if (issue == ReconciliationIssue.NET_CANCEL) {
             val approvedPayment = checkNotNull(pgPayment)
-            netCancel(attemptId, approvedPayment)
-            return "망취소 ${approvedPayment.totalAmount - approvedPayment.canceledAmount}원"
+            return netCancel(attemptId, approvedPayment)
         }
         log.error("ALERT reconcile {} {}", issue, attemptId)
         return MANUAL_REVIEW_ACTION
     }
 
-    private fun netCancel(attemptId: String, pgPayment: PgPayment) {
+    private fun netCancel(attemptId: String, pgPayment: PgPayment): String {
         val balance = pgPayment.totalAmount - pgPayment.canceledAmount
-        if (balance > 0) {
-            val orderId = checkNotNull(paymentAttemptRepository.find(attemptId)).orderId
-            transactionTemplate.execute {
-                orderRepository.lock(orderId)
-                recordVoid(
-                    attemptId = attemptId,
-                    pgPayment = pgPayment,
-                    balance = balance,
-                )
+        val orderId = checkNotNull(paymentAttemptRepository.find(attemptId)).orderId
+        val request = transactionTemplate.execute {
+            val order = checkNotNull(orderRepository.lock(orderId))
+            if (expiredOrderPaymentRecoveryRepository.find(attemptId) != null) {
+                expiredOrderPaymentRecoveryRepository.recordApproval(attemptId, clock.instant())
+                return@execute null
             }
-            transactionTemplate.execute {
-                orderRepository.lock(orderId)
-                val request = recordVoid(
-                    attemptId = attemptId,
-                    pgPayment = pgPayment,
-                    balance = balance,
-                )
-                pgCancelHandler.send(request)
+            if (order.activeAttemptId == attemptId && order.status != OrderStatus.EXPIRED) {
+                return@execute null
             }
-        }
+            recordVoid(attemptId, pgPayment, balance)
+        } ?: return "주문 상태 변경 확인 또는 종료된 결제의 복구 작업에서 처리"
+        pgCancelHandler.send(request)
         log.error("ALERT net-cancel {} {}원: order already closed when PG approval was found", attemptId, balance)
+        return "망취소 ${balance}원"
     }
 
     private fun recordVoid(attemptId: String, pgPayment: PgPayment, balance: Long): PgCancelRequest {
@@ -214,13 +215,12 @@ class ReconcileTransactionsService(
             attemptId = attemptId,
             paymentKey = pgPayment.paymentKey,
             amount = balance,
-            reason = NET_CANCEL_REASON,
+            reason = PgCancelHandler.NET_CANCEL_REASON,
         )
     }
 
     companion object {
         const val MANUAL_REVIEW_ACTION = "사람 확인"
-        const val NET_CANCEL_REASON = "주문 종료 뒤 확인된 승인 취소(망취소)"
         val OVERLAP: Duration = Duration.ofHours(2)
     }
 }

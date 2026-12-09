@@ -32,7 +32,7 @@ class ChangeSkuService(private val productChangeHandler: ProductChangeHandler) {
             change = SkuChange(
                 price = command.price,
                 status = command.status,
-                stock = command.stock,
+                availableQuantity = command.availableQuantity,
             ),
         )
         return ProductAdminResult.from(productChangeHandler.save(before, after))

@@ -5,7 +5,7 @@ import io.kotest.matchers.shouldBe
 import java.sql.DriverManager
 
 class ProductSteps {
-    // 왜: 가짜 PG의 /dev/consistency가 상품 이름의 앞 숫자를 처음 재고로 읽어 재고 불일치를 셈
+    // 가짜 PG의 /dev/consistency가 상품 이름의 앞 숫자를 처음 재고로 읽어 재고 불일치를 셈
     fun create(admin: Account, price: Long, stock: Int = DEFAULT_STOCK): Product {
         val response = admin.api.post(
             path = "/api/v1/products",
@@ -22,7 +22,7 @@ class ProductSteps {
         return DriverManager.getConnection(E2eEnv.url("order_db"), "root", "root").use { connection ->
             connection
                 .prepareStatement(
-                    "SELECT COALESCE(SUM(stock), 0) FROM skus WHERE product_id = ?",
+                    "SELECT COALESCE(SUM(available_quantity), 0) FROM skus WHERE product_id = ?",
                 ).use { statement ->
                     statement.setLong(1, product.productId)
                     statement.executeQuery().use { resultSet ->

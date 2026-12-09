@@ -5,10 +5,10 @@ import com.commerce.order.product.application.ProductEventStored
 import com.commerce.order.product.application.dto.ClaimedProductEvent
 import com.commerce.order.product.domain.event.ProductEvent
 import com.commerce.order.product.infra.kafka.dto.ProductEventMessage
-import com.commerce.order.product.infra.persistence.entity.ProductEventEntity
 import com.commerce.order.product.infra.persistence.entity.ProductEventStatus
-import com.commerce.order.product.infra.persistence.repository.ProductEventJpaRepository
-import com.commerce.order.product.infra.persistence.repository.ProductEventQueryRepository
+import com.commerce.order.product.infra.persistence.entity.ProductOutboxEventEntity
+import com.commerce.order.product.infra.persistence.repository.ProductOutboxEventJpaRepository
+import com.commerce.order.product.infra.persistence.repository.ProductOutboxEventQueryRepository
 import jakarta.persistence.EntityManager
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Repository
@@ -19,9 +19,9 @@ import java.util.UUID
 
 @Repository
 @Transactional
-class ProductEventPersistenceAdapter(
-    private val productEventJpaRepository: ProductEventJpaRepository,
-    private val productEventQueryRepository: ProductEventQueryRepository,
+class ProductOutboxEventPersistenceAdapter(
+    private val productOutboxEventJpaRepository: ProductOutboxEventJpaRepository,
+    private val productOutboxEventQueryRepository: ProductOutboxEventQueryRepository,
     private val entityManager: EntityManager,
     private val objectMapper: ObjectMapper,
     private val applicationEventPublisher: ApplicationEventPublisher,
@@ -33,7 +33,7 @@ class ProductEventPersistenceAdapter(
             occurredAt = occurredAt,
         )
         entityManager.persist(
-            ProductEventEntity(
+            ProductOutboxEventEntity(
                 eventId = message.eventId,
                 productId = message.productId,
                 version = message.version,
@@ -54,19 +54,19 @@ class ProductEventPersistenceAdapter(
         leaseUntil: Instant,
         token: String,
     ): List<ClaimedProductEvent> {
-        val expired = productEventJpaRepository
+        val expired = productOutboxEventJpaRepository
             .pickExpiredLeases(
                 now = now,
                 limit = limit,
             ).map { entity -> entity.toClaimed() }
-        val due = productEventJpaRepository
+        val due = productOutboxEventJpaRepository
             .pickDue(
                 now = now,
                 limit = limit - expired.size,
             ).map { entity -> entity.toClaimed() }
         val claimed = expired + due
         if (claimed.isNotEmpty()) {
-            productEventJpaRepository.lease(
+            productOutboxEventJpaRepository.lease(
                 ids = claimed.map { event -> event.id },
                 token = token,
                 until = leaseUntil,
@@ -76,14 +76,14 @@ class ProductEventPersistenceAdapter(
     }
 
     override fun markPublished(ids: Collection<Long>, token: String) {
-        productEventQueryRepository.markPublished(
+        productOutboxEventQueryRepository.markPublished(
             ids = ids,
             token = token,
         )
     }
 
     override fun retry(id: Long, token: String, nextAttemptAt: Instant) {
-        productEventQueryRepository.retry(
+        productOutboxEventQueryRepository.retry(
             id = id,
             token = token,
             nextAttemptAt = nextAttemptAt,
@@ -91,6 +91,6 @@ class ProductEventPersistenceAdapter(
     }
 
     override fun purgePublished(before: Instant): Int {
-        return productEventJpaRepository.purgePublished(before)
+        return productOutboxEventJpaRepository.purgePublished(before)
     }
 }

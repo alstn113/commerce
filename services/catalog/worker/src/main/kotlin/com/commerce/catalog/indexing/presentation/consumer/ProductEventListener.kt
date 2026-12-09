@@ -46,7 +46,7 @@ class ProductEventListener(
         acknowledgment.acknowledge()
     }
 
-    // 왜: 키나 본문이 없는 레코드는 재시도해도 안 읽히므로 무한 재시도에 묶이지 않게 DLT로 보냄
+    // 키나 본문이 없는 레코드는 재시도해도 안 읽히므로 무한 재시도에 묶이지 않게 DLT로 보냄
     private fun requireKeyAndBody(record: ConsumerRecord<String, String>) {
         if (record.key() == null) throw InvalidProductEventException("event has no key")
         if (record.value() == null) throw InvalidProductEventException("event has no body")

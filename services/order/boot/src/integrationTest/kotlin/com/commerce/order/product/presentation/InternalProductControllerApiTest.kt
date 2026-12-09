@@ -35,7 +35,7 @@ class InternalProductControllerApiTest : OrderIntegrationTest() {
 
     @Test
     fun `조회는 없는 id를 빼고 삭제와 판매중지 상품도 상태 그대로 재고와 함께 준다`() {
-        val onSaleId = product(10_000, stock = 4)
+        val onSaleId = product(10_000, availableQuantity = 4)
         val suspendedId = product(20_000)
         val deletedId = product(30_000)
         orderApi.asAdmin().patch("/api/v1/products/$suspendedId", mapOf("status" to "SUSPENDED"))
@@ -81,7 +81,7 @@ class InternalProductControllerApiTest : OrderIntegrationTest() {
     @Test
     fun `DB 검색은 판매중이고 재고가 있는 상품만 최신순으로 준다`() {
         val oldest = product(10_000, name = "애플워치 SE")
-        product(10_000, name = "애플워치 품절", stock = 0)
+        product(10_000, name = "애플워치 품절", availableQuantity = 0)
         val suspended = product(10_000, name = "애플워치 중지")
         val deleted = product(10_000, name = "애플워치 삭제")
         val newest = product(10_000, name = "스마트워치")
@@ -152,7 +152,7 @@ class InternalProductControllerApiTest : OrderIntegrationTest() {
         orderDatabase
             .sql(
                 """
-                INSERT INTO skus(product_id, price_amount, stock, status, product_status, updated_at)
+                INSERT INTO skus(product_id, price_amount, available_quantity, status, product_status, updated_at)
                 VALUES (101, 299000, 12, 'ON_SALE', 'ON_SALE', ?),
                        (102, 59000, 0, 'ON_SALE', 'SUSPENDED', ?),
                        (103, 199000, 5, 'ON_SALE', 'ON_SALE', ?)
@@ -170,10 +170,10 @@ class InternalProductControllerApiTest : OrderIntegrationTest() {
         val created = productWithSkus(
             name = "옵션 키보드",
             skus = listOf(
-                NewSku(price = 30_000, stock = 4, firstOptionValue = "빨강", secondOptionValue = "M"),
-                NewSku(price = 10_000, stock = 0, firstOptionValue = "파랑", secondOptionValue = "M"),
-                NewSku(price = 20_000, stock = 5, firstOptionValue = "초록", secondOptionValue = "M"),
-                NewSku(price = 5_000, stock = 9, firstOptionValue = "노랑", secondOptionValue = "M"),
+                NewSku(price = 30_000, availableQuantity = 4, firstOptionValue = "빨강", secondOptionValue = "M"),
+                NewSku(price = 10_000, availableQuantity = 0, firstOptionValue = "파랑", secondOptionValue = "M"),
+                NewSku(price = 20_000, availableQuantity = 5, firstOptionValue = "초록", secondOptionValue = "M"),
+                NewSku(price = 5_000, availableQuantity = 9, firstOptionValue = "노랑", secondOptionValue = "M"),
             ),
         )
         val (red, _, green, yellow) = created.skuIds
@@ -189,7 +189,7 @@ class InternalProductControllerApiTest : OrderIntegrationTest() {
         items(searched).map { item -> item["productId"] } shouldBe listOf(created.productId.toInt())
         items(internalApi.get("/internal/v1/products/search?q=키보드&maxPrice=10000")).size shouldBe 1
         items(internalApi.get("/internal/v1/products/search?q=키보드&minPrice=10001")).size shouldBe 0
-        orderDatabase.sql("UPDATE skus SET stock = 0 WHERE id = ?").param(red).update()
+        orderDatabase.sql("UPDATE skus SET available_quantity = 0 WHERE id = ?").param(red).update()
         items(internalApi.get("/internal/v1/products/search?q=키보드")).size shouldBe 0
         items(internalApi.get("/internal/v1/products?ids=${created.productId}")).single()["stock"] shouldBe 0
     }

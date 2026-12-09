@@ -1,19 +1,19 @@
 package com.commerce.display.exhibition.infra.persistence.repository
 
 import com.commerce.display.exhibition.domain.DisplayStatus
-import com.commerce.display.exhibition.infra.persistence.entity.ExhibitionPageEntity
+import com.commerce.display.exhibition.infra.persistence.entity.ExhibitionEntity
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 import java.time.Instant
 
-interface ExhibitionPageJpaRepository : JpaRepository<ExhibitionPageEntity, Long> {
+interface ExhibitionJpaRepository : JpaRepository<ExhibitionEntity, Long> {
     @Modifying
     @Query(
         """
-        UPDATE ExhibitionPageEntity page
-        SET page.contentVersion = page.contentVersion + 1
-        WHERE page.id = :id AND page.contentVersion = :expectedVersion
+        UPDATE ExhibitionEntity exhibition
+        SET exhibition.contentVersion = exhibition.contentVersion + 1
+        WHERE exhibition.id = :id AND exhibition.contentVersion = :expectedVersion
         """,
     )
     fun bumpVersion(id: Long, expectedVersion: Long): Int
@@ -21,9 +21,10 @@ interface ExhibitionPageJpaRepository : JpaRepository<ExhibitionPageEntity, Long
     @Modifying
     @Query(
         """
-        UPDATE ExhibitionPageEntity page
-        SET page.title = :title, page.startAt = :startAt, page.endAt = :endAt, page.minServeVersion = :minServeVersion
-        WHERE page.id = :id
+        UPDATE ExhibitionEntity exhibition
+        SET exhibition.title = :title, exhibition.startAt = :startAt, exhibition.endAt = :endAt,
+            exhibition.minServeVersion = :minServeVersion
+        WHERE exhibition.id = :id
         """,
     )
     fun overwriteHead(
@@ -38,7 +39,7 @@ interface ExhibitionPageJpaRepository : JpaRepository<ExhibitionPageEntity, Long
     @Query(
         nativeQuery = true,
         value = """
-            UPDATE display_pages
+            UPDATE exhibitions
             SET status = 'PUBLISHED', content_version = :newVersion, min_serve_version = :newVersion
             WHERE id = :id AND content_version = :expectedVersion AND status IN ('DRAFT', 'SUSPENDED')
               AND end_at > NOW(6)
@@ -50,7 +51,7 @@ interface ExhibitionPageJpaRepository : JpaRepository<ExhibitionPageEntity, Long
     @Query(
         nativeQuery = true,
         value = """
-            UPDATE display_pages
+            UPDATE exhibitions
             SET status = CASE WHEN status = 'DRAFT' THEN 'DRAFT' ELSE 'SUSPENDED' END,
                 content_version = content_version + 1
             WHERE id = :id
@@ -61,12 +62,12 @@ interface ExhibitionPageJpaRepository : JpaRepository<ExhibitionPageEntity, Long
     @Modifying
     @Query(
         """
-        DELETE FROM ExhibitionPageEntity page
-        WHERE page.id = :id AND page.status = :draft AND page.contentVersion = :expectedVersion
+        DELETE FROM ExhibitionEntity exhibition
+        WHERE exhibition.id = :id AND exhibition.status = :draft AND exhibition.contentVersion = :expectedVersion
         """,
     )
     fun deleteDraft(id: Long, expectedVersion: Long, draft: DisplayStatus): Int
 
-    @Query("SELECT page.contentVersion FROM ExhibitionPageEntity page WHERE page.id = :id")
+    @Query("SELECT exhibition.contentVersion FROM ExhibitionEntity exhibition WHERE exhibition.id = :id")
     fun findContentVersion(id: Long): Long?
 }

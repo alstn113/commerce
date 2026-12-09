@@ -29,8 +29,8 @@ class ManageSkuIT : OrderIntegrationTest() {
     private fun redAndBlue(): Triple<Long, Long, Long> {
         val created = productWithSkus(
             listOf(
-                NewSku(price = 10_000, stock = 5, firstOptionValue = "빨강", secondOptionValue = "M"),
-                NewSku(price = 12_000, stock = 7, firstOptionValue = "파랑", secondOptionValue = "M"),
+                NewSku(price = 10_000, availableQuantity = 5, firstOptionValue = "빨강", secondOptionValue = "M"),
+                NewSku(price = 12_000, availableQuantity = 7, firstOptionValue = "파랑", secondOptionValue = "M"),
             ),
         )
         return Triple(created.productId, created.skuIds[0], created.skuIds[1])
@@ -60,7 +60,7 @@ class ManageSkuIT : OrderIntegrationTest() {
             orderDatabase
                 .sql(
                     """
-                    INSERT INTO skus (product_id, first_option_value, second_option_value, price_amount, stock,
+                    INSERT INTO skus (product_id, first_option_value, second_option_value, price_amount, available_quantity,
                         status, product_status)
                     VALUES $values
                     """.trimIndent(),
@@ -73,7 +73,7 @@ class ManageSkuIT : OrderIntegrationTest() {
         val (productId, redMedium, blueMedium) = redAndBlue()
 
         representativeAmount(productId) shouldBe 10_000
-        stock(productId) shouldBe 12
+        availableQuantity(productId) shouldBe 12
         val event = productEvents(productId).single()
         event["type"].asString() shouldBe "PRODUCT_CREATED"
         event["data"]["price"].asLong() shouldBe 10_000
@@ -85,26 +85,33 @@ class ManageSkuIT : OrderIntegrationTest() {
     @Test
     fun `옵션 축 수와 옵션 값이 맞지 않으면 만들 수 없다`() {
         listOf(
-            CreateProductCommand(name = "a", skus = listOf(NewSku(price = 1_000, stock = 1, firstOptionValue = "빨강"))),
             CreateProductCommand(
                 name = "a",
-                optionNames = listOf("색상"),
-                skus = listOf(NewSku(price = 1_000, stock = 1)),
+                skus = listOf(NewSku(price = 1_000, availableQuantity = 1, firstOptionValue = "빨강")),
             ),
             CreateProductCommand(
                 name = "a",
                 optionNames = listOf("색상"),
-                skus = listOf(NewSku(price = 1_000, stock = 1, firstOptionValue = "빨강", secondOptionValue = "M")),
+                skus = listOf(NewSku(price = 1_000, availableQuantity = 1)),
+            ),
+            CreateProductCommand(
+                name = "a",
+                optionNames = listOf("색상"),
+                skus = listOf(
+                    NewSku(price = 1_000, availableQuantity = 1, firstOptionValue = "빨강", secondOptionValue = "M"),
+                ),
             ),
             CreateProductCommand(
                 name = "a",
                 optionNames = listOf("색상", "사이즈"),
-                skus = listOf(NewSku(price = 1_000, stock = 1, firstOptionValue = "빨강", secondOptionValue = " ")),
+                skus = listOf(
+                    NewSku(price = 1_000, availableQuantity = 1, firstOptionValue = "빨강", secondOptionValue = " "),
+                ),
             ),
             CreateProductCommand(
                 name = "a",
                 optionNames = listOf("색", "크", "무"),
-                skus = listOf(NewSku(price = 1_000, stock = 1, firstOptionValue = "빨강")),
+                skus = listOf(NewSku(price = 1_000, availableQuantity = 1, firstOptionValue = "빨강")),
             ),
         ).forEach { command ->
             shouldThrow<InvalidSkuOptionsException> { createProductService(command) }
@@ -118,8 +125,8 @@ class ManageSkuIT : OrderIntegrationTest() {
         shouldThrow<SkuOptionConflictException> {
             productWithSkus(
                 listOf(
-                    NewSku(price = 1_000, stock = 1, firstOptionValue = "빨강", secondOptionValue = "M"),
-                    NewSku(price = 1_000, stock = 1, firstOptionValue = " 빨강 ", secondOptionValue = "m"),
+                    NewSku(price = 1_000, availableQuantity = 1, firstOptionValue = "빨강", secondOptionValue = "M"),
+                    NewSku(price = 1_000, availableQuantity = 1, firstOptionValue = " 빨강 ", secondOptionValue = "m"),
                 ),
             )
         }
@@ -137,7 +144,7 @@ class ManageSkuIT : OrderIntegrationTest() {
             AddSkuCommand(
                 productId = productId,
                 price = 8_000,
-                stock = 3,
+                availableQuantity = 3,
                 firstOptionValue = "초록",
                 secondOptionValue = "S",
             ),
@@ -162,14 +169,16 @@ class ManageSkuIT : OrderIntegrationTest() {
                 AddSkuCommand(
                     productId = productId,
                     price = 1_000,
-                    stock = 1,
+                    availableQuantity = 1,
                     firstOptionValue = "빨강",
                     secondOptionValue = "M",
                 ),
             )
         }
         shouldThrow<InvalidSkuOptionsException> {
-            addSkuService(AddSkuCommand(productId = productId, price = 1_000, stock = 1, firstOptionValue = "초록"))
+            addSkuService(
+                AddSkuCommand(productId = productId, price = 1_000, availableQuantity = 1, firstOptionValue = "초록"),
+            )
         }
         productVersion(productId) shouldBe 2
     }
@@ -206,14 +215,20 @@ class ManageSkuIT : OrderIntegrationTest() {
     @Test
     fun `삭제한 SKU는 중지로만 되살리고 되살림도 살아 있는 SKU 100개를 넘길 수 없다`() {
         val created = productWithSkus(
-            skus = (1..Sku.MAX_ALIVE).map { index -> NewSku(price = 1_000, stock = 1, firstOptionValue = "옵션$index") },
+            skus = (1..Sku.MAX_ALIVE).map { index ->
+                NewSku(
+                    price = 1_000,
+                    availableQuantity = 1,
+                    firstOptionValue = "옵션$index",
+                )
+            },
             optionNames = listOf("옵션"),
         )
         val productId = created.productId
         val deleted = created.skuIds.first()
         deleteSkuService(DeleteSkuCommand(productId = productId, skuId = deleted))
         val replacement = addSkuService(
-            AddSkuCommand(productId = productId, price = 1_000, stock = 1, firstOptionValue = "교체"),
+            AddSkuCommand(productId = productId, price = 1_000, availableQuantity = 1, firstOptionValue = "교체"),
         )
 
         shouldThrow<InvalidSkuStatusException> {
@@ -237,7 +252,7 @@ class ManageSkuIT : OrderIntegrationTest() {
         insertDeletedSkus(productId = productId, count = Sku.MAX_TOTAL - 1)
 
         shouldThrow<SkuLimitExceededException> {
-            addSkuService(AddSkuCommand(productId = productId, price = 1_000, stock = 1))
+            addSkuService(AddSkuCommand(productId = productId, price = 1_000, availableQuantity = 1))
         }
     }
 
@@ -334,7 +349,9 @@ class ManageSkuIT : OrderIntegrationTest() {
             changeSkuService(ChangeSkuCommand(productId = productId, skuId = redMedium, price = 1_000))
         }
         shouldThrow<ProductNotFoundException> {
-            addSkuService(AddSkuCommand(productId = productId, price = 1_000, stock = 1, firstOptionValue = "초록"))
+            addSkuService(
+                AddSkuCommand(productId = productId, price = 1_000, availableQuantity = 1, firstOptionValue = "초록"),
+            )
         }
         shouldThrow<ProductNotFoundException> {
             deleteSkuService(DeleteSkuCommand(productId = productId, skuId = redMedium))

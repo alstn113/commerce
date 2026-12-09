@@ -7,7 +7,7 @@ import { addRequestLog, clearRequestLog, sendRequest } from './demo-requests.js'
 // 패널은 쇼핑 화면과 같은 줄에 놓여(펼치면 화면이 줄어듦) 아무것도 가리지 않고, 폭 900px 미만에서만 오른쪽에서 밀려 나오는 서랍이 된다.
 
 const PASSWORD = 'demo-pass-1234';
-// 왜: admin 비밀번호는 user 서비스의 local 설정 값과 같아야 한다(시드의 DEMO_ADMIN_PASSWORD 기본값도 같은 값).
+// admin 비밀번호는 user 서비스의 local 설정 값과 같아야 한다(시드의 DEMO_ADMIN_PASSWORD 기본값도 같은 값).
 const SHOPPER_LABELS = { A: '내 계정', B: '고객 B', C: '고객 C' };
 const ACCOUNTS = {
   A: { email: 'demo-a@commerce.local', password: PASSWORD },
@@ -1049,6 +1049,15 @@ function setPaymentStep(current) {
   $('pg-progress').innerHTML = paymentProgress(current, icon('check'));
 }
 
+function paymentResultKind(result) {
+  if (result.status === 200) return 'paid';
+  if (result.status === 402) return 'declined';
+  if (result.json?.code === 'ORDER_EXPIRED') return 'expired';
+  if (result.json?.code === 'PG_UNAVAILABLE') return 'error';
+  if (result.status === 0 || result.status === 202 || result.status >= 500) return 'unknown';
+  return 'error';
+}
+
 async function pgPay(button) {
   const pay = state.payment;
   if (button.disabled || !pay?.attemptId) return;
@@ -1078,22 +1087,22 @@ async function pgPay(button) {
   const fault = document.querySelector('input[name=pg-outcome]:checked').value;
   const result = await pgLock(async () => {
     if (!inPayment()) return null;
-    if (fault) { // 왜: 가짜 PG는 다음 승인 한 번에만 이 결과를 쓰므로 승인 요청 바로 앞에서 건다
+    if (fault) { // 가짜 PG는 다음 승인 한 번에만 이 결과를 쓰므로 승인 요청 바로 앞에서 건다
       const injected = await api('POST', '/dev/toss/faults', { fault });
       if (injected.status !== 200) return { injected };
     }
     return api('POST', `/api/v1/orders/${pay.orderId}/payments/confirm`, { paymentKey, paymentAttemptId: pay.attemptId, amount: pay.amount }, { token });
   });
   if (!result || state.token !== token) return;
+  const kind = paymentResultKind(result);
   if (!inPayment()) {
-    if (result.status === 200 || result.status === 202) toast('주문 내역에서 결제 상태를 확인할 수 있습니다.', { href: `#/orders/${pay.orderId}`, label: '주문 상세 보기' });
+    if (kind === 'paid' || kind === 'unknown' || kind === 'expired') toast('주문 내역에서 결제 상태를 확인할 수 있습니다.', { href: `#/orders/${pay.orderId}`, label: '주문 상세 보기' });
     return;
   }
   setPaymentStep(2);
   if (result.injected) {
     state.result = { kind: 'error', text: `결제 결과를 못 걸었습니다(${brief(result.injected)})` };
   } else {
-    const kind = result.status === 200 ? 'paid' : result.status === 202 ? 'unknown' : result.status === 402 ? 'declined' : 'error';
     state.result = { kind, text: errorText(result) };
     pollNotifications(known, '결제 알림이 도착').catch((error) => reportError('알림 확인', error));
   }
@@ -1116,12 +1125,13 @@ function paintResult() {
     paid: ['ok', 'check', '결제가 완료되었습니다', '주문을 접수했습니다. 주문 내역에서 확인하고 취소할 수 있습니다.', `<a class="btn primary" href="#/orders/${pay.orderId}">주문 상세 보기</a><a class="btn" href="#/">쇼핑 계속하기</a>`],
     declined: ['bad', 'x', '카드 결제가 거절되었습니다', '카드사가 승인을 거절했습니다. 다시 결제하거나 주문 내역에서 확인해 주세요.', `<button class="btn primary" data-do="retryPay">다시 결제하기</button><a class="btn" href="#/orders/${pay.orderId}">주문 상세 보기</a>`],
     unknown: ['warn', 'clock', '결제 결과를 확인하는 중입니다', '카드 승인 여부를 확인 중입니다. 진행 상태는 주문 내역에서 볼 수 있습니다.', `<a class="btn" href="#/orders/${pay.orderId}">주문 상세 보기</a>`],
+    expired: ['warn', 'clock', '주문이 만료되었습니다', '이 주문은 종료됐습니다. 뒤늦게 확인된 카드 승인은 취소합니다.', `<a class="btn primary" href="#/orders/${pay.orderId}">주문 상세 보기</a>`],
     error: ['bad', 'alert', '결제에 실패했습니다', text, `<a class="btn primary" href="#/orders/${pay.orderId}">주문 상세 보기</a><a class="btn" href="#/cart">장바구니로</a>`],
   }[kind];
   setView(`<section class="panel result"><div class="mark ${parts[0]}">${icon(parts[1])}</div><h1>${parts[2]}</h1><p class="desc">${esc(parts[3])}</p>${kind === 'error' && !pay.orderId ? '' : rows}<div class="row">${parts[4]}</div></section>`);
 }
 
-// 결과 불명(202): 대사가 PG에 물어 확정할 때까지 주문을 조회한다
+// 승인 응답이 불명확하면 기존 주문을 조회합니다.
 async function watchOrder(my) {
   const orderId = state.payment.orderId;
   for (let round = 0; round < 40; round++) {
@@ -1131,7 +1141,8 @@ async function watchOrder(my) {
     if (!alive(my)) return;
     const status = result.json?.status;
     if (status === 'PAID') { state.result = { kind: 'paid', text: '' }; break; }
-    if (status === 'CANCELED' || status === 'EXPIRED') { state.result = { kind: 'error', text: `주문이 ${ORDER_STATUS[status][0]} 상태가 되었습니다` }; break; }
+    if (status === 'EXPIRED') { state.result = { kind: 'expired', text: '' }; break; }
+    if (status === 'CANCELED') { location.hash = `#/orders/${orderId}`; return; }
   }
   if (alive(my)) paintResult();
 }
@@ -1164,6 +1175,9 @@ function orderSums(order) {
 // 결제 대기 주문: 결제를 이어 가거나, 두면 결제 시한(15분)에 자동 만료되어 재고가 돌아간다는 것을 보여 준다
 function pendingActions(order) {
   if (order.status === 'PAYING') return '<div class="notice" style="margin-top:12px">결제 승인 결과를 확인하는 중입니다. 확정되면 이 화면에 반영됩니다.</div>';
+  if (order.status === 'EXPIRED' && order.activeAttemptId) {
+    return '<p class="sub" style="margin-top:12px">주문이 만료됐습니다. 뒤늦게 확인된 카드 승인은 취소합니다.</p>';
+  }
   if (order.status !== 'PENDING') return '<p class="sub" style="margin-top:12px">취소할 수 있는 상태가 아닙니다.</p>';
   return `<div class="notice" style="margin-top:12px">아직 결제하지 않은 주문입니다. 결제하지 않으면 결제 시한(주문 후 15분)이 지나 자동으로 취소되고 재고가 돌아갑니다.</div><div class="actions-row"><button class="btn primary" data-do="resumePay">결제 계속하기</button></div>`;
 }

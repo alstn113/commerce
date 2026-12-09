@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test
 class ProductEventSizeIT : OrderIntegrationTest() {
     private fun payloadBytes(productId: Long): Long {
         return orderDatabase
-            .sql("SELECT LENGTH(payload) FROM product_events WHERE product_id = ?")
+            .sql("SELECT LENGTH(payload) FROM product_outbox_events WHERE product_id = ?")
             .param(productId)
             .query(Long::class.java)
             .single()
@@ -29,7 +29,7 @@ class ProductEventSizeIT : OrderIntegrationTest() {
             skus = (1..Sku.MAX_ALIVE).map { index ->
                 NewSku(
                     price = Product.MAX_PRICE,
-                    stock = Sku.MAX_STOCK,
+                    availableQuantity = Sku.MAX_STOCK_INPUT,
                     firstOptionValue = "라".repeat(Sku.MAX_OPTION_VALUE_LENGTH - 3) + index.toString().padStart(3, '0'),
                     secondOptionValue = "마".repeat(Sku.MAX_OPTION_VALUE_LENGTH - 3) + index.toString().padStart(3, '0'),
                 )
@@ -51,7 +51,7 @@ class ProductEventSizeIT : OrderIntegrationTest() {
             skus = (1..Sku.MAX_ALIVE).map { index ->
                 NewSku(
                     price = 1_000,
-                    stock = 1,
+                    availableQuantity = 1,
                     firstOptionValue = supplementary + index.toString().padStart(3, '0'),
                     secondOptionValue = supplementary + index.toString().padStart(3, '0'),
                 )

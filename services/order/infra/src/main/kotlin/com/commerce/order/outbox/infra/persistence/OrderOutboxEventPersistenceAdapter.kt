@@ -5,11 +5,11 @@ import com.commerce.order.outbox.application.OrderEventStored
 import com.commerce.order.outbox.application.dto.ClaimedOrderEvent
 import com.commerce.order.outbox.domain.event.OrderEvent
 import com.commerce.order.outbox.infra.kafka.dto.OrderEventMessage
-import com.commerce.order.outbox.infra.persistence.entity.OrderEventEntity
 import com.commerce.order.outbox.infra.persistence.entity.OrderEventStatus
 import com.commerce.order.outbox.infra.persistence.entity.OrderEventType
-import com.commerce.order.outbox.infra.persistence.repository.OrderEventJpaRepository
-import com.commerce.order.outbox.infra.persistence.repository.OrderEventQueryRepository
+import com.commerce.order.outbox.infra.persistence.entity.OrderOutboxEventEntity
+import com.commerce.order.outbox.infra.persistence.repository.OrderOutboxEventJpaRepository
+import com.commerce.order.outbox.infra.persistence.repository.OrderOutboxEventQueryRepository
 import jakarta.persistence.EntityManager
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Repository
@@ -21,9 +21,9 @@ import java.util.UUID
 
 @Repository
 @Transactional
-class OrderEventPersistenceAdapter(
-    private val orderEventJpaRepository: OrderEventJpaRepository,
-    private val orderEventQueryRepository: OrderEventQueryRepository,
+class OrderOutboxEventPersistenceAdapter(
+    private val orderOutboxEventJpaRepository: OrderOutboxEventJpaRepository,
+    private val orderOutboxEventQueryRepository: OrderOutboxEventQueryRepository,
     private val entityManager: EntityManager,
     private val objectMapper: ObjectMapper,
     private val applicationEventPublisher: ApplicationEventPublisher,
@@ -43,7 +43,7 @@ class OrderEventPersistenceAdapter(
             data = event,
         )
         entityManager.persist(
-            OrderEventEntity(
+            OrderOutboxEventEntity(
                 eventId = message.eventId,
                 orderId = orderId,
                 userId = userId,
@@ -67,19 +67,19 @@ class OrderEventPersistenceAdapter(
         leaseUntil: Instant,
         token: String,
     ): List<ClaimedOrderEvent> {
-        val expired = orderEventJpaRepository
+        val expired = orderOutboxEventJpaRepository
             .pickExpiredLeases(
                 now = now,
                 limit = limit,
             ).map { entity -> entity.toClaimed() }
-        val due = orderEventJpaRepository
+        val due = orderOutboxEventJpaRepository
             .pickDue(
                 now = now,
                 limit = limit - expired.size,
             ).map { entity -> entity.toClaimed() }
         val claimed = expired + due
         if (claimed.isNotEmpty()) {
-            orderEventJpaRepository.lease(
+            orderOutboxEventJpaRepository.lease(
                 ids = claimed.map { event -> event.id },
                 token = token,
                 until = leaseUntil,
@@ -89,14 +89,14 @@ class OrderEventPersistenceAdapter(
     }
 
     override fun markPublished(id: Long, token: String) {
-        orderEventQueryRepository.markPublished(
+        orderOutboxEventQueryRepository.markPublished(
             id = id,
             token = token,
         )
     }
 
     override fun retry(id: Long, token: String, nextAttemptAt: Instant) {
-        orderEventQueryRepository.retry(
+        orderOutboxEventQueryRepository.retry(
             id = id,
             token = token,
             nextAttemptAt = nextAttemptAt,
@@ -104,7 +104,7 @@ class OrderEventPersistenceAdapter(
     }
 
     override fun purgePublished(before: Instant, limit: Int): Int {
-        return orderEventJpaRepository.purgePublished(
+        return orderOutboxEventJpaRepository.purgePublished(
             before = before,
             limit = limit,
         )

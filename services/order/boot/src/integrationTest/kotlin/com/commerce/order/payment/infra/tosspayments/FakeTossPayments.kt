@@ -48,7 +48,7 @@ open class FakeTossPayments(private val clock: Clock) :
     private val devFaults = ConcurrentLinkedQueue<DevFault>()
     val confirmCalls = AtomicInteger()
 
-    // 왜: 컨트롤러 시험이 /dev를 통해 건 장애와 통합 시험이 직접 주입한 장애를 구분합니다.
+    // 컨트롤러 시험이 /dev를 통해 건 장애와 통합 시험이 직접 주입한 장애를 구분합니다.
     enum class DevFault {
         DECLINE,
         TIMEOUT_AFTER_APPROVE,

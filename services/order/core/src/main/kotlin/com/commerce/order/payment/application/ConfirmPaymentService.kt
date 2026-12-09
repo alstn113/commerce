@@ -6,7 +6,6 @@ import com.commerce.order.payment.application.dto.PayOutcome
 import com.commerce.order.payment.application.dto.PayResult
 import com.commerce.order.payment.application.exception.AttemptNotFoundException
 import com.commerce.order.payment.application.exception.PgUnavailableException
-import com.commerce.order.payment.domain.AttemptStatus
 import com.commerce.order.payment.domain.PaymentOutcome
 import com.commerce.order.payment.domain.service.DiscountAllocator
 import org.springframework.stereotype.Service
@@ -24,15 +23,18 @@ class ConfirmPaymentService(
     private val transactionTemplate: TransactionTemplate,
 ) {
     operator fun invoke(command: ConfirmPaymentCommand): PayResult {
-        val startedAt = clock.instant()
+        var startedAt = clock.instant()
         val notStarted = transactionTemplate.execute {
-            startPaying(
-                command = command,
-                now = startedAt,
-            )
+            val order = orderRepository.lock(command.orderId, command.userId) ?: throw AttemptNotFoundException()
+            startedAt = clock.instant()
+            startPaying(command, startedAt, order.reservationDeadline)
         }
         if (notStarted != null) {
             return notStarted
+        }
+        if (!paymentResultHandler.maySendApproval(command.orderId, command.attemptId)) {
+            val result = paymentResultHandler.applyOutcome(command.orderId, command.attemptId, PaymentOutcome.UNKNOWN)
+            return resultOf(command, result)
         }
         val outcome = try {
             paymentGateway.confirm(
@@ -41,51 +43,22 @@ class ConfirmPaymentService(
                 amount = command.amount,
             )
         } catch (ignored: PgUnavailableException) {
-            paymentResultHandler.notSent(
-                orderId = command.orderId,
-                attemptId = command.attemptId,
-                startedAt = startedAt,
-            )
-            return PayResult(
-                outcome = PayOutcome.PG_UNAVAILABLE,
-                attemptId = command.attemptId,
-            )
+            val result = paymentResultHandler.notSent(command.orderId, command.attemptId, startedAt)
+            return resultOf(command, result)
         }
-        if (outcome == PaymentOutcome.UNKNOWN) {
-            paymentAttemptRepository.move(
-                id = command.attemptId,
-                from = setOf(AttemptStatus.PAYING),
-                to = AttemptStatus.UNKNOWN,
-                now = clock.instant(),
-            )
-            return PayResult(
-                outcome = PayOutcome.PAYMENT_UNKNOWN,
-                attemptId = command.attemptId,
-            )
-        }
-        paymentResultHandler.applyOutcome(
-            orderId = command.orderId,
-            attemptId = command.attemptId,
-            outcome = outcome,
-        )
-        if (outcome == PaymentOutcome.APPROVED) {
-            return PayResult(
-                outcome = PayOutcome.PAID,
-                attemptId = command.attemptId,
-                amount = command.amount,
-            )
-        }
+        val result = paymentResultHandler.applyOutcome(command.orderId, command.attemptId, outcome)
+        return resultOf(command, result)
+    }
+
+    private fun resultOf(command: ConfirmPaymentCommand, outcome: PayOutcome): PayResult {
         return PayResult(
-            outcome = PayOutcome.CARD_DECLINED,
+            outcome = outcome,
             attemptId = command.attemptId,
+            amount = command.amount.takeIf { outcome == PayOutcome.PAID },
         )
     }
 
-    private fun startPaying(command: ConfirmPaymentCommand, now: Instant): PayResult? {
-        orderRepository.lock(
-            orderId = command.orderId,
-            userId = command.userId,
-        ) ?: throw AttemptNotFoundException()
+    private fun startPaying(command: ConfirmPaymentCommand, now: Instant, reservationDeadline: Instant): PayResult? {
         val attempt = paymentAttemptRepository.lock(command.attemptId)
         if (attempt == null || attempt.orderId != command.orderId) {
             throw AttemptNotFoundException()
@@ -101,6 +74,9 @@ class ConfirmPaymentService(
                 outcome = PayOutcome.AMOUNT_TAMPERED,
                 attemptId = command.attemptId,
             )
+        }
+        if (!now.isBefore(reservationDeadline)) {
+            return PayResult(outcome = PayOutcome.ORDER_EXPIRED, attemptId = command.attemptId)
         }
         val started = orderRepository.startPaying(
             orderId = command.orderId,
@@ -119,7 +95,7 @@ class ConfirmPaymentService(
             paymentKey = command.paymentKey,
             now = now,
         )
-        val units = orderRepository.units(command.orderId)
+        val units = orderRepository.itemUnits(command.orderId)
         val discounts = DiscountAllocator.allocate(
             prices = units.map { unit -> unit.price },
             discount = attempt.discount,

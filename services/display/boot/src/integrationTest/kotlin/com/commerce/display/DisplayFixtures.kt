@@ -19,24 +19,24 @@ object DisplayFixtures {
         startAt: Instant = PAGE_START,
         endAt: Instant = PAGE_END,
     ): Long {
-        val pageId = insertReturningId(
+        val exhibitionId = insertReturningId(
             database = database,
             sql =
             """
-            INSERT INTO display_pages(title, status, start_at, end_at, content_version, min_serve_version)
+            INSERT INTO exhibitions(title, status, start_at, end_at, content_version, min_serve_version)
             VALUES ('겨울 맞이 기획전', ?, ?, ?, ?, ?)
             """.trimIndent(),
             parameters = listOf(status, utc(startAt), utc(endAt), version, minServeVersion),
         )
         sections.forEachIndexed { index, section ->
-            insertSection(database, pageId, index, section)
+            insertSection(database, exhibitionId, index, section)
         }
-        return pageId
+        return exhibitionId
     }
 
     private fun insertSection(
         database: JdbcClient,
-        pageId: Long,
+        exhibitionId: Long,
         index: Int,
         section: SectionFixture,
     ) {
@@ -44,14 +44,21 @@ object DisplayFixtures {
             database = database,
             sql =
             """
-            INSERT INTO display_sections(page_id, title, sort_order, status, start_at, end_at)
+            INSERT INTO exhibition_sections(exhibition_id, title, sort_order, status, start_at, end_at)
             VALUES (?, ?, ?, ?, ?, ?)
             """.trimIndent(),
-            parameters = listOf(pageId, section.title, index, section.status, utc(section.startAt), utc(section.endAt)),
+            parameters = listOf(
+                exhibitionId,
+                section.title,
+                index,
+                section.status,
+                utc(section.startAt),
+                utc(section.endAt),
+            ),
         )
         section.productIds.forEachIndexed { position, productId ->
             database
-                .sql("INSERT INTO display_items(section_id, product_id, sort_order) VALUES (?, ?, ?)")
+                .sql("INSERT INTO exhibition_section_products(section_id, product_id, sort_order) VALUES (?, ?, ?)")
                 .params(sectionId, productId, position)
                 .update()
         }

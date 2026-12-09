@@ -48,8 +48,8 @@ class ProductReadSnapshotIT : OrderIntegrationTest() {
     fun `상세는 대표가를 읽은 뒤 관리자가 가장 싼 SKU를 중지해도 읽은 시점의 SKU 목록과 같이 돌려준다`() {
         val created = productWithSkus(
             skus = listOf(
-                NewSku(price = 10_000, stock = 3, firstOptionValue = "빨강", secondOptionValue = "M"),
-                NewSku(price = 20_000, stock = 3, firstOptionValue = "파랑", secondOptionValue = "M"),
+                NewSku(price = 10_000, availableQuantity = 3, firstOptionValue = "빨강", secondOptionValue = "M"),
+                NewSku(price = 20_000, availableQuantity = 3, firstOptionValue = "파랑", secondOptionValue = "M"),
             ),
         )
         val (red, blue) = created.skuIds
@@ -67,7 +67,7 @@ class ProductReadSnapshotIT : OrderIntegrationTest() {
     @Test
     fun `상세의 품절은 읽은 SKU 목록에서 계산해 상품과 SKU가 서로 다른 답을 하지 않는다`() {
         val created = productWithSkus(
-            skus = listOf(NewSku(price = 10_000, stock = 1)),
+            skus = listOf(NewSku(price = 10_000, availableQuantity = 1)),
             optionNames = emptyList(),
         )
         val customer = 1L
@@ -77,7 +77,7 @@ class ProductReadSnapshotIT : OrderIntegrationTest() {
 
         val detail = getProductService(ProductQuery(created.productId))
 
-        detail.product.stock shouldBe 1
+        detail.product.availableQuantity shouldBe 1L
         detail.skus.single().soldOut shouldBe false
     }
 
@@ -85,8 +85,8 @@ class ProductReadSnapshotIT : OrderIntegrationTest() {
     fun `내부 조회는 상품 행을 읽은 뒤 관리자가 SKU를 바꿔도 같은 시점의 가격과 재고를 돌려준다`() {
         val created = productWithSkus(
             skus = listOf(
-                NewSku(price = 10_000, stock = 5, firstOptionValue = "빨강", secondOptionValue = "M"),
-                NewSku(price = 20_000, stock = 5, firstOptionValue = "파랑", secondOptionValue = "M"),
+                NewSku(price = 10_000, availableQuantity = 5, firstOptionValue = "빨강", secondOptionValue = "M"),
+                NewSku(price = 20_000, availableQuantity = 5, firstOptionValue = "파랑", secondOptionValue = "M"),
             ),
         )
         duringRead(Regex("sum\\(", RegexOption.IGNORE_CASE)) {
@@ -102,13 +102,30 @@ class ProductReadSnapshotIT : OrderIntegrationTest() {
         val found = lookupProductsService(LookupProductsQuery(listOf(created.productId))).single()
 
         found.price shouldBe 10_000L
-        found.stock shouldBe 10
+        found.availableQuantity shouldBe 10L
         productRepresentativeAmount(created.productId) shouldBe 20_000L
     }
 
     @Test
+    fun `상품 재고 합계가 32비트 범위를 넘어도 내부 조회에서 수량을 돌려준다`() {
+        val created = productWithSkus(
+            skus = listOf(NewSku(price = 10_000, availableQuantity = 1)),
+            optionNames = emptyList(),
+        )
+        val availableQuantity = Int.MAX_VALUE.toLong() + 1
+        orderDatabase
+            .sql("UPDATE skus SET available_quantity = ? WHERE id = ?")
+            .params(availableQuantity, created.skuIds.single())
+            .update()
+
+        val found = lookupProductsService(LookupProductsQuery(listOf(created.productId))).single()
+
+        found.availableQuantity shouldBe availableQuantity
+    }
+
+    @Test
     fun `DB 폴백 검색은 재고가 있는 후보를 고른 뒤 마지막 재고가 팔려도 같은 시점의 재고를 돌려준다`() {
-        val productId = product(10_000, stock = 1, name = "스냅샷 워치")
+        val productId = product(10_000, availableQuantity = 1, name = "스냅샷 워치")
         duringRead(Regex("sum\\(", RegexOption.IGNORE_CASE)) {
             orderOf(1, productId to 1)
         }
@@ -124,7 +141,7 @@ class ProductReadSnapshotIT : OrderIntegrationTest() {
             ),
         )
 
-        page.items.single().stock shouldBe 1
-        stock(productId) shouldBe 0
+        page.items.single().availableQuantity shouldBe 1L
+        availableQuantity(productId) shouldBe 0
     }
 }

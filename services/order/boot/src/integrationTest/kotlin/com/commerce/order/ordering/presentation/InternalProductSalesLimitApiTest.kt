@@ -19,7 +19,7 @@ class InternalProductSalesLimitApiTest : OrderIntegrationTest() {
         val internalApi = orderApi.withHeader(INTERNAL_SERVICE_TOKEN_HEADER, InternalService.TOKEN)
         val pool = Executors.newSingleThreadExecutor()
 
-        lockTable("order_units") {
+        lockTable("order_item_units") {
             val slow = pool.submit<HttpResult> { internalApi.get(path) }
             eventually { blockedStatements() shouldBe 1 }
 

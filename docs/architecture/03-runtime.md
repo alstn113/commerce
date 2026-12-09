@@ -80,16 +80,16 @@ sequenceDiagram
 ```
 
 - **금액·재고 확인.** 주문서의 결제 예정 금액과 요청 금액이 다르거나 SKU 가격이 달라지면 409(`CHECKOUT_AMOUNT_MISMATCH`·`CHECKOUT_PRICE_CHANGED`)를 반환합니다. 재고가 부족해도 주문 생성 단계에서 멈춥니다.
-- **재시도.** 같은 주문서로 결제하기를 다시 눌러도 `orderId`는 같습니다. 주문 생성 후 쿠폰 예약에 실패하면 응답의 `orderId`로 결제 준비를 다시 할 수 있습니다. 이미 같은 쿠폰으로 `READY` 상태인 시도가 있으면 재사용합니다.
+- **재시도.** 같은 주문서로 결제하기를 다시 눌러도 `orderId`는 같습니다. 쿠폰 예약이 거절되면 주문과 재고는 유지한 채 그 결제 시도를 닫습니다. 예약 응답을 잃으면 예약이 남았을 가능성에 대비해 그 시도의 `RELEASE`를 기록합니다. 고객은 응답의 `orderId`로 기한 안에 결제를 다시 준비할 수 있습니다. 같은 쿠폰으로 이미 `READY`인 시도는 재사용합니다.
 - **쿠폰 서비스 장애.** 할인 조회에 실패해도 주문서는 열리고 `couponsAvailable=false`가 표시됩니다. 쿠폰을 선택할 수 없는 동안 선택 요청에는 503을 반환합니다.
-- **승인과 후속 처리.** order는 주문과 결제 시도를 `PAYING`으로 커밋한 뒤 `attemptId`를 멱등키로 PG에 승인을 요청합니다. 승인되면 주문을 `PAID`로 바꾸고, 장바구니 수량 차감과 outbox 기록을 함께 커밋합니다. 구매자가 쿠폰을 썼다면 이후 coupon이 `CONFIRM`을 처리합니다. 로컬 카드 인증 경로는 `/dev/toss/authenticate`입니다.
+- **승인과 후속 처리.** order는 주문과 결제 시도를 `PAYING`으로 커밋한 뒤 `attemptId`를 멱등키로 PG에 승인을 요청합니다. 주문 이행 기한 안에 승인을 반영하면 주문을 `PAID`로 바꾸고, 장바구니 수량 차감과 outbox 기록을 함께 커밋합니다. 구매자가 쿠폰을 썼다면 이후 coupon이 `CONFIRM`을 처리합니다. 로컬 카드 인증 경로는 `/dev/toss/authenticate`입니다.
 - **주문 이벤트 발행.** 커밋이 끝나면 요청을 처리한 인스턴스에서 릴레이를 비동기로 깨웁니다. 요청은 Kafka 확인을 기다리지 않습니다. 같은 인스턴스에서 릴레이가 실행 중에 신호가 들어오면 묶어서 DB를 한 번 더 조회합니다. 놓친 신호와 재시도 대상은 같은 릴레이가 주기적으로 조회합니다(`commerce.order-events-poll-delay`, 기본 2초). 두 진입점 모두 같은 주문의 앞 사건이 발행됐는지 확인하고, 행을 임대한 뒤 한 번에 최대 50건을 보냅니다.
 - **복구 조회 2초.** 첫 실패를 DB에 기록하면 1초 뒤 재시도할 수 있습니다. 릴레이가 밀리지 않을 때 2초 주기는 재시도 가능 시각부터 다음 조회까지 약 0~2초를 더합니다. 0.5초 주기와 비교하면 한가한 인스턴스에서 정기 조회 회차가 초당 2회에서 0.5회로 줄어듭니다. 조회가 밀리거나 이전 회차가 길어지면 이보다 오래 걸릴 수 있습니다.
 - **쿠폰 사용 명령 발행.** 주문과 함께 명령을 커밋한 뒤 같은 인스턴스에서 쿠폰 명령 릴레이를 비동기로 깨웁니다. 놓친 신호, 발행 실패, 업무 결과 기한을 넘긴 명령은 같은 릴레이가 다시 조회합니다(`commerce.coupon-commands-poll-delay`, 기본 2초). 결과가 늦으면 쿠폰 확정·해제·복원이 지연되므로 복구 간격을 짧게 두되, 이전 1초 주기보다 한가한 인스턴스의 정기 조회 횟수를 절반으로 줄였습니다. 밀린 작업이 없으면 재시도 가능 시각부터 다음 조회까지 약 0~2초가 추가됩니다. 업무 결과를 기다리는 기한은 최소 30초입니다.
 - **릴레이 임대 30초.** 작업을 맡은 프로세스가 종료되거나 결과를 기록하지 못하면 임대가 끝나야 다른 워커가 회수할 수 있습니다. 주문·상품 사건은 전송 시작 기한 5초, 마지막 `send()`의 최대 대기 3초, 배치 ACK 대기 5초를 더하면 Kafka 구간에 최대 약 13초를 쓸 수 있습니다. 여기에 DB 기록과 스케줄링 여유가 필요합니다. 임대(`commerce.relay-lease`)는 상품 이벤트와 쿠폰 명령도 함께 쓰므로 값을 줄일 때 세 경로의 처리 시간을 확인합니다.
 - 근거: [잠금 순서](../../.claude/rules/architecture.md#도메인-이벤트와-잠금-순서), [쿠폰 명령의 Kafka 전환](../../.claude/rules/architecture-messaging.md#쿠폰-명령의-kafka-전환), [ADR 0001](../adr/0001-outbox-relay-bottleneck.md)·[0005](../adr/0005-outbox-claim-query.md).
 
-## 2. 결제 결과 불명 — 실패로 보지 않고 대사가 맞춘다
+## 2. 결제 결과 불명 — 주문 만료와 승인 결과 확인
 
 ```mermaid
 %%{init: {"sequence": {"width": 110, "actorMargin": 24, "diagramMarginX": 10, "messageMargin": 28}}}%%
@@ -115,13 +115,13 @@ sequenceDiagram
     loop 10초마다, 1분 넘은 PAYING·UNKNOWN 시도
         R->>PG: paymentKey로 조회
         Note over R,PG: 응답의 orderId와 우리 attemptId 대조
-        alt 주문 금액 전액 승인 · 취소 없음
+        alt 주문 이행 기한 내 전액 승인 · 취소 없음
             PG-->>R: 승인액과 잔액 일치
             activate R
             Note over R: DB 트랜잭션 · 조회한 승인 반영
             R->>R: 주문 PAID + 승인 결과 + outbox 기록
             deactivate R
-        else PG 기록 없음 또는 승인 전
+        else 기한 내에 PG 기록 없음 또는 승인 전
             R->>PG: 같은 attemptId로 승인 재전송
         else 금액 불일치 또는 취소 이력
             Note over R,O: 주문은 PAYING 유지<br/>거래 대사에서 불일치 기록
@@ -135,17 +135,50 @@ sequenceDiagram
     end
     PG-)O: 웹훅 (서명 미검증)
     Note over O: 본문을 믿지 않고<br/>PG를 다시 조회해 반영
-    Note over R: 30분 넘게 결론이 없으면<br/>MANUAL_REVIEW + ALERT 로그
 ```
 
 - 서킷이 열려 호출 자체를 안 한 경우는 「모름」과 구분해, 대사가 건드리지 않은 시도만 `READY`·주문 `PENDING`으로 되돌립니다.
-- `MANUAL_REVIEW`로 넘어가도 쿠폰은 예약을 유지합니다. 30분은 시도 생성 시각부터 셉니다.
-- 한 회차 최대 200건을 차례로 처리하므로 불명 건이 쌓이면 인계가 늦어집니다(측정 결과 없음).
-- 근거: [ADR 0002](../adr/0002-payment-result-unknown.md)(재현 시험 목록 포함), 설정 `reconcile-after` 1분·`manual-review-after` 30분은 `services/order/boot/src/main/resources/application.yml`.
+- 기본 30분의 주문 이행 기한은 주문을 생성하고 재고를 확보할 때부터 셉니다. 만료 배치와 승인 반영 모두 주문 행을 잠근 뒤 같은 기한을 확인합니다. 진행 중이던 승인 호출의 결과가 기한 뒤에 도착하면 승인 API는 `409 ORDER_EXPIRED`를 반환합니다. [기한의 기준과 검증](../adr/0002-payment-result-unknown.md)
+
+```mermaid
+%%{init: {"sequence": {"width": 108, "actorMargin": 28, "diagramMarginX": 10}}}%%
+sequenceDiagram
+    participant O as 주문 만료 처리
+    participant DB as Order DB
+    participant K as Kafka
+    participant CP as coupon
+    participant R as 결제 복구
+    participant PG as 결제 PG
+
+    activate DB
+    Note over DB: 주문 행 잠금
+    O->>DB: 주문 EXPIRED, 재고 반환, 쿠폰 해제 및 결제 확인 작업 기록
+    deactivate DB
+    par 쿠폰을 사용한 경우
+        O-)K: coupon-usage-commands · RELEASE
+        K-)CP: 쿠폰 해제 명령 전달
+        CP-)K: coupon-usage-results · 해제 결과
+        K-)O: 해제 결과 기록
+    and 결제 상태 확인
+        R->>PG: 종료된 주문의 승인 결과 조회
+        PG-->>R: 승인 확인
+        activate DB
+        R->>DB: 취소 의도와 멱등키 저장
+        deactivate DB
+        R->>PG: 늦은 승인 취소 요청
+        PG--xR: 취소 응답 유실
+        R->>PG: PG 결제 상태와 잔액 조회
+        activate DB
+        R->>DB: 취소 완료 기록
+        deactivate DB
+    end
+```
+
+쿠폰 해제는 릴레이가 보내며 전송이나 업무 결과를 놓치면 같은 명령을 재전송합니다. 결제 복구는 쿠폰 응답과 별도로 진행합니다. 늦은 승인에서는 `ORDER_PAID`나 쿠폰 `CONFIRM`을 발행하지 않습니다.
 
 ### 2-1. 상태 두 개 — 응답을 잃으면 주문과 시도가 다르게 멈춘다
 
-주문 상태는 구매 진행 상황을, 결제 시도 상태는 개별 승인 요청의 처리 결과를 나타냅니다. 승인 응답을 받지 못하면 주문은 `PAYING`에 머물고 시도만 `UNKNOWN`이 됩니다. 만료 배치는 `PENDING` 주문만 만료시키므로, 결과를 모르는 동안 재고는 풀리지 않습니다.
+주문 상태는 구매 진행 상황을, 결제 시도 상태는 개별 승인 요청의 처리 상태를 나타냅니다. 승인 응답을 받지 못하면 주문은 이행 기한까지 `PAYING`에 머물 수 있고 시도는 `UNKNOWN`이 됩니다. 기한이 지나면 주문과 재고를 정리하고 결제 결과 확인은 별도로 이어 갑니다.
 
 ```mermaid
 stateDiagram-v2
@@ -153,8 +186,9 @@ stateDiagram-v2
     state "주문" as order {
         [*] --> PENDING: 결제하기(재고 차감과 같은 트랜잭션)
         PENDING --> PAYING: confirm 시작
-        PAYING --> PAID: 승인
+        PAYING --> PAID: 이행 기한 내 승인 반영
         PAYING --> PENDING: 거절·PG에 안 닿음
+        PAYING --> EXPIRED: 이행 기한 경과 및 재고 반환
         PENDING --> EXPIRED: 15분 경과·새 주문이 대체(재고 복원)
         PAID --> HOLD: 쿠폰 확정 처리 불가
         PAID --> CANCELED: 전체 취소
@@ -174,7 +208,6 @@ stateDiagram-v2
         UNKNOWN --> APPROVED: 대사·웹훅이 승인 확인
         PAYING --> RELEASING: 거절
         UNKNOWN --> RELEASING: 대사가 최종 거절 확인
-        UNKNOWN --> MANUAL_REVIEW: 30분 넘게 판정 불가
         RELEASING --> CLOSED: 쿠폰 해제 결과 도착
         RESERVING --> CLOSED: 쿠폰 예약 거절
     }
@@ -236,7 +269,7 @@ sequenceDiagram
     K-)O: 해제 결과 수신
 ```
 
-- 세 갈래를 구별합니다: ① 결제하기 중 품절 → PG까지 안 감 ② 승인 뒤 쿠폰 확정 거절 → 위 보상 ③ 승인 응답 유실 → 보상할 근거가 없으므로 재고·쿠폰 예약을 유지하고 대사(2절).
+- 결제하기에서 품절이면 PG를 호출하지 않습니다. 결제 완료 뒤 쿠폰 확정이 거절되면 이 절의 보상 흐름을 따릅니다. 승인 응답을 잃으면 주문 이행 기한까지 예약을 유지하며 승인 결과를 확인합니다. [결제 결과 불명](#2-결제-결과-불명--주문-만료와-승인-결과-확인)
 
 ## 3. 선착순 쿠폰 — Redis는 거름망, 최종 판정은 DB
 
@@ -303,7 +336,7 @@ sequenceDiagram
     A->>O: PATCH /api/v1/products/:id<br/>(ADMIN)
     activate O
     Note over O: DB 트랜잭션 · 상품 변경
-    O->>O: 상품·SKU 변경 + 버전 증가 + product_events 기록
+    O->>O: 상품·SKU 변경 + 버전 증가 + product_outbox_events 기록
     deactivate O
     O-->>A: 200
     Note over O: 커밋 직후 상품 릴레이 실행 요청<br/>누락·재시도는 기본 5초 간격으로 조회
@@ -333,7 +366,7 @@ sequenceDiagram
 | 흐름 | 누가 | 언제(트리거·주기) | 왜 |
 |---|---|---|---|
 | 1 주문·결제 | 구매자 → order → coupon·PG → Kafka → coupon·notification·catalog | 주문 이벤트·쿠폰 사용 명령은 커밋 직후 릴레이를 깨우고, 복구 조회는 각각 기본 2초 | 돈과 쿠폰이 어긋나지 않게 |
-| 2 결과 불명·대사 | order 대사 배치, PG 웹훅 | 10초마다(1분 지난 시도), 웹훅 도착 시 | 응답을 잃어도 돈·쿠폰이 풀리지 않게 |
+| 2 결과 불명·대사 | order 만료·대사 배치, PG 웹훅 | 주기적 재확인, 주문 이행 기한 도달, 웹훅 도착 시 | 주문 이행 여부를 정하고 끝까지 결제 결과를 확인 |
 | 3 선착순 쿠폰 | 구매자 → coupon → Redis·DB·Kafka | 이벤트 시작 직후 접수, Kafka ACK 뒤 202 | 몰려도 한도·1인 1장이 깨지지 않게 |
 | 4 상품 → 색인·검색 | 관리자 → order → catalog | 상품 변경 커밋 직후 릴레이 실행 요청, 복구 조회 기본 5초 | 검색은 후보, 가격·재고 판정은 order DB |
 

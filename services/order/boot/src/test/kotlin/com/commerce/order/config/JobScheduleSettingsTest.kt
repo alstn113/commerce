@@ -5,6 +5,7 @@ import com.commerce.order.ordering.presentation.scheduler.ExpireUnpaidOrdersSche
 import com.commerce.order.outbox.presentation.scheduler.RelayOrderEventsScheduler
 import com.commerce.order.payment.presentation.scheduler.RelayCouponCommandsScheduler
 import com.commerce.order.product.presentation.scheduler.RelayProductEventsScheduler
+import com.commerce.order.reconciliation.presentation.scheduler.ReconcileExpiredOrderPaymentsScheduler
 import com.commerce.order.reconciliation.presentation.scheduler.ReconcilePaymentsScheduler
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
@@ -29,6 +30,7 @@ class JobScheduleSettingsTest :
             CancelHeldOrdersScheduler::class.java,
             ExpireUnpaidOrdersScheduler::class.java,
             ReconcilePaymentsScheduler::class.java,
+            ReconcileExpiredOrderPaymentsScheduler::class.java,
         )
 
         fun propertiesOf(overrides: Map<String, String>): CommerceProperties {

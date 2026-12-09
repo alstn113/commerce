@@ -24,7 +24,7 @@ data class CreateProductRequest(
     @field:Max(Product.MAX_PRICE)
     val price: Long? = null,
     @field:PositiveOrZero
-    @field:Max(Sku.MAX_STOCK.toLong())
+    @field:Max(Sku.MAX_STOCK_INPUT.toLong())
     val stock: Int? = null,
     @field:NotBlank
     @field:Size(max = Product.MAX_CATEGORY_LENGTH)
@@ -51,7 +51,7 @@ data class CreateProductRequest(
             category = category,
             optionNames = optionNames.orEmpty(),
             skus = if (requestedSkus == null) {
-                listOf(NewSku(price = checkNotNull(price), stock = checkNotNull(stock)))
+                listOf(NewSku(price = checkNotNull(price), availableQuantity = checkNotNull(stock)))
             } else {
                 requestedSkus.map { sku -> sku.toNewSku() }
             },

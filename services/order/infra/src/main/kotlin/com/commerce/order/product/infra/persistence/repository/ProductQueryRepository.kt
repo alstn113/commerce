@@ -169,9 +169,9 @@ class ProductQueryRepository(
         private const val QUERY_TIMEOUT_HINT = "jakarta.persistence.query.timeout"
         private const val MIN_PHRASE_LENGTH = 2
 
-        // 왜: EXISTS는 SKU를 바깥으로 돌리는 세미조인으로 풀려 상품 id 역순 조기 종료를 잃으므로 집계 스칼라 비교로 상품마다 UK 앞 컬럼을 찾음
+        // EXISTS는 SKU를 바깥으로 돌리는 세미조인으로 풀려 상품 id 역순 조기 종료를 잃으므로 집계 스칼라 비교로 상품마다 UK 앞 컬럼을 찾음
         private const val SELLABLE_STOCK =
-            "(SELECT MAX(skus.stock) FROM skus WHERE skus.product_id = products.id AND skus.status = 'ON_SALE') > 0"
+            "(SELECT MAX(skus.available_quantity) FROM skus WHERE skus.product_id = products.id AND skus.status = 'ON_SALE') > 0"
         private val BOOLEAN_OPERATORS = Regex("[\"+\\-<>()~*@]")
     }
 }

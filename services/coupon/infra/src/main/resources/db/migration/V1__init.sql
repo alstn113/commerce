@@ -8,13 +8,12 @@ CREATE TABLE coupon_templates (
     max_issue_count  INT          NOT NULL,
     valid_days       INT          NOT NULL,
     first_come       BOOLEAN      NOT NULL DEFAULT FALSE,
-    waiting_room     BOOLEAN      NOT NULL DEFAULT FALSE,
     created_at       DATETIME(6)  NOT NULL
 );
 
-CREATE TABLE coupon_template_stats (
+CREATE TABLE coupon_issuance_counters (
     template_id BIGINT PRIMARY KEY,
-    issue_count INT    NOT NULL
+    issued_count INT    NOT NULL
 );
 
 CREATE TABLE user_coupons (
@@ -49,7 +48,7 @@ CREATE TABLE coupon_usages (
     KEY idx_coupon_usages_status_updated_at (status, updated_at)
 );
 
-CREATE TABLE coupon_usage_commands (
+CREATE TABLE coupon_usage_command_results (
     usage_id        VARCHAR(140) NOT NULL,
     sequence        INT          NOT NULL,
     command         VARCHAR(10)  NOT NULL,

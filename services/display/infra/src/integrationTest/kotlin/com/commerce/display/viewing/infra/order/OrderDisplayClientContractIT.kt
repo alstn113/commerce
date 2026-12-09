@@ -61,7 +61,7 @@ class OrderDisplayClientContractIT {
         private const val PRODUCT_ID = 42L
         private const val SOLD_OUT_PRODUCT_ID = 43L
 
-        // 왜: 제공자(order)의 응답 대신 계약 fixture를 그대로 내주는 서버. 서비스 토큰은 서버가 확인함
+        // 제공자(order)의 응답 대신 계약 fixture를 그대로 내주는 서버. 서비스 토큰은 서버가 확인함
         private val order = StubHttpServer("order-display-contract").also { server ->
             server.route("/internal/v1/display/products") { exchange ->
                 server.send(exchange, 200, Contracts.fixture(FIXTURE))

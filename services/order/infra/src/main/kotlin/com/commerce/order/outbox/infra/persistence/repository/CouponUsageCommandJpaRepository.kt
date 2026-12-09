@@ -1,16 +1,16 @@
 package com.commerce.order.outbox.infra.persistence.repository
 
-import com.commerce.order.outbox.infra.persistence.entity.CouponCommandEntity
+import com.commerce.order.outbox.infra.persistence.entity.CouponUsageCommandEntity
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.NativeQuery
 import org.springframework.data.jpa.repository.Query
 import java.time.Instant
 
-interface CouponCommandJpaRepository : JpaRepository<CouponCommandEntity, Long> {
+interface CouponUsageCommandJpaRepository : JpaRepository<CouponUsageCommandEntity, Long> {
     @NativeQuery(
         """
-        SELECT id FROM coupon_commands
+        SELECT id FROM coupon_usage_commands
         WHERE status = 'SENDING' AND lease_until <= :now
         ORDER BY id
         LIMIT :limit
@@ -21,7 +21,7 @@ interface CouponCommandJpaRepository : JpaRepository<CouponCommandEntity, Long> 
 
     @NativeQuery(
         """
-        SELECT id FROM coupon_commands
+        SELECT id FROM coupon_usage_commands
         WHERE status = 'PENDING' AND next_attempt_at <= :now
         ORDER BY id
         LIMIT :limit
@@ -33,7 +33,7 @@ interface CouponCommandJpaRepository : JpaRepository<CouponCommandEntity, Long> 
     @Modifying
     @Query(
         """
-        update CouponCommandEntity entry
+        update CouponUsageCommandEntity entry
         set entry.status = com.commerce.order.outbox.infra.persistence.entity.CouponCommandStatus.SENDING,
             entry.leaseToken = :token,
             entry.leaseUntil = :until
@@ -45,7 +45,7 @@ interface CouponCommandJpaRepository : JpaRepository<CouponCommandEntity, Long> 
     @Modifying
     @NativeQuery(
         """
-        DELETE FROM coupon_commands
+        DELETE FROM coupon_usage_commands
         WHERE status IN ('DONE', 'FAILED') AND created_at < :before
         LIMIT :limit
         """,

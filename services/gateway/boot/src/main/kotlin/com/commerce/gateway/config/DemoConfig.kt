@@ -52,7 +52,7 @@ class DemoConfig {
         }
     }
 
-    // 왜: 가짜 PG의 승인 키와 다음 승인 결과(거절·응답 유실)는 order의 /dev가 다루는데 앞문은 /dev를 막아서, 데모 화면이 부를 이 경로들만 local에서 연다
+    // 가짜 PG의 승인 키와 다음 승인 결과(거절·응답 유실)는 order의 /dev가 다루는데 앞문은 /dev를 막아서, 데모 화면이 부를 이 경로들만 local에서 연다
     @Bean
     fun demoFakePaymentRoutes(
         builder: RouteLocatorBuilder,

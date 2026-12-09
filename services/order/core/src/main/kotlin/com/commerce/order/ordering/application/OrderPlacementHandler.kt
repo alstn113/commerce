@@ -25,10 +25,9 @@ class OrderPlacementHandler(
         quotedUnitPrices: Map<Long, Long>,
     ): Long {
         cartRepository.lockOwner(userId)
-        val now = clock.instant()
         val pendingOrderIds = orderRepository.lockPendingIds(userId)
         val stockFromPendingOrders = pendingOrderIds
-            .flatMap { pendingOrderId -> orderRepository.activeUnits(pendingOrderId) }
+            .flatMap { pendingOrderId -> orderRepository.activeItemUnits(pendingOrderId) }
             .groupingBy { unit -> unit.skuId }
             .eachCount()
         orderLineHandler.checkStockBeforeLocking(
@@ -42,10 +41,13 @@ class OrderPlacementHandler(
         if (orderLines.any { line -> line.price != quotedUnitPrices[line.skuId] }) {
             throw PriceChangedException()
         }
+        val now = clock.instant()
+        val reservationDeadline = now.plus(paymentPolicy.reservationLimit)
         val orderId = orderRepository.insert(
             userId = userId,
             checkoutId = checkoutId,
-            payDeadline = now.plus(paymentPolicy.payLimit),
+            paymentStartDeadline = minOf(now.plus(paymentPolicy.payLimit), reservationDeadline),
+            reservationDeadline = reservationDeadline,
             lines = orderLines,
             now = now,
         )

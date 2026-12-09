@@ -4,19 +4,19 @@ enum class BacklogPipeline(val tag: String, val queries: List<String>, val idleW
     COUPON_COMMAND(
         tag = "coupon-command",
         queries = listOf(
-            "SELECT created_at FROM coupon_commands FORCE INDEX (idx_coupon_commands_status_id) WHERE status = 'PENDING' ORDER BY id LIMIT 1",
-            "SELECT created_at FROM coupon_commands FORCE INDEX (idx_coupon_commands_status_id) WHERE status = 'SENDING' ORDER BY id LIMIT 1",
+            "SELECT created_at FROM coupon_usage_commands FORCE INDEX (idx_coupon_usage_commands_status_id) WHERE status = 'PENDING' ORDER BY id LIMIT 1",
+            "SELECT created_at FROM coupon_usage_commands FORCE INDEX (idx_coupon_usage_commands_status_id) WHERE status = 'SENDING' ORDER BY id LIMIT 1",
         ),
     ),
     ORDER_EVENT(
         tag = "order-event",
         queries = listOf(
             """
-            SELECT created_at FROM order_events FORCE INDEX (idx_order_events_status_id)
+            SELECT created_at FROM order_outbox_events FORCE INDEX (idx_order_outbox_events_status_id)
             WHERE status = 'PENDING' ORDER BY id LIMIT 1
             """.trimIndent(),
             """
-            SELECT created_at FROM order_events FORCE INDEX (idx_order_events_status_id)
+            SELECT created_at FROM order_outbox_events FORCE INDEX (idx_order_outbox_events_status_id)
             WHERE status = 'SENDING' ORDER BY id LIMIT 1
             """.trimIndent(),
         ),

@@ -35,7 +35,7 @@ interface PgCancelRequestJpaRepository : JpaRepository<PgCancelRequestEntity, St
     )
     fun markDone(key: String, now: Instant): Int
 
-    // 왜: 기록한 호출이 하나뿐이고 끝나지 않은 행만 지웁니다. 둘 이상이 기록했으면 PG에 보냈는지 알 수 없어 14일 가드를 남깁니다.
+    // 기록한 호출이 하나뿐이고 끝나지 않은 행만 지웁니다. 둘 이상이 기록했으면 PG에 보냈는지 알 수 없어 14일 가드를 남깁니다.
     @Modifying
     @NativeQuery(
         """

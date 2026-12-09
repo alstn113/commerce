@@ -11,12 +11,11 @@ import jakarta.persistence.Table
 import java.time.Instant
 
 @Entity
-@Table(name = "display_pages")
-class ExhibitionPageEntity(
+@Table(name = "exhibitions")
+class ExhibitionEntity(
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     var id: Long? = null,
-    var pageType: String = EXHIBITION_PAGE_TYPE,
     var title: String,
     @Enumerated(EnumType.STRING)
     var status: DisplayStatus,
@@ -24,8 +23,4 @@ class ExhibitionPageEntity(
     var endAt: Instant,
     var contentVersion: Long = 1,
     var minServeVersion: Long = 1,
-) {
-    companion object {
-        const val EXHIBITION_PAGE_TYPE = "EXHIBITION"
-    }
-}
+)

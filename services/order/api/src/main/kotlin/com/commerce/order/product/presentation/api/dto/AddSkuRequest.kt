@@ -13,7 +13,7 @@ data class AddSkuRequest(
     @field:Max(Product.MAX_PRICE)
     val price: Long,
     @field:PositiveOrZero
-    @field:Max(Sku.MAX_STOCK.toLong())
+    @field:Max(Sku.MAX_STOCK_INPUT.toLong())
     val stock: Int,
     @field:Positive
     val expectedVersion: Long? = null,
@@ -26,7 +26,7 @@ data class AddSkuRequest(
         return AddSkuCommand(
             productId = productId,
             price = price,
-            stock = stock,
+            availableQuantity = stock,
             expectedVersion = expectedVersion,
             firstOptionValue = firstOptionValue,
             secondOptionValue = secondOptionValue,

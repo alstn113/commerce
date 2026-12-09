@@ -17,7 +17,7 @@ class PurgeOrderEventsServiceIT : OrderIntegrationTest() {
         orderDatabase
             .sql(
                 """
-                INSERT INTO order_events(
+                INSERT INTO order_outbox_events(
                     event_id, order_id, user_id, type, payload, status, next_attempt_at, created_at
                 )
                 VALUES (?, 1, 1, 'ORDER_PAID', '{}', ?, ?, ?)
@@ -28,7 +28,7 @@ class PurgeOrderEventsServiceIT : OrderIntegrationTest() {
 
     private fun remainingEvents(): List<String> {
         return orderDatabase
-            .sql("SELECT status FROM order_events ORDER BY id")
+            .sql("SELECT status FROM order_outbox_events ORDER BY id")
             .query { resultSet, _ -> resultSet.getString(1) }
             .list()
     }

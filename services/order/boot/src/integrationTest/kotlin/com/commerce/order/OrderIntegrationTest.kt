@@ -17,11 +17,11 @@ import com.commerce.order.ordering.application.ExpireUnpaidOrdersService
 import com.commerce.order.ordering.application.GetOrderService
 import com.commerce.order.ordering.application.ListOrdersService
 import com.commerce.order.ordering.application.dto.ListOrdersQuery
+import com.commerce.order.ordering.application.dto.OrderItemUnitResult
 import com.commerce.order.ordering.application.dto.OrderListItemResult
 import com.commerce.order.ordering.application.dto.OrderPageResult
 import com.commerce.order.ordering.application.dto.OrderQuery
 import com.commerce.order.ordering.application.dto.OrderResult
-import com.commerce.order.ordering.application.dto.OrderUnitResult
 import com.commerce.order.ordering.application.dto.PaymentAttemptResult
 import com.commerce.order.ordering.domain.OrderStatus
 import com.commerce.order.outbox.application.RelayOrderEventsService
@@ -218,7 +218,7 @@ abstract class OrderIntegrationTest {
 
     fun product(
         price: Long,
-        stock: Int = 100,
+        availableQuantity: Int = 100,
         name: String = "p$price",
         category: String = "uncategorized",
     ): Long {
@@ -226,7 +226,7 @@ abstract class OrderIntegrationTest {
             CreateProductCommand(
                 name = name,
                 category = category,
-                skus = listOf(NewSku(price = price, stock = stock)),
+                skus = listOf(NewSku(price = price, availableQuantity = availableQuantity)),
             ),
         ).productId
     }
@@ -416,12 +416,12 @@ abstract class OrderIntegrationTest {
         orderDatabase
             .sql(
                 """
-                INSERT INTO coupon_commands(order_id, command, usage_id, payload, status, next_attempt_at, created_at)
+                INSERT INTO coupon_usage_commands(order_id, command, usage_id, payload, status, next_attempt_at, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?)
                 """.trimIndent(),
             ).params(orderId, command, usageId, payload, status, now.toTimestamp(), now.toTimestamp())
             .update()
-        return orderDatabase.sql("SELECT MAX(id) FROM coupon_commands").query(Long::class.java).single()
+        return orderDatabase.sql("SELECT MAX(id) FROM coupon_usage_commands").query(Long::class.java).single()
     }
 
     fun usageResult(
@@ -494,7 +494,7 @@ abstract class OrderIntegrationTest {
 
     fun outboxStatus(id: Long): String {
         return orderDatabase
-            .sql("SELECT status FROM coupon_commands WHERE id = ?")
+            .sql("SELECT status FROM coupon_usage_commands WHERE id = ?")
             .param(id)
             .query(String::class.java)
             .single()
@@ -502,7 +502,7 @@ abstract class OrderIntegrationTest {
 
     fun outboxCount(status: String): Int {
         return orderDatabase
-            .sql("SELECT COUNT(*) FROM coupon_commands WHERE status = ?")
+            .sql("SELECT COUNT(*) FROM coupon_usage_commands WHERE status = ?")
             .param(status)
             .query(Int::class.java)
             .single()
@@ -510,7 +510,7 @@ abstract class OrderIntegrationTest {
 
     fun outboxRows(): List<Triple<String, String, Int>> {
         return orderDatabase
-            .sql("SELECT command, status, attempts FROM coupon_commands ORDER BY id")
+            .sql("SELECT command, status, attempts FROM coupon_usage_commands ORDER BY id")
             .query { resultSet, _ -> Triple(resultSet.getString(1), resultSet.getString(2), resultSet.getInt(3)) }
             .list()
     }
@@ -552,9 +552,9 @@ abstract class OrderIntegrationTest {
             .single()
     }
 
-    fun stock(productId: Long): Int {
+    fun availableQuantity(productId: Long): Int {
         return orderDatabase
-            .sql("SELECT COALESCE(SUM(stock), 0) FROM skus WHERE product_id = ?")
+            .sql("SELECT COALESCE(SUM(available_quantity), 0) FROM skus WHERE product_id = ?")
             .param(productId)
             .query(Int::class.java)
             .single()
@@ -562,7 +562,7 @@ abstract class OrderIntegrationTest {
 
     fun skuStock(skuId: Long): Int {
         return orderDatabase
-            .sql("SELECT stock FROM skus WHERE id = ?")
+            .sql("SELECT available_quantity FROM skus WHERE id = ?")
             .param(skuId)
             .query(Int::class.java)
             .single()
@@ -578,14 +578,14 @@ abstract class OrderIntegrationTest {
 
     fun productEvents(productId: Long): List<JsonNode> {
         return orderDatabase
-            .sql("SELECT payload FROM product_events WHERE product_id = ? ORDER BY id")
+            .sql("SELECT payload FROM product_outbox_events WHERE product_id = ? ORDER BY id")
             .param(productId)
             .query(String::class.java)
             .list()
             .map { payload -> jacksonObjectMapper().readTree(payload) }
     }
 
-    fun units(orderId: Long): List<OrderUnitResult> {
+    fun units(orderId: Long): List<OrderItemUnitResult> {
         return orderResultOf(orderId).units
     }
 
@@ -611,7 +611,7 @@ abstract class OrderIntegrationTest {
 
     fun orderEventData(orderId: Long, type: String): List<JsonNode> {
         return orderDatabase
-            .sql("SELECT payload FROM order_events WHERE order_id = ? AND type = ? ORDER BY id")
+            .sql("SELECT payload FROM order_outbox_events WHERE order_id = ? AND type = ? ORDER BY id")
             .params(orderId, type)
             .query(String::class.java)
             .list()
@@ -632,13 +632,13 @@ abstract class OrderIntegrationTest {
         private const val COUPON_RESULT_PARTITIONS = 3
         private const val COUPON_RESULT_TIMEOUT_MILLIS = 30_000L
 
-        // 왜: 앞 시험이 남긴 늦은 Kafka 소비가 다음 시험의 주문과 섞이지 않게 시험마다 주문 ID 범위를 나눔
+        // 앞 시험이 남긴 늦은 Kafka 소비가 다음 시험의 주문과 섞이지 않게 시험마다 주문 ID 범위를 나눔
         val orderIdBase = AtomicLong()
 
         @JvmStatic
         @DynamicPropertySource
         fun registerProperties(registry: DynamicPropertyRegistry) {
-            // 왜: 쿠폰·알림 서비스가 없어 이 토픽들을 아무도 만들어 주지 않음
+            // 쿠폰·알림 서비스가 없어 이 토픽들을 아무도 만들어 주지 않음
             KafkaSupport.createTopic(ORDER_EVENTS_TOPIC, ORDER_EVENT_PARTITIONS)
             KafkaSupport.createTopic(CouponReplyListener.USAGE_RESULTS_TOPIC, COUPON_RESULT_PARTITIONS)
             registry.add("spring.datasource.url") { Containers.mysql.jdbcUrl }

@@ -14,7 +14,7 @@ class InboxPersistenceAdapter(private val inboxJpaRepository: InboxJpaRepository
         val inserted = inboxJpaRepository.insertIgnore(
             eventId = event.eventId,
             orderId = event.orderId,
-            type = event.type,
+            eventType = event.type,
             occurredAt = event.occurredAt,
             receivedAt = receivedAt,
         )

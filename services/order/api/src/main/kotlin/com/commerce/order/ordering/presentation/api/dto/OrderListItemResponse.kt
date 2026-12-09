@@ -22,10 +22,10 @@ data class OrderListItemResponse(
                 status = result.status,
                 totalAmount = result.totalAmount,
                 discountAmount = result.discountAmount,
-                paidAmount = result.paidAmount,
+                paidAmount = result.amountAfterDiscount,
                 canceledAmount = result.canceledAmount,
                 canceledUnitCount = result.canceledUnitCount,
-                itemCount = result.itemCount,
+                itemCount = result.lineItemCount,
                 representativeName = result.representativeName,
                 createdAt = result.createdAt,
             )

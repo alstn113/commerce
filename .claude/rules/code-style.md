@@ -5,7 +5,7 @@ Kotlin 코드는 파일당 최상위 타입 하나와 블록 본문을 기준으
 | 규칙 | 검사 방법 |
 |---|---|
 | 파일당 최상위 타입은 최대 하나이고 파일 이름을 타입과 맞춥니다. 함수 전용 파일, sealed 부모에 중첩한 하위 타입, 파일 내부용 `private` 함수는 허용합니다. `private` 보조 타입과 `typealias`도 최상위 타입으로 셉니다. 테스트 파일에도 적용합니다. | ktlint `standard:filename`, 타입 수와 이름은 `ArchitectureTest`(바이트코드라 `typealias`는 못 보므로 리뷰) |
-| 이름·타입·테스트로 드러내기 어려운 이유(잠금 순서, 외부 계약, 재시도·멱등의 근거)는 줄 전체를 쓰는 `// 왜: 이유` 한 줄(Flyway SQL은 `-- 왜: 이유`)로 남깁니다. KDoc·블록·줄 끝 주석, 주석 처리한 코드, TODO는 금지입니다. | `CodeRuleTest`가 `.kt`·`*.gradle.kts`·`src/main/resources/db/**/*.sql`에서 주석 형식을 검사합니다(문자열 안은 건너뜀). 주석의 필요성은 리뷰 |
+| 이름·타입·테스트로 드러내기 어려운 이유(잠금 순서, 외부 계약, 재시도·멱등의 근거)는 독립된 한 줄에 바로 적습니다. Kotlin과 Gradle은 `//`, Flyway SQL은 `--`를 씁니다. KDoc·블록·줄 끝 주석, 주석 처리한 코드, TODO는 금지입니다. | `CodeRuleTest`가 `.kt`·`*.gradle.kts`·`src/main/resources/db/**/*.sql`에서 주석 형식을 검사합니다(문자열 안은 건너뜀). 이유가 필요한지와 주석 내용을 리뷰합니다. |
 | 본문이 있는 함수와 계산 getter는 블록으로 쓰고 반환값은 `return`으로 명시합니다. `Unit` 함수, 본문 없는 선언, 람다의 마지막 값, 프로퍼티 초기화는 각 문법을 따릅니다. | `CodeRuleTest`(`fun` 선언에서 `{`보다 `=`가 먼저 오면 위반, 여러 줄 선언 포함). getter는 리뷰 |
 | 같은 패키지에 있는 클래스는 import하지 않습니다. 인터페이스를 `application/`으로 옮기면 같은 패키지가 되어 import가 남기 쉽습니다. | `CodeRuleTest`(파일의 `package`와 같은 패키지를 가리키는 `import`가 있으면 위반, 별칭 import는 제외) |
 | 요청 본문 파라미터는 `@Valid @RequestBody request: XxxRequest` 순서로 씁니다(`@Valid`가 앞). 쿼리·경로를 묶은 `Params`는 `@Valid params: XxxParams`입니다. | `CodeRuleTest`(`@RequestBody`가 `@Valid` 앞에 오면 위반) |

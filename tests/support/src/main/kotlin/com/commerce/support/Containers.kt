@@ -35,7 +35,7 @@ object Containers {
             .also { container -> container.start() }
     }
 
-    // 왜: 한국어 형태소 분석(nori)이 필요한 시험이 많아 공식 이미지에 플러그인을 얹은 이미지를 한 번만 빌드해 씀
+    // 한국어 형태소 분석(nori)이 필요한 시험이 많아 공식 이미지에 플러그인을 얹은 이미지를 한 번만 빌드해 씀
     val openSearch: GenericContainer<*> by lazy {
         val image = ImageFromDockerfile("commerce/opensearch-nori:${Images.versionOf(Images.openSearch)}", false)
             .withDockerfileFromBuilder { builder ->
@@ -65,7 +65,7 @@ object Containers {
             return "http://${openSearch.host}:${openSearch.getMappedPort(OPENSEARCH_PORT)}"
         }
 
-    // 왜: 운영 Redis처럼 메모리 상한과 퇴출 정책을 건 Valkey가 필요한 모듈(랭킹·전시)이 쓰고, 시작은 부른 쪽이 함
+    // 운영 Redis처럼 메모리 상한과 퇴출 정책을 건 Valkey가 필요한 모듈(랭킹·전시)이 쓰고, 시작은 부른 쪽이 함
     fun valkeyWithMemoryLimit(maxMemory: String, evictionPolicy: String): GenericContainer<*> {
         return GenericContainer(Images.valkey)
             .withExposedPorts(VALKEY_PORT)

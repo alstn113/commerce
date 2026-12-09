@@ -181,18 +181,18 @@ class CheckoutOrderApiTest : OrderIntegrationTest() {
 
     @Test
     fun `주문서를 만든 뒤 재고가 바닥나면 409 OUT_OF_STOCK이고 주문서는 열려 있어 재고가 돌아오면 다시 할 수 있다`() {
-        val sku = skuOf(product(10_000, stock = 5))
+        val sku = skuOf(product(10_000, availableQuantity = 5))
         val user = orderApi.asUser(1)
         cartAdd(user, sku, 2)
         val checkoutId = idOf(checkoutOf(user, sku), "checkoutId")
-        orderDatabase.sql("UPDATE skus SET stock = 1 WHERE id = ?").param(sku).update()
+        orderDatabase.sql("UPDATE skus SET available_quantity = 1 WHERE id = ?").param(sku).update()
 
         val rejected = placeOrder(user, checkoutId, expectedAmount = 20_000)
 
         rejected.status shouldBe 409
         rejected.map["code"] shouldBe "OUT_OF_STOCK"
         user.get("/api/v1/checkouts/$checkoutId").map["status"] shouldBe "OPEN"
-        orderDatabase.sql("UPDATE skus SET stock = 5 WHERE id = ?").param(sku).update()
+        orderDatabase.sql("UPDATE skus SET available_quantity = 5 WHERE id = ?").param(sku).update()
         placeOrder(user, checkoutId, expectedAmount = 20_000).status shouldBe 200
     }
 
@@ -298,8 +298,8 @@ class CheckoutOrderApiTest : OrderIntegrationTest() {
                 .sql(
                     """
                     INSERT INTO orders (
-                        user_id, checkout_id, status, total_amount, pay_deadline, created_at, item_count, representative_name
-                    ) VALUES (1, ?, 'PENDING', 1000, '2099-01-01 00:00:00', '2026-11-01 00:00:00', 1, '중복')
+                        user_id, checkout_id, status, total_amount, amount_after_discount, payment_start_deadline, created_at, line_item_count, representative_name
+                    ) VALUES (1, ?, 'PENDING', 1000, 1000, '2099-01-01 00:00:00', '2026-11-01 00:00:00', 1, '중복')
                     """.trimIndent(),
                 ).param(checkoutId)
                 .update()

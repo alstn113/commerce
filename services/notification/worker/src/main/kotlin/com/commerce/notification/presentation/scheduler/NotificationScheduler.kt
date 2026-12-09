@@ -11,7 +11,7 @@ class NotificationScheduler(
     private val dispatchNotificationsService: DispatchNotificationsService,
     private val purgeNotificationsService: PurgeNotificationsService,
 ) {
-    // 왜: 발송은 행마다 임대 토큰으로 집어 가므로 인스턴스가 여럿이어도 겹치지 않아 SchedulerLock이 없다
+    // 발송은 행마다 임대 토큰으로 집어 가므로 인스턴스가 여럿이어도 겹치지 않아 SchedulerLock이 없다
     @Scheduled(fixedDelay = 1000)
     fun dispatch() {
         do {

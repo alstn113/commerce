@@ -6,7 +6,7 @@ data class Sku(
     val firstOptionValue: String,
     val secondOptionValue: String,
     val price: Long,
-    val stock: Int,
+    val availableQuantity: Long,
     val status: SkuStatus,
     val productStatus: ProductStatus,
 ) {
@@ -34,11 +34,11 @@ data class Sku(
 
     fun change(change: SkuChange): Sku {
         change.price?.let { newPrice -> require(newPrice in 1..Product.MAX_PRICE) }
-        change.stock?.let { newStock -> require(newStock in 0..MAX_STOCK) }
+        change.availableQuantity?.let { newStock -> require(newStock in 0..MAX_STOCK_INPUT) }
         return copy(
             price = change.price ?: price,
             status = change.status ?: status,
-            stock = change.stock ?: stock,
+            availableQuantity = change.availableQuantity?.toLong() ?: availableQuantity,
         )
     }
 
@@ -52,7 +52,7 @@ data class Sku(
 
         const val MAX_ALIVE = 100
         const val MAX_TOTAL = 200
-        const val MAX_STOCK = 10_000_000
+        const val MAX_STOCK_INPUT = 10_000_000
         const val MAX_OPTION_VALUE_LENGTH = 40
         const val NO_OPTION = ""
         const val NEW_ID = 0L

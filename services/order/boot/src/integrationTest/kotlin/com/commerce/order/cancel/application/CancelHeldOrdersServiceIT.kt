@@ -15,7 +15,7 @@ import java.util.UUID
 class CancelHeldOrdersServiceIT : OrderIntegrationTest() {
     @Test
     fun `쿠폰 확정이 거절된 주문은 승인을 취소하고 쿠폰을 푼다`() {
-        val productId = product(20_000, stock = 5)
+        val productId = product(20_000, availableQuantity = 5)
         val userCouponId = issued(
             templateId = template(),
             userId = 1,
@@ -37,7 +37,7 @@ class CancelHeldOrdersServiceIT : OrderIntegrationTest() {
         relayAll()
         usageStatus("${attemptId}_$userCouponId") shouldBe "RELEASED"
         couponStatus(userCouponId) shouldBe "ISSUED"
-        stock(productId) shouldBe 5
+        availableQuantity(productId) shouldBe 5
     }
 
     @Test
@@ -54,7 +54,7 @@ class CancelHeldOrdersServiceIT : OrderIntegrationTest() {
             userCouponId = userCouponId,
         ).attemptId!!
         relayAll()
-        val itemId = units(orderId).first().itemId
+        val itemId = units(orderId).first().orderItemId
         val refunded = cancelOrderService(
             CancelOrderCommand(
                 orderId = orderId,
@@ -96,7 +96,7 @@ class CancelHeldOrdersServiceIT : OrderIntegrationTest() {
                 orderId = orderId,
                 userId = 1,
                 idempotencyKey = UUID.randomUUID().toString(),
-                quantities = mapOf(units(orderId).first().itemId to 1),
+                quantities = mapOf(units(orderId).first().orderItemId to 1),
                 fault = CancelFault.CUSTOMER,
             ),
         )
@@ -158,7 +158,7 @@ class CancelHeldOrdersServiceIT : OrderIntegrationTest() {
                 orderId = orderId,
                 userId = 1,
                 idempotencyKey = UUID.randomUUID().toString(),
-                quantities = mapOf(units(orderId).first().itemId to 1),
+                quantities = mapOf(units(orderId).first().orderItemId to 1),
                 fault = CancelFault.CUSTOMER,
             ),
         ) shouldBe 9_000L
@@ -176,15 +176,15 @@ class CancelHeldOrdersServiceIT : OrderIntegrationTest() {
         listed.status shouldBe "CANCELED"
         listed.canceledUnitCount shouldBe 3
         listed.canceledAmount shouldBe 27_000L
-        listed.paidAmount shouldBe 27_000L
+        listed.amountAfterDiscount shouldBe 27_000L
     }
 
     @Test
     fun `일부 취소 뒤 보류된 주문의 승인 취소는 남은 수량의 SKU로만 재고를 돌려준다`() {
         val created = productWithSkus(
             listOf(
-                NewSku(price = 10_000, stock = 5, firstOptionValue = "빨강", secondOptionValue = "M"),
-                NewSku(price = 10_000, stock = 5, firstOptionValue = "파랑", secondOptionValue = "M"),
+                NewSku(price = 10_000, availableQuantity = 5, firstOptionValue = "빨강", secondOptionValue = "M"),
+                NewSku(price = 10_000, availableQuantity = 5, firstOptionValue = "파랑", secondOptionValue = "M"),
             ),
         )
         val (redMedium, blueMedium) = created.skuIds
@@ -228,7 +228,7 @@ class CancelHeldOrdersServiceIT : OrderIntegrationTest() {
 
     private fun replaceConfirmDiscount(discountAmount: Long) {
         orderDatabase
-            .sql("UPDATE coupon_commands SET payload = ? WHERE command = 'confirm'")
+            .sql("UPDATE coupon_usage_commands SET payload = ? WHERE command = 'confirm'")
             .param("{\"discountAmount\":$discountAmount,\"seq\":2}")
             .update()
     }

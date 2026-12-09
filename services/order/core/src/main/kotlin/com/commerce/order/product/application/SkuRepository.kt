@@ -23,5 +23,5 @@ interface SkuRepository {
 
     fun increaseStock(skuId: Long, quantity: Int)
 
-    fun availableStockOf(productIds: Collection<Long>, queryTimeout: Duration): Map<Long, Int>
+    fun availableQuantityOf(productIds: Collection<Long>, queryTimeout: Duration): Map<Long, Long>
 }

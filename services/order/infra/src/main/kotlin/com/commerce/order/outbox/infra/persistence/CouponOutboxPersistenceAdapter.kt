@@ -6,10 +6,10 @@ import com.commerce.order.outbox.application.dto.ClaimedCouponCommand
 import com.commerce.order.outbox.domain.CouponCommand
 import com.commerce.order.outbox.domain.CouponCommandReference
 import com.commerce.order.outbox.infra.coupon.dto.CouponUsageRequest
-import com.commerce.order.outbox.infra.persistence.entity.CouponCommandEntity
 import com.commerce.order.outbox.infra.persistence.entity.CouponCommandStatus
-import com.commerce.order.outbox.infra.persistence.repository.CouponCommandJpaRepository
-import com.commerce.order.outbox.infra.persistence.repository.CouponCommandQueryRepository
+import com.commerce.order.outbox.infra.persistence.entity.CouponUsageCommandEntity
+import com.commerce.order.outbox.infra.persistence.repository.CouponUsageCommandJpaRepository
+import com.commerce.order.outbox.infra.persistence.repository.CouponUsageCommandQueryRepository
 import jakarta.persistence.EntityManager
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Repository
@@ -20,8 +20,8 @@ import java.time.Instant
 @Repository
 @Transactional
 class CouponOutboxPersistenceAdapter(
-    private val couponCommandJpaRepository: CouponCommandJpaRepository,
-    private val couponCommandQueryRepository: CouponCommandQueryRepository,
+    private val couponUsageCommandJpaRepository: CouponUsageCommandJpaRepository,
+    private val couponUsageCommandQueryRepository: CouponUsageCommandQueryRepository,
     private val entityManager: EntityManager,
     private val objectMapper: ObjectMapper,
     private val applicationEventPublisher: ApplicationEventPublisher,
@@ -33,7 +33,7 @@ class CouponOutboxPersistenceAdapter(
         now: Instant,
     ) {
         entityManager.persist(
-            CouponCommandEntity(
+            CouponUsageCommandEntity(
                 orderId = orderId,
                 command = command.type.column,
                 usageId = usageId,
@@ -53,11 +53,11 @@ class CouponOutboxPersistenceAdapter(
         leaseUntil: Instant,
         token: String,
     ): List<ClaimedCouponCommand> {
-        val expired = couponCommandJpaRepository.pickExpiredLeases(
+        val expired = couponUsageCommandJpaRepository.pickExpiredLeases(
             now = now,
             limit = limit,
         )
-        val due = couponCommandJpaRepository.pickDue(
+        val due = couponUsageCommandJpaRepository.pickDue(
             now = now,
             limit = limit - expired.size,
         )
@@ -65,16 +65,16 @@ class CouponOutboxPersistenceAdapter(
         if (ids.isEmpty()) {
             return emptyList()
         }
-        couponCommandJpaRepository.lease(
+        couponUsageCommandJpaRepository.lease(
             ids = ids,
             token = token,
             until = leaseUntil,
         )
-        val entitiesById = couponCommandJpaRepository.findAllById(ids).associateBy { entity -> entity.id }
+        val entitiesById = couponUsageCommandJpaRepository.findAllById(ids).associateBy { entity -> entity.id }
         return ids.map { id -> toClaimed(checkNotNull(entitiesById[id])) }
     }
 
-    private fun toClaimed(entity: CouponCommandEntity): ClaimedCouponCommand {
+    private fun toClaimed(entity: CouponUsageCommandEntity): ClaimedCouponCommand {
         val claimed = ClaimedCouponCommand(
             id = checkNotNull(entity.id),
             orderId = entity.orderId,
@@ -91,7 +91,7 @@ class CouponOutboxPersistenceAdapter(
     }
 
     override fun awaitResult(id: Long, token: String, resultDeadline: Instant): Boolean {
-        return couponCommandQueryRepository.awaitResult(
+        return couponUsageCommandQueryRepository.awaitResult(
             id = id,
             token = token,
             resultDeadline = resultDeadline,
@@ -104,7 +104,7 @@ class CouponOutboxPersistenceAdapter(
         nextAttemptAt: Instant,
         why: String,
     ): Boolean {
-        return couponCommandQueryRepository.retry(
+        return couponUsageCommandQueryRepository.retry(
             id = id,
             token = token,
             nextAttemptAt = nextAttemptAt,
@@ -113,7 +113,7 @@ class CouponOutboxPersistenceAdapter(
     }
 
     override fun fail(id: Long, token: String, result: String): Boolean {
-        return couponCommandQueryRepository.fail(
+        return couponUsageCommandQueryRepository.fail(
             id = id,
             token = token,
             result = result.take(RESULT_MAX_LENGTH),
@@ -126,7 +126,7 @@ class CouponOutboxPersistenceAdapter(
         } else {
             CouponCommandStatus.FAILED
         }
-        return couponCommandQueryRepository.finish(
+        return couponUsageCommandQueryRepository.finish(
             reference = reference,
             status = status,
             result = result.take(RESULT_MAX_LENGTH),
@@ -134,7 +134,7 @@ class CouponOutboxPersistenceAdapter(
     }
 
     override fun postpone(reference: CouponCommandReference, nextAttemptAt: Instant, why: String): Boolean {
-        return couponCommandQueryRepository.postpone(
+        return couponUsageCommandQueryRepository.postpone(
             reference = reference,
             nextAttemptAt = nextAttemptAt,
             why = why.take(RESULT_MAX_LENGTH),
@@ -142,7 +142,7 @@ class CouponOutboxPersistenceAdapter(
     }
 
     override fun attemptsOf(id: Long): Int? {
-        return couponCommandQueryRepository.attemptsOf(id)
+        return couponUsageCommandQueryRepository.attemptsOf(id)
     }
 
     companion object {
@@ -150,7 +150,7 @@ class CouponOutboxPersistenceAdapter(
     }
 
     override fun purgeClosed(before: Instant, limit: Int): Int {
-        return couponCommandJpaRepository.purgeClosed(
+        return couponUsageCommandJpaRepository.purgeClosed(
             before = before,
             limit = limit,
         )

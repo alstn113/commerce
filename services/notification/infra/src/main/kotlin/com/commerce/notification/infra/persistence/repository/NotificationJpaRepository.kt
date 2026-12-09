@@ -9,6 +9,26 @@ import java.time.Instant
 interface NotificationJpaRepository : JpaRepository<NotificationEntity, Long> {
     fun findByUserIdOrderById(userId: Long): List<NotificationEntity>
 
+    @Modifying
+    @Query(
+        nativeQuery = true,
+        value = """
+            INSERT INTO notifications (
+                event_id, user_id, order_id, event_type, message, occurred_at, created_at, status, next_attempt_at
+            ) VALUES (:eventId, :userId, :orderId, :eventType, :message, :occurredAt, :now, 'PENDING', :now)
+            ON DUPLICATE KEY UPDATE event_id = notifications.event_id
+        """,
+    )
+    fun insertIfAbsent(
+        eventId: String,
+        userId: Long,
+        orderId: Long,
+        eventType: String,
+        message: String,
+        occurredAt: Instant,
+        now: Instant,
+    )
+
     @Query(
         nativeQuery = true,
         value = """
@@ -38,7 +58,7 @@ interface NotificationJpaRepository : JpaRepository<NotificationEntity, Long> {
         nativeQuery = true,
         value = """
             DELETE FROM notifications
-            WHERE status IN ('SENT', 'DEAD') AND next_attempt_at < :before
+            WHERE status IN ('ACCEPTED', 'DEAD') AND next_attempt_at < :before
             LIMIT :limit
         """,
     )

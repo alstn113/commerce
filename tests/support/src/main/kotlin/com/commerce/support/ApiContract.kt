@@ -47,7 +47,7 @@ class ApiContract private constructor(val service: String) {
         }
     }
 
-    // 왜: 요청이 틀려서 4xx를 받는 시험이 많으므로 요청 본문·매개변수는 서버가 받아들인(4xx 아닌) 호출만 계약대로인지 보고, 경로·메서드와 응답은 언제나 봄
+    // 요청이 틀려서 4xx를 받는 시험이 많으므로 요청 본문·매개변수는 서버가 받아들인(4xx 아닌) 호출만 계약대로인지 보고, 경로·메서드와 응답은 언제나 봄
     fun verify(call: Call) {
         val uri = UriComponentsBuilder.fromUriString(call.request.uri).build()
         val path = uri.path.orEmpty()
@@ -73,7 +73,7 @@ class ApiContract private constructor(val service: String) {
         }
     }
 
-    // 왜: 계약에 없는 경로·메서드를 서버가 거절(401·403·404·405)하는 것은 계약대로이고, 받아들이면(2xx 등) 위반임
+    // 계약에 없는 경로·메서드를 서버가 거절(401·403·404·405)하는 것은 계약대로이고, 받아들이면(2xx 등) 위반임
     private fun isRejectedUnknownRoute(message: ValidationReport.Message, status: Int): Boolean {
         return message.key in UNKNOWN_ROUTE_KEYS && status in REJECTED_STATUSES
     }

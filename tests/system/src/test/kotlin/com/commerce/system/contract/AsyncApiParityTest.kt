@@ -54,7 +54,7 @@ class AsyncApiParityTest {
             }.toSet()
     }
 
-    // 왜: 채널은 보내는 서비스의 문서에 있어서 받는 서비스는 다른 파일의 채널을 `$ref`로 가리킴
+    // 채널은 보내는 서비스의 문서에 있어서 받는 서비스는 다른 파일의 채널을 `$ref`로 가리킴
     private fun resolve(node: JsonNode, base: File): JsonNode {
         val reference = node["\$ref"]?.asString() ?: return node
         val file = reference
@@ -103,7 +103,7 @@ class AsyncApiParityTest {
             }
     }
 
-    // 왜: 그룹을 주석에 적지 않은 소비자는 서비스의 spring.kafka.consumer.group-id 설정을 씀
+    // 그룹을 주석에 적지 않은 소비자는 서비스의 spring.kafka.consumer.group-id 설정을 씀
     private fun groupOf(service: String, groupId: String): String {
         val configured = groupId.ifBlank {
             val config = File(rootDirectory(), "services/$service/boot/src/main/resources/application.yml")

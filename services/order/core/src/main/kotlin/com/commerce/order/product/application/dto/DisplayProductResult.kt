@@ -17,7 +17,7 @@ data class DisplayProductResult(
                 name = result.name,
                 price = result.price,
                 status = result.status,
-                purchasable = result.status == ProductStatus.ON_SALE && result.stock > 0,
+                purchasable = result.status == ProductStatus.ON_SALE && result.availableQuantity > 0,
                 version = result.version,
             )
         }

@@ -1,19 +1,19 @@
 package com.commerce.order.product.infra.persistence.repository
 
-import com.commerce.order.product.infra.persistence.entity.ProductEventEntity
+import com.commerce.order.product.infra.persistence.entity.ProductOutboxEventEntity
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.NativeQuery
 import org.springframework.data.jpa.repository.Query
 import java.time.Instant
 
-interface ProductEventJpaRepository : JpaRepository<ProductEventEntity, Long> {
+interface ProductOutboxEventJpaRepository : JpaRepository<ProductOutboxEventEntity, Long> {
     @NativeQuery(
         """
-        SELECT claimed.* FROM product_events claimed
+        SELECT claimed.* FROM product_outbox_events claimed
         WHERE claimed.status = 'SENDING' AND claimed.lease_until <= :now
           AND NOT EXISTS (
-            SELECT 1 FROM product_events earlier
+            SELECT 1 FROM product_outbox_events earlier
             WHERE earlier.product_id = claimed.product_id AND earlier.id < claimed.id AND earlier.status <> 'PUBLISHED'
           )
         ORDER BY claimed.id
@@ -21,14 +21,14 @@ interface ProductEventJpaRepository : JpaRepository<ProductEventEntity, Long> {
         FOR UPDATE SKIP LOCKED
         """,
     )
-    fun pickExpiredLeases(now: Instant, limit: Int): List<ProductEventEntity>
+    fun pickExpiredLeases(now: Instant, limit: Int): List<ProductOutboxEventEntity>
 
     @NativeQuery(
         """
-        SELECT claimed.* FROM product_events claimed
+        SELECT claimed.* FROM product_outbox_events claimed
         WHERE claimed.status = 'PENDING' AND claimed.next_attempt_at <= :now
           AND NOT EXISTS (
-            SELECT 1 FROM product_events earlier
+            SELECT 1 FROM product_outbox_events earlier
             WHERE earlier.product_id = claimed.product_id AND earlier.id < claimed.id AND earlier.status <> 'PUBLISHED'
           )
         ORDER BY claimed.id
@@ -36,12 +36,12 @@ interface ProductEventJpaRepository : JpaRepository<ProductEventEntity, Long> {
         FOR UPDATE SKIP LOCKED
         """,
     )
-    fun pickDue(now: Instant, limit: Int): List<ProductEventEntity>
+    fun pickDue(now: Instant, limit: Int): List<ProductOutboxEventEntity>
 
     @Modifying
     @Query(
         """
-        update ProductEventEntity productEvent
+        update ProductOutboxEventEntity productEvent
         set productEvent.status = com.commerce.order.product.infra.persistence.entity.ProductEventStatus.SENDING,
             productEvent.leaseToken = :token,
             productEvent.leaseUntil = :until
@@ -53,7 +53,7 @@ interface ProductEventJpaRepository : JpaRepository<ProductEventEntity, Long> {
     @Modifying
     @NativeQuery(
         """
-        DELETE FROM product_events
+        DELETE FROM product_outbox_events
         WHERE status = 'PUBLISHED' AND created_at < :before
         LIMIT 1000
         """,

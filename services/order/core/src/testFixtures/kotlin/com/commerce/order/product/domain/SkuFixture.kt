@@ -3,7 +3,7 @@ package com.commerce.order.product.domain
 fun sku(
     id: Long,
     price: Long = 1_000,
-    stock: Int = 5,
+    availableQuantity: Int = 5,
     status: SkuStatus = SkuStatus.ON_SALE,
     productStatus: ProductStatus = ProductStatus.ON_SALE,
     firstOptionValue: String = "",
@@ -16,7 +16,7 @@ fun sku(
         firstOptionValue = firstOptionValue,
         secondOptionValue = secondOptionValue,
         price = price,
-        stock = stock,
+        availableQuantity = availableQuantity.toLong(),
         status = status,
         productStatus = productStatus,
     )

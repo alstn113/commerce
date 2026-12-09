@@ -34,12 +34,12 @@ class SkuQueryRepository(private val queryFactory: JPAQueryFactory) {
     fun decreaseStock(skuId: Long, quantity: Int): Boolean {
         val updated = queryFactory
             .update(sku)
-            .set(sku.stock, sku.stock.subtract(quantity))
+            .set(sku.availableQuantity, sku.availableQuantity.subtract(quantity))
             .where(
                 sku.id.eq(skuId),
                 sku.status.eq(SkuStatus.ON_SALE),
                 sku.productStatus.eq(ProductStatus.ON_SALE),
-                sku.stock.goe(quantity),
+                sku.availableQuantity.goe(quantity.toLong()),
             ).execute()
         return updated == 1L
     }
@@ -49,15 +49,15 @@ class SkuQueryRepository(private val queryFactory: JPAQueryFactory) {
             .update(sku)
             .set(sku.priceAmount, changed.price)
             .set(sku.status, changed.status)
-            .set(sku.stock, changed.stock)
+            .set(sku.availableQuantity, changed.availableQuantity)
             .set(sku.productStatus, changed.productStatus)
             .set(sku.updatedAt, now)
             .where(sku.id.eq(changed.id))
             .execute()
     }
 
-    fun availableStockOf(productIds: Collection<Long>, queryTimeout: Duration): Map<Long, Int> {
-        val total = sku.stock.sumLong()
+    fun availableQuantityOf(productIds: Collection<Long>, queryTimeout: Duration): Map<Long, Long> {
+        val total = sku.availableQuantity.sumLong()
         return queryFactory
             .select(sku.productId, total)
             .from(sku)
@@ -65,7 +65,7 @@ class SkuQueryRepository(private val queryFactory: JPAQueryFactory) {
             .groupBy(sku.productId)
             .setHint(QUERY_TIMEOUT_HINT, queryTimeout.toMillis().toInt())
             .fetch()
-            .associate { tuple -> checkNotNull(tuple.get(sku.productId)) to checkNotNull(tuple.get(total)).toInt() }
+            .associate { tuple -> checkNotNull(tuple.get(sku.productId)) to checkNotNull(tuple.get(total)) }
     }
 
     private fun selectSkus(): JPAQuery<Tuple> {
@@ -76,7 +76,7 @@ class SkuQueryRepository(private val queryFactory: JPAQueryFactory) {
                 sku.firstOptionValue,
                 sku.secondOptionValue,
                 sku.priceAmount,
-                sku.stock,
+                sku.availableQuantity,
                 sku.status,
                 sku.productStatus,
             ).from(sku)
@@ -89,7 +89,7 @@ class SkuQueryRepository(private val queryFactory: JPAQueryFactory) {
             firstOptionValue = checkNotNull(get(sku.firstOptionValue)),
             secondOptionValue = checkNotNull(get(sku.secondOptionValue)),
             price = checkNotNull(get(sku.priceAmount)),
-            stock = checkNotNull(get(sku.stock)),
+            availableQuantity = checkNotNull(get(sku.availableQuantity)),
             status = checkNotNull(get(sku.status)),
             productStatus = checkNotNull(get(sku.productStatus)),
         )

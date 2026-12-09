@@ -4,6 +4,8 @@ import com.commerce.order.OrderIntegrationTest
 import com.commerce.order.payment.application.AttemptReleaseHandler
 import com.commerce.order.payment.application.dto.ConfirmPaymentCommand
 import com.commerce.order.payment.application.dto.PreparePaymentCommand
+import com.commerce.order.product.application.dto.ChangeSkuCommand
+import com.commerce.order.product.domain.Sku
 import com.commerce.support.Containers
 import com.commerce.support.TestClock
 import com.commerce.support.TopicReader
@@ -24,7 +26,7 @@ class ExpireUnpaidOrdersServiceIT : OrderIntegrationTest() {
 
     @Test
     fun `쿠폰 해제 기록이 실패하면 주문 만료·재고 복구·사건·시도 전이를 함께 되돌린다`() {
-        val productId = product(20_000, stock = 1)
+        val productId = product(20_000, availableQuantity = 1)
         val userCouponId = issued(
             templateId = template(),
             userId = 1,
@@ -41,7 +43,7 @@ class ExpireUnpaidOrdersServiceIT : OrderIntegrationTest() {
         val eventsBefore = orderEvents(orderId)
         val failingAfterRelease = OrderExpiryHandler(
             orderRepository = orderRepository,
-            unpaidAttemptReleaser = object : UnpaidAttemptReleaser {
+            unpaidAttemptReleaser = object : UnpaidAttemptReleaser by attemptReleaseHandler {
                 override fun releaseUnpaid(orderId: Long) {
                     attemptReleaseHandler.releaseUnpaid(orderId)
                     error("해제 outbox 기록 실패")
@@ -60,7 +62,7 @@ class ExpireUnpaidOrdersServiceIT : OrderIntegrationTest() {
         }
 
         orderStatus(orderId) shouldBe "PENDING"
-        stock(productId) shouldBe 0
+        availableQuantity(productId) shouldBe 0
         orderEvents(orderId) shouldBe eventsBefore
         attempts(orderId).single().status shouldBe "READY"
         outboxRows() shouldBe emptyList()
@@ -68,15 +70,31 @@ class ExpireUnpaidOrdersServiceIT : OrderIntegrationTest() {
 
     private fun orderEvents(orderId: Long): Int {
         return orderDatabase
-            .sql("SELECT COUNT(*) FROM order_events WHERE order_id = ?")
+            .sql("SELECT COUNT(*) FROM order_outbox_events WHERE order_id = ?")
             .param(orderId)
             .query(Int::class.java)
             .single()
     }
 
     @Test
+    fun `관리자가 입력 상한까지 조정한 뒤에도 먼저 확보한 재고를 복원한다`() {
+        val productId = product(20_000, availableQuantity = 1)
+        val orderId = orderOf(1, productId to 1)
+        val skuId = skuOf(productId)
+        changeSkuService(
+            ChangeSkuCommand(productId = productId, skuId = skuId, availableQuantity = Sku.MAX_STOCK_INPUT),
+        )
+
+        TestClock.advance(Duration.ofMinutes(16))
+
+        expireUnpaidOrdersService() shouldBe 1
+        orderStatus(orderId) shouldBe "EXPIRED"
+        skuStock(skuId) shouldBe Sku.MAX_STOCK_INPUT + 1
+    }
+
+    @Test
     fun `승인하지 않은 주문은 결제 기한에 만료되고 쿠폰과 재고가 돌아온다`() {
-        val productId = product(20_000, stock = 1)
+        val productId = product(20_000, availableQuantity = 1)
         val userCouponId = issued(
             templateId = template(),
             userId = 1,
@@ -98,7 +116,7 @@ class ExpireUnpaidOrdersServiceIT : OrderIntegrationTest() {
 
         expireUnpaidOrdersService() shouldBe 1
         orderStatus(orderId) shouldBe "EXPIRED"
-        stock(productId) shouldBe 1
+        availableQuantity(productId) shouldBe 1
         relayAll()
         couponStatus(userCouponId) shouldBe "ISSUED"
 

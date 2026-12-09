@@ -18,11 +18,21 @@ import java.util.UUID
 class SkuRestockIT : OrderIntegrationTest() {
     private data class RedAndBlue(val productId: Long, val redMedium: Long, val blueMedium: Long)
 
-    private fun redAndBlue(stock: Int = 5): RedAndBlue {
+    private fun redAndBlue(availableQuantity: Int = 5): RedAndBlue {
         val created = productWithSkus(
             listOf(
-                NewSku(price = 10_000, stock = stock, firstOptionValue = "빨강", secondOptionValue = "M"),
-                NewSku(price = 12_000, stock = stock, firstOptionValue = "파랑", secondOptionValue = "M"),
+                NewSku(
+                    price = 10_000,
+                    availableQuantity = availableQuantity,
+                    firstOptionValue = "빨강",
+                    secondOptionValue = "M",
+                ),
+                NewSku(
+                    price = 12_000,
+                    availableQuantity = availableQuantity,
+                    firstOptionValue = "파랑",
+                    secondOptionValue = "M",
+                ),
             ),
         )
         check(created.productId !in created.skuIds)
@@ -187,7 +197,7 @@ class SkuRestockIT : OrderIntegrationTest() {
 
     @Test
     fun `같은 SKU에 재고보다 많은 주문이 동시에 몰려도 초과 판매가 없다`() {
-        val (_, redMedium, _) = redAndBlue(stock = 5)
+        val (_, redMedium, _) = redAndBlue(availableQuantity = 5)
         (1L..20L).forEach { userId -> addToCart(userId = userId, skuId = redMedium, quantity = 1) }
 
         val results = concurrently(20) { index ->
@@ -200,7 +210,7 @@ class SkuRestockIT : OrderIntegrationTest() {
         }
         skuStock(redMedium) shouldBe 0
         orderDatabase
-            .sql("SELECT COUNT(*) FROM order_units WHERE sku_id = ?")
+            .sql("SELECT COUNT(*) FROM order_item_units WHERE sku_id = ?")
             .param(redMedium)
             .query(Int::class.java)
             .single() shouldBe 5

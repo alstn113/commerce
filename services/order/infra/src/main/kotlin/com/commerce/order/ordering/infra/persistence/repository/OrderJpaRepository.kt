@@ -16,11 +16,22 @@ interface OrderJpaRepository : JpaRepository<OrderEntity, Long> {
         """
         select placedOrder.id from OrderEntity placedOrder
         where placedOrder.status = com.commerce.order.ordering.domain.OrderStatus.PENDING
-          and placedOrder.payDeadline <= :now
+          and placedOrder.paymentStartDeadline <= :now
         order by placedOrder.id
         """,
     )
     fun findExpiredPendingIds(now: Instant, limit: Limit): List<Long>
+
+    @Query(
+        """
+        select placedOrder.id from OrderEntity placedOrder
+        where placedOrder.status = com.commerce.order.ordering.domain.OrderStatus.PAYING
+          and (placedOrder.reservationDeadline <= :now
+               or (placedOrder.reservationDeadline is null and placedOrder.createdAt <= :legacyCreatedBefore))
+        order by placedOrder.reservationDeadline, placedOrder.id
+        """,
+    )
+    fun findExpiredPayingIds(now: Instant, legacyCreatedBefore: Instant, limit: Limit): List<Long>
 
     @Query(
         value = """

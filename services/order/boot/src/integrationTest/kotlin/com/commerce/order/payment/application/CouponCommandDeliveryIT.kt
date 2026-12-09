@@ -138,8 +138,9 @@ class CouponCommandDeliveryIT : OrderIntegrationTest() {
 
     private fun outboxRowsOf(orderId: Long): List<Row> {
         return orderDatabase
-            .sql("SELECT command, status, attempts, last_result FROM coupon_commands WHERE order_id = ? ORDER BY id")
-            .param(orderId)
+            .sql(
+                "SELECT command, status, attempts, last_result FROM coupon_usage_commands WHERE order_id = ? ORDER BY id",
+            ).param(orderId)
             .query { resultSet, _ ->
                 Row(
                     command = resultSet.getString(1),
@@ -152,7 +153,7 @@ class CouponCommandDeliveryIT : OrderIntegrationTest() {
 
     private fun restoreCommandId(orderId: Long): Long {
         return orderDatabase
-            .sql("SELECT id FROM coupon_commands WHERE order_id = ? AND command = 'restore'")
+            .sql("SELECT id FROM coupon_usage_commands WHERE order_id = ? AND command = 'restore'")
             .param(orderId)
             .query(Long::class.java)
             .single()

@@ -19,7 +19,7 @@ enum class CartUnavailableReason {
                 sku.productStatus == ProductStatus.SUSPENDED -> PRODUCT_SUSPENDED
                 sku.status == SkuStatus.DELETED -> SKU_DELETED
                 sku.status == SkuStatus.SUSPENDED -> SKU_SUSPENDED
-                sku.stock < quantity -> OUT_OF_STOCK
+                sku.availableQuantity < quantity -> OUT_OF_STOCK
                 else -> null
             }
         }

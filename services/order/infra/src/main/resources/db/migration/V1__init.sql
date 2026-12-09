@@ -22,13 +22,13 @@ CREATE TABLE skus (
     first_option_value  VARCHAR(40) NOT NULL DEFAULT '',
     second_option_value VARCHAR(40) NOT NULL DEFAULT '',
     price_amount        BIGINT      NOT NULL,
-    stock               INT         NOT NULL,
+    available_quantity  BIGINT         NOT NULL,
     status              VARCHAR(10) NOT NULL DEFAULT 'ON_SALE',
     product_status      VARCHAR(10) NOT NULL,
     updated_at          DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     CONSTRAINT chk_skus_price_amount CHECK (price_amount BETWEEN 1 AND 100000000),
-    CONSTRAINT chk_skus_stock CHECK (stock BETWEEN 0 AND 10000000),
-    CONSTRAINT chk_skus_options CHECK (first_option_value <> '' OR second_option_value = ''),
+    CONSTRAINT chk_skus_available_quantity CHECK (available_quantity >= 0),
+    CONSTRAINT chk_skus_options CHECK (first_option_value <> _utf8mb4'' OR second_option_value = _utf8mb4''),
     UNIQUE KEY uk_skus_product_id_first_option_value_second_option_value (
         product_id, first_option_value, second_option_value
     )
@@ -77,32 +77,35 @@ CREATE TABLE checkout_items (
 );
 
 CREATE TABLE orders (
-    id                  BIGINT AUTO_INCREMENT PRIMARY KEY,
-    user_id             BIGINT      NOT NULL,
-    checkout_id         BIGINT      NOT NULL,
-    status              VARCHAR(20) NOT NULL,
-    total_amount        BIGINT      NOT NULL,
-    discount_amount     BIGINT      NOT NULL DEFAULT 0,
-    paid_amount         BIGINT      NOT NULL DEFAULT 0,
-    active_attempt_id   VARCHAR(64) NULL,
-    pay_deadline        DATETIME(6) NOT NULL,
-    created_at          DATETIME(6) NOT NULL,
-    cancel_completed_at DATETIME(6) NULL,
-    cancel_fault        VARCHAR(10) NULL,
-    coupon_result       VARCHAR(20) NULL,
-    item_count          INT         NOT NULL,
-    representative_name VARCHAR(100) NOT NULL,
-    canceled_unit_count INT         NOT NULL DEFAULT 0,
-    canceled_amount     BIGINT      NOT NULL DEFAULT 0,
+    id                     BIGINT AUTO_INCREMENT PRIMARY KEY,
+    user_id                BIGINT      NOT NULL,
+    checkout_id            BIGINT      NOT NULL,
+    status                 VARCHAR(20) NOT NULL,
+    total_amount           BIGINT      NOT NULL,
+    discount_amount        BIGINT      NOT NULL DEFAULT 0,
+    amount_after_discount  BIGINT      NOT NULL DEFAULT 0,
+    active_attempt_id      VARCHAR(64) NULL,
+    payment_start_deadline DATETIME(6) NOT NULL,
+    created_at             DATETIME(6) NOT NULL,
+    cancel_completed_at    DATETIME(6) NULL,
+    cancel_fault           VARCHAR(10) NULL,
+    coupon_result          VARCHAR(20) NULL,
+    line_item_count        INT         NOT NULL,
+    representative_name    VARCHAR(100) NOT NULL,
+    canceled_unit_count    INT         NOT NULL DEFAULT 0,
+    canceled_amount        BIGINT      NOT NULL DEFAULT 0,
+    reservation_deadline   DATETIME(6) NULL,
     CONSTRAINT chk_orders_amounts CHECK (
-        total_amount >= 0 AND discount_amount >= 0 AND paid_amount >= 0 AND canceled_amount >= 0
+        total_amount >= 0 AND discount_amount >= 0 AND amount_after_discount >= 0 AND canceled_amount >= 0
+        AND amount_after_discount = total_amount - discount_amount AND canceled_amount <= amount_after_discount
     ),
-    CONSTRAINT chk_orders_counts CHECK (item_count > 0 AND canceled_unit_count >= 0),
+    CONSTRAINT chk_orders_counts CHECK (line_item_count > 0 AND canceled_unit_count >= 0),
     UNIQUE KEY uk_orders_checkout_id (checkout_id),
-    KEY idx_orders_status_pay_deadline (status, pay_deadline),
+    KEY idx_orders_status_payment_start_deadline (status, payment_start_deadline),
     KEY idx_orders_user_id_status (user_id, status),
     KEY idx_orders_user_id_id (user_id, id),
-    KEY idx_orders_active_attempt_id (active_attempt_id)
+    KEY idx_orders_active_attempt_id (active_attempt_id),
+    KEY idx_orders_status_reservation_deadline (status, reservation_deadline)
 );
 
 CREATE TABLE order_items (
@@ -119,21 +122,21 @@ CREATE TABLE order_items (
     KEY idx_order_items_order_id (order_id)
 );
 
-CREATE TABLE order_units (
-    id              BIGINT AUTO_INCREMENT PRIMARY KEY,
-    order_id        BIGINT      NOT NULL,
-    item_id         BIGINT      NOT NULL,
-    sku_id          BIGINT      NOT NULL,
-    product_id      BIGINT      NOT NULL,
-    unit_price      BIGINT      NOT NULL,
-    discount_amount BIGINT      NOT NULL DEFAULT 0,
-    paid_amount     BIGINT      NOT NULL,
-    canceled_at     DATETIME(6) NULL,
-    CONSTRAINT chk_order_units_amounts CHECK (
-        unit_price > 0 AND discount_amount >= 0 AND paid_amount >= 0 AND paid_amount + discount_amount = unit_price
+CREATE TABLE order_item_units (
+    id                    BIGINT AUTO_INCREMENT PRIMARY KEY,
+    order_id              BIGINT      NOT NULL,
+    order_item_id         BIGINT      NOT NULL,
+    sku_id                BIGINT      NOT NULL,
+    product_id            BIGINT      NOT NULL,
+    unit_price            BIGINT      NOT NULL,
+    discount_amount       BIGINT      NOT NULL DEFAULT 0,
+    amount_after_discount BIGINT      NOT NULL,
+    canceled_at           DATETIME(6) NULL,
+    CONSTRAINT chk_order_item_units_amounts CHECK (
+        unit_price > 0 AND discount_amount >= 0 AND amount_after_discount >= 0 AND amount_after_discount + discount_amount = unit_price
     ),
-    KEY idx_order_units_order_id (order_id),
-    KEY idx_order_units_canceled_at (canceled_at)
+    KEY idx_order_item_units_order_id (order_id),
+    KEY idx_order_item_units_canceled_at (canceled_at)
 );
 
 CREATE TABLE payment_attempts (
@@ -154,6 +157,14 @@ CREATE TABLE payment_attempts (
     KEY idx_payment_attempts_approved_at (approved_at)
 );
 
+CREATE TABLE expired_order_payment_recoveries (
+    attempt_id    VARCHAR(64) PRIMARY KEY,
+    order_id      BIGINT      NOT NULL,
+    next_check_at DATETIME(6) NULL,
+    approved_at   DATETIME(6) NULL,
+    KEY idx_expired_order_payment_recoveries_due (next_check_at, attempt_id)
+);
+
 CREATE TABLE pg_cancel_requests (
     idempotency_key VARCHAR(100) PRIMARY KEY,
     attempt_id      VARCHAR(64)  NOT NULL,
@@ -169,7 +180,7 @@ CREATE TABLE order_cancel_requests (
     id              BIGINT AUTO_INCREMENT PRIMARY KEY,
     order_id        BIGINT       NOT NULL,
     user_id         BIGINT       NOT NULL,
-    idempotency_key VARCHAR(64)  NOT NULL,
+    idempotency_key VARCHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL,
     fingerprint     VARCHAR(64)  NOT NULL,
     unit_ids        TEXT         NOT NULL,
     refund_amount   BIGINT       NULL,
@@ -178,7 +189,7 @@ CREATE TABLE order_cancel_requests (
     UNIQUE KEY uk_order_cancel_requests_order_id_idempotency_key (order_id, idempotency_key)
 );
 
-CREATE TABLE coupon_commands (
+CREATE TABLE coupon_usage_commands (
     id              BIGINT AUTO_INCREMENT PRIMARY KEY,
     order_id        BIGINT       NOT NULL,
     command         VARCHAR(10)  NOT NULL,
@@ -191,11 +202,11 @@ CREATE TABLE coupon_commands (
     lease_token     VARCHAR(36)  NULL,
     lease_until     DATETIME(6)  NULL,
     created_at      DATETIME(6)  NOT NULL,
-    KEY idx_coupon_commands_status_next_attempt_at (status, next_attempt_at),
-    KEY idx_coupon_commands_status_id (status, id)
+    KEY idx_coupon_usage_commands_status_next_attempt_at (status, next_attempt_at),
+    KEY idx_coupon_usage_commands_status_id (status, id)
 );
 
-CREATE TABLE order_events (
+CREATE TABLE order_outbox_events (
     id              BIGINT AUTO_INCREMENT PRIMARY KEY,
     event_id        CHAR(36)    NOT NULL,
     order_id        BIGINT      NOT NULL,
@@ -208,15 +219,15 @@ CREATE TABLE order_events (
     lease_token     VARCHAR(36) NULL,
     lease_until     DATETIME(6) NULL,
     created_at      DATETIME(6) NOT NULL,
-    UNIQUE KEY uk_order_events_event_id (event_id),
-    KEY idx_order_events_order_id_status_id (order_id, status, id),
-    KEY idx_order_events_status_next_attempt_at (status, next_attempt_at),
-    KEY idx_order_events_status_id (status, id),
-    KEY idx_order_events_status_created_at (status, created_at)
+    UNIQUE KEY uk_order_outbox_events_event_id (event_id),
+    KEY idx_order_outbox_events_order_id_status_id (order_id, status, id),
+    KEY idx_order_outbox_events_status_next_attempt_at (status, next_attempt_at),
+    KEY idx_order_outbox_events_status_id (status, id),
+    KEY idx_order_outbox_events_status_created_at (status, created_at)
 );
 
 -- 왜: 같은 상품의 사건은 상품 행 잠금 아래에서 기록되어 id 순서와 version 순서가 같고, UNIQUE가 같은 버전의 두 번 기록을 막습니다
-CREATE TABLE product_events (
+CREATE TABLE product_outbox_events (
     id              BIGINT AUTO_INCREMENT PRIMARY KEY,
     event_id        CHAR(36)    NOT NULL,
     product_id      BIGINT      NOT NULL,
@@ -229,10 +240,10 @@ CREATE TABLE product_events (
     lease_token     VARCHAR(36) NULL,
     lease_until     DATETIME(6) NULL,
     created_at      DATETIME(6) NOT NULL,
-    UNIQUE KEY uk_product_events_event_id (event_id),
-    UNIQUE KEY uk_product_events_product_id_version (product_id, version),
-    KEY idx_product_events_product_id_status_id (product_id, status, id),
-    KEY idx_product_events_status_id (status, id)
+    UNIQUE KEY uk_product_outbox_events_event_id (event_id),
+    UNIQUE KEY uk_product_outbox_events_product_id_version (product_id, version),
+    KEY idx_product_outbox_events_product_id_status_id (product_id, status, id),
+    KEY idx_product_outbox_events_status_id (status, id)
 );
 
 CREATE TABLE reconciliation_runs (

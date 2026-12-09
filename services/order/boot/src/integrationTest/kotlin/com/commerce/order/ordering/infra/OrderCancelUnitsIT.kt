@@ -2,7 +2,7 @@ package com.commerce.order.ordering.infra
 
 import com.commerce.order.OrderIntegrationTest
 import com.commerce.order.ordering.application.OrderRepository
-import com.commerce.order.ordering.domain.OrderUnit
+import com.commerce.order.ordering.domain.OrderItemUnit
 import com.commerce.support.TestClock
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
@@ -13,9 +13,9 @@ import org.springframework.dao.InvalidDataAccessApiUsageException
 class OrderCancelUnitsIT : OrderIntegrationTest() {
     @Autowired lateinit var orderRepository: OrderRepository
 
-    private fun cancelInTransaction(orderId: Long, units: List<OrderUnit>) {
+    private fun cancelInTransaction(orderId: Long, units: List<OrderItemUnit>) {
         transactionTemplate.execute {
-            orderRepository.cancelUnits(
+            orderRepository.cancelItemUnits(
                 orderId = orderId,
                 units = units,
                 now = TestClock.instant(),
@@ -25,7 +25,7 @@ class OrderCancelUnitsIT : OrderIntegrationTest() {
 
     private fun canceledUnitIds(orderId: Long): List<Long> {
         return orderDatabase
-            .sql("SELECT id FROM order_units WHERE order_id = ? AND canceled_at IS NOT NULL ORDER BY id")
+            .sql("SELECT id FROM order_item_units WHERE order_id = ? AND canceled_at IS NOT NULL ORDER BY id")
             .param(orderId)
             .query { resultSet, _ -> resultSet.getLong(1) }
             .list()
@@ -34,7 +34,7 @@ class OrderCancelUnitsIT : OrderIntegrationTest() {
     @Test
     fun `이미 취소한 수량을 다시 넘기면 예외로 같은 트랜잭션이 롤백돼 수량도 카운터도 그대로다`() {
         val orderId = orderOf(1, product(1_000) to 3)
-        val units = orderRepository.activeUnits(orderId)
+        val units = orderRepository.activeItemUnits(orderId)
         cancelInTransaction(orderId = orderId, units = listOf(units[0]))
         listedOrder(orderId).canceledUnitCount shouldBe 1
 
@@ -50,7 +50,7 @@ class OrderCancelUnitsIT : OrderIntegrationTest() {
     @Test
     fun `같은 수량을 두 번 넘기면 예외이고 아무것도 취소하지 않는다`() {
         val orderId = orderOf(1, product(1_000) to 2)
-        val unit = orderRepository.activeUnits(orderId).first()
+        val unit = orderRepository.activeItemUnits(orderId).first()
 
         shouldThrow<InvalidDataAccessApiUsageException> {
             cancelInTransaction(orderId = orderId, units = listOf(unit, unit))
@@ -65,7 +65,7 @@ class OrderCancelUnitsIT : OrderIntegrationTest() {
         val productId = product(1_000)
         val ownOrderId = orderOf(1, productId to 1)
         val otherOrderId = orderOf(2, productId to 2)
-        val otherUnits = orderRepository.activeUnits(otherOrderId)
+        val otherUnits = orderRepository.activeItemUnits(otherOrderId)
 
         shouldThrow<InvalidDataAccessApiUsageException> {
             cancelInTransaction(orderId = ownOrderId, units = otherUnits)
@@ -81,11 +81,11 @@ class OrderCancelUnitsIT : OrderIntegrationTest() {
         orderDatabase
             .sql(
                 """
-                INSERT INTO order_units (order_id, item_id, sku_id, product_id, unit_price, discount_amount, paid_amount)
+                INSERT INTO order_item_units (order_id, order_item_id, sku_id, product_id, unit_price, discount_amount, amount_after_discount)
                 VALUES (999999, 1, 1, 1, 1000, 0, 1000)
                 """.trimIndent(),
             ).update()
-        val orphan = orderRepository.activeUnits(999_999).single()
+        val orphan = orderRepository.activeItemUnits(999_999).single()
 
         shouldThrow<InvalidDataAccessApiUsageException> {
             cancelInTransaction(orderId = 999_999, units = listOf(orphan))

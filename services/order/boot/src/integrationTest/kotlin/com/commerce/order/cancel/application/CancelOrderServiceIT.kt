@@ -113,10 +113,10 @@ class CancelOrderServiceIT : OrderIntegrationTest() {
 
         val orderUnits = orderResultOf(orderId).units
         orderUnits.map { unit -> unit.discount } shouldBe listOf(51L, 51L, 50L, 0L)
-        orderUnits.sumOf { unit -> unit.paid } shouldBe 152L
+        orderUnits.sumOf { unit -> unit.amountAfterDiscount } shouldBe 152L
 
-        val bigItemId = orderUnits.first().itemId
-        val smallItemId = orderUnits.last().itemId
+        val bigItemId = orderUnits.first().orderItemId
+        val smallItemId = orderUnits.last().orderItemId
         cancelOrderService(
             CancelOrderCommand(
                 orderId = orderId,
@@ -158,7 +158,7 @@ class CancelOrderServiceIT : OrderIntegrationTest() {
             userId = 1,
         )
         val paidAt = approvedAt(orderId)
-        val bigItemId = units(orderId).last().itemId
+        val bigItemId = units(orderId).last().orderItemId
         TestClock.advance(Duration.ofHours(2))
 
         cancelOrderService(
@@ -188,13 +188,13 @@ class CancelOrderServiceIT : OrderIntegrationTest() {
             orderId = orderId,
             userId = 1,
         ).attemptId!!
-        val itemId = orderResultOf(orderId).units.first().itemId
+        val orderItemId = orderResultOf(orderId).units.first().orderItemId
         cancelOrderService(
             CancelOrderCommand(
                 orderId = orderId,
                 userId = 1,
                 idempotencyKey = UUID.randomUUID().toString(),
-                quantities = mapOf(itemId to 1),
+                quantities = mapOf(orderItemId to 1),
                 fault = CancelFault.CUSTOMER,
             ),
         )
@@ -216,7 +216,7 @@ class CancelOrderServiceIT : OrderIntegrationTest() {
         fakeTossPayments.cancel(
             paymentKey = paymentKey(attemptId),
             cancelReason = "고객 요청",
-            cancelAmount = firstUnit.paid,
+            cancelAmount = firstUnit.amountAfterDiscount,
             idempotencyKey = "cancel:${firstUnit.unitId}",
         )
 
@@ -329,7 +329,7 @@ class CancelOrderServiceIT : OrderIntegrationTest() {
             userId = 1,
         )
         val (orderId, _) = paidOrder(userCouponId, bigProductId to 3, smallProductId to 1)
-        val bigItemId = units(orderId).first().itemId
+        val bigItemId = units(orderId).first().orderItemId
         listedOrder(orderId).canceledUnitCount shouldBe 0
         listedOrder(orderId).canceledAmount shouldBe 0L
 
@@ -352,8 +352,8 @@ class CancelOrderServiceIT : OrderIntegrationTest() {
         canceled.status shouldBe "CANCELED"
         canceled.canceledUnitCount shouldBe 4
         canceled.canceledAmount shouldBe 152L
-        canceled.paidAmount shouldBe 152L
-        canceled.itemCount shouldBe 2
+        canceled.amountAfterDiscount shouldBe 152L
+        canceled.lineItemCount shouldBe 2
     }
 
     @Test
@@ -366,14 +366,14 @@ class CancelOrderServiceIT : OrderIntegrationTest() {
         )
         val (orderId, _) = paidOrder(userCouponId, bigProductId to 1, freeProductId to 1)
         val orderUnits = units(orderId)
-        orderUnits.map { unit -> unit.paid } shouldBe listOf(1L, 0L)
+        orderUnits.map { unit -> unit.amountAfterDiscount } shouldBe listOf(1L, 0L)
 
         cancelOrderService(
             CancelOrderCommand(
                 orderId = orderId,
                 userId = 1,
                 idempotencyKey = UUID.randomUUID().toString(),
-                quantities = mapOf(orderUnits.last().itemId to 1),
+                quantities = mapOf(orderUnits.last().orderItemId to 1),
                 fault = CancelFault.CUSTOMER,
             ),
         ) shouldBe 0L
@@ -382,14 +382,14 @@ class CancelOrderServiceIT : OrderIntegrationTest() {
         listed.status shouldBe "PAID"
         listed.canceledUnitCount shouldBe 1
         listed.canceledAmount shouldBe 0L
-        listed.paidAmount shouldBe 1L
+        listed.amountAfterDiscount shouldBe 1L
     }
 
     @Test
     fun `PG가 환불한 뒤 DB가 롤백되면 카운터는 그대로이고 같은 키로 다시 취소해야 한 번만 오른다`() {
         val order = paidOrderOfTwoSkus()
         val orderId = order.orderId
-        val redItemId = units(orderId).first().itemId
+        val redItemId = units(orderId).first().orderItemId
         val command = CancelOrderCommand(
             orderId = orderId,
             userId = 1,
@@ -414,7 +414,7 @@ class CancelOrderServiceIT : OrderIntegrationTest() {
         val canceledUnits = units(orderId).filter { unit -> unit.canceled }
         canceledUnits.size shouldBe 2
         listedOrder(orderId).canceledUnitCount shouldBe canceledUnits.size
-        listedOrder(orderId).canceledAmount shouldBe canceledUnits.sumOf { unit -> unit.paid }
+        listedOrder(orderId).canceledAmount shouldBe canceledUnits.sumOf { unit -> unit.amountAfterDiscount }
         skuStock(order.redSkuId) shouldBe 99
         skuStock(order.blueSkuId) shouldBe 99
         orderEventData(orderId = orderId, type = "ORDER_PARTIALLY_CANCELED").size shouldBe 1
@@ -453,7 +453,7 @@ class CancelOrderServiceIT : OrderIntegrationTest() {
         ).attemptId!!
         val command = cancelCommand(
             orderId = orderId,
-            quantities = mapOf(units(orderId).first().itemId to 1),
+            quantities = mapOf(units(orderId).first().orderItemId to 1),
         )
 
         cancelOrderService(command) shouldBe 1_000L
@@ -494,12 +494,12 @@ class CancelOrderServiceIT : OrderIntegrationTest() {
             orderId = orderId,
             userId = 1,
         ).attemptId!!
-        val itemId = units(orderId).first().itemId
+        val orderItemId = units(orderId).first().orderItemId
         val key = UUID.randomUUID().toString()
         cancelOrderService(
             cancelCommand(
                 orderId = orderId,
-                quantities = mapOf(itemId to 1),
+                quantities = mapOf(orderItemId to 1),
                 idempotencyKey = key,
             ),
         ) shouldBe 1_000L
@@ -508,7 +508,7 @@ class CancelOrderServiceIT : OrderIntegrationTest() {
             cancelOrderService(
                 cancelCommand(
                     orderId = orderId,
-                    quantities = mapOf(itemId to 2),
+                    quantities = mapOf(orderItemId to 2),
                     idempotencyKey = key,
                 ),
             )
@@ -520,6 +520,22 @@ class CancelOrderServiceIT : OrderIntegrationTest() {
     }
 
     @Test
+    fun `대소문자가 다른 취소 멱등키로 각각 취소하고 같은 키는 이전 환불을 돌려준다`() {
+        val orderId = orderOf(1, product(1_000) to 2)
+        val attemptId = pay(orderId = orderId, userId = 1).attemptId!!
+        val quantities = mapOf(units(orderId).first().orderItemId to 1)
+        val first = cancelCommand(orderId = orderId, quantities = quantities, idempotencyKey = "CancelA")
+        val second = cancelCommand(orderId = orderId, quantities = quantities, idempotencyKey = "cancela")
+
+        cancelOrderService(first) shouldBe 1_000L
+        cancelOrderService(second) shouldBe 1_000L
+        cancelOrderService(first) shouldBe 1_000L
+
+        orderStatus(orderId) shouldBe "CANCELED"
+        fakeTossPayments.canceledAmount(attemptId) shouldBe 2_000L
+    }
+
+    @Test
     fun `같은 키의 동시 요청은 한 번만 환불하고 모두 같은 환불액을 받는다`() {
         val orderId = orderOf(1, product(1_000) to 3)
         val attemptId = pay(
@@ -528,7 +544,7 @@ class CancelOrderServiceIT : OrderIntegrationTest() {
         ).attemptId!!
         val command = cancelCommand(
             orderId = orderId,
-            quantities = mapOf(units(orderId).first().itemId to 1),
+            quantities = mapOf(units(orderId).first().orderItemId to 1),
         )
 
         val results = concurrently(4) {
@@ -549,8 +565,8 @@ class CancelOrderServiceIT : OrderIntegrationTest() {
             orderId = orderId,
             userId = 1,
         ).attemptId!!
-        val redItemId = units(orderId).first().itemId
-        val blueItemId = units(orderId).last().itemId
+        val redItemId = units(orderId).first().orderItemId
+        val blueItemId = units(orderId).last().orderItemId
         cancelBetweenPlanAndExecution(
             CancelOrderCommand(
                 orderId = orderId,
@@ -616,7 +632,7 @@ class CancelOrderServiceIT : OrderIntegrationTest() {
                 orderId = orderId,
                 userId = 1,
                 idempotencyKey = UUID.randomUUID().toString(),
-                quantities = mapOf(redUnit.itemId to 1),
+                quantities = mapOf(redUnit.orderItemId to 1),
                 fault = CancelFault.CUSTOMER,
             ),
         )
@@ -626,12 +642,12 @@ class CancelOrderServiceIT : OrderIntegrationTest() {
                     orderId = orderId,
                     userId = 1,
                     idempotencyKey = UUID.randomUUID().toString(),
-                    quantities = mapOf(redUnit.itemId to 1, blueUnit.itemId to 1),
+                    quantities = mapOf(redUnit.orderItemId to 1, blueUnit.orderItemId to 1),
                     fault = CancelFault.CUSTOMER,
                 ),
             )
         }
-        fakeTossPayments.canceledAmount(attemptId) shouldBe redUnit.paid
+        fakeTossPayments.canceledAmount(attemptId) shouldBe redUnit.amountAfterDiscount
 
         TestClock.advance(PgCancelHandler.SAFE_RETRY.plusDays(1))
         cancelOrderService(
@@ -639,12 +655,12 @@ class CancelOrderServiceIT : OrderIntegrationTest() {
                 orderId = orderId,
                 userId = 1,
                 idempotencyKey = UUID.randomUUID().toString(),
-                quantities = mapOf(blueUnit.itemId to 1),
+                quantities = mapOf(blueUnit.orderItemId to 1),
                 fault = CancelFault.CUSTOMER,
             ),
-        ) shouldBe blueUnit.paid
+        ) shouldBe blueUnit.amountAfterDiscount
 
-        fakeTossPayments.canceledAmount(attemptId) shouldBe redUnit.paid + blueUnit.paid
+        fakeTossPayments.canceledAmount(attemptId) shouldBe redUnit.amountAfterDiscount + blueUnit.amountAfterDiscount
         skuStock(skuOf(blueProductId)) shouldBe 100
         listedOrder(orderId).canceledUnitCount shouldBe 2
         listedOrder(orderId).status shouldBe "CANCELED"
@@ -705,8 +721,8 @@ class CancelOrderServiceIT : OrderIntegrationTest() {
     private fun paidOrderOfTwoSkus(): PaidTwoSkuOrder {
         val created = productWithSkus(
             skus = listOf(
-                NewSku(price = 1_000, stock = 100, firstOptionValue = "빨강"),
-                NewSku(price = 1_000, stock = 100, firstOptionValue = "파랑"),
+                NewSku(price = 1_000, availableQuantity = 100, firstOptionValue = "빨강"),
+                NewSku(price = 1_000, availableQuantity = 100, firstOptionValue = "파랑"),
             ),
             optionNames = listOf("색상"),
         )
@@ -725,7 +741,7 @@ class CancelOrderServiceIT : OrderIntegrationTest() {
         orderDatabase
             .sql(
                 """
-                CREATE TRIGGER fail_cancel_events BEFORE INSERT ON order_events
+                CREATE TRIGGER fail_cancel_events BEFORE INSERT ON order_outbox_events
                 FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'forced rollback'
                 """.trimIndent(),
             ).update()
@@ -742,7 +758,7 @@ class CancelOrderServiceIT : OrderIntegrationTest() {
 
     private fun cancelBetweenPlanAndExecution(competing: CancelOrderCommand) {
         val orderRowLock = Regex("from orders .*for update", RegexOption.IGNORE_CASE)
-        // 왜: 첫 잠금은 의도 기록 트랜잭션이고 두 번째 잠금이 실행 트랜잭션이라, 그 사이에 다른 취소를 끝낸다.
+        // 첫 잠금은 의도 기록 트랜잭션이고 두 번째 잠금이 실행 트랜잭션이라, 그 사이에 다른 취소를 끝낸다.
         SqlInterceptor.beforeNext(orderRowLock) {
             SqlInterceptor.beforeNext(orderRowLock) {
                 val pool = Executors.newSingleThreadExecutor()

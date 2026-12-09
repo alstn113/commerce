@@ -180,14 +180,14 @@ class CheckoutControllerApiTest : OrderIntegrationTest() {
     fun `판매가 멈춘 줄은 409 SKU_UNAVAILABLE이고 재고가 모자란 줄은 주문서에 담기되 purchasable이 false다`() {
         val suspendedProductId = product(1_000)
         val suspendedSku = skuOf(suspendedProductId)
-        val scarce = skuOf(product(2_000, stock = 1))
+        val scarce = skuOf(product(2_000, availableQuantity = 1))
         val user = orderApi.asUser(1)
         cartAdd(user, suspendedSku, 1)
         cartAdd(user, scarce, 1)
         changeSkuService(
             ChangeSkuCommand(productId = suspendedProductId, skuId = suspendedSku, status = SkuStatus.SUSPENDED),
         )
-        orderDatabase.sql("UPDATE skus SET stock = 0 WHERE id = ?").param(scarce).update()
+        orderDatabase.sql("UPDATE skus SET available_quantity = 0 WHERE id = ?").param(scarce).update()
 
         val rejected = createCheckout(user, suspendedSku)
         val scarceSheet = createCheckout(user, scarce)

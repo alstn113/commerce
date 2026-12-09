@@ -5,7 +5,6 @@ import com.commerce.notification.application.dto.NotificationResult
 import com.commerce.notification.application.dto.PendingNotification
 import com.commerce.notification.domain.NotificationStatus
 import com.commerce.notification.domain.OrderEvent
-import com.commerce.notification.infra.persistence.entity.NotificationEntity
 import com.commerce.notification.infra.persistence.repository.NotificationJpaRepository
 import com.commerce.notification.infra.persistence.repository.NotificationQueryRepository
 import org.springframework.stereotype.Component
@@ -18,8 +17,16 @@ class NotificationPersistenceAdapter(
     private val notificationQueryRepository: NotificationQueryRepository,
 ) : NotificationRepository {
     @Transactional
-    override fun insert(event: OrderEvent, message: String, now: Instant) {
-        notificationJpaRepository.save(NotificationEntity.of(event = event, message = message, now = now))
+    override fun insertIfAbsent(event: OrderEvent, message: String, now: Instant) {
+        notificationJpaRepository.insertIfAbsent(
+            eventId = event.eventId,
+            userId = event.userId,
+            orderId = event.orderId,
+            eventType = event.type,
+            message = message,
+            occurredAt = event.occurredAt,
+            now = now,
+        )
     }
 
     @Transactional
@@ -56,13 +63,18 @@ class NotificationPersistenceAdapter(
     }
 
     @Transactional
-    override fun markSent(
+    override fun markProviderAccepted(
         id: Long,
         token: String,
         now: Instant,
         messageId: String,
     ): Boolean {
-        return notificationQueryRepository.markSent(id = id, token = token, now = now, messageId = messageId) == 1L
+        return notificationQueryRepository.markProviderAccepted(
+            id = id,
+            token = token,
+            now = now,
+            messageId = messageId,
+        ) == 1L
     }
 
     @Transactional

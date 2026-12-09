@@ -1,6 +1,6 @@
 package com.commerce.order.cancel.domain.service
 
-import com.commerce.order.ordering.domain.OrderUnit
+import com.commerce.order.ordering.domain.OrderItemUnit
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
@@ -11,25 +11,25 @@ class CancelUnitSelectorTest :
 
         fun unit(
             id: Long,
-            itemId: Long,
+            orderItemId: Long,
             productId: Long,
             price: Long,
-            paid: Long,
-        ): OrderUnit {
-            return OrderUnit(
+            amountAfterDiscount: Long,
+        ): OrderItemUnit {
+            return OrderItemUnit(
                 id = id,
-                itemId = itemId,
+                orderItemId = orderItemId,
                 productId = productId,
                 skuId = skuIdOffset + productId,
                 price = price,
-                paid = paid,
+                amountAfterDiscount = amountAfterDiscount,
             )
         }
 
         val active = listOf(
-            unit(id = 1, itemId = 10, productId = 100, price = 5_000, paid = 4_000),
-            unit(id = 2, itemId = 10, productId = 100, price = 5_000, paid = 4_000),
-            unit(id = 3, itemId = 20, productId = 200, price = 3_000, paid = 3_000),
+            unit(id = 1, orderItemId = 10, productId = 100, price = 5_000, amountAfterDiscount = 4_000),
+            unit(id = 2, orderItemId = 10, productId = 100, price = 5_000, amountAfterDiscount = 4_000),
+            unit(id = 3, orderItemId = 20, productId = 200, price = 3_000, amountAfterDiscount = 3_000),
         )
 
         describe("취소할 수량 고르기") {

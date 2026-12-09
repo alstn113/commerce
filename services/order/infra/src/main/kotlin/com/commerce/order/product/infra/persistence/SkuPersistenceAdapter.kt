@@ -24,7 +24,7 @@ class SkuPersistenceAdapter(
             firstOptionValue = sku.firstOptionValue,
             secondOptionValue = sku.secondOptionValue,
             priceAmount = sku.price,
-            stock = sku.stock,
+            availableQuantity = sku.availableQuantity,
             status = sku.status,
             productStatus = sku.productStatus,
             updatedAt = now,
@@ -64,7 +64,7 @@ class SkuPersistenceAdapter(
         if (skuIds.isEmpty()) {
             return emptyList()
         }
-        // 왜: 엔티티가 아니라 잠근 뒤 읽은 값을 돌려줘야 같은 트랜잭션의 벌크 갱신이 낡은 영속 컨텍스트에 가려지지 않습니다
+        // 엔티티가 아니라 잠근 뒤 읽은 값을 돌려줘야 같은 트랜잭션의 벌크 갱신이 낡은 영속 컨텍스트에 가려지지 않습니다
         skuJpaRepository.lockIds(skuIds.toSortedSet())
         return skuQueryRepository.findAll(skuIds)
     }
@@ -92,11 +92,11 @@ class SkuPersistenceAdapter(
     }
 
     @Transactional(readOnly = true)
-    override fun availableStockOf(productIds: Collection<Long>, queryTimeout: Duration): Map<Long, Int> {
+    override fun availableQuantityOf(productIds: Collection<Long>, queryTimeout: Duration): Map<Long, Long> {
         if (productIds.isEmpty()) {
             return emptyMap()
         }
-        return skuQueryRepository.availableStockOf(
+        return skuQueryRepository.availableQuantityOf(
             productIds = productIds,
             queryTimeout = queryTimeout,
         )

@@ -44,10 +44,11 @@ class DispatchNotificationsServiceIT : NotificationIntegrationTest() {
         repeat(2) { dispatchNotificationsService() }
 
         notificationStatus(started).single().second shouldBe "UNKNOWN"
-        notificationStatus(claimed).single().second shouldBe "SENT"
+        notificationStatus(claimed).single().second shouldBe "ACCEPTED"
         val providerId = notificationDatabase
-            .sql("SELECT provider_message_id FROM notifications WHERE order_id = ?")
-            .param(claimed)
+            .sql(
+                "SELECT provider_message_id FROM notifications WHERE order_id = ? AND provider_accepted_at IS NOT NULL",
+            ).param(claimed)
             .query(String::class.java)
             .single()
         fakeMessageVendorClient.sent.single() shouldBe providerId

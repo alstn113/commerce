@@ -38,7 +38,7 @@ class CheckoutViewHandler(
                 lineAmount = item.lineAmount,
                 currentUnitPrice = sku?.price,
                 priceChanged = sku != null && sku.price != item.unitPrice,
-                purchasable = sku != null && sku.isPurchasable && sku.stock >= item.quantity,
+                purchasable = sku != null && sku.isPurchasable && sku.availableQuantity >= item.quantity,
             )
         }
         return CheckoutResult(

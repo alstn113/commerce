@@ -49,7 +49,7 @@ class ProductStockQueryTimeoutTest :
 
             init {
                 val skuRepository = mockk<SkuRepository>()
-                every { skuRepository.availableStockOf(any(), capture(timeouts)) } returns mapOf(1L to 5)
+                every { skuRepository.availableQuantityOf(any(), capture(timeouts)) } returns mapOf(1L to 5L)
                 every { productRepository.findAll(any()) } returns listOf(product)
                 every { productRepository.findOnSale(any(), any(), any()) } returns listOf(product)
                 every { productRepository.scan(any(), any()) } returns listOf(product)

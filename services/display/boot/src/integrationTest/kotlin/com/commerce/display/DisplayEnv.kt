@@ -23,7 +23,7 @@ object DisplayEnv {
 
     val orderStub = OrderDisplayStub()
 
-    // 왜: 운영 Redis처럼 메모리 상한과 LRU 제거를 걸어 전시 전용으로 둠(쿠폰용 Containers.valkey와 따로)
+    // 운영 Redis처럼 메모리 상한과 LRU 제거를 걸어 전시 전용으로 둠(쿠폰용 Containers.valkey와 따로)
     val redis: GenericContainer<*> by lazy {
         GenericContainer(Images.valkey)
             .withExposedPorts(Containers.VALKEY_PORT)

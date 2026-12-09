@@ -11,7 +11,7 @@ class InboxEntity(
     @Id
     var eventId: String,
     var orderId: Long,
-    var type: String,
+    var eventType: String,
     var occurredAt: Instant,
     var receivedAt: Instant,
 )

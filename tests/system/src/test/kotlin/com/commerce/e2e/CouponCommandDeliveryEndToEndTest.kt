@@ -89,7 +89,7 @@ class CouponCommandDeliveryEndToEndTest {
             ).status shouldBe 200
     }
 
-    // 왜: 만료 배치를 기다리지 않고 같은 해제 명령을 바로 쌓는다. 만료가 해제 명령을 남기는 것은 order의 ExpireUnpaidOrdersServiceIT와 CommerceEndToEndTest가 본다
+    // 만료 배치를 기다리지 않고 같은 해제 명령을 바로 쌓는다. 만료가 해제 명령을 남기는 것은 order의 ExpireUnpaidOrdersServiceIT와 CommerceEndToEndTest가 본다
     private fun decline(reserved: Reserved) {
         E2eEnv.fakePg.inject("DECLINE")
         paymentSteps
@@ -104,7 +104,7 @@ class CouponCommandDeliveryEndToEndTest {
     private fun commandAttempts(orderIds: List<Long>): List<Int> {
         return queryOrders(
             orderIds,
-            "SELECT attempts FROM coupon_commands WHERE order_id IN (%s) ORDER BY id",
+            "SELECT attempts FROM coupon_usage_commands WHERE order_id IN (%s) ORDER BY id",
         ) { resultSet ->
             resultSet.getInt(1)
         }
@@ -113,7 +113,7 @@ class CouponCommandDeliveryEndToEndTest {
     private fun commandStatuses(orderIds: List<Long>): List<String> {
         return queryOrders(
             orderIds,
-            "SELECT status FROM coupon_commands WHERE order_id IN (%s) ORDER BY id",
+            "SELECT status FROM coupon_usage_commands WHERE order_id IN (%s) ORDER BY id",
         ) { resultSet ->
             resultSet.getString(1)
         }
@@ -122,7 +122,7 @@ class CouponCommandDeliveryEndToEndTest {
     private fun compensatedEvents(orderId: Long): Int {
         return count(
             "order_db",
-            "SELECT COUNT(*) FROM order_events WHERE order_id = ? AND type = 'COUPON_COMPENSATED'",
+            "SELECT COUNT(*) FROM order_outbox_events WHERE order_id = ? AND type = 'COUPON_COMPENSATED'",
             orderId,
         )
     }
@@ -130,7 +130,7 @@ class CouponCommandDeliveryEndToEndTest {
     private fun commandLogCount(usageId: String, sequence: Int): Int {
         return count(
             "coupon_db",
-            "SELECT COUNT(*) FROM coupon_usage_commands WHERE usage_id = ? AND sequence = ?",
+            "SELECT COUNT(*) FROM coupon_usage_command_results WHERE usage_id = ? AND sequence = ?",
             usageId,
             sequence,
         )

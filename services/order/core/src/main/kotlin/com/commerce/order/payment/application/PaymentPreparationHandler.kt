@@ -124,7 +124,7 @@ class PaymentPreparationHandler(
         if (!order.isPayable) {
             throw OrderNotPayableException()
         }
-        if (order.isExpiredAt(now)) {
+        if (order.hasPaymentStartDeadlineElapsed(now)) {
             throw OrderExpiredException()
         }
         val openAttempt = paymentAttemptRepository.openAttempts(command.orderId).firstOrNull()

@@ -8,9 +8,9 @@ import jakarta.persistence.Table
 import java.time.Instant
 
 @Entity
-@Table(name = "coupon_usage_commands")
+@Table(name = "coupon_usage_command_results")
 @IdClass(CouponUsageCommandId::class)
-class CouponUsageCommandEntity(
+class UsageCommandResultEntity(
     @Id
     var usageId: String,
     @Id

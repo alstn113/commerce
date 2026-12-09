@@ -12,10 +12,10 @@ class OrderPageResultTest :
                 status = "PENDING",
                 totalAmount = 1_000,
                 discountAmount = 0,
-                paidAmount = 1_000,
+                amountAfterDiscount = 1_000,
                 canceledAmount = 0,
                 canceledUnitCount = 0,
-                itemCount = 1,
+                lineItemCount = 1,
                 representativeName = "상품",
                 createdAt = Instant.parse("2026-11-28T01:02:03Z"),
             )

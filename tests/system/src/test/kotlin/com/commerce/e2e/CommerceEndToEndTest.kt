@@ -129,7 +129,7 @@ class CommerceEndToEndTest {
         return DriverManager.getConnection(environment.url("order_db"), "root", "root").use { connection ->
             connection
                 .prepareStatement(
-                    "SELECT COALESCE(SUM(stock), 0) FROM skus WHERE product_id = ?",
+                    "SELECT COALESCE(SUM(available_quantity), 0) FROM skus WHERE product_id = ?",
                 ).use { statement ->
                     statement.setLong(1, productId)
                     statement.executeQuery().use { resultSet ->
@@ -146,7 +146,7 @@ class CommerceEndToEndTest {
                 .prepareStatement(
                     """
                     UPDATE orders
-                    SET pay_deadline = UTC_TIMESTAMP(6) - INTERVAL 1 SECOND
+                    SET payment_start_deadline = UTC_TIMESTAMP(6) - INTERVAL 1 SECOND
                     WHERE id = ? AND status = 'PENDING'
                     """.trimIndent(),
                 ).use { statement ->
@@ -480,7 +480,7 @@ class CommerceEndToEndTest {
 
     private fun skuStock(skuId: Long): Int {
         return DriverManager.getConnection(environment.url("order_db"), "root", "root").use { connection ->
-            connection.prepareStatement("SELECT stock FROM skus WHERE id = ?").use { statement ->
+            connection.prepareStatement("SELECT available_quantity FROM skus WHERE id = ?").use { statement ->
                 statement.setLong(1, skuId)
                 statement.executeQuery().use { resultSet ->
                     resultSet.next()

@@ -8,7 +8,7 @@ data class InternalProductResponse(
     val name: String,
     val category: String,
     val price: Long,
-    val stock: Int,
+    val stock: Long,
     val status: ProductStatus,
     val version: Long,
 ) {
@@ -19,7 +19,7 @@ data class InternalProductResponse(
                 name = result.name,
                 category = result.category,
                 price = result.price,
-                stock = result.stock,
+                stock = result.availableQuantity,
                 status = result.status,
                 version = result.version,
             )

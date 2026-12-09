@@ -84,7 +84,7 @@ abstract class NotificationIntegrationTest {
 
     fun inbox(orderId: Long): List<String?> {
         return notificationDatabase
-            .sql("SELECT type FROM inbox WHERE order_id = ? ORDER BY received_at, occurred_at")
+            .sql("SELECT event_type FROM inbox WHERE order_id = ? ORDER BY received_at, occurred_at")
             .param(orderId)
             .query(String::class.java)
             .list()
@@ -92,7 +92,7 @@ abstract class NotificationIntegrationTest {
 
     fun notificationStatus(orderId: Long): List<Pair<String, String>> {
         return notificationDatabase
-            .sql("SELECT type, status FROM notifications WHERE order_id = ? ORDER BY id")
+            .sql("SELECT event_type, status FROM notifications WHERE order_id = ? ORDER BY id")
             .param(orderId)
             .query { resultSet, _ -> resultSet.getString(1) to resultSet.getString(2) }
             .list()

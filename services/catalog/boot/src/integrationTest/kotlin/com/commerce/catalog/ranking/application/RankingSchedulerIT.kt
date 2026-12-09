@@ -29,7 +29,7 @@ class RankingSchedulerIT : CatalogIntegrationTest() {
         val rebuildGate = CountDownLatch(1)
         orderStub.onSalesRequest = { rebuildGate.await(GATE_TIMEOUT_SECONDS, TimeUnit.SECONDS) }
         startScheduledCatalog().use {
-            // 왜: 재구축이 멈춘 채 컨텍스트를 닫으면 스케줄러 종료가 진행 중인 작업을 기다려 30초가 걸리므로 닫기 전에 푼다
+            // 재구축이 멈춘 채 컨텍스트를 닫으면 스케줄러 종료가 진행 중인 작업을 기다려 30초가 걸리므로 닫기 전에 푼다
             try {
                 eventually { orderStub.salesRequests.size shouldBeGreaterThan 0 }
                 var firstBuiltAt = 0L

@@ -1,10 +1,10 @@
 package com.commerce.order.ordering.application.dto
 
-data class OrderUnitResult(
+data class OrderItemUnitResult(
     val unitId: Long,
-    val itemId: Long,
+    val orderItemId: Long,
     val unitPrice: Long,
     val discount: Long,
-    val paid: Long,
+    val amountAfterDiscount: Long,
     val canceled: Boolean,
 )

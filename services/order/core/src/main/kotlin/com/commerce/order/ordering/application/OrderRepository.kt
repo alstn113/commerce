@@ -7,17 +7,18 @@ import com.commerce.order.ordering.application.dto.OrderListItemResult
 import com.commerce.order.ordering.application.dto.OrderResult
 import com.commerce.order.ordering.application.dto.PaidOrder
 import com.commerce.order.ordering.domain.Order
+import com.commerce.order.ordering.domain.OrderItemUnit
 import com.commerce.order.ordering.domain.OrderStatus
-import com.commerce.order.ordering.domain.OrderUnit
 import java.time.Instant
 
 interface OrderRepository {
     fun insert(
         userId: Long,
         checkoutId: Long,
-        payDeadline: Instant,
+        paymentStartDeadline: Instant,
         lines: List<OrderLine>,
         now: Instant,
+        reservationDeadline: Instant,
     ): Long
 
     fun lock(orderId: Long, userId: Long? = null): Order?
@@ -42,6 +43,8 @@ interface OrderRepository {
 
     fun expire(orderId: Long, now: Instant): Boolean
 
+    fun expirePaying(orderId: Long, now: Instant): Boolean
+
     fun markPaid(orderId: Long, attemptId: String): Boolean
 
     fun revertToPending(orderId: Long, attemptId: String): Boolean
@@ -53,6 +56,8 @@ interface OrderRepository {
     fun updateCouponResult(orderId: Long, result: String?)
 
     fun findExpiredPendingIds(now: Instant, limit: Int): List<Long>
+
+    fun findExpiredPayingIds(now: Instant, limit: Int): List<Long>
 
     fun lockPendingIds(userId: Long): List<Long>
 
@@ -68,13 +73,13 @@ interface OrderRepository {
 
     fun lockHeld(orderId: Long): HeldOrder?
 
-    fun units(orderId: Long): List<OrderUnit>
+    fun itemUnits(orderId: Long): List<OrderItemUnit>
 
-    fun activeUnits(orderId: Long): List<OrderUnit>
+    fun activeItemUnits(orderId: Long): List<OrderItemUnit>
 
     fun applyDiscounts(discounts: Map<Long, Long>)
 
-    fun cancelUnits(orderId: Long, units: List<OrderUnit>, now: Instant)
+    fun cancelItemUnits(orderId: Long, units: List<OrderItemUnit>, now: Instant)
 
     fun restockActiveUnits(orderId: Long)
 }

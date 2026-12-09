@@ -16,7 +16,7 @@ class PurgeCouponCommandsServiceIT : OrderIntegrationTest() {
         orderDatabase
             .sql(
                 """
-                INSERT INTO coupon_commands(order_id, command, usage_id, payload, status, next_attempt_at, created_at)
+                INSERT INTO coupon_usage_commands(order_id, command, usage_id, payload, status, next_attempt_at, created_at)
                 VALUES (1, 'confirm', 'usage-1', '{}', ?, ?, ?)
                 """,
             ).params(status, createdAt.toTimestamp(), createdAt.toTimestamp())
@@ -25,7 +25,7 @@ class PurgeCouponCommandsServiceIT : OrderIntegrationTest() {
 
     private fun remainingCommands(): List<String> {
         return orderDatabase
-            .sql("SELECT status FROM coupon_commands ORDER BY id")
+            .sql("SELECT status FROM coupon_usage_commands ORDER BY id")
             .query { resultSet, _ -> resultSet.getString(1) }
             .list()
     }

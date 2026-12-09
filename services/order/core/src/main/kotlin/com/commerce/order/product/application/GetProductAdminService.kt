@@ -8,7 +8,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Transactional
 
-// 왜: 관리자는 판매 중지·삭제된 SKU와 남은 재고까지 봐야 해서 손님용 상세와 따로 읽는다(잠그지 않음)
+// 관리자는 판매 중지·삭제된 SKU와 남은 재고까지 봐야 해서 손님용 상세와 따로 읽는다(잠그지 않음)
 @Service
 class GetProductAdminService(
     private val productRepository: ProductRepository,

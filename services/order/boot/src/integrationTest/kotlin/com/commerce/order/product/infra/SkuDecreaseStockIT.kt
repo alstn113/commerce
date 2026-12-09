@@ -16,7 +16,7 @@ class SkuDecreaseStockIT : OrderIntegrationTest() {
 
     @Test
     fun `재고보다 많은 수량은 차감하지 않고 false이며 재고는 그대로다`() {
-        val skuId = skuOf(product(1_000, stock = 5))
+        val skuId = skuOf(product(1_000, availableQuantity = 5))
 
         skuRepository.decreaseStock(skuId = skuId, quantity = 6) shouldBe false
 
@@ -25,7 +25,7 @@ class SkuDecreaseStockIT : OrderIntegrationTest() {
 
     @Test
     fun `재고와 같은 수량은 모두 차감하고 그다음 한 개는 false이며 재고는 0으로 남는다`() {
-        val skuId = skuOf(product(1_000, stock = 5))
+        val skuId = skuOf(product(1_000, availableQuantity = 5))
 
         skuRepository.decreaseStock(skuId = skuId, quantity = 5) shouldBe true
         skuRepository.decreaseStock(skuId = skuId, quantity = 1) shouldBe false
@@ -35,7 +35,7 @@ class SkuDecreaseStockIT : OrderIntegrationTest() {
 
     @Test
     fun `판매 중지된 상품은 재고가 있어도 차감하지 않는다`() {
-        val productId = product(1_000, stock = 5)
+        val productId = product(1_000, availableQuantity = 5)
         val skuId = skuOf(productId)
         changeProductService(ChangeProductCommand(productId = productId, status = ProductStatus.SUSPENDED))
 
@@ -48,8 +48,8 @@ class SkuDecreaseStockIT : OrderIntegrationTest() {
     fun `판매 중지된 SKU는 같은 상품의 다른 SKU가 팔려도 재고가 있어도 차감하지 않는다`() {
         val created = productWithSkus(
             skus = listOf(
-                NewSku(price = 1_000, stock = 5, firstOptionValue = "빨강"),
-                NewSku(price = 1_000, stock = 5, firstOptionValue = "파랑"),
+                NewSku(price = 1_000, availableQuantity = 5, firstOptionValue = "빨강"),
+                NewSku(price = 1_000, availableQuantity = 5, firstOptionValue = "파랑"),
             ),
             optionNames = listOf("색상"),
         )

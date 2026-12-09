@@ -40,10 +40,10 @@ class ExhibitionHeadQueryRepository(private val jdbcClient: JdbcClient) {
 
     companion object {
         private const val FIND_HEAD_SQL = """
-            SELECT NOW(6) AS db_now, page.status, page.start_at, page.end_at, page.content_version,
-                   page.min_serve_version
+            SELECT NOW(6) AS db_now, exhibition.status, exhibition.start_at, exhibition.end_at,
+                   exhibition.content_version, exhibition.min_serve_version
             FROM (SELECT 1) anchor
-            LEFT JOIN display_pages page ON page.id = ?
+            LEFT JOIN exhibitions exhibition ON exhibition.id = ?
         """
     }
 }

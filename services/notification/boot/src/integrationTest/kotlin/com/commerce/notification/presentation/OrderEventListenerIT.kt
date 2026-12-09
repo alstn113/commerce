@@ -2,6 +2,7 @@ package com.commerce.notification.presentation
 
 import com.commerce.notification.NotificationIntegrationTest
 import com.commerce.support.Containers
+import com.commerce.support.TestClock
 import com.commerce.support.consistently
 import com.commerce.support.eventually
 import io.kotest.matchers.collections.shouldContainExactly
@@ -32,6 +33,46 @@ class OrderEventListenerIT : NotificationIntegrationTest() {
         }
         inbox(orderId) shouldContainExactly listOf("ORDER_PAID")
         notificationStatus(orderId).size shouldBe 1
+    }
+
+    @Test
+    fun `수신 기록이 없어도 기존 발송 결과를 보존하고 같은 파티션의 다음 사건을 처리한다`() {
+        val orderId = 1L
+        val eventId = UUID.randomUUID().toString()
+        val payload = paidEvent(orderId, eventId = eventId)
+        publish(orderId, payload)
+        eventually { notificationStatus(orderId).size shouldBe 1 }
+        notificationDatabase
+            .sql(
+                "UPDATE notifications SET status = 'UNKNOWN' WHERE event_id = ?",
+            ).param(eventId)
+            .update()
+        notificationDatabase.sql("DELETE FROM inbox WHERE event_id = ?").param(eventId).update()
+
+        publish(orderId, payload)
+        publish(orderId, paidEvent(orderId))
+
+        eventually {
+            inbox(orderId) shouldContainExactly listOf("ORDER_PAID", "ORDER_PAID")
+            notificationStatus(orderId).map { (_, status) -> status } shouldContainExactly listOf("UNKNOWN", "PENDING")
+            consumerLag() shouldBe 0
+        }
+    }
+
+    @Test
+    fun `발생한 지 90일이 지난 사건을 재생해도 알림을 다시 만들지 않는다`() {
+        val orderId = 1L
+        val old = paidEvent(orderId)
+        TestClock.advance(Duration.ofDays(91))
+
+        publish(orderId, old)
+        publish(orderId, paidEvent(orderId))
+
+        eventually {
+            inbox(orderId) shouldContainExactly listOf("ORDER_PAID")
+            notificationStatus(orderId).map { (_, status) -> status } shouldContainExactly listOf("PENDING")
+            consumerLag() shouldBe 0
+        }
     }
 
     @Test

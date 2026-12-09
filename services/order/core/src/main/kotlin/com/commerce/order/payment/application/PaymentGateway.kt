@@ -10,7 +10,7 @@ import java.time.LocalDate
 interface PaymentGateway {
     fun confirm(paymentKey: String, attemptId: String, amount: Long): PaymentOutcome
 
-    // 왜: 같은 멱등키로 승인을 재시도해도 되는 미조회·승인 전 결과(null)와 사람이 확인할 불일치(UNKNOWN)를 구분한다.
+    // 같은 멱등키로 승인을 재시도해도 되는 미조회·승인 전 결과(null)와 사람이 확인할 불일치(UNKNOWN)를 구분한다.
     fun outcomeOf(paymentKey: String, attemptId: String, amount: Long): PaymentOutcome?
 
     fun cancel(

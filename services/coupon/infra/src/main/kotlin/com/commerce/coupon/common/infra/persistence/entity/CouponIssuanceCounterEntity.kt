@@ -5,9 +5,9 @@ import jakarta.persistence.Id
 import jakarta.persistence.Table
 
 @Entity
-@Table(name = "coupon_template_stats")
-class CouponTemplateStatsEntity(
+@Table(name = "coupon_issuance_counters")
+class CouponIssuanceCounterEntity(
     @Id
     var templateId: Long,
-    var issueCount: Int,
+    var issuedCount: Int,
 )

@@ -232,7 +232,7 @@ class OrderStub : AutoCloseable {
         )
     }
 
-    // 왜: 손으로 쓴 응답이 order의 계약 fixture와 필드가 어긋나면 소비자 시험이 거짓으로 통과하므로 어긋나는 즉시 실패시킴
+    // 손으로 쓴 응답이 order의 계약 fixture와 필드가 어긋나면 소비자 시험이 거짓으로 통과하므로 어긋나는 즉시 실패시킴
     private fun sendChecked(exchange: HttpExchange, fixture: String, response: Map<String, Any?>) {
         val shape = SHAPES.getValue(fixture)
         check(response.keys == shape.top) { "스텁 응답 필드 ${response.keys}가 계약 fixture $fixture 의 ${shape.top}와 다름" }

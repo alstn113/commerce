@@ -61,7 +61,7 @@ class GlobalExceptionHandlerTest :
 
         val mockMvc: MockMvc = MockMvcBuilders
             .standaloneSetup(Probe())
-            // 왜: @Controller를 달면 통합 시험의 컴포넌트 스캔이 Probe를 실제 앱에 등록하므로 핸들러 판정을 직접 정함
+            // @Controller를 달면 통합 시험의 컴포넌트 스캔이 Probe를 실제 앱에 등록하므로 핸들러 판정을 직접 정함
             .setCustomHandlerMapping {
                 object : RequestMappingHandlerMapping() {
                     override fun isHandler(beanType: Class<*>): Boolean {

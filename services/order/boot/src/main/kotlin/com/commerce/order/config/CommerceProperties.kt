@@ -7,6 +7,7 @@ import java.time.Duration
 data class CommerceProperties(
     val couponBaseUrl: String,
     val payLimit: Duration,
+    val reservationLimit: Duration = Duration.ofMinutes(30),
     val checkoutTtl: Duration = Duration.ofMinutes(30),
     val reconcileAfter: Duration,
     val manualReviewAfter: Duration,

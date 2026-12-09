@@ -3,11 +3,11 @@ package com.commerce.coupon.common.infra.persistence
 import com.commerce.coupon.common.application.TemplateRepository
 import com.commerce.coupon.common.domain.CouponTemplate
 import com.commerce.coupon.common.domain.DiscountPolicy
+import com.commerce.coupon.common.infra.persistence.entity.CouponIssuanceCounterEntity
 import com.commerce.coupon.common.infra.persistence.entity.CouponTemplateEntity
-import com.commerce.coupon.common.infra.persistence.entity.CouponTemplateStatsEntity
+import com.commerce.coupon.common.infra.persistence.repository.CouponIssuanceCounterJpaRepository
 import com.commerce.coupon.common.infra.persistence.repository.CouponTemplateJpaRepository
 import com.commerce.coupon.common.infra.persistence.repository.CouponTemplateQueryRepository
-import com.commerce.coupon.common.infra.persistence.repository.CouponTemplateStatsJpaRepository
 import jakarta.persistence.EntityManager
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Repository
@@ -18,7 +18,7 @@ import java.time.Instant
 @Transactional
 class TemplatePersistenceAdapter(
     private val couponTemplateJpaRepository: CouponTemplateJpaRepository,
-    private val couponTemplateStatsJpaRepository: CouponTemplateStatsJpaRepository,
+    private val couponIssuanceCounterJpaRepository: CouponIssuanceCounterJpaRepository,
     private val couponTemplateQueryRepository: CouponTemplateQueryRepository,
     private val entityManager: EntityManager,
 ) : TemplateRepository {
@@ -41,16 +41,16 @@ class TemplatePersistenceAdapter(
             )
         entityManager.persist(template)
         val templateId = checkNotNull(template.id) { "template id not generated" }
-        entityManager.persist(CouponTemplateStatsEntity(templateId = templateId, issueCount = 0))
+        entityManager.persist(CouponIssuanceCounterEntity(templateId = templateId, issuedCount = 0))
         return templateId
     }
 
-    override fun findIssueCount(templateId: Long): Int? {
-        return couponTemplateStatsJpaRepository.findIssueCount(templateId)
+    override fun findIssuedCount(templateId: Long): Int? {
+        return couponIssuanceCounterJpaRepository.findIssuedCount(templateId)
     }
 
-    override fun lockIssueCount(templateId: Long): Int? {
-        return couponTemplateStatsJpaRepository.findForUpdate(templateId)?.issueCount
+    override fun lockIssuedCount(templateId: Long): Int? {
+        return couponIssuanceCounterJpaRepository.findForUpdate(templateId)?.issuedCount
     }
 
     override fun find(templateId: Long): CouponTemplate {
@@ -58,7 +58,7 @@ class TemplatePersistenceAdapter(
         return template.toDomain()
     }
 
-    override fun incrementIssueCount(templateId: Long): Boolean {
-        return couponTemplateQueryRepository.incrementIssueCount(templateId)
+    override fun incrementIssuedCount(templateId: Long): Boolean {
+        return couponTemplateQueryRepository.incrementIssuedCount(templateId)
     }
 }

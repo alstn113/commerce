@@ -87,7 +87,7 @@ class OrderProductClientTest :
                 )
 
                 lookup.items.map { item -> item.productId } shouldBe listOf(101L, 102L)
-                lookup.items.first().stock shouldBe 12
+                lookup.items.first().stock shouldBe 12L
                 lookup.items.last().status shouldBe "SUSPENDED"
                 scan.nextAfterId shouldBe 102
                 search.items.single().productId shouldBe 103

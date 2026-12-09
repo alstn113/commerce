@@ -13,21 +13,21 @@ class StockAvailabilityPolicyTest :
             it("재고가 요청 수량과 같으면 주문할 수 있다") {
                 StockAvailabilityPolicy.check(
                     requested = mapOf(1L to 3),
-                    skus = mapOf(1L to sku(id = 1, stock = 3)),
+                    skus = mapOf(1L to sku(id = 1, availableQuantity = 3)),
                     returning = emptyMap(),
                 ) shouldBe Availability.AVAILABLE
             }
             it("재고가 하나라도 모자라면 재고 부족이다") {
                 StockAvailabilityPolicy.check(
                     requested = mapOf(1L to 1, 2L to 2),
-                    skus = mapOf(1L to sku(id = 1, stock = 5), 2L to sku(id = 2, stock = 1)),
+                    skus = mapOf(1L to sku(id = 1, availableQuantity = 5), 2L to sku(id = 2, availableQuantity = 1)),
                     returning = emptyMap(),
                 ) shouldBe Availability.OUT_OF_STOCK
             }
             it("이전 대기 주문이 돌려줄 수량을 재고에 더해 판단한다") {
                 StockAvailabilityPolicy.check(
                     requested = mapOf(1L to 2),
-                    skus = mapOf(1L to sku(id = 1, stock = 0)),
+                    skus = mapOf(1L to sku(id = 1, availableQuantity = 0)),
                     returning = mapOf(1L to 2),
                 ) shouldBe Availability.AVAILABLE
             }
@@ -38,10 +38,10 @@ class StockAvailabilityPolicyTest :
                     returning = emptyMap(),
                 ) shouldBe Availability.UNAVAILABLE
                 listOf(
-                    sku(id = 1, stock = 9, status = SkuStatus.SUSPENDED),
-                    sku(id = 1, stock = 9, status = SkuStatus.DELETED),
-                    sku(id = 1, stock = 9, productStatus = ProductStatus.SUSPENDED),
-                    sku(id = 1, stock = 9, productStatus = ProductStatus.DELETED),
+                    sku(id = 1, availableQuantity = 9, status = SkuStatus.SUSPENDED),
+                    sku(id = 1, availableQuantity = 9, status = SkuStatus.DELETED),
+                    sku(id = 1, availableQuantity = 9, productStatus = ProductStatus.SUSPENDED),
+                    sku(id = 1, availableQuantity = 9, productStatus = ProductStatus.DELETED),
                 ).forEach { unavailable ->
                     StockAvailabilityPolicy.check(
                         requested = mapOf(1L to 1),
@@ -54,8 +54,8 @@ class StockAvailabilityPolicyTest :
                 StockAvailabilityPolicy.check(
                     requested = mapOf(1L to 5, 2L to 1),
                     skus = mapOf(
-                        1L to sku(id = 1, stock = 0),
-                        2L to sku(id = 2, stock = 9, status = SkuStatus.SUSPENDED),
+                        1L to sku(id = 1, availableQuantity = 0),
+                        2L to sku(id = 2, availableQuantity = 9, status = SkuStatus.SUSPENDED),
                     ),
                     returning = emptyMap(),
                 ) shouldBe Availability.UNAVAILABLE

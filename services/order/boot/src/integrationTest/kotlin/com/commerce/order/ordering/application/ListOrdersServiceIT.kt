@@ -159,7 +159,7 @@ class ListOrdersServiceIT : OrderIntegrationTest() {
         val listed = listedOrder(orderId)
 
         listed.representativeName shouldBe "첫째 상품"
-        listed.itemCount shouldBe 2
+        listed.lineItemCount shouldBe 2
         listed.totalAmount shouldBe 8_000L
         orderResultOf(orderId).items.map { item -> item.productName } shouldContainExactly
             listOf("첫째 상품", "둘째 상품")
@@ -290,7 +290,7 @@ class ListOrdersServiceIT : OrderIntegrationTest() {
         val orderId = orderOf(1, product(20_000) to 1)
         listedOrder(orderId).let { listed ->
             listed.discountAmount shouldBe 0L
-            listed.paidAmount shouldBe 20_000L
+            listed.amountAfterDiscount shouldBe 20_000L
         }
 
         val prepared = preparePaymentService(
@@ -304,7 +304,7 @@ class ListOrdersServiceIT : OrderIntegrationTest() {
         listedOrder(orderId).let { listed ->
             listed.status shouldBe "PENDING"
             listed.discountAmount shouldBe 0L
-            listed.paidAmount shouldBe 20_000L
+            listed.amountAfterDiscount shouldBe 20_000L
         }
 
         fakeTossPayments.inject(Fault.CARD_COMPANY_TIMEOUT)
@@ -321,7 +321,7 @@ class ListOrdersServiceIT : OrderIntegrationTest() {
             listed.status shouldBe "PAYING"
             listed.totalAmount shouldBe 20_000L
             listed.discountAmount shouldBe 3_000L
-            listed.paidAmount shouldBe 17_000L
+            listed.amountAfterDiscount shouldBe 17_000L
         }
 
         fakeTossPayments.resolveCardCompany(
@@ -333,7 +333,7 @@ class ListOrdersServiceIT : OrderIntegrationTest() {
         listedOrder(orderId).let { listed ->
             listed.status shouldBe "PENDING"
             listed.discountAmount shouldBe 0L
-            listed.paidAmount shouldBe 20_000L
+            listed.amountAfterDiscount shouldBe 20_000L
             listed.canceledUnitCount shouldBe 0
         }
     }
@@ -351,7 +351,7 @@ class ListOrdersServiceIT : OrderIntegrationTest() {
         listed.status shouldBe "PAID"
         listed.totalAmount shouldBe 20_000L
         listed.discountAmount shouldBe 3_000L
-        listed.paidAmount shouldBe 17_000L
+        listed.amountAfterDiscount shouldBe 17_000L
         listed.canceledAmount shouldBe 0L
     }
 }

@@ -15,7 +15,7 @@ class ReconcilePaymentsScheduler(private val reconcilePaymentsService: Reconcile
     )
     fun run() {
         repeat(MAX_ROUNDS) {
-            if (reconcilePaymentsService() != ReconcilePaymentsService.BATCH_SIZE) {
+            if (reconcilePaymentsService() < ReconcilePaymentsService.BATCH_SIZE) {
                 return
             }
         }

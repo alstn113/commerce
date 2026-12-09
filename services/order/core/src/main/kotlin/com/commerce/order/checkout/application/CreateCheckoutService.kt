@@ -35,7 +35,7 @@ class CreateCheckoutService(
         if (!CartLimits.isWithin(selectedLines.map { line -> line.quantity })) {
             throw CartLimitExceededException()
         }
-        // 왜: 재고는 이 사용자의 PENDING 주문이 쥔 수량이 결제하기에서 대체되며 돌아오므로 결제하기가 정한다
+        // 재고는 이 사용자의 PENDING 주문이 쥔 수량이 결제하기에서 대체되며 돌아오므로 결제하기가 정한다
         if (selectedLines.any { line -> !line.onSale }) {
             throw SkuUnavailableException()
         }

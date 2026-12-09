@@ -224,7 +224,7 @@ class CouponSimulatorTest {
         return CouponSimulator.reserve(FIXTURE_USER_COUPON_ID, fixture(REQUEST_FIXTURE))
     }
 
-    // 왜: fixture의 usageId가 9번 쿠폰을 가리키므로 앞 여덟 장을 다른 사용자에게 먼저 발급해 번호를 맞춤
+    // fixture의 usageId가 9번 쿠폰을 가리키므로 앞 여덟 장을 다른 사용자에게 먼저 발급해 번호를 맞춤
     private fun issueFixtureCoupon(minOrderAmount: Long = 10_000) {
         val templateId = CouponSimulator.template(minOrderAmount = minOrderAmount)
         repeat(FIXTURE_USER_COUPON_ID.toInt() - 1) { CouponSimulator.issue(templateId = templateId, userId = 1) }

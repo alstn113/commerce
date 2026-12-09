@@ -64,8 +64,8 @@ class DevController(
         val response = DevConsistencyResponse(
             orders = countByStatus("SELECT status, COUNT(*) FROM orders GROUP BY status"),
             attempts = countByStatus("SELECT status, COUNT(*) FROM payment_attempts GROUP BY status"),
-            outboxPending = count("SELECT COUNT(*) FROM coupon_commands WHERE status = 'PENDING'"),
-            outboxFailed = count("SELECT COUNT(*) FROM coupon_commands WHERE status = 'FAILED'"),
+            outboxPending = count("SELECT COUNT(*) FROM coupon_usage_commands WHERE status = 'PENDING'"),
+            outboxFailed = count("SELECT COUNT(*) FROM coupon_usage_commands WHERE status = 'FAILED'"),
             stockMismatch = jdbcClient
                 .sql(STOCK_MISMATCH_SQL)
                 .param("initialStock", initialStock)
@@ -99,8 +99,8 @@ class DevController(
         const val STOCK_MISMATCH_SQL = """
             SELECT COUNT(*) FROM skus sku
             JOIN products product ON product.id = sku.product_id
-            WHERE sku.stock + (
-                SELECT COUNT(*) FROM order_units order_unit
+            WHERE sku.available_quantity + (
+                SELECT COUNT(*) FROM order_item_units order_unit
                 JOIN orders customer_order ON customer_order.id = order_unit.order_id
                 WHERE order_unit.sku_id = sku.id
                   AND order_unit.canceled_at IS NULL

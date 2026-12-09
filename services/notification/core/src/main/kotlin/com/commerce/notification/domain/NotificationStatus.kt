@@ -5,6 +5,6 @@ enum class NotificationStatus {
     CLAIMED,
     SENDING,
     UNKNOWN,
-    SENT,
+    ACCEPTED,
     DEAD,
 }

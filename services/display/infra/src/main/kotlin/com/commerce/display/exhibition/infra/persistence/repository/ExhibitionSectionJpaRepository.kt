@@ -7,6 +7,6 @@ import org.springframework.data.jpa.repository.Query
 
 interface ExhibitionSectionJpaRepository : JpaRepository<ExhibitionSectionEntity, Long> {
     @Modifying
-    @Query("DELETE FROM ExhibitionSectionEntity section WHERE section.pageId = :pageId")
-    fun deleteByPageId(pageId: Long): Int
+    @Query("DELETE FROM ExhibitionSectionEntity section WHERE section.exhibitionId = :exhibitionId")
+    fun deleteByExhibitionId(exhibitionId: Long): Int
 }

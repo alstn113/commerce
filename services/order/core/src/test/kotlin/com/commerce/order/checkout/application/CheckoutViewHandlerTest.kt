@@ -50,14 +50,14 @@ class CheckoutViewHandlerTest :
             )
         }
 
-        fun skuOf(price: Long = 10_000, stock: Int = 5, status: SkuStatus = SkuStatus.ON_SALE): Sku {
+        fun skuOf(price: Long = 10_000, availableQuantity: Int = 5, status: SkuStatus = SkuStatus.ON_SALE): Sku {
             return Sku(
                 id = 1,
                 productId = 101,
                 firstOptionValue = "",
                 secondOptionValue = "",
                 price = price,
-                stock = stock,
+                availableQuantity = availableQuantity.toLong(),
                 status = status,
                 productStatus = ProductStatus.ON_SALE,
             )
@@ -103,7 +103,7 @@ class CheckoutViewHandlerTest :
             }
 
             it("재고가 모자라거나 판매가 멈췄거나 SKU가 없으면 purchasable이 false다") {
-                every { skuRepository.findAll(listOf(1L)) } returns listOf(skuOf(stock = 1))
+                every { skuRepository.findAll(listOf(1L)) } returns listOf(skuOf(availableQuantity = 1))
                 checkoutViewHandler.view(checkoutOf(), DiscountCalculation.Calculated(emptyList())).purchasable shouldBe
                     false
 

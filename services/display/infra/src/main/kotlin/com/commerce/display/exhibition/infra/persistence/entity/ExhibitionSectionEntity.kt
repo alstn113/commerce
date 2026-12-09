@@ -13,12 +13,12 @@ import jakarta.persistence.Table
 import java.time.Instant
 
 @Entity
-@Table(name = "display_sections")
+@Table(name = "exhibition_sections")
 class ExhibitionSectionEntity(
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     var id: Long? = null,
-    var pageId: Long,
+    var exhibitionId: Long,
     @Enumerated(EnumType.STRING)
     var type: SectionType,
     @Enumerated(EnumType.STRING)

@@ -1,6 +1,7 @@
 package com.commerce.notification.presentation.api.dto
 
 import com.commerce.notification.application.dto.NotificationResult
+import com.commerce.notification.domain.NotificationStatus
 
 data class NotificationResponse(
     val id: Long,
@@ -14,9 +15,9 @@ data class NotificationResponse(
             return NotificationResponse(
                 id = result.id,
                 orderId = result.orderId,
-                type = result.type,
+                type = result.eventType,
                 message = result.message,
-                status = result.status,
+                status = if (result.status == NotificationStatus.ACCEPTED) "SENT" else result.status.name,
             )
         }
     }

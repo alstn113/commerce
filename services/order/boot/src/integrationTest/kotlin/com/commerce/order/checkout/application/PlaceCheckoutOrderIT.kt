@@ -94,7 +94,7 @@ class PlaceCheckoutOrderIT : OrderIntegrationTest() {
 
     @Test
     fun `재고 1개에 10명이 동시에 주문하면 1명만 성공한다`() {
-        val productId = product(1_000, stock = 1)
+        val productId = product(1_000, availableQuantity = 1)
         (1L..10L).forEach { userId ->
             addCartItemService(
                 AddCartItemCommand(
@@ -118,13 +118,13 @@ class PlaceCheckoutOrderIT : OrderIntegrationTest() {
         start.countDown()
         val codes = results.map { result -> result.get() }
         codes shouldContainExactlyInAnyOrder listOf("OK") + List(9) { "OUT_OF_STOCK" }
-        stock(productId) shouldBe 0
+        availableQuantity(productId) shouldBe 0
     }
 
     @Test
     fun `상품 하나라도 재고가 모자라면 주문 전체를 롤백한다`() {
-        val inStockProductId = product(1_000, stock = 5)
-        val soldOutProductId = product(2_000, stock = 0)
+        val inStockProductId = product(1_000, availableQuantity = 5)
+        val soldOutProductId = product(2_000, availableQuantity = 0)
         addCartItemService(
             AddCartItemCommand(
                 userId = 1,
@@ -142,7 +142,7 @@ class PlaceCheckoutOrderIT : OrderIntegrationTest() {
         shouldThrow<OutOfStockException> {
             placeWholeCart(1)
         }
-        stock(inStockProductId) shouldBe 5
+        availableQuantity(inStockProductId) shouldBe 5
     }
 
     @Test
@@ -186,7 +186,7 @@ class PlaceCheckoutOrderIT : OrderIntegrationTest() {
 
     @Test
     fun `다시 주문하면 이전 결제 대기 주문을 만료해 재고를 바로 푼다`() {
-        val productId = product(10_000, stock = 3)
+        val productId = product(10_000, availableQuantity = 3)
         addCartItemService(
             AddCartItemCommand(
                 userId = 1,
@@ -195,17 +195,17 @@ class PlaceCheckoutOrderIT : OrderIntegrationTest() {
             ),
         )
         val first = placeWholeCart(1)
-        stock(productId) shouldBe 1
+        availableQuantity(productId) shouldBe 1
         val second = placeWholeCart(1)
         orderStatus(first) shouldBe "EXPIRED"
         orderStatus(second) shouldBe "PENDING"
-        stock(productId) shouldBe 1
+        availableQuantity(productId) shouldBe 1
     }
 
     @Test
     fun `고른 줄만 재고를 잡고 금액에 넣으며 고르지 않은 줄은 장바구니에 그대로 둔다`() {
-        val red = skuOf(product(10_000, stock = 5))
-        val blue = skuOf(product(3_000, stock = 5))
+        val red = skuOf(product(10_000, availableQuantity = 5))
+        val blue = skuOf(product(3_000, availableQuantity = 5))
         addToCart(red, 2)
         addToCart(blue, 4)
 
@@ -225,8 +225,8 @@ class PlaceCheckoutOrderIT : OrderIntegrationTest() {
     fun `고르지 않은 줄이 판매 중지여도 고른 줄은 주문되고 고른 줄이 판매 중지이면 거절된다`() {
         val created = productWithSkus(
             skus = listOf(
-                NewSku(price = 1_000, stock = 5, firstOptionValue = "정상"),
-                NewSku(price = 1_000, stock = 5, firstOptionValue = "중지"),
+                NewSku(price = 1_000, availableQuantity = 5, firstOptionValue = "정상"),
+                NewSku(price = 1_000, availableQuantity = 5, firstOptionValue = "중지"),
             ),
             optionNames = listOf("옵션"),
         )
@@ -250,8 +250,8 @@ class PlaceCheckoutOrderIT : OrderIntegrationTest() {
 
     @Test
     fun `다른 줄을 골라 다시 주문하면 이전 결제 대기 주문을 대체하고 그 재고를 돌려준다`() {
-        val red = skuOf(product(10_000, stock = 3))
-        val blue = skuOf(product(5_000, stock = 3))
+        val red = skuOf(product(10_000, availableQuantity = 3))
+        val blue = skuOf(product(5_000, availableQuantity = 3))
         addToCart(red, 2)
         addToCart(blue, 1)
         val first = placeOrder(userId = 1, skuIds = setOf(red))
@@ -287,7 +287,7 @@ class PlaceCheckoutOrderIT : OrderIntegrationTest() {
 
     @Test
     fun `같은 사용자가 주문하기를 동시에 여러 번 눌러도 결제 대기 주문은 하나이고 재고도 한 번만 잡힌다`() {
-        val productId = product(10_000, stock = 10)
+        val productId = product(10_000, availableQuantity = 10)
         addCartItemService(
             AddCartItemCommand(
                 userId = 1,
@@ -300,13 +300,13 @@ class PlaceCheckoutOrderIT : OrderIntegrationTest() {
             .sql("SELECT COUNT(*) FROM orders WHERE user_id = 1 AND status = 'PENDING'")
             .query(Int::class.java)
             .single() shouldBe 1
-        stock(productId) shouldBe 8
+        availableQuantity(productId) shouldBe 8
     }
 
     @Test
     fun `다시 주문하는 사용자와 새로 주문하는 사용자가 상품을 엇갈려 잡아도 교착 없이 끝난다`() {
-        val firstProductId = product(1_000, stock = 10_000)
-        val secondProductId = product(1_000, stock = 10_000)
+        val firstProductId = product(1_000, availableQuantity = 10_000)
+        val secondProductId = product(1_000, availableQuantity = 10_000)
         val pool = Executors.newFixedThreadPool(16)
         repeat(20) { round ->
             val reorderingUserIds = (0 until 8).map { index -> 1_000L + (round * 8 + index) * 2 }
@@ -440,12 +440,12 @@ class PlaceCheckoutOrderIT : OrderIntegrationTest() {
 
         orderStatus(payingOrderId) shouldBe "PAYING"
         orderStatus(placedOrderId) shouldBe "PENDING"
-        stock(productId) shouldBe 98
+        availableQuantity(productId) shouldBe 98
     }
 
     @Test
     fun `판매중지된 상품은 주문할 수 없고 재고는 그대로다`() {
-        val productId = product(10_000, stock = 5)
+        val productId = product(10_000, availableQuantity = 5)
         addCartItemService(
             AddCartItemCommand(
                 userId = 1,
@@ -462,7 +462,7 @@ class PlaceCheckoutOrderIT : OrderIntegrationTest() {
 
         shouldThrow<SkuUnavailableException> { placeWholeCart(1) }
 
-        stock(productId) shouldBe 5
+        availableQuantity(productId) shouldBe 5
     }
 
     @Test
@@ -503,7 +503,7 @@ class PlaceCheckoutOrderIT : OrderIntegrationTest() {
 
         orderOf(1, productId to 1)
 
-        stock(productId) shouldBe 99
+        availableQuantity(productId) shouldBe 99
     }
 
     @Test
@@ -557,7 +557,7 @@ class PlaceCheckoutOrderIT : OrderIntegrationTest() {
 
         failure?.cause?.javaClass shouldBe PriceChangedException::class.java
         orderPage(userId = 1).items shouldBe emptyList()
-        stock(productId) shouldBe 100
+        availableQuantity(productId) shouldBe 100
     }
 
     @Test
@@ -621,7 +621,7 @@ class PlaceCheckoutOrderIT : OrderIntegrationTest() {
 
     @Test
     fun `상품 잠금을 기다리는 사이 판매중지되면 새 주문도 기존 주문의 대체도 함께 롤백된다`() {
-        val productId = product(price = 10_000, stock = 5)
+        val productId = product(price = 10_000, availableQuantity = 5)
         val firstOrderId = orderOf(1, productId to 1)
         addCartItemService(
             AddCartItemCommand(
@@ -660,16 +660,16 @@ class PlaceCheckoutOrderIT : OrderIntegrationTest() {
         placingFailure?.cause?.javaClass shouldBe SkuUnavailableException::class.java
         orderStatus(firstOrderId) shouldBe "PENDING"
         orderPage(userId = 1).items.map { item -> item.orderId } shouldBe listOf(firstOrderId)
-        stock(productId) shouldBe 4
+        availableQuantity(productId) shouldBe 4
     }
 
     @Test
     fun `줄 하나라도 판매 불가면 주문 전체를 거절하고 다른 줄의 재고도 그대로이며 판매 불가가 재고 부족보다 먼저다`() {
         val created = productWithSkus(
             skus = listOf(
-                NewSku(price = 1_000, stock = 5, firstOptionValue = "정상"),
-                NewSku(price = 1_000, stock = 5, firstOptionValue = "중지"),
-                NewSku(price = 1_000, stock = 0, firstOptionValue = "품절"),
+                NewSku(price = 1_000, availableQuantity = 5, firstOptionValue = "정상"),
+                NewSku(price = 1_000, availableQuantity = 5, firstOptionValue = "중지"),
+                NewSku(price = 1_000, availableQuantity = 0, firstOptionValue = "품절"),
             ),
             optionNames = listOf("옵션"),
         )
@@ -697,7 +697,11 @@ class PlaceCheckoutOrderIT : OrderIntegrationTest() {
     @Test
     fun `승인 거절로 PENDING이 여러 건이 돼도 다음 주문이 모두 대체하고 주문마다 자기 SKU 재고를 돌려준다`() {
         val created = productWithSkus(
-            skus = listOf("a", "b", "c").map { value -> NewSku(price = 1_000, stock = 10, firstOptionValue = value) },
+            skus = listOf(
+                "a",
+                "b",
+                "c",
+            ).map { value -> NewSku(price = 1_000, availableQuantity = 10, firstOptionValue = value) },
             optionNames = listOf("옵션"),
         )
         val (skuA, skuB, skuC) = created.skuIds

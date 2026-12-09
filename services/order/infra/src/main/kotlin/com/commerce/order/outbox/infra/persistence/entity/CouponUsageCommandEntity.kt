@@ -10,8 +10,8 @@ import jakarta.persistence.Table
 import java.time.Instant
 
 @Entity
-@Table(name = "coupon_commands")
-class CouponCommandEntity(
+@Table(name = "coupon_usage_commands")
+class CouponUsageCommandEntity(
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     var id: Long? = null,

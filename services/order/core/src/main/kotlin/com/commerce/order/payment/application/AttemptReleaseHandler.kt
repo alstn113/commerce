@@ -13,6 +13,7 @@ class AttemptReleaseHandler(
     private val paymentAttemptRepository: PaymentAttemptRepository,
     private val couponOutboxRepository: CouponOutboxRepository,
     private val clock: Clock,
+    private val expiredOrderPaymentRecoveryRepository: ExpiredOrderPaymentRecoveryRepository,
 ) : UnpaidAttemptReleaser {
     override fun releaseUnpaid(orderId: Long) {
         val unpaidStatuses = setOf(AttemptStatus.RESERVING, AttemptStatus.READY)
@@ -29,6 +30,19 @@ class AttemptReleaseHandler(
                     reason = ReleaseReason.EXPIRED_UNPAID,
                 )
             }
+    }
+
+    override fun releaseWhilePaying(orderId: Long, attemptId: String) {
+        val attempt = checkNotNull(paymentAttemptRepository.lock(attemptId))
+        check(attempt.orderId == orderId && attempt.status.awaitingPgResult)
+        expiredOrderPaymentRecoveryRepository.enqueue(attemptId, orderId, clock.instant())
+        release(
+            orderId = orderId,
+            attemptId = attemptId,
+            usageId = attempt.usageId,
+            from = setOf(attempt.status),
+            reason = ReleaseReason.EXPIRED_UNPAID,
+        )
     }
 
     fun release(

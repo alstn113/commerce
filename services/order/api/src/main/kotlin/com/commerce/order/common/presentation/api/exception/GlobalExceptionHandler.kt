@@ -103,7 +103,7 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
     ): ResponseEntity<Any> {
         val responseHeaders = HttpHeaders()
         responseHeaders.addAll(headers)
-        // 왜: 요청한 형식을 지원하지 않는 경우에도 오류 본문은 JSON으로 보냅니다.
+        // 요청한 형식을 지원하지 않는 경우에도 오류 본문은 JSON으로 보냅니다.
         responseHeaders.contentType = MediaType.APPLICATION_JSON
         return super.createResponseEntity(body, responseHeaders, statusCode, request)
     }

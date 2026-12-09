@@ -11,8 +11,8 @@ class NotificationControllerApiTest : NotificationIntegrationTest() {
             .sql(
                 """
                 INSERT INTO notifications
-                    (event_id, user_id, order_id, type, message, status, next_attempt_at, occurred_at)
-                VALUES (UUID(), ?, ?, 'ORDER_PAID', 'paid', 'SENT', NOW(6), NOW(6))
+                    (event_id, user_id, order_id, event_type, message, status, next_attempt_at, occurred_at)
+                VALUES (UUID(), ?, ?, 'ORDER_PAID', 'paid', 'ACCEPTED', NOW(6), NOW(6))
                 """.trimIndent(),
             ).params(userId, orderId)
             .update()
@@ -36,9 +36,9 @@ class NotificationControllerApiTest : NotificationIntegrationTest() {
             .get("/api/v1/users/me/notifications")
 
         response.status shouldBe 200
-        val orderIds = (response.body as List<*>).map { notification ->
-            ((notification as Map<*, *>)["orderId"] as Number).toLong()
-        }
-        orderIds shouldBe listOf(10L)
+        val notification = (response.body as List<*>).single() as Map<*, *>
+        (notification["orderId"] as Number).toLong() shouldBe 10L
+        notification["type"] shouldBe "ORDER_PAID"
+        notification["status"] shouldBe "SENT"
     }
 }

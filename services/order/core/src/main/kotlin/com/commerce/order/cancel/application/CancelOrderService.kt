@@ -11,7 +11,7 @@ import com.commerce.order.cancel.domain.service.CancelUnitSelector
 import com.commerce.order.ordering.application.OrderEventRecorder
 import com.commerce.order.ordering.application.OrderRepository
 import com.commerce.order.ordering.application.dto.PaidOrder
-import com.commerce.order.ordering.domain.OrderUnit
+import com.commerce.order.ordering.domain.OrderItemUnit
 import com.commerce.order.outbox.application.CouponOutboxRepository
 import com.commerce.order.outbox.domain.CouponCommand
 import com.commerce.order.outbox.domain.event.OrderEvent
@@ -58,7 +58,7 @@ class CancelOrderService(
             orderId = command.orderId,
             userId = command.userId,
         )
-        // 왜: 주문 행 잠금이 같은 키의 동시 요청을 직렬화하므로 잠근 뒤 조회하면 유일 제약에 부딪히지 않는다
+        // 주문 행 잠금이 같은 키의 동시 요청을 직렬화하므로 잠근 뒤 조회하면 유일 제약에 부딪히지 않는다
         val existing = orderCancelRequestRepository.find(
             orderId = command.orderId,
             userId = command.userId,
@@ -74,7 +74,7 @@ class CancelOrderService(
         if (paidOrder == null) {
             throw OrderNotCancelableException()
         }
-        val activeUnits = orderRepository.activeUnits(command.orderId)
+        val activeUnits = orderRepository.activeItemUnits(command.orderId)
         val chosenUnits = CancelUnitSelector.select(
             active = activeUnits,
             quantities = command.quantities,
@@ -83,7 +83,7 @@ class CancelOrderService(
             throw NothingToCancelException()
         }
         chosenUnits
-            .filter { unit -> unit.paid > 0 }
+            .filter { unit -> unit.amountAfterDiscount > 0 }
             .forEach { unit ->
                 recordUnitCancel(
                     unit = unit,
@@ -115,12 +115,12 @@ class CancelOrderService(
             orderId = command.orderId,
             userId = command.userId,
         )
-        // 왜: 같은 키의 다른 요청이 첫 트랜잭션과 이 트랜잭션 사이에 이미 끝냈을 수 있어 잠근 뒤 다시 본다
+        // 같은 키의 다른 요청이 첫 트랜잭션과 이 트랜잭션 사이에 이미 끝냈을 수 있어 잠근 뒤 다시 본다
         completedRefundOf(command)?.let { completedRefund -> return completedRefund }
         if (paidOrder == null) {
             throw OrderNotCancelableException()
         }
-        val activeUnits = orderRepository.activeUnits(command.orderId)
+        val activeUnits = orderRepository.activeItemUnits(command.orderId)
         val chosenUnits = activeUnits.filter { unit -> unit.id in plannedUnitIds }
         if (chosenUnits.size != plannedUnitIds.size) {
             pgCancelHandler.discardUnsent(plannedUnitIds.map { unitId -> cancelKey(unitId) })
@@ -131,7 +131,7 @@ class CancelOrderService(
             paidOrder = paidOrder,
             reason = reason,
         )
-        val refund = chosenUnits.sumOf { unit -> unit.paid }
+        val refund = chosenUnits.sumOf { unit -> unit.amountAfterDiscount }
         val now = clock.instant()
         applyUnitCancels(
             command = command,
@@ -179,9 +179,9 @@ class CancelOrderService(
         return request?.refundAmount
     }
 
-    private fun sendUnitCancels(units: List<OrderUnit>, paidOrder: PaidOrder, reason: String) {
+    private fun sendUnitCancels(units: List<OrderItemUnit>, paidOrder: PaidOrder, reason: String) {
         units
-            .filter { unit -> unit.paid > 0 }
+            .filter { unit -> unit.amountAfterDiscount > 0 }
             .forEach { unit ->
                 val request = recordUnitCancel(
                     unit = unit,
@@ -194,11 +194,11 @@ class CancelOrderService(
 
     private fun applyUnitCancels(
         command: CancelOrderCommand,
-        units: List<OrderUnit>,
+        units: List<OrderItemUnit>,
         refund: Long,
         now: Instant,
     ) {
-        orderRepository.cancelUnits(
+        orderRepository.cancelItemUnits(
             orderId = command.orderId,
             units = units,
             now = now,
@@ -250,17 +250,17 @@ class CancelOrderService(
         )
     }
 
-    private fun recordUnitCancel(unit: OrderUnit, paidOrder: PaidOrder, reason: String): PgCancelRequest {
+    private fun recordUnitCancel(unit: OrderItemUnit, paidOrder: PaidOrder, reason: String): PgCancelRequest {
         return pgCancelHandler.record(
             key = cancelKey(unit.id),
             attemptId = paidOrder.attemptId,
             paymentKey = paidOrder.paymentKey,
-            amount = unit.paid,
+            amount = unit.amountAfterDiscount,
             reason = reason,
         )
     }
 
-    private fun restoreStock(units: List<OrderUnit>) {
+    private fun restoreStock(units: List<OrderItemUnit>) {
         units
             .groupingBy { unit -> unit.skuId }
             .eachCount()

@@ -16,7 +16,7 @@ import org.springframework.transaction.annotation.Transactional
 class AddSkuService(private val productChangeHandler: ProductChangeHandler, private val skuRepository: SkuRepository) {
     @Transactional
     operator fun invoke(command: AddSkuCommand): AddedSkuResult {
-        require(command.price in 1..Product.MAX_PRICE && command.stock in 0..Sku.MAX_STOCK)
+        require(command.price in 1..Product.MAX_PRICE && command.availableQuantity in 0..Sku.MAX_STOCK_INPUT)
         val before = productChangeHandler.lock(
             productId = command.productId,
             expectedVersion = command.expectedVersion,
@@ -46,7 +46,7 @@ class AddSkuService(private val productChangeHandler: ProductChangeHandler, priv
                     firstOptionValue = firstOptionValue,
                     secondOptionValue = secondOptionValue,
                     price = command.price,
-                    stock = command.stock,
+                    availableQuantity = command.availableQuantity.toLong(),
                     status = SkuStatus.ON_SALE,
                     productStatus = before.product.status,
                 ),

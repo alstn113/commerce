@@ -29,6 +29,8 @@
 | `payment-safety` | 신선도형 | 99.5% | 0.5% | `payment-recheck` 180초, `reconcile` 30분 이하인 분 |
 | `ranking-fresh` | 신선도형 | 99% | 1% | 랭킹 스냅샷 신선도: `popular-snapshot` 나이가 30초 이하인 분 |
 
+`payment-safety`는 진행 중인 결제의 재조회 지연과 정기 거래 대사 범위를 봅니다. 주문이 닫힌 뒤 남은 PG 조회와 취소는 이 지표에서 빠집니다. 미완료 작업은 `expired_order_payment_recoveries`의 `next_check_at IS NOT NULL` 조건으로 확인합니다. 진행 중 결제와 종료 주문의 재조회는 각각 `order-job:reconcile`과 `order-job:reconcile-closed-payments` 잠금으로 실행합니다.
+
 요청형의 유효 사건은 해당 요청 전부에서 429를 뺀 것이고, 신선도형은 1분마다 「좋음/나쁨」을 하나씩 셉니다.
 
 - **전부 첫 값입니다.** 모든 임계와 목표는 2~4주 관측한 뒤에 조정합니다.

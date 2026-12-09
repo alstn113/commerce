@@ -52,7 +52,7 @@ class SearchProductsServiceTest :
                 name = "DB 이름 $productId",
                 category = "cat-001",
                 price = price,
-                stock = stock,
+                stock = stock.toLong(),
                 status = status,
             )
         }

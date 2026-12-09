@@ -16,7 +16,7 @@ class PurgeProductEventsServiceIT : OrderIntegrationTest() {
         val pendingProductId = product(20_000)
         relayProductEventsService() shouldBe 2
         orderDatabase
-            .sql("UPDATE product_events SET status = 'PENDING' WHERE product_id = ?")
+            .sql("UPDATE product_outbox_events SET status = 'PENDING' WHERE product_id = ?")
             .param(pendingProductId)
             .update()
 

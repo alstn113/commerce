@@ -1,15 +1,15 @@
 package com.commerce.coupon.common.infra.persistence.repository
 
+import com.commerce.coupon.common.infra.persistence.entity.QCouponIssuanceCounterEntity
 import com.commerce.coupon.common.infra.persistence.entity.QCouponTemplateEntity
-import com.commerce.coupon.common.infra.persistence.entity.QCouponTemplateStatsEntity
 import com.querydsl.jpa.JPAExpressions
 import com.querydsl.jpa.impl.JPAQueryFactory
 import org.springframework.stereotype.Repository
 
 @Repository
 class CouponTemplateQueryRepository(private val jpaQueryFactory: JPAQueryFactory) {
-    fun incrementIssueCount(templateId: Long): Boolean {
-        val stats = QCouponTemplateStatsEntity.couponTemplateStatsEntity
+    fun incrementIssuedCount(templateId: Long): Boolean {
+        val counter = QCouponIssuanceCounterEntity.couponIssuanceCounterEntity
         val template = QCouponTemplateEntity.couponTemplateEntity
         val maxIssueCount =
             JPAExpressions
@@ -18,9 +18,9 @@ class CouponTemplateQueryRepository(private val jpaQueryFactory: JPAQueryFactory
                 .where(template.id.eq(templateId))
         val updated =
             jpaQueryFactory
-                .update(stats)
-                .set(stats.issueCount, stats.issueCount.add(1))
-                .where(stats.templateId.eq(templateId), stats.issueCount.lt(maxIssueCount))
+                .update(counter)
+                .set(counter.issuedCount, counter.issuedCount.add(1))
+                .where(counter.templateId.eq(templateId), counter.issuedCount.lt(maxIssueCount))
                 .execute()
         return updated == 1L
     }

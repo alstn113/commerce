@@ -60,7 +60,7 @@ object E2eEnv {
     val notificationUrl = "http://localhost:$notificationPort"
     val catalogUrl = "http://localhost:$catalogPort"
 
-    // 왜: gateway는 서비스마다 주소 하나만 받고 둘째 주문 서버는 시험이 직접 부르고, 같은 DB라 첫째의 Flyway가 끝난 뒤에 띄움
+    // gateway는 서비스마다 주소 하나만 받고 둘째 주문 서버는 시험이 직접 부르고, 같은 DB라 첫째의 Flyway가 끝난 뒤에 띄움
     val orderUrls: List<String> = orderPorts.map { port -> "http://localhost:$port" }
 
     val displayUrls: List<String> = displayPorts.map { port -> "http://localhost:$port" }
@@ -214,7 +214,7 @@ object E2eEnv {
             "--commerce.reconcile-after=2s",
             "--commerce.relay-workers=2",
             "--spring.security.oauth2.resourceserver.jwt.jwk-set-uri=$jwkSetUri",
-            // 왜: 둘째는 동시 주문 시험이 HTTP로만 부르므로 배치·소비자를 꺼 첫째의 파티션·대사를 가져가지 않게 함
+            // 둘째는 동시 주문 시험이 HTTP로만 부르므로 배치·소비자를 꺼 첫째의 파티션·대사를 가져가지 않게 함
             *if (index == 0) emptyArray() else HTTP_ONLY_ARGS,
             name = "order-${index + 1}",
             profiles = "test",
@@ -279,7 +279,7 @@ object E2eEnv {
         }
     }
 
-    // 왜: 소비자가 먼저 뜨면 브로커가 파티션 1개로 자동 생성하고 소비자는 늘어난 파티션을 5분 뒤에야 알아, 운영처럼 토픽을 미리 만듦
+    // 소비자가 먼저 뜨면 브로커가 파티션 1개로 자동 생성하고 소비자는 늘어난 파티션을 5분 뒤에야 알아, 운영처럼 토픽을 미리 만듦
     private fun createEventTopics() {
         AdminClient.create(mapOf<String, Any>("bootstrap.servers" to kafka.bootstrapServers)).use { admin ->
             admin

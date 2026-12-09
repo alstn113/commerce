@@ -32,7 +32,7 @@ class NotificationQueryRepository(private val jpaQueryFactory: JPAQueryFactory) 
             ).execute()
     }
 
-    fun markSent(
+    fun markProviderAccepted(
         id: Long,
         token: String,
         now: Instant,
@@ -40,9 +40,9 @@ class NotificationQueryRepository(private val jpaQueryFactory: JPAQueryFactory) 
     ): Long {
         return jpaQueryFactory
             .update(notification)
-            .set(notification.status, NotificationStatus.SENT)
+            .set(notification.status, NotificationStatus.ACCEPTED)
             .set(notification.attempts, notification.attempts.add(1))
-            .set(notification.sentAt, now)
+            .set(notification.providerAcceptedAt, now)
             .set(notification.providerMessageId, messageId)
             .setNull(notification.leaseToken)
             .where(notification.id.eq(id), notification.leaseToken.eq(token))

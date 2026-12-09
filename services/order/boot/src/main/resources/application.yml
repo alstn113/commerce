@@ -34,7 +34,7 @@ spring:
   task:
     scheduling:
       pool:
-        size: 8   # 배치 8개가 서로를 막지 않게(하나가 PG·Kafka 장애로 묶여도 나머지는 돎). 기본 1이면 Kafka 장애가 만료 배치까지 멈춤
+        size: 8   # PG 조회, 만료, Kafka 릴레이가 같은 스레드를 기다리지 않도록 둡니다
   kafka:
     bootstrap-servers: localhost:9092
     producer:
@@ -54,7 +54,8 @@ commerce:
   toss-secret-key: ${COMMERCE_TOSS_SECRET_KEY:}
   toss-base-url: ${COMMERCE_TOSS_BASE_URL:http://127.0.0.1:19091}
   coupon-base-url: http://localhost:8081
-  pay-limit: 15m          # 결제 제한 시간
+  pay-limit: 15m          # 결제 승인 시작 기한
+  reservation-limit: ${COMMERCE_RESERVATION_LIMIT:30m}  # 재고 확보부터 주문 이행을 확정할 수 있는 최대 시간
   checkout-ttl: 30m       # 주문서(checkout) 유효 시간
   reconcile-after: 1m     # PAYING/UNKNOWN 시도를 이만큼 지나면 PG에 대조
   manual-review-after: 30m

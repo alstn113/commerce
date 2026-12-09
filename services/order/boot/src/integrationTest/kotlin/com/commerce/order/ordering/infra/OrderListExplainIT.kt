@@ -50,8 +50,8 @@ class OrderListExplainIT : OrderIntegrationTest() {
                 .sql(
                     """
                     INSERT INTO orders (
-                        user_id, checkout_id, status, total_amount, discount_amount, paid_amount,
-                        pay_deadline, created_at, item_count, representative_name
+                        user_id, checkout_id, status, total_amount, discount_amount, amount_after_discount,
+                        payment_start_deadline, created_at, line_item_count, representative_name
                     ) VALUES $values
                     """.trimIndent(),
                 ).update()

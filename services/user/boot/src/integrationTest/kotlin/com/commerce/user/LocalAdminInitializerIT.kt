@@ -13,7 +13,7 @@ import java.util.Base64
 class LocalAdminInitializerIT : UserIntegrationTest() {
     @Autowired lateinit var localAdminInitializer: LocalAdminInitializer
 
-    // 왜: 기동 때 만든 관리자를 지우지 않고 그대로 확인해야 해서 기반 클래스의 정리를 건너뜀
+    // 기동 때 만든 관리자를 지우지 않고 그대로 확인해야 해서 기반 클래스의 정리를 건너뜀
     override fun clean() {}
 
     private fun adminRows(): List<String?> {

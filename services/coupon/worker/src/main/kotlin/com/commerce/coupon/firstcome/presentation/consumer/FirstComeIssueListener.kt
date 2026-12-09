@@ -25,7 +25,7 @@ class FirstComeIssueListener(
     }
 
     companion object {
-        // 왜: worker는 infra를 보지 않아 발행 쪽 상수를 못 씀. 같은지는 IssueRequestTopicTest가 대조함
+        // worker는 infra를 보지 않아 발행 쪽 상수를 못 씀. 같은지는 IssueRequestTopicTest가 대조함
         const val ISSUE_REQUESTS_TOPIC = "coupon-issue-requests"
         const val ISSUE_REQUESTS_GROUP = "coupon-issuer"
     }

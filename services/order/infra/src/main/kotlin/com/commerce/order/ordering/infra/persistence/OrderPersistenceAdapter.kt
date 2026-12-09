@@ -9,21 +9,21 @@ import com.commerce.order.ordering.application.dto.OrderResult
 import com.commerce.order.ordering.application.dto.PaidOrder
 import com.commerce.order.ordering.application.dto.PaymentAttemptResult
 import com.commerce.order.ordering.domain.Order
+import com.commerce.order.ordering.domain.OrderItemUnit
 import com.commerce.order.ordering.domain.OrderStatus
-import com.commerce.order.ordering.domain.OrderUnit
 import com.commerce.order.ordering.infra.persistence.entity.OrderEntity
 import com.commerce.order.ordering.infra.persistence.entity.OrderItemEntity
-import com.commerce.order.ordering.infra.persistence.entity.OrderUnitEntity
 import com.commerce.order.ordering.infra.persistence.entity.QOrderEntity
 import com.commerce.order.ordering.infra.persistence.repository.OrderItemJpaRepository
+import com.commerce.order.ordering.infra.persistence.repository.OrderItemUnitJpaRepository
 import com.commerce.order.ordering.infra.persistence.repository.OrderJpaRepository
 import com.commerce.order.ordering.infra.persistence.repository.OrderQueryRepository
-import com.commerce.order.ordering.infra.persistence.repository.OrderUnitJpaRepository
 import com.commerce.order.payment.infra.persistence.entity.PaymentAttemptEntity
 import com.commerce.order.payment.infra.persistence.repository.PaymentAttemptJpaRepository
 import jakarta.persistence.EntityManager
 import org.springframework.data.domain.Limit
 import org.springframework.data.repository.findByIdOrNull
+import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Transactional
@@ -34,19 +34,21 @@ import java.time.Instant
 class OrderPersistenceAdapter(
     private val orderJpaRepository: OrderJpaRepository,
     private val orderItemJpaRepository: OrderItemJpaRepository,
-    private val orderUnitJpaRepository: OrderUnitJpaRepository,
+    private val orderItemUnitJpaRepository: OrderItemUnitJpaRepository,
     private val paymentAttemptJpaRepository: PaymentAttemptJpaRepository,
     private val orderQueryRepository: OrderQueryRepository,
     private val entityManager: EntityManager,
+    private val jdbc: JdbcClient,
 ) : OrderRepository {
     private val order = QOrderEntity.orderEntity
 
     override fun insert(
         userId: Long,
         checkoutId: Long,
-        payDeadline: Instant,
+        paymentStartDeadline: Instant,
         lines: List<OrderLine>,
         now: Instant,
+        reservationDeadline: Instant,
     ): Long {
         require(lines.isNotEmpty()) { "order needs at least one line" }
         val total = lines.sumOf { line -> line.price * line.quantity }
@@ -56,20 +58,41 @@ class OrderPersistenceAdapter(
                 checkoutId = checkoutId,
                 status = OrderStatus.PENDING,
                 totalAmount = total,
-                paidAmount = total,
-                payDeadline = payDeadline,
+                amountAfterDiscount = total,
+                paymentStartDeadline = paymentStartDeadline,
+                reservationDeadline = reservationDeadline,
                 createdAt = now,
-                itemCount = lines.size,
+                lineItemCount = lines.size,
                 representativeName = lines.first().name,
             )
         entityManager.persist(created)
         val orderId = checkNotNull(created.id) { "order id not generated" }
-        lines.forEach { line -> insertItem(orderId, line) }
-        entityManager.flush()
+        insertItemsWithUnits(orderId, lines)
         return orderId
     }
 
-    private fun insertItem(orderId: Long, line: OrderLine) {
+    private fun insertItemsWithUnits(orderId: Long, lines: List<OrderLine>) {
+        val quantity = lines.sumOf { line -> line.quantity }
+        val unitParameters = mutableListOf<Long>()
+        lines.forEach { line ->
+            val orderItemId = insertItem(orderId, line)
+            val parameters = listOf(orderId, orderItemId, line.skuId, line.productId, line.price, line.price)
+            repeat(line.quantity) { unitParameters.addAll(parameters) }
+        }
+        entityManager.flush()
+        val values = List(quantity) { "(?, ?, ?, ?, ?, ?)" }.joinToString(", ")
+        val inserted = jdbc
+            .sql(
+                """
+                INSERT INTO order_item_units (order_id, order_item_id, sku_id, product_id, unit_price, amount_after_discount)
+                VALUES $values
+                """.trimIndent(),
+            ).params(unitParameters)
+            .update()
+        check(inserted == quantity) { "order $orderId: expected $quantity units, inserted $inserted" }
+    }
+
+    private fun insertItem(orderId: Long, line: OrderLine): Long {
         val item = OrderItemEntity(
             orderId = orderId,
             skuId = line.skuId,
@@ -80,19 +103,7 @@ class OrderPersistenceAdapter(
             quantity = line.quantity,
         )
         entityManager.persist(item)
-        val itemId = checkNotNull(item.id) { "order item id not generated" }
-        repeat(line.quantity) {
-            entityManager.persist(
-                OrderUnitEntity(
-                    orderId = orderId,
-                    itemId = itemId,
-                    skuId = line.skuId,
-                    productId = line.productId,
-                    unitPrice = line.price,
-                    paidAmount = line.price,
-                ),
-            )
-        }
+        return checkNotNull(item.id) { "order item id not generated" }
     }
 
     override fun lock(orderId: Long, userId: Long?): Order? {
@@ -128,6 +139,10 @@ class OrderPersistenceAdapter(
         )
     }
 
+    override fun expirePaying(orderId: Long, now: Instant): Boolean {
+        return orderQueryRepository.expirePaying(orderId, now)
+    }
+
     override fun markPaid(orderId: Long, attemptId: String): Boolean {
         return orderQueryRepository.markPaid(
             orderId = orderId,
@@ -141,7 +156,7 @@ class OrderPersistenceAdapter(
             attemptId = attemptId,
         )
         if (reverted) {
-            orderUnitJpaRepository.resetDiscounts(orderId)
+            orderItemUnitJpaRepository.resetDiscounts(orderId)
         }
         return reverted
     }
@@ -172,8 +187,16 @@ class OrderPersistenceAdapter(
         )
     }
 
+    override fun findExpiredPayingIds(now: Instant, limit: Int): List<Long> {
+        return orderJpaRepository.findExpiredPayingIds(
+            now = now,
+            legacyCreatedBefore = now.minus(OrderEntity.LEGACY_RESERVATION_LIMIT),
+            limit = Limit.of(limit),
+        )
+    }
+
     override fun lockPendingIds(userId: Long): List<Long> {
-        // 왜: 승인 시작은 주문 PK를 먼저 잠그고 상태 인덱스를 고치므로, 여기서도 PK를 먼저 잠가야 같은 사용자의 두 흐름이 교착하지 않습니다
+        // 승인 시작은 주문 PK를 먼저 잠그고 상태 인덱스를 고치므로, 여기서도 PK를 먼저 잠가야 같은 사용자의 두 흐름이 교착하지 않습니다
         val candidateIds = orderJpaRepository.findPendingIds(userId)
         if (candidateIds.isEmpty()) {
             return emptyList()
@@ -226,7 +249,7 @@ class OrderPersistenceAdapter(
             attemptId = attempt.id,
             paymentKey = checkNotNull(attempt.paymentKey) { "attempt ${attempt.id} has no payment key" },
             usageId = attempt.usageId,
-            remainingPaid = orderUnitJpaRepository.sumActivePaid(orderId),
+            remainingPaid = orderItemUnitJpaRepository.sumActivePaid(orderId),
             approvedAmount = attempt.amount,
             approvedAt = attempt.approvedAt,
         )
@@ -243,30 +266,30 @@ class OrderPersistenceAdapter(
         return locked.activeAttemptId?.let { attemptId -> paymentAttemptJpaRepository.findByIdOrNull(attemptId) }
     }
 
-    override fun units(orderId: Long): List<OrderUnit> {
-        return orderUnitJpaRepository.findAllByOrderIdOrderById(orderId).map { unit -> unit.toDomain() }
+    override fun itemUnits(orderId: Long): List<OrderItemUnit> {
+        return orderItemUnitJpaRepository.findAllByOrderIdOrderById(orderId).map { unit -> unit.toDomain() }
     }
 
-    override fun activeUnits(orderId: Long): List<OrderUnit> {
-        return orderUnitJpaRepository
+    override fun activeItemUnits(orderId: Long): List<OrderItemUnit> {
+        return orderItemUnitJpaRepository
             .findAllByOrderIdAndCanceledAtIsNullOrderById(orderId)
             .map { unit -> unit.toDomain() }
     }
 
     override fun applyDiscounts(discounts: Map<Long, Long>) {
         discounts.forEach { (unitId, discount) ->
-            orderUnitJpaRepository.applyDiscount(
+            orderItemUnitJpaRepository.applyDiscount(
                 id = unitId,
                 discount = discount,
             )
         }
     }
 
-    override fun cancelUnits(orderId: Long, units: List<OrderUnit>, now: Instant) {
+    override fun cancelItemUnits(orderId: Long, units: List<OrderItemUnit>, now: Instant) {
         if (units.isEmpty()) {
             return
         }
-        val canceled = orderUnitJpaRepository.cancel(
+        val canceled = orderItemUnitJpaRepository.cancel(
             orderId = orderId,
             ids = units.map { unit -> unit.id },
             now = now,
@@ -275,7 +298,7 @@ class OrderPersistenceAdapter(
         val recorded = orderQueryRepository.recordCanceled(
             orderId = orderId,
             unitCount = units.size,
-            amount = units.sumOf { unit -> unit.paid },
+            amount = units.sumOf { unit -> unit.amountAfterDiscount },
         )
         check(recorded) { "order $orderId: canceled counters not updated" }
     }
@@ -307,11 +330,11 @@ class OrderPersistenceAdapter(
             status = found.status.name,
             totalAmount = found.totalAmount,
             discountAmount = found.discountAmount,
-            paidAmount = found.paidAmount,
+            amountAfterDiscount = found.amountAfterDiscount,
             activeAttemptId = found.activeAttemptId,
             couponResult = found.couponResult,
             items = orderItemJpaRepository.findAllByOrderIdOrderById(orderId).map { item -> item.toResult() },
-            units = orderUnitJpaRepository.findAllByOrderIdOrderById(orderId).map { unit -> unit.toResult() },
+            units = orderItemUnitJpaRepository.findAllByOrderIdOrderById(orderId).map { unit -> unit.toResult() },
             attempts =
             paymentAttemptJpaRepository.findAllByOrderIdOrderByCreatedAt(orderId).map { attempt ->
                 PaymentAttemptResult(

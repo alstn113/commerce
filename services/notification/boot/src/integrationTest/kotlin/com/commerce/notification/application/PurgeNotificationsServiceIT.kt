@@ -22,7 +22,7 @@ class PurgeNotificationsServiceIT : NotificationIntegrationTest() {
         notificationDatabase
             .sql(
                 """
-            INSERT INTO inbox(event_id, order_id, type, occurred_at, received_at)
+            INSERT INTO inbox(event_id, order_id, event_type, occurred_at, received_at)
             VALUES (?, 1, 'ORDER_PAID', ?, ?)
             """,
             ).params(eventId, at, at)
@@ -30,7 +30,7 @@ class PurgeNotificationsServiceIT : NotificationIntegrationTest() {
         notificationDatabase
             .sql(
                 """
-            INSERT INTO notifications(event_id, user_id, order_id, type, message, status, next_attempt_at, occurred_at)
+            INSERT INTO notifications(event_id, user_id, order_id, event_type, message, status, next_attempt_at, occurred_at)
             VALUES (?, 1, 1, 'ORDER_PAID', 'm', ?, ?, ?)
             """,
             ).params(eventId, status, at, at)
@@ -39,10 +39,10 @@ class PurgeNotificationsServiceIT : NotificationIntegrationTest() {
 
     @Test
     fun `오래된 수신함과 끝난 알림만 지우고 보낼 알림은 남긴다`() {
-        insertInboxAndNotification(daysAgo = 100, status = "SENT")
+        insertInboxAndNotification(daysAgo = 100, status = "ACCEPTED")
         insertInboxAndNotification(daysAgo = 100, status = "PENDING")
         insertInboxAndNotification(daysAgo = 20, status = "DEAD")
-        insertInboxAndNotification(daysAgo = 1, status = "SENT")
+        insertInboxAndNotification(daysAgo = 1, status = "ACCEPTED")
 
         purgeNotificationsService()
 
@@ -50,6 +50,6 @@ class PurgeNotificationsServiceIT : NotificationIntegrationTest() {
         notificationDatabase
             .sql("SELECT status FROM notifications ORDER BY id")
             .query(String::class.java)
-            .list() shouldBe listOf("PENDING", "DEAD", "SENT")
+            .list() shouldBe listOf("PENDING", "DEAD", "ACCEPTED")
     }
 }

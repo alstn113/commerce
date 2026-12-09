@@ -36,7 +36,7 @@ class CancelControllerApiTest : OrderIntegrationTest() {
     @Test
     fun `같은 키와 같은 본문은 같은 환불액을 주고 같은 키에 다른 본문이면 409와 IDEMPOTENCY_KEY_REUSED를 준다`() {
         val (orderId, _) = paidOrder(null, product(1_000) to 3)
-        val itemId = units(orderId).first().itemId
+        val itemId = units(orderId).first().orderItemId
         val api = orderApi
             .asUser(1)
             .withHeader("Idempotency-Key", UUID.randomUUID().toString())

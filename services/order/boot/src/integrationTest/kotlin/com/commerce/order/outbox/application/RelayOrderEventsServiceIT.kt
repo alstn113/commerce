@@ -54,7 +54,7 @@ class RelayOrderEventsServiceIT : OrderIntegrationTest() {
 
     private fun attemptsOf(orderId: Long): List<Int> {
         return orderDatabase
-            .sql("SELECT attempts FROM order_events WHERE order_id = ? ORDER BY id")
+            .sql("SELECT attempts FROM order_outbox_events WHERE order_id = ? ORDER BY id")
             .param(orderId)
             .query { resultSet, _ -> resultSet.getInt(1) }
             .list()

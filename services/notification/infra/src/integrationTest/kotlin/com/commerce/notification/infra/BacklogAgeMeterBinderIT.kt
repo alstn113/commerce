@@ -62,7 +62,7 @@ class BacklogAgeMeterBinderIT {
     fun `보내지 못했거나 보내는 중인 가장 오래된 알림의 사건 시각에서 나이를 잰다`() {
         insertNotification(eventId = "event-1", status = "PENDING", occurredAt = ago(50))
         insertNotification(eventId = "event-2", status = "SENDING", occurredAt = ago(20))
-        insertNotification(eventId = "event-3", status = "SENT", occurredAt = ago(9_000))
+        insertNotification(eventId = "event-3", status = "ACCEPTED", occurredAt = ago(9_000))
 
         binder.refresh()
 
@@ -135,7 +135,7 @@ class BacklogAgeMeterBinderIT {
             .sql(
                 """
                 INSERT INTO notifications
-                    (event_id, user_id, order_id, type, message, status, next_attempt_at, occurred_at)
+                    (event_id, user_id, order_id, event_type, message, status, next_attempt_at, occurred_at)
                 VALUES (:eventId, 1, 1, 'ORDER_PAID', 'message', :status, :now, :occurredAt)
                 """.trimIndent(),
             ).param("eventId", eventId)

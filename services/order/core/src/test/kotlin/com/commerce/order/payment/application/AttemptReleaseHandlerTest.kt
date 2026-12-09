@@ -45,6 +45,7 @@ class AttemptReleaseHandlerTest :
                     paymentAttemptRepository = paymentAttemptRepository,
                     couponOutboxRepository = couponOutboxRepository,
                     clock = Clock.fixed(now, ZoneOffset.UTC),
+                    expiredOrderPaymentRecoveryRepository = mockk(),
                 )
                 attemptReleaseHandler.releaseUnpaid(1)
 

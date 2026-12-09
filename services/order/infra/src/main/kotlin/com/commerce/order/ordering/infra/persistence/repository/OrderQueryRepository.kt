@@ -6,7 +6,7 @@ import com.commerce.order.ordering.domain.OrderStatus
 import com.commerce.order.ordering.infra.persistence.entity.OrderEntity
 import com.commerce.order.ordering.infra.persistence.entity.QOrderEntity
 import com.commerce.order.ordering.infra.persistence.entity.QOrderItemEntity
-import com.commerce.order.ordering.infra.persistence.entity.QOrderUnitEntity
+import com.commerce.order.ordering.infra.persistence.entity.QOrderItemUnitEntity
 import com.commerce.order.product.infra.persistence.entity.QSkuEntity
 import com.querydsl.core.types.Predicate
 import com.querydsl.jpa.impl.JPAQueryFactory
@@ -23,7 +23,7 @@ class OrderQueryRepository(
 ) {
     private val order = QOrderEntity.orderEntity
     private val item = QOrderItemEntity.orderItemEntity
-    private val unit = QOrderUnitEntity.orderUnitEntity
+    private val unit = QOrderItemUnitEntity.orderItemUnitEntity
     private val sku = QSkuEntity.skuEntity
 
     fun findPage(
@@ -47,10 +47,10 @@ class OrderQueryRepository(
                 order.status,
                 order.totalAmount,
                 order.discountAmount,
-                order.paidAmount,
+                order.amountAfterDiscount,
                 order.canceledAmount,
                 order.canceledUnitCount,
-                order.itemCount,
+                order.lineItemCount,
                 order.representativeName,
                 order.createdAt,
             ).from(order)
@@ -64,10 +64,10 @@ class OrderQueryRepository(
                     status = checkNotNull(tuple.get(order.status)).name,
                     totalAmount = checkNotNull(tuple.get(order.totalAmount)),
                     discountAmount = checkNotNull(tuple.get(order.discountAmount)),
-                    paidAmount = checkNotNull(tuple.get(order.paidAmount)),
+                    amountAfterDiscount = checkNotNull(tuple.get(order.amountAfterDiscount)),
                     canceledAmount = checkNotNull(tuple.get(order.canceledAmount)),
                     canceledUnitCount = checkNotNull(tuple.get(order.canceledUnitCount)),
-                    itemCount = checkNotNull(tuple.get(order.itemCount)),
+                    lineItemCount = checkNotNull(tuple.get(order.lineItemCount)),
                     representativeName = checkNotNull(tuple.get(order.representativeName)),
                     createdAt = checkNotNull(tuple.get(order.createdAt)),
                 )
@@ -94,8 +94,8 @@ class OrderQueryRepository(
             .set(order.status, OrderStatus.PAYING)
             .set(order.activeAttemptId, attemptId)
             .set(order.discountAmount, discount)
-            .set(order.paidAmount, order.totalAmount.subtract(discount))
-            .where(order.id.eq(orderId), order.status.eq(OrderStatus.PENDING), order.payDeadline.gt(now))
+            .set(order.amountAfterDiscount, order.totalAmount.subtract(discount))
+            .where(order.id.eq(orderId), order.status.eq(OrderStatus.PENDING), order.paymentStartDeadline.gt(now))
             .execute()
         return updated == 1L
     }
@@ -105,7 +105,20 @@ class OrderQueryRepository(
             orderId = orderId,
             from = OrderStatus.PENDING,
             to = OrderStatus.EXPIRED,
-            condition = order.payDeadline.loe(now),
+            condition = order.paymentStartDeadline.loe(now),
+        )
+    }
+
+    fun expirePaying(orderId: Long, now: Instant): Boolean {
+        return move(
+            orderId = orderId,
+            from = OrderStatus.PAYING,
+            to = OrderStatus.EXPIRED,
+            condition = order.reservationDeadline.loe(now).or(
+                order.reservationDeadline.isNull.and(
+                    order.createdAt.loe(now.minus(OrderEntity.LEGACY_RESERVATION_LIMIT)),
+                ),
+            ),
         )
     }
 
@@ -140,7 +153,7 @@ class OrderQueryRepository(
             .set(order.status, OrderStatus.PENDING)
             .setNull(order.activeAttemptId)
             .set(order.discountAmount, 0L)
-            .set(order.paidAmount, order.totalAmount)
+            .set(order.amountAfterDiscount, order.totalAmount)
             .where(
                 order.id.eq(orderId),
                 order.status.eq(OrderStatus.PAYING),
@@ -193,7 +206,7 @@ class OrderQueryRepository(
             .forEach { tuple ->
                 val restocked = queryFactory
                     .update(sku)
-                    .set(sku.stock, sku.stock.add(checkNotNull(tuple.get(count)).toInt()))
+                    .set(sku.availableQuantity, sku.availableQuantity.add(checkNotNull(tuple.get(count)).toInt()))
                     .where(sku.id.eq(tuple.get(unit.skuId)))
                     .execute()
                 check(restocked == 1L) { "sku ${tuple.get(unit.skuId)} stock not restored" }

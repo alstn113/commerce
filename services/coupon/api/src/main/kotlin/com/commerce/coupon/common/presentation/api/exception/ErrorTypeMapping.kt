@@ -6,14 +6,14 @@ import com.commerce.coupon.firstcome.application.exception.FirstComeGateUnavaila
 import com.commerce.coupon.firstcome.application.exception.IssueRequestAcceptanceUnavailableException
 import com.commerce.coupon.firstcome.application.exception.NotFirstComeException
 import com.commerce.coupon.issue.application.exception.CouponAlreadyIssuedException
-import com.commerce.coupon.issue.application.exception.FirstComeEntryRequiredException
+import com.commerce.coupon.issue.application.exception.FirstComeIssueRequestRequiredException
 import com.commerce.coupon.issue.application.exception.TemplateNotFoundException
 import com.commerce.coupon.usage.application.exception.UsageNotFoundException
 
 fun errorTypeOf(exception: BaseException): ErrorType? {
     return when (exception) {
         is TemplateNotFoundException -> ErrorType.TEMPLATE_NOT_FOUND
-        is FirstComeEntryRequiredException -> ErrorType.USE_FIRST_COME_ENTRY
+        is FirstComeIssueRequestRequiredException -> ErrorType.USE_FIRST_COME_ENTRY
         is CouponAlreadyIssuedException -> ErrorType.ALREADY_ISSUED
         is CouponSoldOutException -> ErrorType.SOLD_OUT
         is FirstComeGateUnavailableException -> ErrorType.GATE_UNAVAILABLE

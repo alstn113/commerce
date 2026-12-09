@@ -43,7 +43,7 @@ class MessageVendorCircuitBreakerIT : NotificationIntegrationTest() {
         TestClock.advance(Duration.ofMinutes(2))
         dispatchNotificationsService()
         messageVendorCircuitBreaker.state shouldBe CircuitBreaker.State.CLOSED
-        orderIds.forEach { orderId -> notificationStatus(orderId).single().second shouldBe "SENT" }
+        orderIds.forEach { orderId -> notificationStatus(orderId).single().second shouldBe "ACCEPTED" }
     }
 
     private fun notificationAttempts(): List<Int?> {
