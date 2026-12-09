@@ -19,18 +19,38 @@ class RedisFirstComeGate(private val stringRedisTemplate: StringRedisTemplate, p
             -- 기존 행사 키의 숫자 뒤에 붙은 정책 값은 건너뜁니다.
             local limit = tonumber(string.match(limitValue, '^%d+'))
             if not limit then return 'NONE' end
-            local takenCount = redis.call('GET', KEYS[3])
-            if not takenCount then return 'NONE' end
-            if tonumber(takenCount) > 0 and redis.call('EXISTS', KEYS[2]) == 0 then return 'NONE' end
-            if redis.call('HEXISTS', KEYS[2], ARGV[1]) == 1 then return 'ALREADY' end
-            if tonumber(takenCount) >= limit then return 'SOLD_OUT' end
-            redis.call('INCR', KEYS[3])
-            redis.call('HSET', KEYS[2], ARGV[1], ARGV[2])
+            local countValue = redis.call('GET', KEYS[3])
+            if not countValue then return 'NONE' end
+            if countValue ~= '0' and not string.match(countValue, '^[1-9]%d*$') then
+                return redis.error_reply('invalid first-come count')
+            end
+            local takenCount = tonumber(countValue)
+            if takenCount > 0 and redis.call('EXISTS', KEYS[2]) == 0 then return 'NONE' end
+
+            local entry = redis.call('HGET', KEYS[2], ARGV[1])
+            if not entry and takenCount >= limit then return 'SOLD_OUT' end
+            if entry then
+                local pendingId, requestedAt = string.match(entry, '^(%d+%-%d+)|(%d+)$')
+                if pendingId then
+                    local item = redis.call('XRANGE', KEYS[4], pendingId, pendingId)
+                    if #item > 0 and item[1][2][2] == ARGV[1] and item[1][2][4] == requestedAt then
+                        return pendingId .. '|' .. requestedAt
+                    end
+                end
+            end
+
+            -- Stream 기록이 실패하면 자리를 내주지 않습니다.
+            local requestId = redis.call('XADD', KEYS[4], '*', 'userId', ARGV[1], 'requestedAt', ARGV[2])
+            local pending = requestId .. '|' .. ARGV[2]
+            if not entry then
+                redis.call('INCR', KEYS[3])
+            end
+            redis.call('HSET', KEYS[2], ARGV[1], pending)
             local eventExpiresAt = redis.call('PEXPIRETIME', KEYS[1])
             if eventExpiresAt > 0 and redis.call('PTTL', KEYS[2]) == -1 then
                 redis.call('PEXPIREAT', KEYS[2], eventExpiresAt)
             end
-            return 'WON'
+            return pending
             """.trimIndent(),
             String::class.java,
         )
@@ -56,34 +76,37 @@ class RedisFirstComeGate(private val stringRedisTemplate: StringRedisTemplate, p
         if (!until.isAfter(clock.instant())) {
             return
         }
-        val keys =
-            listOf(
-                FirstComeRedisKeys.limit(templateId),
-                FirstComeRedisKeys.entries(templateId),
-                FirstComeRedisKeys.takenCount(templateId),
-            )
         val scriptArguments =
             listOf(maxIssueCount.toString(), until.toEpochMilli().toString())
-        stringRedisTemplate.execute(openScript, keys, *scriptArguments.toTypedArray())
+        stringRedisTemplate.execute(openScript, eventKeys(templateId), *scriptArguments.toTypedArray())
     }
 
     override fun enter(templateId: Long, userId: Long, now: Instant): Decision {
-        val reply =
+        val reply = checkNotNull(
             stringRedisTemplate.execute(
                 enterScript,
-                listOf(
-                    FirstComeRedisKeys.limit(templateId),
-                    FirstComeRedisKeys.entries(templateId),
-                    FirstComeRedisKeys.takenCount(templateId),
-                ),
+                eventKeys(templateId) + FirstComeRedisKeys.issueRequests(templateId),
                 userId.toString(),
                 now.toEpochMilli().toString(),
-            )
+            ),
+        )
         return when (reply) {
-            "WON" -> Decision.SLOT_CLAIMED
-            "ALREADY" -> Decision.SLOT_ALREADY_CLAIMED
-            "SOLD_OUT" -> Decision.SOLD_OUT
-            else -> Decision.NOT_FIRST_COME
+            "SOLD_OUT" -> Decision.SoldOut
+
+            "NONE" -> Decision.NotFirstCome
+
+            else -> {
+                val (streamId, requestedAt) = reply.split('|', limit = 2)
+                Decision.Accepted(streamId, Instant.ofEpochMilli(requestedAt.toLong()))
+            }
         }
+    }
+
+    private fun eventKeys(templateId: Long): List<String> {
+        return listOf(
+            FirstComeRedisKeys.limit(templateId),
+            FirstComeRedisKeys.entries(templateId),
+            FirstComeRedisKeys.takenCount(templateId),
+        )
     }
 }

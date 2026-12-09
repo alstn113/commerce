@@ -3,7 +3,13 @@ package com.commerce.coupon.common.application
 import java.time.Instant
 
 interface FirstComeGate {
-    enum class Decision { SLOT_CLAIMED, SLOT_ALREADY_CLAIMED, SOLD_OUT, NOT_FIRST_COME }
+    sealed interface Decision {
+        data class Accepted(val streamId: String, val requestedAt: Instant) : Decision
+
+        data object SoldOut : Decision
+
+        data object NotFirstCome : Decision
+    }
 
     fun open(templateId: Long, maxIssueCount: Int, until: Instant)
 

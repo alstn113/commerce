@@ -1380,9 +1380,12 @@ const COUPON_RESULT_DELAY_MS = 500;
 const COUPON_RESULT_MAX_DELAY_MS = 5_000;
 
 function showCouponStillProcessing(card) {
-  paintCoupon(card, '발급 상태 확인', '버튼을 눌러 발급 상태를 확인해 주세요.');
+  const unconfirmed = card.dataset.checkEntry === 'unconfirmed';
+  const label = unconfirmed ? '다시 신청' : '발급 상태 확인';
+  const hint = unconfirmed ? '결과를 확인한 뒤 필요하면 같은 계정으로 다시 신청합니다.' : '버튼을 눌러 발급 상태를 확인해 주세요.';
+  paintCoupon(card, label, hint);
   if (!couponDialog.open) return;
-  paintCouponDialog(card, 'pending', '조금 더 시간이 걸리고 있어요', '나중에 발급 상태를 다시 확인하거나 쿠폰함을 열어 보세요.');
+  paintCouponDialog(card, 'pending', '발급 결과가 아직 확인되지 않았어요', hint);
 }
 
 async function pollCouponResult(path, initialResponse, isCurrentClaim) {
@@ -1402,24 +1405,36 @@ async function pollCouponResult(path, initialResponse, isCurrentClaim) {
 
 async function claimFirstComeCoupon(card, base, isCurrentClaim) {
   const entryPath = `${base}/entries/me`;
-  if (!card.dataset.checkEntry) {
+  let entry;
+  if (card.dataset.checkEntry) {
+    entry = await api('GET', entryPath);
+    if (!isCurrentClaim()) return;
+  }
+  const retry = card.dataset.checkEntry === 'unconfirmed' &&
+    (entry.status === 503 || (entry.status === 200 && entry.json?.status === 'NONE'));
+  if (!entry || retry) {
     const accepted = await api('POST', `${base}/entries`);
     if (!isCurrentClaim()) return;
-    if (accepted.status !== 202) {
-      couponUnavailable(card, accepted);
+    const acceptanceUnconfirmed = accepted.status === 503 && ['ACCEPT_UNAVAILABLE', 'GATE_UNAVAILABLE'].includes(accepted.json?.code);
+    if (accepted.status !== 202 && !acceptanceUnconfirmed) {
+      if (retry) showCouponStillProcessing(card);
+      else couponUnavailable(card, accepted);
       return;
     }
-    card.dataset.checkEntry = 'true';
+    card.dataset.checkEntry = acceptanceUnconfirmed ? 'unconfirmed' : 'accepted';
+    if (acceptanceUnconfirmed && couponDialog.open) {
+      paintCouponDialog(card, 'pending', '발급 결과를 확인하고 있어요', '요청이 처리됐는지 아직 확인되지 않았어요.');
+    }
     await sleep(200 + Math.floor(Math.random() * 301));
+    if (!isCurrentClaim()) return;
+    entry = await api('GET', entryPath);
     if (!isCurrentClaim()) return;
   }
 
-  const entry = await api('GET', entryPath);
-  if (!isCurrentClaim()) return;
   const result = await pollCouponResult(entryPath, entry, isCurrentClaim);
   if (!isCurrentClaim()) return;
   if (result.status !== 200) {
-    couponUnavailable(card, result);
+    showCouponStillProcessing(card);
     return;
   }
   switch (result.json?.status) {
