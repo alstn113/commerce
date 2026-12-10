@@ -17,7 +17,10 @@ object Containers {
     val mysql: MySQLContainer by lazy {
         MySQLContainer(Images.mysql)
             .withCommand(NO_INFORMATION_SCHEMA_CACHE)
-            .withDatabaseName("test_db")
+            .also { container ->
+                val cpuQuota = System.getenv("COMMERCE_COUPON_MYSQL_CPU_QUOTA")?.toLong() ?: 150_000L
+                constrainCouponLoad(container, cpuQuota, 1_536)
+            }.withDatabaseName("test_db")
             .withUsername("root")
             .withPassword("root")
             .withUrlParam("connectionTimeZone", "UTC")
@@ -26,13 +29,22 @@ object Containers {
     }
 
     val kafka: KafkaContainer by lazy {
-        KafkaContainer(Images.kafka).also { container -> container.start() }
+        KafkaContainer(Images.kafka).also { container ->
+            if (System.getenv("COMMERCE_COUPON_LOAD_FIXED") == "1") {
+                container.withEnv("KAFKA_HEAP_OPTS", "-Xms256m -Xmx512m")
+            }
+            constrainCouponLoad(container, 100_000, 1_024)
+            container.start()
+        }
     }
 
     val valkey: GenericContainer<*> by lazy {
         GenericContainer(Images.valkey)
             .withExposedPorts(VALKEY_PORT)
-            .also { container -> container.start() }
+            .also { container ->
+                constrainCouponLoad(container, 50_000, 256)
+                container.start()
+            }
     }
 
     // 한국어 형태소 분석(nori)이 필요한 시험이 많아 공식 이미지에 플러그인을 얹은 이미지를 한 번만 빌드해 씀
@@ -70,5 +82,19 @@ object Containers {
         return GenericContainer(Images.valkey)
             .withExposedPorts(VALKEY_PORT)
             .withCommand("valkey-server", "--maxmemory", maxMemory, "--maxmemory-policy", evictionPolicy)
+    }
+
+    private fun constrainCouponLoad(container: GenericContainer<*>, cpuQuota: Long, memoryMib: Long) {
+        if (System.getenv("COMMERCE_COUPON_LOAD_FIXED") != "1") {
+            return
+        }
+        val memoryBytes = memoryMib * 1024 * 1024
+        container.withCreateContainerCmdModifier { command ->
+            checkNotNull(command.hostConfig)
+                .withCpuPeriod(100_000L)
+                .withCpuQuota(cpuQuota)
+                .withMemory(memoryBytes)
+                .withMemorySwap(memoryBytes)
+        }
     }
 }
