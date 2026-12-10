@@ -16,6 +16,8 @@ import com.commerce.support.concurrently
 import com.commerce.support.eventually
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -85,6 +87,53 @@ class SkuAdminRaceIT : OrderIntegrationTest() {
             commit.countDown()
             pool.shutdownNow()
         }
+    }
+
+    @ParameterizedTest(name = "같은 상품의 옵션인가: {0}")
+    @ValueSource(booleans = [false, true])
+    fun `한 SKU의 잠금을 기다리는 동안 다른 SKU의 주문은 먼저 완료된다`(sameProduct: Boolean) {
+        val (hotSku, otherSku) = if (sameProduct) {
+            productWithSkus(
+                skus = listOf(
+                    NewSku(price = 10_000, availableQuantity = 2, firstOptionValue = "빨강", secondOptionValue = "M"),
+                    NewSku(price = 10_000, availableQuantity = 2, firstOptionValue = "파랑", secondOptionValue = "M"),
+                ),
+            ).skuIds
+        } else {
+            listOf(skuOf(product(10_000, availableQuantity = 2)), skuOf(product(10_000, availableQuantity = 2)))
+        }
+        add(1, hotSku)
+        add(2, otherSku)
+        val locked = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        Executors.newVirtualThreadPerTaskExecutor().use { pool ->
+            val blocker = pool.submit<Unit> {
+                transactionTemplate.execute {
+                    orderDatabase
+                        .sql("SELECT id FROM skus WHERE id = ? FOR UPDATE")
+                        .param(hotSku)
+                        .query(Long::class.java)
+                        .single()
+                    locked.countDown()
+                    check(release.await(15, TimeUnit.SECONDS))
+                }
+            }
+            try {
+                locked.await(5, TimeUnit.SECONDS) shouldBe true
+                val hotOrder = pool.submit<Long> { place(1) }
+                eventually(5_000) { (lockWaiters("skus") > 0) shouldBe true }
+                val otherOrder = pool.submit<Long> { place(2) }.get(5, TimeUnit.SECONDS)
+                orderStatus(otherOrder) shouldBe "PENDING"
+                hotOrder.isDone shouldBe false
+                release.countDown()
+                orderStatus(hotOrder.get(5, TimeUnit.SECONDS)) shouldBe "PENDING"
+            } finally {
+                release.countDown()
+            }
+            blocker.get(5, TimeUnit.SECONDS)
+        }
+        skuStock(hotSku) shouldBe 1
+        skuStock(otherSku) shouldBe 1
     }
 
     @Test
