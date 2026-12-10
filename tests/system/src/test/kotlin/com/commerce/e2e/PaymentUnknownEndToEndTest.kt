@@ -1,5 +1,6 @@
 package com.commerce.e2e
 
+import com.commerce.e2e.steps.Account
 import com.commerce.e2e.steps.AccountSteps
 import com.commerce.e2e.steps.CartSteps
 import com.commerce.e2e.steps.CouponSteps
@@ -52,6 +53,41 @@ class PaymentUnknownEndToEndTest {
             couponSteps.status(customer, couponId) shouldBe "USED"
             notificationSteps.list(customer).map { notification -> notification["type"] } shouldContainExactly
                 listOf("ORDER_PAID")
+        }
+    }
+
+    @Test
+    fun `주문 프로세스를 재시작해도 웹훅 없이 이미 승인한 결제를 복구합니다`() {
+        val admin = accountSteps.register(admin = true)
+        val customer = accountSteps.register()
+        val laptop = productSteps.create(admin = admin, price = 20_000)
+        val couponId = couponSteps.issue(customer, couponSteps.createFixedAmountTemplate(admin, discount = 3_000))
+        cartSteps.add(account = customer, product = laptop, quantity = 1)
+        val (orderId, preparation) = orderSteps.place(customer, couponId, laptop)
+
+        E2eEnv.fakePg.inject("TIMEOUT_AFTER_APPROVE")
+        paymentSteps
+            .confirm(
+                account = customer,
+                orderId = orderId,
+                preparation = preparation,
+                paymentKey = paymentSteps.authenticateAtCheckout(preparation),
+            ).status shouldBe 202
+
+        val secondOrder = Http { E2eEnv.orderUrls[1] }.withToken(customer.accessToken)
+        val observer = Account(customer.userId, secondOrder, customer.accessToken)
+        E2eEnv.order.stop()
+        try {
+            orderSteps.status(observer, orderId) shouldBe "PAYING"
+            couponSteps.status(customer, couponId) shouldBe "RESERVED"
+        } finally {
+            E2eEnv.order.start().awaitStarted()
+        }
+
+        eventually(20_000) {
+            orderSteps.status(customer, orderId) shouldBe "PAID"
+            couponSteps.status(customer, couponId) shouldBe "USED"
+            notificationSteps.list(customer).map { it["type"] } shouldContainExactly listOf("ORDER_PAID")
         }
     }
 }
