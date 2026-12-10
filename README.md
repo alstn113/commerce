@@ -1,5 +1,11 @@
 # Commerce
 
+## 실험
+
+한 행사에 초당 900건을 보내 단건과 묶음 발급의 MySQL 커밋 횟수와 고객의 결과 확인 시간을 비교합니다.
+
+[재현 방법](tests/load/checks/first-come-batch.md#실행) · [실행 결과](tests/load/checks/first-come-batch.md#관측-결과)
+
 상품 검색부터 장바구니, 쿠폰 결제, 주문 취소까지 구현한 Kotlin·Spring Boot 커머스입니다. 대규모 트래픽을 가정한 학습 프로젝트로, 한정된 SKU 재고와 선착순 쿠폰에 요청이 몰릴 때의 동작과 결제 응답을 놓친 주문의 복구 과정을 로컬에서 재현합니다.
 
 [로컬 데모 실행하기](docs/local-development.md) · [주문 한 건 따라가기](docs/architecture/03-runtime.md) · [API 명세 보기](https://alstn113.github.io/commerce/contracts/)
