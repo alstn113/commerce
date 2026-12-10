@@ -6,6 +6,10 @@ import com.commerce.support.eventually
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import java.time.Duration
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 class DispatchNotificationsServiceIT : NotificationIntegrationTest() {
     @Test
@@ -71,5 +75,52 @@ class DispatchNotificationsServiceIT : NotificationIntegrationTest() {
 
         dispatchNotificationsService()
         notificationStatus(orderId).single().second shouldBe "DEAD"
+    }
+
+    @Test
+    fun `첫 워커가 업체 응답을 기다리는 동안 다른 워커는 남은 알림만 발송한다`() {
+        val requests = DispatchNotificationsService.BATCH_SIZE + 1
+        val events = (1L..requests.toLong()).associateWith { orderId -> paidEvent(orderId) }
+        for ((orderId, payload) in events) {
+            publish(orderId = orderId, payload = payload)
+        }
+        publish(orderId = 1, payload = checkNotNull(events[1]))
+        eventually {
+            countNotifications("PENDING") shouldBe requests
+        }
+
+        val sending = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val first = AtomicBoolean(true)
+        fakeMessageVendorClient.beforeSend = {
+            if (first.compareAndSet(true, false)) {
+                sending.countDown()
+                check(release.await(10, TimeUnit.SECONDS))
+            }
+        }
+
+        Executors.newFixedThreadPool(2).use { workers ->
+            val older = workers.submit<Int> { dispatchNotificationsService() }
+            try {
+                sending.await(10, TimeUnit.SECONDS) shouldBe true
+                workers.submit<Int> { dispatchNotificationsService() }.get(10, TimeUnit.SECONDS) shouldBe 1
+                countNotifications("ACCEPTED") shouldBe 1
+                fakeMessageVendorClient.sent.size shouldBe 1
+            } finally {
+                release.countDown()
+            }
+            older.get(10, TimeUnit.SECONDS) shouldBe DispatchNotificationsService.BATCH_SIZE
+        }
+
+        countNotifications("ACCEPTED") shouldBe requests
+        fakeMessageVendorClient.sent.size shouldBe requests
+    }
+
+    private fun countNotifications(status: String): Int {
+        return notificationDatabase
+            .sql("SELECT COUNT(*) FROM notifications WHERE status = ?")
+            .param(status)
+            .query(Int::class.java)
+            .single()
     }
 }

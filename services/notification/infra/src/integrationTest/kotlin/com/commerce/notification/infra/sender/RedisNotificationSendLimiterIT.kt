@@ -1,6 +1,7 @@
 package com.commerce.notification.infra.sender
 
 import com.commerce.support.Containers
+import com.commerce.support.concurrently
 import com.commerce.support.eventually
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.AfterEach
@@ -33,6 +34,21 @@ class RedisNotificationSendLimiterIT {
         (checkNotNull(firstWorker.reserveOrRetryAfter()).toMillis() in 1L..1000L) shouldBe true
         (checkNotNull(secondWorker.reserveOrRetryAfter()).toMillis() in 1L..1000L) shouldBe true
         eventually { secondWorker.reserveOrRetryAfter() shouldBe null }
+    }
+
+    @Test
+    fun `두 연결이 동시에 스무 번 요청해도 합산 두 건만 통과한다`() {
+        val firstRedis = StringRedisTemplate(first)
+        val secondRedis = StringRedisTemplate(second)
+        val key = "notification:provider:send-window"
+        firstRedis.delete(key)
+        secondRedis.hasKey(key) shouldBe false
+        val workers = listOf(RedisNotificationSendLimiter(firstRedis, 2), RedisNotificationSendLimiter(secondRedis, 2))
+
+        val startedAt = System.nanoTime()
+        val accepted = concurrently(20) { request -> workers[request % workers.size].reserveOrRetryAfter() == null }
+        (System.nanoTime() - startedAt < 1_000_000_000L) shouldBe true
+        accepted.count { it } shouldBe 2
     }
 
     private fun connection(): LettuceConnectionFactory {
