@@ -4,9 +4,11 @@ import com.commerce.order.payment.infra.tosspayments.FakeTossPayments
 import com.commerce.order.payment.infra.tosspayments.PgTimeoutException
 import com.commerce.order.payment.infra.tosspayments.TossPaymentsApiException
 import com.commerce.order.payment.infra.tosspayments.dto.PaymentLookupResponse
+import com.commerce.order.payment.infra.tosspayments.dto.SettlementResponse
 import com.commerce.order.payment.infra.tosspayments.dto.TransactionResponse
 import java.time.Clock
 import java.time.Instant
+import java.time.LocalDate
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -35,6 +37,8 @@ class FaultyTossPayments(clock: Clock) : FakeTossPayments(clock) {
 
     @Volatile var lookupDown = false
 
+    @Volatile var delayedSettlementAttemptId: String? = null
+
     fun inject(vararg injected: Fault): Boolean {
         return faults.addAll(injected)
     }
@@ -53,6 +57,7 @@ class FaultyTossPayments(clock: Clock) : FakeTossPayments(clock) {
         loseNextCancelResponse = false
         down = false
         lookupDown = false
+        delayedSettlementAttemptId = null
     }
 
     override fun confirm(
@@ -179,6 +184,10 @@ class FaultyTossPayments(clock: Clock) : FakeTossPayments(clock) {
             throw PgTimeoutException()
         }
         return super.getByPaymentKey(paymentKey)
+    }
+
+    override fun settlements(soldDate: LocalDate): List<SettlementResponse> {
+        return super.settlements(soldDate).filterNot { settlement -> settlement.orderId == delayedSettlementAttemptId }
     }
 
     override fun transactions(from: Instant, to: Instant): List<TransactionResponse> {

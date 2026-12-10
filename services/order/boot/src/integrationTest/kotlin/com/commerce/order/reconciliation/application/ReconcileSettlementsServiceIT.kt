@@ -92,6 +92,30 @@ class ReconcileSettlementsServiceIT : OrderIntegrationTest() {
     }
 
     @Test
+    fun `정산 거래 두 건 중 한 건만 먼저 오면 완료된 매출일은 자동으로 다시 확인하지 않는다`() {
+        val soldDate = today
+        val firstOrder = orderOf(1, product(10_000) to 1)
+        val secondOrder = orderOf(2, product(20_000) to 1)
+        pay(orderId = firstOrder, userId = 1)
+        val second = pay(orderId = secondOrder, userId = 2)
+        fakeTossPayments.delayedSettlementAttemptId = checkNotNull(second.attemptId)
+        TestClock.advance(Duration.ofDays(1))
+
+        fakeTossPayments.settlements(soldDate).size shouldBe 1
+        val first = reconcileSettlementsService(ReconcileSettlementsCommand(soldDate)).single()
+        first.checked shouldBe 2
+        first.mismatched shouldBe 1
+        first.finished shouldBe true
+
+        fakeTossPayments.delayedSettlementAttemptId = null
+        fakeTossPayments.settlements(soldDate).size shouldBe 2
+        reconcileSettlementsService().none { it.checked > 0 } shouldBe true
+        val manual = reconcileSettlementsService(ReconcileSettlementsCommand(soldDate)).single()
+        manual.checked shouldBe 2
+        manual.mismatched shouldBe 0
+    }
+
+    @Test
     fun `같은 날 전액 환불한 날도 당일에는 완료로 적지 않고 다음 날 자동 실행이 대사한다`() {
         val orderId = orderOf(1, product(10_000) to 1)
         pay(
