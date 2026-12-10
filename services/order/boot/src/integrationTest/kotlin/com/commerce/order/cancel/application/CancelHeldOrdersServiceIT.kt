@@ -226,6 +226,36 @@ class CancelHeldOrdersServiceIT : OrderIntegrationTest() {
         skuStock(blueMedium) shouldBe 5
     }
 
+    @Test
+    fun `보류 주문의 승인 취소 응답을 잃으면 재실행이 재고와 쿠폰을 한 번씩 돌려준다`() {
+        val productId = product(20_000, availableQuantity = 1)
+        val couponId = issued(templateId = template(), userId = 1)
+        val orderId = orderOf(1, productId to 1)
+        val attemptId = checkNotNull(pay(orderId = orderId, userId = 1, userCouponId = couponId).attemptId)
+        replaceConfirmDiscount(2_999)
+        relayAll()
+        orderStatus(orderId) shouldBe "HOLD"
+
+        fakeTossPayments.loseNextCancelResponse = true
+        cancelHeldOrdersService()
+
+        orderStatus(orderId) shouldBe "HOLD"
+        fakeTossPayments.canceledAmount(attemptId) shouldBe 17_000L
+        availableQuantity(productId) shouldBe 0
+        orderEventData(orderId, "ORDER_CANCELED") shouldBe emptyList()
+
+        cancelHeldOrdersService()
+        cancelHeldOrdersService()
+        relayAll()
+
+        orderStatus(orderId) shouldBe "CANCELED"
+        fakeTossPayments.canceledAmount(attemptId) shouldBe 17_000L
+        availableQuantity(productId) shouldBe 1
+        usageStatus("${attemptId}_$couponId") shouldBe "RELEASED"
+        couponStatus(couponId) shouldBe "ISSUED"
+        orderEventData(orderId, "ORDER_CANCELED").size shouldBe 1
+    }
+
     private fun replaceConfirmDiscount(discountAmount: Long) {
         orderDatabase
             .sql("UPDATE coupon_usage_commands SET payload = ? WHERE command = 'confirm'")
