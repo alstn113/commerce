@@ -3,12 +3,14 @@ package com.commerce.coupon.firstcome.presentation.consumer
 import com.commerce.coupon.firstcome.application.IssueFirstComeService
 import com.commerce.coupon.firstcome.presentation.consumer.dto.IssueRequestMessage
 import org.apache.kafka.clients.consumer.ConsumerRecord
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.kafka.annotation.KafkaListener
 import org.springframework.kafka.support.Acknowledgment
 import org.springframework.stereotype.Component
 import tools.jackson.databind.ObjectMapper
 
 @Component
+@ConditionalOnProperty(name = ["coupon.first-come-batch.enabled"], havingValue = "false", matchIfMissing = true)
 class FirstComeIssueListener(
     private val issueFirstComeService: IssueFirstComeService,
     private val objectMapper: ObjectMapper,

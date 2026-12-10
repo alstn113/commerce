@@ -59,6 +59,9 @@ spring:
 commerce:
   internal-service-token: ${INTERNAL_SERVICE_TOKEN:}
 coupon:
+  first-come-batch:
+    enabled: ${COUPON_FIRST_COME_BATCH_ENABLED:false}
+    size: ${COUPON_FIRST_COME_BATCH_SIZE:50}
   jobs-enabled: true
   first-come:
     local-limit-per-second: 2000 # 서버 한 대가 받는 선착순 요청 상한, 넘치면 429
