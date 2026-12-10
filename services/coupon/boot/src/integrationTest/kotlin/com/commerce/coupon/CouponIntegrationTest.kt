@@ -73,7 +73,7 @@ abstract class CouponIntegrationTest {
         value: Long = 3000,
         min: Long = 10_000,
         maxIssue: Int = 100,
-        validDays: Int = 30,
+        validDays: Int? = null,
         maxDiscount: Long? = null,
         firstCome: Boolean = false,
     ): Long {
@@ -86,7 +86,7 @@ abstract class CouponIntegrationTest {
                 "maxDiscount" to maxDiscount,
                 "minOrderAmount" to min,
                 "maxIssueCount" to maxIssue,
-                "validDays" to validDays,
+                "validDays" to (validDays ?: if (firstCome) FIRST_COME_VALID_DAYS else DEFAULT_VALID_DAYS),
                 "firstCome" to firstCome,
             ),
         )
@@ -167,6 +167,10 @@ abstract class CouponIntegrationTest {
 
     companion object {
         private const val COUPON_ASSIGNED_PARTITIONS = 6
+        private const val DEFAULT_VALID_DAYS = 30
+
+        // 선착순 접수 키의 만료 시각은 시험 시계로 계산하지만 Valkey는 실제 시각으로 지워서, 짧으면 실제 날짜가 지난 뒤 시험이 깨진다. 서버가 받는 최대값을 쓴다.
+        private const val FIRST_COME_VALID_DAYS = 365
 
         @JvmStatic
         @DynamicPropertySource
