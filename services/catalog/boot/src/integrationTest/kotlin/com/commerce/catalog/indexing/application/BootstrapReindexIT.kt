@@ -58,21 +58,32 @@ class BootstrapReindexIT : CatalogIntegrationTest() {
     }
 
     @Test
-    fun `라이브 인덱스가 없는 동안 온 사건은 인덱스를 만들지 않고 기다렸다가 부트스트랩 뒤에 반영된다`() {
+    fun `첫 색인 전에 온 가격 변경이 별칭 연결 뒤 가격 필터 검색에 반영됩니다`() {
         deleteAllIndices()
         stubProducts(count = 3, nameOf = { id -> "삼성전자 노트북 $id" })
-        ProductEvents.sendEvent(productId = 2, version = 4, name = "삼성전자 노트북 2", price = 22_222)
+        val updated = orderStub.products.getValue(2L)
+        orderStub.put(updated.copy(price = 25_000))
+        ProductEvents.sendEvent(productId = 2, version = 4, name = updated.name, price = 20_000)
 
         shouldThrow<IndexUnavailableException> {
             indexProducts(ProductEvents.record(productId = 9, version = 1))
         }
         indexNames("products*").shouldBeEmpty()
         bootstrapReindexService()
+        orderStub.put(updated.copy(price = 20_000, version = 4))
 
         eventually {
-            refreshProducts()
+            val response = catalogApi.get("/api/v1/catalog/search?q=삼성전자&maxPrice=22000")
+            response.status shouldBe 200
+            response.map["source"] shouldBe "SEARCH"
+            val items = response.map["items"] as List<*>
+            val item = items.filterIsInstance<Map<*, *>>().singleOrNull { row ->
+                (row["productId"] as Number).toLong() == 2L
+            }
+            (item?.get("price") as? Number)?.toLong() shouldBe 20_000L
             versionOf(2) shouldBe 4
         }
+        orderStub.searchRequests.shouldBeEmpty()
         versionOf(1) shouldBe 3
         versionOf(3) shouldBe 3
     }
