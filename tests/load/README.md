@@ -25,7 +25,7 @@
 |---|---|---|---|
 | `flow-rounds.sh` (옛 E1·E2) | `flow.js`를 한 판 돌리며 연결 풀·스레드·CPU를 1초마다 기록해, 풀 크기 같은 설정을 바꿔 비교합니다 | `tests/load/checks/flow-rounds.sh pool10-rate400 400 0 --spring.datasource.hikari.maximum-pool-size=10` | 아직 없음(`docs/adr/0001`이 스크립트만 가리킴) |
 | `hot-product-lock.sh` (옛 E3) | 상품 하나에 몰릴 때 상품 행 잠금 보유 시간을 MySQL `performance_schema`로 잽니다 | `tests/load/checks/hot-product-lock.sh` | 아직 없음(이 README 「다음에 바꿀 것」의 「잠금 시간 실측」이 기다림) |
-| `first-come-coupon.sh`, `first-come-coupon.js`, `first-come-coupon-summary.py` (옛 E4) | 선착순 쿠폰 응모를 초당 500회 20초 보내 소비자의 발급 속도 상한을 잽니다 | `tests/load/checks/first-come-coupon.sh` | `docs/adr/0003`(처리량 측정 결과 없음) |
+| `first-come-coupon.sh`, `first-come-coupon.js`, `first-come-coupon-summary.py` (옛 E4) | 선착순 쿠폰 응모를 초당 500회 20초 보내 소비자의 발급 속도 상한을 잽니다 | `tests/load/checks/first-come-coupon.sh` | [ADR 0003](../../docs/adr/0003-first-come-coupon-loss.md)(별도 묶음 발급 비교) |
 | `old-claim-query.sh` (옛 E5) | outbox 집기 쿼리의 옛 모양·새 모양을 쌓인 행 1만·10만 뒤에서 `EXPLAIN ANALYZE`로 비교합니다(MySQL만 씀) | `tests/load/checks/old-claim-query.sh` | `docs/adr/0005`(결과 없음) |
 | `reconcile-unknown.sh`, `reconcile-unknown.js`, `reconcile-unknown-summary.py` (옛 E6) | 결과 불명(PAYING) 200건을 대사가 한 회차에 처리하는 시간을 잽니다 | `tests/load/checks/reconcile-unknown.sh reconcile-unknown 200` | `docs/adr/0002`(결과 없음) |
 | `lib.sh`, `summarize.py` | 공용: 컨테이너·앱 기동과 정리, 1초 표본 수집(`lib.sh`), 표본에서 부하 구간 평균·흐름당 증분 계산(`summarize.py`) | 각 스크립트가 부름(직접 실행하지 않음) | – |

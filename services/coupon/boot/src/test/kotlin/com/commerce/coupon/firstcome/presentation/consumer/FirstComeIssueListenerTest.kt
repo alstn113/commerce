@@ -1,27 +1,26 @@
 package com.commerce.coupon.firstcome.presentation.consumer
 
-import com.commerce.coupon.firstcome.application.IssueFirstComeService
-import com.commerce.coupon.firstcome.application.dto.IssueFirstComeCommand
+import com.commerce.coupon.firstcome.application.IssueFirstComeBatchService
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
+import io.kotest.matchers.shouldBe
 import io.mockk.clearAllMocks
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import io.mockk.verifyOrder
 import org.apache.kafka.clients.consumer.ConsumerRecord
+import org.springframework.kafka.listener.BatchListenerFailedException
 import org.springframework.kafka.support.Acknowledgment
-import tools.jackson.core.JacksonException
 import tools.jackson.module.kotlin.jacksonObjectMapper
-import java.time.Instant
 
 class FirstComeIssueListenerTest :
     DescribeSpec({
-        val issueFirstComeService = mockk<IssueFirstComeService>()
+        val issueFirstComeBatchService = mockk<IssueFirstComeBatchService>()
         val acknowledgment = mockk<Acknowledgment>(relaxed = true)
         val listener =
             FirstComeIssueListener(
-                issueFirstComeService = issueFirstComeService,
+                issueFirstComeBatchService = issueFirstComeBatchService,
                 objectMapper = jacksonObjectMapper(),
             )
 
@@ -37,34 +36,28 @@ class FirstComeIssueListenerTest :
 
         describe("발급 접수 소비") {
             it("발급 서비스를 부른 뒤에 ack한다") {
-                every { issueFirstComeService(any()) } returns Unit
+                every { issueFirstComeBatchService(any(), any()) } returns Unit
 
-                listener.on(recordOf(body), acknowledgment)
+                listener.on(listOf(recordOf(body)), acknowledgment)
 
                 verifyOrder {
-                    issueFirstComeService(
-                        IssueFirstComeCommand(
-                            templateId = 7,
-                            userId = 1001,
-                            requestedAt = Instant.parse("2026-11-27T01:02:03.456Z"),
-                        ),
-                    )
+                    issueFirstComeBatchService(7L, listOf(1001L))
                     acknowledgment.acknowledge()
                 }
             }
 
             it("모르는 필드는 무시한다") {
-                every { issueFirstComeService(any()) } returns Unit
+                every { issueFirstComeBatchService(any(), any()) } returns Unit
 
-                listener.on(recordOf(body.replace("}", ""","extra":{"a":1}}""")), acknowledgment)
+                listener.on(listOf(recordOf(body.replace("}", ""","extra":{"a":1}}"""))), acknowledgment)
 
                 verify(exactly = 1) { acknowledgment.acknowledge() }
             }
 
             it("발급이 실패하면 ack하지 않고 예외를 던진다") {
-                every { issueFirstComeService(any()) } throws IllegalStateException("db down")
+                every { issueFirstComeBatchService(any(), any()) } throws IllegalStateException("db down")
 
-                shouldThrow<IllegalStateException> { listener.on(recordOf(body), acknowledgment) }
+                shouldThrow<IllegalStateException> { listener.on(listOf(recordOf(body)), acknowledgment) }
 
                 verify(exactly = 0) { acknowledgment.acknowledge() }
             }
@@ -80,11 +73,16 @@ class FirstComeIssueListenerTest :
                 "requestedAt 없음" to body.replace(",\"requestedAt\":\"2026-11-27T01:02:03.456Z\"", ""),
                 "requestedAt을 읽을 수 없음" to body.replace("2026-11-27T01:02:03.456Z", "어제"),
             ).forEach { (name, unreadable) ->
-                it("$name: 서비스도 ack도 없이 JSON 예외를 던져 재시도 없이 DLT로 간다") {
-                    shouldThrow<JacksonException> { listener.on(recordOf(unreadable), acknowledgment) }
+                it("$name: 서비스도 ack도 없이 실패한 레코드를 알려 DLT로 보낸다") {
+                    val record = recordOf(unreadable)
+                    val failure =
+                        shouldThrow<BatchListenerFailedException> {
+                            listener.on(listOf(record), acknowledgment)
+                        }
+                    failure.record shouldBe record
 
                     verify(exactly = 0) {
-                        issueFirstComeService(any())
+                        issueFirstComeBatchService(any(), any())
                         acknowledgment.acknowledge()
                     }
                 }

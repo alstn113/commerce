@@ -31,7 +31,7 @@ channels:
     title: 선착순 쿠폰 발급 접수
     summary: coupon → coupon
     description: |
-      coupon API는 Valkey에서 자리를 확보하며 Stream에 남긴 발급 요청을 `templateId`를 키로 즉시 발행합니다. Kafka ACK를 확인한 경우에만 HTTP 202를 반환하고, ACK 뒤에 Stream 항목을 지웁니다. 복구 워커가 Stream에 남은 요청을 같은 키로 다시 발행할 수 있습니다. 소비자는 `templateId`와 `userId`로 중복 발급을 방지합니다.
+      coupon API는 Valkey에서 자리를 확보하며 Stream에 남긴 발급 요청을 `templateId`를 키로 즉시 발행합니다. Kafka ACK를 확인한 경우에만 HTTP 202를 반환하고, ACK 뒤에 Stream 항목을 지웁니다. 복구 워커가 Stream에 남은 요청을 같은 키로 다시 발행할 수 있습니다. 소비자는 같은 행사의 요청을 묶어 MySQL에 저장하고, 커밋된 발급 결과를 Valkey에 반영한 다음 오프셋을 확인합니다. `templateId`와 `userId`로 중복 발급을 방지하며, 결과 반영에 실패해 다시 받은 메시지는 기존 결과를 이용합니다.
     messages:
       issueRequest:
         $ref: '#/components/messages/IssueRequest'
@@ -40,7 +40,7 @@ channels:
     address: coupon-issue-requests.DLT
     title: 선착순 쿠폰 발급 접수 DLT
     description: |
-      `templateId`나 `userId`가 숫자가 아니거나 `requestedAt`을 읽을 수 없으면 즉시 DLT로 보냅니다.
+      본문을 읽을 수 없거나, 지원하지 않는 형식 버전이거나, 식별자가 양수가 아니거나, Kafka 키가 본문의 `templateId`와 다르면 해당 메시지를 DLT로 보냅니다.
     messages:
       deadLetterRecord:
         $ref: './shared.yaml#/components/messages/DeadLetterRecord'
