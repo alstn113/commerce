@@ -43,40 +43,10 @@ SES 요청 형식과 서명은 `SesMessageVendorClientTest`의 HTTP 대역으로
 | 유효하지 않은 주소·발신자·권한 등 영구 거절 | 자동 발송을 중단하고 인앱 알림은 보존합니다. |
 | 전송 후 타임아웃·5xx·메시지 ID 누락, 전송 중 워커 종료 | 접수 여부 확인이 필요한 상태로 남기고 자동으로 다시 보내지 않습니다. 전송 직전에 워커가 종료됐다면 메일이 한 통도 발송되지 않을 수 있습니다. |
 
-기존 환경에서 전환할 때는 이전 알림 워커를 중지한 뒤 마이그레이션과 새 워커 기동을 진행합니다. 이미 완료된 알림은 그대로 보관하고, 새로 SES에 접수한 행에만 SES 메시지 ID를 기록합니다. 이전 워커가 전송 중이던 행은 임대가 만료되면 접수 여부 확인 대상으로 남습니다.
-
-## 공개 한도와 증액 절차
-
-SES 발송 한도는 AWS 계정·리전별로 적용되며 수신 주소 수를 기준으로 차감합니다. 운영 계정에 승인된 값과 증액 승인 여부는 실제 계정에서 확인해야 합니다.
-
-| API | 기본 한도와 오류 | 실제 값 확인과 증액 |
-|---|---|---|
-| SES v2 `SendEmail` | 샌드박스는 수신자 기준 초당 1건, 최근 24시간 200건입니다. 프로덕션 한도는 사용 사례별로 다릅니다. 초당 속도 제한과 24시간 누적량 초과를 구분하며, SES가 거절한 요청은 자체 재발송하지 않습니다. API v2는 `TooManyRequestsException`(429), 발신 도메인 미검증·발송 정지 등은 400을 반환합니다. | AWS Service Quotas에서 발송 리전 → Amazon Simple Email Service → 보내기 할당량 또는 보내기 속도를 선택해 각각 증액을 요청합니다. AWS가 발송 품질·사용량에 따라 자동으로 늘릴 수도 있습니다. [공개 한도](https://docs.aws.amazon.com/ses/latest/dg/quotas.html) · [제한 초과 응답](https://docs.aws.amazon.com/ses/latest/dg/manage-sending-quotas-errors.html) · [증액 신청](https://docs.aws.amazon.com/ses/latest/dg/manage-sending-quotas-request-increase.html) |
-| SES v2 `GetAccount` (운영자 조회) | 관리 API는 초당 1요청이며 이 호출 한도는 고정입니다. 워커는 메일마다 이를 호출하지 않습니다. | `aws sesv2 get-account --region ap-northeast-2`의 `SendQuota`에서 `Max24HourSend`, `MaxSendRate`, `SentLast24Hours`를 확인합니다. [GetAccount](https://docs.aws.amazon.com/ses/latest/APIReference-V2/API_GetAccount.html) · [관리 API 제한](https://docs.aws.amazon.com/ses/latest/dg/quotas.html) |
-| FCM HTTP v1 `projects.messages.send` (비교 후보) | 기본 프로젝트당 분당 60만 메시지입니다. 요청 수와 단위가 다릅니다. 초과 또는 과부하 시 429를 받습니다. 지수 백오프 및 `Retry-After`를 적용하고 만료된 등록 토큰은 정리합니다. | Google Cloud 콘솔의 Firebase Cloud Messaging API → Quotas & System Limits에서 실제 한도를 확인합니다. 매일 5분 연속 80% 이상 사용, 클라이언트 오류율 5% 미만 등 조건을 충족하면 분당 전송 행에서 최대 25% 증액을 신청할 수 있습니다. 출시는 별도로 Firebase Support에 미리 신청하며 승인은 보장되지 않습니다. [FCM 할당량](https://firebase.google.com/docs/cloud-messaging/throttling-and-quotas), [오류 코드](https://firebase.google.com/docs/cloud-messaging/error-codes) |
-
-## 알림톡 후보 비교
-
-2026-12-07 공개 문서 기준입니다. NHN Cloud의 KakaoTalk Bizmessage 알림톡 v2.3 일반 발송과 인포뱅크 비즈고의 통합 알림톡 API를 비교합니다. 실제 운영 계정과 발송으로는 검증하지 않았습니다.
-
-| 항목 | NHN Cloud KakaoTalk Bizmessage | 인포뱅크 비즈고 |
-|---|---|---|
-| 발송 한도 | 일반 발송 요청당 최대 **1,000명**입니다. 발신 프로필별 일일 한도는 `dailyMaxCount`로 확인합니다. 릴리스 노트가 안내한 대상 프로필의 기본값은 **1,000건/일**입니다. v2.3 공개 가이드에서 초당 호출 한도와 적용 단위는 확인되지 않았습니다. 별도 상품인 Notification Hub에는 300 RPS가 문서화돼 있습니다. [발송 API](https://docs.nhncloud.com/ko/Notification/KakaoTalk%20Bizmessage/ko/alimtalk-api-guide/) · [일일 한도 안내](https://docs.nhncloud.com/ko/Notification/KakaoTalk%20Bizmessage/ko/release-notes/) · [발신 프로필](https://docs.nhncloud.com/ko/Notification/KakaoTalk%20Bizmessage/ko/sender-api-guide-v2.0/) · [Notification Hub 한도](https://docs.nhncloud.com/ko/Notification/Notification%20Hub/ko/api-guide-v1x0/common-info/) | 공개 기본값은 **발송 API 200 TPS**, 관리·조회·리포트 등 **비발송 API 5 TPS**입니다. 알림톡 요청당 최대 **200명**입니다. 계정별 실제 한도와 한도를 공유하는 범위는 계약과 연동 설정에서 확인합니다. [공통 한도](https://developers.bizgo.io/api-sdk/api-reference) · [알림톡 API](https://developers.bizgo.io/en/api-sdk/api-reference/comm/kakao-alimtalk) · [연동 설정](https://developers.bizgo.io/guide/setup) |
-| 멱등키 | `X-NC-API-IDEMPOTENCY-KEY` 헤더를 씁니다. 같은 키가 **10분 안에** 다시 오면 중복 오류 `-1005`로 거절합니다. 중복 오류에서 최초 `requestId`를 되돌려준다는 계약은 확인되지 않았습니다. [발송 API](https://docs.nhncloud.com/ko/Notification/KakaoTalk%20Bizmessage/ko/alimtalk-api-guide/) · [오류 코드](https://docs.nhncloud.com/ko/Notification/KakaoTalk%20Bizmessage/ko/error-code/) | 본문의 `idempotencyKey`와 `idempotencyTtl`을 함께 씁니다. 이미 접수된 수신자는 SDK에서 `duplicates`(`A301`)로 구분합니다. 릴리스 노트는 TTL을 **1~86,400초**, SDK 문서는 **0~86,400초**로 안내합니다. SDK는 키가 있고 TTL을 생략하면 86,400초를 채웁니다. 양의 TTL을 명시하고, 중복 응답에서 최초 `msgKey`가 복원되는지는 연동 시험으로 확인합니다. [SDK 발송](https://developers.bizgo.io/en/api-sdk/sdk/send) · [릴리스 노트](https://developers.bizgo.io/en/updates/25-11/25.11.30-11-api) |
-| 결과 조회 | 단건은 `requestId + recipientSeq`로 조회합니다. 응답을 잃어도 요청/등록 시간 범위와 `recipientGroupingKey`로 목록을 좁힐 수 있습니다. 발송 결과 웹훅에도 그룹 키가 옵니다. 요청에 내부 발송 ID를 그룹 키로 남겨 결과를 연결합니다. [목록·단건 조회](https://docs.nhncloud.com/ko/Notification/KakaoTalk%20Bizmessage/ko/alimtalk-api-guide/) · [결과 웹훅](https://docs.nhncloud.com/ko/Notification/KakaoTalk%20Bizmessage/ko/webhook-api-guide/) | 단건은 업체가 준 `msgKey`로 최근 **30일** 리포트를 조회합니다. API 키 설정에 따라 웹훅 또는 폴링을 사용합니다. 폴링은 한 번에 최대 **1,000건**이며 처리 후 `reportId`로 수신 확인을 보냅니다. 미처리 리포트는 **3일** 보존합니다. 최초 응답을 잃어도 수신자별 `ref`로 도착한 리포트와 내부 작업을 연결할 수 있습니다. 단건 조회에는 `msgKey`가 필요합니다. [리포트 API](https://developers.bizgo.io/api-sdk/api-reference/comm/report) · [폴링 제약](https://developers.bizgo.io/en/guide/report/polling) · [수신 모드](https://developers.bizgo.io/guide/setup) |
-
-업체 접수와 최종 발송 결과는 별도 상태로 관리합니다. 첫 호출 전에 내부 발송 ID와 멱등키를 저장하고, 응답 유실 시에는 처음과 같은 요청을 멱등 보장 시간 안에서만 재시도하는 방안을 검증합니다. 중복 응답을 받거나 조회 결과가 아직 비어 있으면 최종 발송 여부를 확정하지 않습니다. 키가 만료됐고 접수를 확인할 수 없으면 자동으로 새 키를 만들어 다시 보내지 않습니다. 도입 전 시험에는 최초 응답 유실, 여러 수신자 중 일부만 접수된 요청, 그룹 키 또는 `ref`로 리포트를 연결하는 경우를 포함합니다.
-
-### 여러 워커가 공유하는 발송 한도
+## 여러 워커가 공유하는 발송 한도
 
 `notification.send-rate-limit-per-second`의 기본값은 200입니다. 배포에서는 `NOTIFICATION_SEND_RATE_LIMIT_PER_SECOND`로 업체 계약에 맞춥니다. 같은 업체 계정에 연결된 워커는 Valkey 접속 정보와 이 설정값을 동일하게 맞춥니다. 기본 키는 `notification:provider:send-window`입니다. 모의 업체의 `--tps`는 별도로 지정합니다.
 
-워커가 업체를 호출하기 전에 Redis의 서버 시각으로 최근 1초의 허용 기록을 검사합니다. 오래된 허용 기록을 제거하고 새 허용을 기록하는 일은 Lua 한 번으로 실행합니다. 한도를 소진하면 가장 오래된 기록이 빠지는 시점 이후로 미룹니다. Redis에 접근할 수 없으면 1초 이후로 미룹니다. 두 경우 모두 `SENDING`으로 바꾸거나 시도 횟수를 올리지 않습니다. 실제 재개 시점에는 워커의 폴링 간격도 영향을 줍니다. Redis 키가 유실되면 이전 1초의 허용 기록도 사라지므로 업체의 429는 계속 처리합니다.
+워커가 업체를 호출하기 전에 Valkey의 서버 시각으로 최근 1초의 허용 기록을 검사합니다. 오래된 허용 기록을 제거하고 새 허용을 기록하는 일은 Lua 한 번으로 실행합니다. 한도를 소진하면 가장 오래된 기록이 빠지는 시점 이후로 미룹니다. Valkey에 접근할 수 없으면 1초 이후로 미룹니다. 두 경우 모두 `SENDING`으로 바꾸거나 시도 횟수를 올리지 않습니다. 실제 재개 시점에는 워커의 폴링 간격도 영향을 줍니다. Valkey 키가 유실되면 이전 1초의 허용 기록도 사라지므로 업체의 429는 계속 처리합니다.
 
-이 한도는 발송 작업의 최초 POST 호출을 제한합니다. 응답 유실 뒤 결과 조회는 업체에서 별도 한도를 적용할 수 있습니다. Resilience4j의 `RateLimiter`는 JVM별로 동작하며, 업체가 순간 몰림을 허용하는 다른 계약에서는 Bucket4j의 Redis·Valkey 토큰 버킷도 선택할 수 있습니다. [Resilience4j RateLimiter](https://resilience4j.readme.io/docs/ratelimiter) · [Bucket4j](https://bucket4j.com/8.18.0/toc.html)
-
-### 행사 때 대기량을 가늠하는 예
-
-기존 [주문 트래픽 가정](traffic-assumptions.md)의 일평균 주문 30만 건과 별도로, 행사 중 외부 채널 작업이 60초 동안 초당 300건 들어온다고 둡니다. 한 작업에 API 호출 한 번, 가상의 계약 한도 초당 200회, 내부 상한과 실제 처리 속도 초당 180건을 가정하면 행사 끝에 약 7,200건이 남습니다. 이후에도 초당 10건이 들어오면 소진에 약 42초가 더 듭니다. 처음 적체와 재시도를 0으로 둔 계산이며 실측 또는 업체 계약값이 아닙니다.
-
-현재 워커는 최대 50건에 30초 임대를 잡고 순차 처리합니다. 업체 호출이 느린 시나리오에서는 신규 작업의 첫 발송 대기 시간과, 첫 호출 전에 임대가 끝난 작업을 따로 확인합니다. 그런 경우가 누적된다면 한 번에 선점하는 수와 회수 작업에 배정하는 몫부터 조정할 수 있습니다. 호출 속도와 동시에 진행되는 호출 수, 최종 발송 리포트 적체도 각각 확인합니다. 일일 한도 소진은 초당 제한과 복구 시점이 다르므로, 재개 가능 시각이 발송 기한을 넘는 건에 짧은 백오프를 반복하지 않습니다.
+이 한도는 발송 작업의 최초 POST 호출을 제한합니다. 응답 유실 뒤 결과 조회는 업체에서 별도 한도를 적용할 수 있습니다.

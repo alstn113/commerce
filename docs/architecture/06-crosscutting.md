@@ -1,6 +1,6 @@
 # 06. 횡단 관심사: 모든 서비스 공통 규칙
 
-[← 아키텍처 안내](README.md) · [이전: 05 AWS 배포](05-deployment-aws.md) · [다음: 07 SLO →](07-slo.md)
+[아키텍처 안내](README.md) · [SLO와 오류 예산](07-slo.md)
 
 변경할 주제의 표에서 적용 범위와 검사 방법을 확인하세요. `빌드 실패`는 테스트가 다루는 위반, `기동 실패`는 시작할 때 검증하는 설정, `리뷰`는 사람이 확인할 항목입니다. 예외 조건과 테스트 이름은 각 규칙 문서에 있습니다.
 
@@ -34,7 +34,7 @@
 
 | 주제 | 규칙 한 줄 | 어기면 | 적용 범위 | 정본 |
 |---|---|---|---|---|
-| 관측 | 지표는 관리 포트의 `/actuator/prometheus`로만 낸다(접근 기본값 `none`, local은 루프백, 운영은 보안 그룹) | `빌드 실패` | 7개 모두 | [모니터링](../../infra/monitoring/README.md), SLO 정의·예산 정책은 [07](07-slo.md) |
+| 관측 | 지표는 관리 포트의 `/actuator/prometheus`로만 낸다(접근 기본값 `none`, local은 루프백) | `빌드 실패` | 7개 모두 | [모니터링](../../infra/monitoring/README.md), SLO 정의·예산 정책은 [07](07-slo.md) |
 | 오류·로그 | 응답엔 공개 오류 코드만, 인증값·개인정보는 로그에 안 남긴다 | `리뷰` | 모든 서비스 | [예외와 오류 응답](../../.claude/rules/exception.md), [로그](../../.claude/rules/exception.md#로그) |
 | 설정·비밀 | 설정은 `application(-<프로필>).yml`, 비밀은 환경변수로 받는다 | `기동 실패` | 모든 서비스 | [서비스와 모듈](../../.claude/rules/architecture.md#서비스와-모듈), [인증](../../.claude/rules/architecture-edge.md#인증) |
 | 역할 분리 | 컨트롤러는 `api`, 스케줄러·Kafka 소비자는 `worker` 모듈에 두고 `boot`가 한 jar로 조립한다(역할 프로필 없음) | `빌드 실패` | gateway 밖 모든 서비스 | [서버 분리와 내부 호출](../../.claude/rules/architecture-edge.md#서버-분리와-내부-호출) |
@@ -53,6 +53,6 @@
 | 키 회전·refresh 토큰·로그아웃 | 없음([알려진 한계](../../.claude/rules/architecture-edge.md#알려진-한계)) |
 | 알림 전달(Alertmanager) | 없음. 알림은 Prometheus·Grafana 화면으로만 봄 |
 | 서비스별 서비스 토큰·최소 권한 | 없음. 토큰 하나를 서비스들이 공유해 구분·회전이 없음 |
-| 배포 환경별 설정 | `local`·`test` 프로필뿐([05](05-deployment-aws.md)의 「모호함」) |
+| 배포 환경별 설정 | `local`·`test` 프로필 사용 |
 
 이 표들은 「지금 코드가 하는 일」이고 목표가 아닙니다. 고치면 정본 규칙 문서와 같이 고칩니다.

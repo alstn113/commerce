@@ -43,7 +43,7 @@ bash scripts/bundle-contracts.sh
 
 `MessageSchemaContractTest`는 테스트 메시지와 채널 주소를 검사합니다. `AsyncApiParityTest`는 발행 및 소비 토픽과 소비 그룹을 확인합니다. 실제로 보낸 키와 헤더는 생산자 테스트에서 확인합니다.
 
-메시지는 서명 없이 발행하며, 브로커의 인증과 인가로 발행 권한을 제한합니다. 중복이나 순서가 바뀐 메시지의 처리 기준은 서비스별 소비 명세에 적습니다. [메시지 서명 설계 결정](../adr/0008-broker-auth-instead-of-message-signing.md) · [메시징 규칙](../../.claude/rules/architecture-messaging.md)
+메시지는 서명 없이 발행합니다. 로컬·테스트에서는 Kafka를 인증 없이 실행합니다. 외부 환경의 발행 권한은 브로커에서 제한하도록 설계했습니다. 중복이나 순서가 바뀐 메시지의 처리 기준은 서비스별 소비 명세에 적습니다. [메시지 서명 설계 결정](../adr/0008-broker-auth-instead-of-message-signing.md) · [메시징 규칙](../../.claude/rules/architecture-messaging.md)
 
 ## 하위 호환
 

@@ -43,7 +43,7 @@ Prometheus 보존 기간은 35일입니다(SLO 28일 창을 계산하려고). �
 **운영**(`commerce-ops`): 하루 한 번, 배포·부하 시험 뒤에 봅니다.
 
 - 「울리는 알림」이 비어 있으면 정상입니다. page는 지금 보고, ticket은 오늘 안에 봅니다.
-- 「SLO 현황」의 예산 잔량이 30% 미만(주황)·10% 미만(빨강)일 때 할 일은 [07-slo](../../docs/architecture/07-slo.md) 4절 오류 예산 정책입니다. 1시간 번레이트가 1이면 예산을 딱 소진하는 속도이고 14.4가 page 기준입니다([07-slo](../../docs/architecture/07-slo.md) 3절).
+- 「SLO 현황」의 예산 잔량이 30% 미만(주황)·10% 미만(빨강)일 때 할 일은 [오류 예산 기준](../../docs/architecture/07-slo.md#오류-예산-확인)을 봅니다. 1시간 번레이트가 1이면 예산을 딱 소진하는 속도이고 14.4가 page 기준입니다. [소진 속도 알림](../../docs/architecture/07-slo.md#소진-속도-알림)
 - 요청형 SLO(`order-request`, `coupon-request`)는 부하가 없으면 「데이터 없음」이 정상입니다. 신선도형 4개는 요청이 없어도 항상 계산됩니다.
 - 「관측률」이 100%보다 많이 낮으면 Prometheus가 꺼져 있던 구간이 달성률에서 빠진 것입니다.
 
@@ -51,7 +51,7 @@ Prometheus 보존 기간은 35일입니다(SLO 28일 창을 계산하려고). �
 
 ## SLO
 
-SLO 6개의 정의(목표 28일, 좋은 사건), 판정 규칙의 이유, 번레이트 알림, 오류 예산 정책, 아직 없는 SLO 후보, SLO별 규칙·패널 대응표는 [docs/architecture/07-slo.md](../../docs/architecture/07-slo.md)로 옮겼습니다. 이 폴더의 `prometheus/rules/`가 그 정의를 계산하고, 값은 아래 「화면 읽는 법」의 두 대시보드로 봅니다.
+[SLO와 오류 예산](../../docs/architecture/07-slo.md)에 목표와 알림 기준을 정의합니다. 이 폴더의 `prometheus/rules/`가 계산한 값은 Grafana 대시보드에 표시됩니다.
 
 ## 배포 점검
 
@@ -67,7 +67,7 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:9080/actuator/env   # 
 
 ## display 지표
 
-SLO·알림은 아직 없고(후보는 [07-slo](../../docs/architecture/07-slo.md) 5절의 `display-request`) 합격선은 `tests/load/display/display.js`의 임계값과 `tests/load/README.md`에서 봅니다. 기본 대상은 한 대(`9085`)뿐입니다. 두 번째 display를 띄우면 `prometheus/prometheus.yml`의 display 대상 아래에 `- targets: ["host.docker.internal:9185"]`와 `labels: {application: display, role: all, instance_name: display-2}`를 추가합니다(안 그러면 두 번째 인스턴스는 긁히지 않고, 반대로 대상만 넣고 띄우지 않으면 `TargetDown`이 울립니다).
+전시 전용 SLO·알림은 없습니다. 부하 시험 합격선은 `tests/load/display/display.js`의 임계값과 `tests/load/README.md`에서 봅니다. 기본 대상은 한 대(`9085`)뿐입니다. 두 번째 display를 띄우면 `prometheus/prometheus.yml`의 display 대상 아래에 `- targets: ["host.docker.internal:9185"]`와 `labels: {application: display, role: all, instance_name: display-2}`를 추가합니다(안 그러면 두 번째 인스턴스는 긁히지 않고, 반대로 대상만 넣고 띄우지 않으면 `TargetDown`이 울립니다).
 
 | 지표 | 라벨 | 볼 때 |
 |---|---|---|

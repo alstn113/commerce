@@ -1,6 +1,6 @@
 # 01. 컨텍스트: 누구와 통신하나
 
-[← 아키텍처 안내](README.md) · [다음: 02 컨테이너 →](02-containers.md)
+[← 아키텍처 안내](README.md) · [서비스 간 호출과 이벤트](02-containers.md)
 
 구매자와 관리자는 gateway(8000)를 통해 쇼핑과 운영 기능을 이용합니다. 로컬에서는 결제대행사(PG)와 알림톡 발송 서비스의 HTTP 계약을 모의 서버로 재현합니다.
 
@@ -40,20 +40,10 @@ flowchart LR
 
 토스는 웹훅에 서명 헤더를 붙이지만 지금은 검증하지 않고, 본문을 믿지 않고 우리 결제 시도가 있을 때만 PG에 다시 조회해 반영합니다.
 
-## 3. 사업 관점 — SKU로 팔고, 몰리는 곳은 네 군데
-
-| 항목 | 내용 |
-|---|---|
-| 무엇을 파나 | 같은 상품이라도 색상·크기가 다르면 다른 SKU입니다. 장바구니 수량, 주문 단가와 재고는 SKU별로 관리합니다. |
-| 돈이 오가는 길 | 장바구니에서 주문서를 열면 선택한 품목·단가·수량을 저장합니다. 결제하기를 누르면 주문을 생성하고 SKU 재고를 차감합니다. 선택한 쿠폰은 승인 전에 예약하고 승인 뒤에 확정합니다. [결제·취소 흐름](03-runtime.md) |
-| 어디서 몰리나 | ① 인기 상품 하나에 주문 집중(재고 행 잠금, 0~1단계) ② 선착순 쿠폰(몇 초에 평소의 약 100배, 2~3단계) ③ 인기 순위 조회(키 하나에 읽기 집중, 초당 1,000회 가정) ④ 전시 조회(철회가 즉시 반영돼야 함) |
-| 근거 | [트래픽 가정](../traffic-assumptions.md), [ADR 0003](../adr/0003-first-come-coupon-loss.md), [ADR 0004](../adr/0004-hot-key-stampede.md) |
-| 한계 | 수치는 전부 가정이거나 노트북 1대의 측정이며 운영 목표가 아닙니다 |
-
-## 4. 경계 — gateway만 열고, 안쪽은 토큰으로
+## 3. 접근 경계
 
 | 경계 | 규칙 | 위치 |
 |---|---|---|
 | 바깥 → 안 | gateway만 열고, `/internal/**`·`/dev/**`·`/actuator/**`는 라우팅하지 않음(404) | `services/gateway/boot/src/main/resources/application.yml`, `PathGuardFilter` |
-| 서비스 → 서비스 | `/internal/**`은 `X-Internal-Service-Token`, Kafka 메시지는 서명 없이 브로커 인증·인가([ADR 0008](../adr/0008-broker-auth-instead-of-message-signing.md)). 토큰의 한계는 [06](06-crosscutting.md) | [인증](../../.claude/rules/architecture-edge.md#인증), [전송 계약](../../.claude/rules/architecture-messaging.md#현재-전송-계약) |
+| 서비스 → 서비스 | `/internal/**`은 `X-Internal-Service-Token`으로 보호합니다. 로컬 Kafka 메시지는 서명 없이 전달합니다. | [인증](../../.claude/rules/architecture-edge.md#인증), [Kafka 메시지 발행 방식](../adr/0008-broker-auth-instead-of-message-signing.md) |
 | 안 → PG·업체 | 결과 불명을 실패로 보지 않음. 서킷 `tosspayments`·`message-vendor` | [ADR 0002](../adr/0002-payment-result-unknown.md) |

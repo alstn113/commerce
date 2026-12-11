@@ -20,7 +20,7 @@ PG에서 카드 승인을 마친 뒤 응답만 끊길 수 있습니다. 곧바�
 
 응답을 못 받았을 때 즉시 다시 승인하는 방안도 검토했습니다. 이미 승인됐을 수 있으므로 먼저 PG 기록을 확인하고, 재전송은 대사에서 맡기로 했습니다. [PG 응답 판정](../../services/order/infra/src/main/kotlin/com/commerce/order/payment/infra/tosspayments/TossPaymentsAdapter.kt)
 
-gateway가 먼저 대기를 끝내면 브라우저는 주문 서버의 202를 받기 전에 504를 받거나 응답을 잃을 수 있습니다. 데모는 이 경우에도 기존 주문을 조회합니다. 주문 만료와 PG 결제 취소는 별개라, 만료 화면에서는 PG 승인 여부를 단정하지 않습니다. [승인 API 계약](../contracts/openapi/order.yaml) · [결제 장애 확인 순서](../architecture/08-observability.md#6-결제-장애에서-한-건을-확인하는-순서)
+gateway가 먼저 대기를 끝내면 브라우저는 주문 서버의 202를 받기 전에 504를 받거나 응답을 잃을 수 있습니다. 데모는 이 경우에도 기존 주문을 조회합니다. 주문 만료와 PG 결제 취소는 별개라, 만료 화면에서는 PG 승인 여부를 단정하지 않습니다. [승인 API 계약](../contracts/openapi/order.yaml) · [결제 장애 확인 순서](../architecture/08-observability.md#결제-장애에서-한-건을-확인하는-순서)
 
 ## 재고를 확보한 시각과 결제 준비 기한
 

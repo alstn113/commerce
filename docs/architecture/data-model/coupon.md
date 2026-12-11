@@ -2,9 +2,9 @@
 
 [데이터 소유권과 서비스 간 참조](../04-data.md)
 
-`coupon_db`는 쿠폰 발급 조건, 고객이 받은 쿠폰, 결제 시도별 사용 상태를 보관합니다. 선착순 쿠폰은 여기에 접수 상태도 남깁니다. 그림의 관계는 코드가 연결하는 값입니다. DB에 선언한 외래 키는 없습니다. 그림에는 주요 컬럼을 표시했습니다. [초기 DDL](../../../services/coupon/infra/src/main/resources/db/migration/V1__init.sql)에서 전체 컬럼과 제약을 볼 수 있습니다.
+`coupon_db`는 쿠폰 발급 조건, 고객이 받은 쿠폰, 결제 시도별 사용 상태를 보관합니다. 선착순 신청은 Valkey에 접수하고, 최종 발급 결과는 `coupon_db`에 남깁니다. 그림의 관계는 코드가 연결하는 값입니다. DB에 선언한 외래 키는 없습니다. 그림에는 주요 컬럼을 표시했습니다. [초기 DDL](../../../services/coupon/infra/src/main/resources/db/migration/V1__init.sql)에서 전체 컬럼과 제약을 볼 수 있습니다.
 
-## 템플릿, 발급, 선착순 접수
+## 템플릿, 발급, 선착순 발급 결과
 
 ```mermaid
 erDiagram
@@ -45,9 +45,9 @@ erDiagram
     }
 ```
 
-- **템플릿과 발급 수.** 템플릿을 만들 때 할인 조건과 발급 한도를 저장하고 발급 수 행을 함께 만듭니다. 일반·선착순 발급 모두 한도보다 적을 때만 `issued_count`를 늘리고, 같은 트랜잭션에서 발급 쿠폰을 저장합니다. 취소로 만드는 보상 쿠폰은 이 카운터에 포함하지 않습니다. [템플릿 저장](../../../services/coupon/infra/src/main/kotlin/com/commerce/coupon/common/infra/persistence/TemplatePersistenceAdapter.kt) · [발급 수 갱신](../../../services/coupon/infra/src/main/kotlin/com/commerce/coupon/common/infra/persistence/repository/CouponTemplateQueryRepository.kt) · [일반 발급](../../../services/coupon/core/src/main/kotlin/com/commerce/coupon/issue/application/IssueCouponService.kt) · [선착순 발급](../../../services/coupon/core/src/main/kotlin/com/commerce/coupon/firstcome/application/IssueFirstComeService.kt)
+- **템플릿과 발급 수.** 템플릿을 만들 때 할인 조건과 발급 한도를 저장하고 발급 수 행을 함께 만듭니다. 일반·선착순 발급 모두 남은 한도를 확인합니다. 쿠폰 저장과 `issued_count` 갱신은 한 트랜잭션에서 처리합니다. 취소로 만드는 보상 쿠폰은 이 카운터에 포함하지 않습니다. [템플릿 저장](../../../services/coupon/infra/src/main/kotlin/com/commerce/coupon/common/infra/persistence/TemplatePersistenceAdapter.kt) · [발급 수 갱신](../../../services/coupon/infra/src/main/kotlin/com/commerce/coupon/common/infra/persistence/repository/CouponTemplateQueryRepository.kt) · [일반 발급](../../../services/coupon/core/src/main/kotlin/com/commerce/coupon/issue/application/IssueCouponService.kt) · [선착순 발급](../../../services/coupon/core/src/main/kotlin/com/commerce/coupon/firstcome/application/IssueFirstComeBatchService.kt)
 - **발급 쿠폰.** `user_coupons` 한 행은 고객이 받은 쿠폰 한 장입니다. 일반·선착순 발급의 `source`는 `ISSUE`이고, `issue_key`에 `사용자ID:템플릿ID`를 넣습니다. 이 컬럼의 유일 제약이 같은 고객의 같은 템플릿 중복 발급을 막습니다. 보상 발급에서는 `source`에 `COMPENSATION`, `source_usage_id`에 복원 대상이었던 사용 ID를 넣습니다. 각 사용 건에서 보상 쿠폰이 한 장만 나오는 것은 `source_usage_id`의 유일 제약이 지킵니다. `CHECK`는 발급 출처에 맞는 키가 들어 있는지 확인합니다. [발급 키](../../../services/coupon/core/src/main/kotlin/com/commerce/coupon/common/domain/IssueKey.kt) · [보상 발급](../../../services/coupon/core/src/main/kotlin/com/commerce/coupon/usage/application/RestoreUsageService.kt)
-- **선착순 발급 결과.** Valkey가 자리를 확보하면 API는 Kafka에 발급 요청을 보냅니다. 워커는 `first_come_issue_results`에 `ISSUED`와 쿠폰 ID 또는 `REJECTED`를 기록합니다. 복합 기본 키는 `(template_id, user_id)`입니다.
+- **선착순 발급 결과.** 워커는 같은 행사 신청을 최대 50건씩 처리하며 `first_come_issue_results`에 `ISSUED`와 쿠폰 ID 또는 `REJECTED`를 기록합니다. 복합 기본 키는 `(template_id, user_id)`입니다.
 
 ## 결제 시도별 쿠폰 사용과 처리 결과
 
@@ -89,7 +89,7 @@ erDiagram
 ## 외부 참조와 운영 테이블
 
 - `user_coupons.user_id`, `first_come_issue_results.user_id`는 user 서비스의 고객 ID입니다. `coupon_usages.order_id`와 `payment_attempt_id`, `user_coupons.holder_attempt_id`는 order 서비스의 주문과 결제 시도 ID입니다.
-- `shedlock`의 기본 키 `name`과 `lock_until`, `locked_at`, `locked_by`는 스케줄러의 중복 실행을 줄이는 임대 기록입니다. 종료된 쿠폰 명령 기록 정리에서 씁니다. [스케줄러 설정](../../../services/coupon/boot/src/main/kotlin/com/commerce/coupon/config/SchedulingConfig.kt)
+- `shedlock`의 기본 키 `name`과 `lock_until`, `locked_at`, `locked_by`는 스케줄러의 중복 실행을 줄이는 임대 기록입니다. 종료된 쿠폰 명령 기록 정리와 선착순 요청 재발행에 씁니다. [스케줄러 설정](../../../services/coupon/boot/src/main/kotlin/com/commerce/coupon/config/SchedulingConfig.kt)
 - 선착순 진입에 쓰는 Redis 값과 복구 범위는 [선착순 쿠폰 장애 대응 ADR](../../adr/0003-first-come-coupon-loss.md)에 있습니다.
 
 ## 용어와 구조 검토

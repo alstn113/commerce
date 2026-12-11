@@ -72,4 +72,4 @@ date: 2026-11-26
 - `EXPLAIN` 수치(15,049행, 3.9 → 0.21ms)는 그 시점 테이블 상태의 값이고 백로그·발행 끝난 행 수에 따라 달라집니다.
 - 알림 지연은 가짜 업체까지의 값이며, 실제 문자·푸시 업체 지연은 포함하지 않습니다.
 
-[주문 사건의 발행 대상 조회](../../services/order/infra/src/main/kotlin/com/commerce/order/outbox/infra/persistence/repository/OrderEventJpaRepository.kt)
+[주문 사건의 발행 대상 조회](../../services/order/infra/src/main/kotlin/com/commerce/order/outbox/infra/persistence/repository/OrderOutboxEventJpaRepository.kt)
