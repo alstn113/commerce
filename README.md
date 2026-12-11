@@ -14,29 +14,37 @@ config:
     rankSpacing: 42
 ---
 flowchart TB
-    accTitle: 커머스 서비스와 Kafka 연결
-    accDescr: HTTP 클라이언트의 요청을 gateway가 여섯 서비스에 전달합니다. order와 coupon은 Kafka로 메시지를 보내고 받으며, notification과 catalog는 업무 이벤트를 구독합니다.
+    accTitle: 커머스의 서비스와 외부 연동
+    accDescr: gateway가 HTTP 요청을 여섯 서비스에 전달합니다. order-service와 coupon-service는 Kafka로 메시지를 보내고 받습니다. notification-service와 catalog-service는 Kafka 이벤트를 받습니다. order-service는 결제대행사를, notification-service는 외부 알림 서비스를 호출합니다.
     client["HTTP 클라이언트"] --> gw["gateway<br/>요청 전달과 제한"]
-    gw --> catalog["catalog<br/>검색과 인기 순위"]
-    gw --> orders["order<br/>상품과 재고<br/>주문과 결제"]
-    gw --> users["user<br/>가입과 로그인"]
-    gw --> display["display<br/>기획전 관리와 조회"]
-    gw --> coupons["coupon<br/>쿠폰 발급과 사용"]
-    gw --> notifications["notification<br/>주문 알림 발송"]
+    gw --> users["user-service<br/>가입과 로그인"]
+    gw --> catalog["catalog-service<br/>검색과 인기 순위"]
+    gw --> orders["order-service<br/>상품·재고·주문·결제"]
+    gw --> coupons["coupon-service<br/>쿠폰 발급과 사용"]
+    gw --> notifications["notification-service<br/>알림 처리"]
+    gw --> display["display-service<br/>기획전 관리와 조회"]
 
     kafka@{ shape: h-cyl, label: "Kafka" }
-    catalog <-.-> kafka
-    orders <-.-> kafka
-    coupons <-.-> kafka
-    notifications <-.-> kafka
+    catalog <-..-> kafka
+    orders <-..-> kafka
+    coupons <-..-> kafka
+    notifications <-..-> kafka
+    orders --> pg["결제대행사 (PG)"]
+    notifications --> provider["외부 알림 서비스"]
 
-    %% 여섯 서비스를 같은 줄에 두고 Kafka에서 구독 서비스로 향하는 화살표만 표시합니다.
+    %% 여섯 서비스의 배치를 유지하며 Kafka에서 catalog와 notification으로만 화살표를 표시합니다.
     linkStyle 7,10 marker-end:none
-    classDef infra fill:#dbeafe,color:#172554,stroke:#3b82f6
+    classDef caller fill:#ede9fe,color:#2e1065,stroke:#8b5cf6
+    classDef service fill:#dbeafe,color:#172554,stroke:#3b82f6
+    classDef infra fill:#d1fae5,color:#064e3b,stroke:#059669
+    classDef external fill:#ffedd5,color:#7c2d12,stroke:#ea580c
+    class client caller
+    class gw,catalog,orders,users,display,coupons,notifications service
     class kafka infra
+    class pg,provider external
 ```
 
-실선은 HTTP 요청, 점선은 Kafka 메시지 전달을 나타냅니다. `display`는 상품 정보가 필요할 때 `order`의 내부 HTTP API를 호출합니다.
+실선은 HTTP 요청, 점선은 Kafka 메시지 전달을 나타냅니다. 주황색은 외부 연동입니다. 로컬 데모에서는 모의 PG와 모의 알림톡을 사용합니다. `display-service`는 상품 정보가 필요할 때 `order-service`의 내부 HTTP API를 호출합니다.
 
 [서비스 간 호출과 이벤트](docs/architecture/02-containers.md) · [로컬 인프라 구성도와 DB 소유권](docs/architecture/local-infrastructure.md) · [서비스별 ERD](docs/architecture/04-data.md)
 
