@@ -1,7 +1,6 @@
 package com.commerce.gateway
 
 import com.commerce.support.Http
-import com.commerce.support.TextHttp
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
@@ -29,7 +28,7 @@ class GatewayDemoTest {
     @Test
     fun `local 프로필이 아니면 데모 화면과 가짜 PG 승인 키·승인 결과 경로는 404이고 업스트림에 닿지 않는다`() {
         (demoAssets + listOf("/demo/", "/demo", "/demo/setup.json")).forEach { path ->
-            TextHttp.get(GatewayEnv.gatewayUrl + path).status shouldBe 404
+            gateway.getText(path).status shouldBe 404
         }
         gateway.post("/dev/toss/authenticate", mapOf("orderId" to "a_1", "amount" to 1_000)).status shouldBe 404
         gateway.post("/dev/toss/faults", mapOf("fault" to "DECLINE")).status shouldBe 404
@@ -40,18 +39,18 @@ class GatewayDemoTest {
 
     @Test
     fun `local 프로필이면 데모 화면을 내주고 dev 경로는 승인 키 발급과 승인 결과 지정만 order로 보낸다`() {
-        val index = TextHttp.get(GatewayEnv.localGatewayUrl + "/demo/")
+        val index = localGateway.getText("/demo/")
 
         index.status shouldBe 200
         (index.body as String) shouldContain "<title>"
         demoAssets.forEach { path ->
-            TextHttp.get(GatewayEnv.localGatewayUrl + path).status shouldBe 200
+            localGateway.getText(path).status shouldBe 200
         }
-        val setup = TextHttp.get(GatewayEnv.localGatewayUrl + "/demo/setup.json")
+        val setup = localGateway.getText("/demo/setup.json")
         setup.status shouldBe 200
         setup.body shouldBe """{"first":41,"normal":72,"exhibition":9}"""
-        TextHttp.get(GatewayEnv.localGatewayUrl + "/demo").status shouldBe 307
-        TextHttp.get(GatewayEnv.localGatewayUrl + "/demo/missing.js").status shouldBe 404
+        localGateway.getText("/demo").status shouldBe 307
+        localGateway.getText("/demo/missing.js").status shouldBe 404
         GatewayEnv.upstream.requests.shouldBeEmpty()
 
         localGateway.post("/dev/toss/authenticate", mapOf("orderId" to "a_1", "amount" to 1_000)).status shouldBe 401

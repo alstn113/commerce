@@ -1,9 +1,15 @@
 package com.commerce.support
 
+import io.restassured.RestAssured.given
+import io.restassured.RestAssuredClient
+import io.restassured.config.DecoderConfig.decoderConfig
+import io.restassured.config.HttpClientConfig.httpClientConfig
+import io.restassured.config.RedirectConfig.redirectConfig
+import io.restassured.config.RestAssuredConfig.config
+import io.restassured.response.Response
 import org.springframework.http.HttpMethod
-import org.springframework.http.MediaType
-import org.springframework.http.client.JdkClientHttpRequestFactory
-import org.springframework.web.client.RestClient
+import org.springframework.http.MediaType.APPLICATION_JSON_VALUE
+import org.springframework.web.util.DefaultUriBuilderFactory
 import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.time.Duration
 
@@ -13,10 +19,6 @@ class Http(
     private val contract: ApiContract? = null,
     private val baseUrl: () -> String,
 ) {
-    private val restClient = RestClient
-        .builder()
-        .requestFactory(JdkClientHttpRequestFactory().apply { setReadTimeout(Duration.ofSeconds(10)) })
-        .build()
     private val objectMapper = jacksonObjectMapper()
 
     fun asUser(userId: Long): Http {
@@ -59,6 +61,11 @@ class Http(
         return call(method = HttpMethod.GET, path = path, body = null)
     }
 
+    fun getText(path: String): HttpResult {
+        val response = send(HttpMethod.GET, path, requestHeaders(), bodyText = null)
+        return HttpResult(status = response.statusCode(), body = response.asString())
+    }
+
     fun post(path: String, body: Any? = null): HttpResult {
         return call(method = HttpMethod.POST, path = path, body = body)
     }
@@ -78,30 +85,34 @@ class Http(
     private fun call(method: HttpMethod, path: String, body: Any?): HttpResult {
         val bodyText = bodyTextOf(body)
         val requestHeaders = requestHeaders()
-        val request = restClient
-            .method(method)
-            .uri(baseUrl() + path)
-            .contentType(MediaType.APPLICATION_JSON)
-        requestHeaders.forEach { (name, value) -> request.header(name, value) }
+        val response = send(method, path, requestHeaders + ("Content-Type" to APPLICATION_JSON_VALUE), bodyText)
+        val text = response.asByteArray().toString(Charsets.UTF_8)
+        val parsedBody = if (text.isBlank()) null else objectMapper.readValue(text, Any::class.java)
+        contract?.verify(
+            ApiContract.Call(
+                request = ApiContract.CallRequest(method.name(), path, requestHeaders, bodyText),
+                response = ApiContract.CallResponse(
+                    status = response.statusCode(),
+                    contentType = response.header("Content-Type"),
+                    body = text,
+                ),
+            ),
+        )
+        return HttpResult(status = response.statusCode(), body = parsedBody)
+    }
+
+    private fun send(
+        method: HttpMethod,
+        path: String,
+        requestHeaders: Map<String, String>,
+        bodyText: String?,
+    ): Response {
+        val uri = uriBuilder.expand(baseUrl() + path)
+        val request = given(client).headers(requestHeaders)
         if (bodyText != null) {
             request.body(bodyText)
         }
-        val result = request.exchange { _, response ->
-            val text = response.body.readAllBytes().toString(Charsets.UTF_8)
-            val parsedBody = if (text.isBlank()) null else objectMapper.readValue(text, Any::class.java)
-            contract?.verify(
-                ApiContract.Call(
-                    request = ApiContract.CallRequest(method.name(), path, requestHeaders, bodyText),
-                    response = ApiContract.CallResponse(
-                        status = response.statusCode.value(),
-                        contentType = response.headers.contentType?.toString(),
-                        body = text,
-                    ),
-                ),
-            )
-            HttpResult(status = response.statusCode.value(), body = parsedBody)
-        }
-        return checkNotNull(result) { "응답이 없음: $method $path" }
+        return request.request(method.name(), uri)
     }
 
     private fun requestHeaders(): Map<String, String> {
@@ -115,5 +126,18 @@ class Http(
             is String -> body
             else -> objectMapper.writeValueAsString(body)
         }
+    }
+
+    private companion object {
+        val uriBuilder = DefaultUriBuilderFactory()
+        val client: RestAssuredClient = RestAssuredClient
+            .builder()
+            .urlEncodingEnabled(false)
+            .config(
+                config()
+                    .httpClient(httpClientConfig().readTimeout(Duration.ofSeconds(10)))
+                    .decoderConfig(decoderConfig().defaultContentCharset(Charsets.UTF_8))
+                    .redirect(redirectConfig().followRedirects(false)),
+            ).build()
     }
 }

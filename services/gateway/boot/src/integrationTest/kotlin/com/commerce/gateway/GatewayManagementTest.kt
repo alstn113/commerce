@@ -1,7 +1,6 @@
 package com.commerce.gateway
 
 import com.commerce.support.Http
-import com.commerce.support.TextHttp
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import org.junit.jupiter.api.Test
@@ -10,9 +9,9 @@ class GatewayManagementTest {
     @Test
     fun `gateway는 관리 포트에서 prometheus만 익명으로 열고 입구 요청 지표를 낸다`() {
         Http { GatewayEnv.managementGatewayUrl }.get("/.well-known/jwks.json").status shouldBe 200
-        val management = "http://127.0.0.1:${GatewayEnv.managementPort}"
+        val management = Http { "http://127.0.0.1:${GatewayEnv.managementPort}" }
 
-        val scraped = TextHttp.get("$management/actuator/prometheus")
+        val scraped = management.getText("/actuator/prometheus")
 
         scraped.status shouldBe 200
         (scraped.body as String) shouldContain "spring_cloud_gateway_requests_seconds_count{"
@@ -24,13 +23,14 @@ class GatewayManagementTest {
             "/actuator/beans",
             "/api/v1/orders",
             "/api/v1/cart",
-        ).forEach { path -> TextHttp.get(management + path).status shouldBe 404 }
+        ).forEach { path -> management.getText(path).status shouldBe 404 }
     }
 
     @Test
     fun `gateway 앞문으로는 actuator가 열리지 않는다`() {
+        val gateway = Http { GatewayEnv.managementGatewayUrl }
         listOf("/actuator", "/actuator/prometheus", "/actuator/health").forEach { path ->
-            TextHttp.get(GatewayEnv.managementGatewayUrl + path).status shouldBe 404
+            gateway.getText(path).status shouldBe 404
         }
     }
 }

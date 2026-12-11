@@ -2,7 +2,6 @@ package com.commerce.e2e
 
 import com.commerce.e2e.steps.AccountSteps
 import com.commerce.support.Http
-import com.commerce.support.TextHttp
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
@@ -55,9 +54,10 @@ class ManagementPortEndToEndTest {
             wide.awaitStarted()
             val accessToken = AccountSteps(Http { wide.url }).register(admin = true).accessToken
 
-            TextHttp.get("${wide.managementUrl}/actuator/prometheus").status shouldBe 200
+            val management = Http { wide.managementUrl }
+            management.getText("/actuator/prometheus").status shouldBe 200
             WIDE_EXPOSURE_PATHS.forEach { path ->
-                TextHttp.get(wide.managementUrl + path, accessToken).status shouldBe 404
+                management.withToken(accessToken).getText(path).status shouldBe 404
             }
         } finally {
             wide.stop()
@@ -69,15 +69,17 @@ class ManagementPortEndToEndTest {
     }
 
     private fun assertOnlyPrometheusIsOpen(service: ServiceProcess, accessToken: String?) {
-        val scraped = TextHttp.get("${service.managementUrl}/actuator/prometheus")
+        val management = Http { service.managementUrl }
+        val main = Http(accessToken = accessToken) { service.url }
+        val scraped = management.getText("/actuator/prometheus")
         scraped.status shouldBe 200
         (scraped.body as String) shouldContain "jvm_memory_used_bytes"
         CLOSED_PATHS.forEach { path ->
-            listOf(401, 403, 404) shouldContain TextHttp.get(service.managementUrl + path).status
+            listOf(401, 403, 404) shouldContain management.getText(path).status
         }
 
         MAIN_PORT_PATHS.forEach { path ->
-            val response = TextHttp.get(service.url + path, accessToken)
+            val response = main.getText(path)
             response.status shouldNotBe 200
             if (accessToken != null) {
                 response.status shouldBe 404
