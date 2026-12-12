@@ -23,6 +23,8 @@ import java.util.concurrent.TimeUnit
 class PaymentReservationDeadlineIT : OrderIntegrationTest() {
     @Autowired lateinit var reconcileExpiredOrderPaymentsService: ReconcileExpiredOrderPaymentsService
 
+    @Autowired lateinit var expiredOrderPaymentRecoveryRepository: ExpiredOrderPaymentRecoveryRepository
+
     @Autowired lateinit var reconcileExpiredOrderPaymentsScheduler: ReconcileExpiredOrderPaymentsScheduler
 
     @Autowired lateinit var reconcilePaymentsScheduler: ReconcilePaymentsScheduler
@@ -61,6 +63,87 @@ class PaymentReservationDeadlineIT : OrderIntegrationTest() {
         availableQuantity(productId) shouldBe 1
         orderEventData(orderId, "ORDER_PAID") shouldBe emptyList()
         outboxRows().map { row -> row.first } shouldBe listOf("release")
+    }
+
+    @Test
+    fun `복구 워커가 재승인을 보낸 뒤 주문이 만료되면 늦은 승인만 한 번 취소한다`() {
+        val productId = product(20_000, availableQuantity = 1)
+        val userCouponId = issued(templateId = template(), userId = 1)
+        val orderId = orderOf(1, productId to 1)
+        fakeTossPayments.inject(Fault.TIMEOUT_BEFORE)
+        val first = pay(orderId, 1, userCouponId)
+        first.code shouldBe "PAYMENT_UNKNOWN"
+        val attemptId = checkNotNull(first.attemptId)
+        TestClock.advance(Duration.ofMinutes(1))
+        orderDatabase
+            .sql("UPDATE orders SET reservation_deadline = ? WHERE id = ?")
+            .params(Timestamp.from(TestClock.instant().plusSeconds(1)), orderId)
+            .update()
+        fakeTossPayments.afterConfirm = {
+            TestClock.advance(Duration.ofSeconds(1))
+            expireUnpaidOrdersService() shouldBe 1
+        }
+
+        reconcilePaymentsService() shouldBe 1
+        reconcileExpiredOrderPaymentsService() shouldBe 1
+        TestClock.advance(Duration.ofSeconds(90))
+        reconcileExpiredOrderPaymentsService() shouldBe 1
+
+        fakeTossPayments.cancelCalls.get() shouldBe 1
+        fakeTossPayments.canceledAmount(attemptId) shouldBe 17_000L
+        orderStatus(orderId) shouldBe "EXPIRED"
+        availableQuantity(productId) shouldBe 1
+        orderEventData(orderId, "ORDER_PAID") shouldBe emptyList()
+        outboxRows().map { row -> row.first } shouldBe listOf("release")
+    }
+
+    @Test
+    fun `종료 주문의 거래 미발견은 조회 간격을 늘리고 수동 확인 대상도 늦은 승인을 취소한다`() {
+        val orderId = orderOf(1, product(20_000) to 1)
+        fakeTossPayments.inject(Fault.TIMEOUT_BEFORE)
+        val attemptId = checkNotNull(pay(orderId, 1).attemptId)
+        TestClock.advance(Duration.ofMinutes(30))
+        expireUnpaidOrdersService() shouldBe 1
+        fakeTossPayments.hideOrderLookup = true
+        for (seconds in listOf(90L, 90L, 600L, 600L, 600L, 3600L)) {
+            reconcileExpiredOrderPaymentsService() shouldBe 1
+            TestClock.advance(Duration.ofSeconds(seconds - 1))
+            reconcileExpiredOrderPaymentsService() shouldBe 0
+            TestClock.advance(Duration.ofSeconds(1))
+        }
+        orderDatabase
+            .sql("SELECT missing_checks FROM expired_order_payment_recoveries WHERE attempt_id = ?")
+            .param(attemptId)
+            .query(Int::class.java)
+            .single() shouldBe 6
+        fakeTossPayments.hideOrderLookup = false
+        fakeTossPayments.forceApprove(attemptId)
+        reconcileExpiredOrderPaymentsService() shouldBe 1
+        TestClock.advance(Duration.ofSeconds(90))
+        reconcileExpiredOrderPaymentsService() shouldBe 1
+        fakeTossPayments.canceledAmount(attemptId) shouldBe 20_000L
+        fakeTossPayments.cancelCalls.get() shouldBe 1
+    }
+
+    @Test
+    fun `늦은 승인이 확인되면 연기한 조회를 앞당기고 이전 미발견 응답은 무시한다`() {
+        val orderId = orderOf(1, product(20_000) to 1)
+        fakeTossPayments.inject(Fault.TIMEOUT_BEFORE)
+        val attemptId = checkNotNull(pay(orderId, 1).attemptId)
+        TestClock.advance(Duration.ofMinutes(30))
+        expireUnpaidOrdersService() shouldBe 1
+        val now = TestClock.instant()
+        val lease = now.plusSeconds(90)
+        val candidate = expiredOrderPaymentRecoveryRepository.findDue(now, 1).single()
+        expiredOrderPaymentRecoveryRepository.claim(candidate, now, lease) shouldBe true
+        expiredOrderPaymentRecoveryRepository.deferMissing(attemptId, lease, now.plusSeconds(3600), 6) shouldBe true
+
+        expiredOrderPaymentRecoveryRepository.recordApproval(attemptId, now)
+        expiredOrderPaymentRecoveryRepository.deferMissing(attemptId, lease, now.plusSeconds(3600), 6) shouldBe false
+        val ready = expiredOrderPaymentRecoveryRepository.findDue(now, 1).single()
+        ready.attemptId shouldBe attemptId
+        ready.missingChecks shouldBe 0
+        ready.approvedAt shouldBe now
     }
 
     @Test

@@ -28,7 +28,7 @@ class ExpiredOrderPaymentRecoveryPersistenceAdapter(private val jdbc: JdbcClient
         return jdbc
             .sql(
                 """
-            SELECT attempt_id, order_id, approved_at
+            SELECT attempt_id, order_id, approved_at, missing_checks
             FROM expired_order_payment_recoveries
             WHERE attempt_id = :attemptId
             """,
@@ -42,7 +42,7 @@ class ExpiredOrderPaymentRecoveryPersistenceAdapter(private val jdbc: JdbcClient
         return jdbc
             .sql(
                 """
-            SELECT attempt_id, order_id, approved_at
+            SELECT attempt_id, order_id, approved_at, missing_checks
             FROM expired_order_payment_recoveries
             WHERE next_check_at <= :now
             ORDER BY next_check_at, attempt_id
@@ -54,33 +54,55 @@ class ExpiredOrderPaymentRecoveryPersistenceAdapter(private val jdbc: JdbcClient
             .list()
     }
 
-    override fun claim(attemptId: String, now: Instant, nextCheckAt: Instant): Boolean {
+    override fun claim(recovery: ExpiredOrderPaymentRecovery, now: Instant, nextCheckAt: Instant): Boolean {
         val claimed = jdbc
             .sql(
                 """
             UPDATE expired_order_payment_recoveries
             SET next_check_at = :nextCheckAt
-            WHERE attempt_id = :attemptId AND next_check_at <= :now
+            WHERE attempt_id = :attemptId AND next_check_at <= :now AND missing_checks = :missingChecks
             """,
-            ).param("attemptId", attemptId)
+            ).param("attemptId", recovery.attemptId)
+            .param("missingChecks", recovery.missingChecks)
             .param("now", Timestamp.from(now))
             .param("nextCheckAt", Timestamp.from(nextCheckAt))
             .update()
         return claimed == 1
     }
 
-    override fun recordApproval(attemptId: String, now: Instant) {
+    override fun deferMissing(
+        attemptId: String,
+        leaseUntil: Instant,
+        nextCheckAt: Instant,
+        missingChecks: Int,
+    ): Boolean {
+        return jdbc
+            .sql(
+                """
+            UPDATE expired_order_payment_recoveries
+            SET next_check_at = :nextCheckAt, missing_checks = :missingChecks
+            WHERE attempt_id = :attemptId AND next_check_at = :leaseUntil AND approved_at IS NULL
+            """,
+            ).param("attemptId", attemptId)
+            .param("leaseUntil", Timestamp.from(leaseUntil))
+            .param("nextCheckAt", Timestamp.from(nextCheckAt))
+            .param("missingChecks", missingChecks)
+            .update() == 1
+    }
+
+    override fun recordApproval(attemptId: String, now: Instant, expedite: Boolean) {
         jdbc
             .sql(
                 """
             UPDATE expired_order_payment_recoveries
             SET next_check_at = CASE
-                    WHEN approved_at IS NULL AND next_check_at IS NULL THEN :now ELSE next_check_at
+                    WHEN approved_at IS NULL AND (next_check_at IS NULL OR (:expedite AND missing_checks > 0)) THEN :now ELSE next_check_at
                 END,
-                approved_at = COALESCE(approved_at, :now)
+                missing_checks = 0, approved_at = COALESCE(approved_at, :now)
             WHERE attempt_id = :attemptId
             """,
             ).param("attemptId", attemptId)
+            .param("expedite", expedite)
             .param("now", Timestamp.from(now))
             .update()
     }
@@ -101,6 +123,7 @@ class ExpiredOrderPaymentRecoveryPersistenceAdapter(private val jdbc: JdbcClient
         return ExpiredOrderPaymentRecovery(
             attemptId = row.getString("attempt_id"),
             orderId = row.getLong("order_id"),
+            missingChecks = row.getInt("missing_checks"),
             approvedAt = row.getTimestamp("approved_at")?.toInstant(),
         )
     }

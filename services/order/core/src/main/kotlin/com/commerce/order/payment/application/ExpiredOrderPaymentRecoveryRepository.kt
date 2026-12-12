@@ -10,9 +10,16 @@ interface ExpiredOrderPaymentRecoveryRepository {
 
     fun findDue(now: Instant, limit: Int): List<ExpiredOrderPaymentRecovery>
 
-    fun claim(attemptId: String, now: Instant, nextCheckAt: Instant): Boolean
+    fun claim(recovery: ExpiredOrderPaymentRecovery, now: Instant, nextCheckAt: Instant): Boolean
 
-    fun recordApproval(attemptId: String, now: Instant)
+    fun deferMissing(
+        attemptId: String,
+        leaseUntil: Instant,
+        nextCheckAt: Instant,
+        missingChecks: Int,
+    ): Boolean
+
+    fun recordApproval(attemptId: String, now: Instant, expedite: Boolean = true)
 
     fun complete(attemptId: String)
 }

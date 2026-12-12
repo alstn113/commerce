@@ -150,6 +150,7 @@ erDiagram
         varchar attempt_id PK
         bigint order_id
         datetime next_check_at
+        int missing_checks
         datetime approved_at
     }
 ```

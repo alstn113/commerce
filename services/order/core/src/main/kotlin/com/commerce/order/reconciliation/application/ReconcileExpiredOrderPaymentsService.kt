@@ -15,6 +15,8 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
 import java.time.Duration
+import java.time.Instant
+import java.time.temporal.ChronoUnit
 
 @Service
 class ReconcileExpiredOrderPaymentsService(
@@ -48,10 +50,15 @@ class ReconcileExpiredOrderPaymentsService(
     private fun reconcile(recovery: ExpiredOrderPaymentRecovery) {
         val attemptId = recovery.attemptId
         val now = clock.instant()
-        if (!expiredOrderPaymentRecoveryRepository.claim(attemptId, now, now.plus(CLAIM_LEASE))) {
+        val leaseUntil = now.plus(CLAIM_LEASE).truncatedTo(ChronoUnit.MICROS)
+        if (!expiredOrderPaymentRecoveryRepository.claim(recovery, now, leaseUntil)) {
             return
         }
-        val payment = paymentGateway.snapshot(attemptId) ?: return
+        val payment = paymentGateway.snapshot(attemptId)
+        if (payment == null) {
+            deferMissing(recovery, leaseUntil)
+            return
+        }
         val attempt = checkNotNull(paymentAttemptRepository.find(attemptId))
         check(
             payment.paymentKey == paymentAttemptRepository.findPaymentKey(attemptId) &&
@@ -66,6 +73,24 @@ class ReconcileExpiredOrderPaymentsService(
         }
         if (request != null) {
             pgCancelHandler.send(request)
+        }
+    }
+
+    private fun deferMissing(recovery: ExpiredOrderPaymentRecovery, leaseUntil: Instant) {
+        val misses = minOf(recovery.missingChecks + 1, MANUAL_REVIEW_THRESHOLD)
+        val delay = when {
+            misses >= MANUAL_REVIEW_THRESHOLD -> Duration.ofHours(1)
+            misses >= 3 -> Duration.ofMinutes(10)
+            else -> CLAIM_LEASE
+        }
+        val saved = expiredOrderPaymentRecoveryRepository.deferMissing(
+            recovery.attemptId,
+            leaseUntil,
+            clock.instant().plus(delay),
+            misses,
+        )
+        if (saved && misses == MANUAL_REVIEW_THRESHOLD && recovery.missingChecks < misses) {
+            log.error("ALERT 종료 주문의 PG 거래를 찾을 수 없어 수동 확인이 필요합니다. attempt={}", recovery.attemptId)
         }
     }
 
@@ -85,7 +110,7 @@ class ReconcileExpiredOrderPaymentsService(
         val balance = payment.totalAmount - payment.canceledAmount
         val key = "void:$attemptId"
         check(balance in 0..payment.totalAmount)
-        expiredOrderPaymentRecoveryRepository.recordApproval(attemptId, now)
+        expiredOrderPaymentRecoveryRepository.recordApproval(attemptId, now, expedite = false)
         if (balance == 0L) {
             check(payment.status == PgPayment.Status.CANCELED)
             pgCancelRequestRepository.markDone(key, now)
@@ -106,6 +131,7 @@ class ReconcileExpiredOrderPaymentsService(
     }
 
     companion object {
+        private const val MANUAL_REVIEW_THRESHOLD = 6
         private const val BATCH_SIZE = 10
         private val CLAIM_LEASE = Duration.ofSeconds(90)
     }

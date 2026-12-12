@@ -37,6 +37,8 @@ class FaultyTossPayments(clock: Clock) : FakeTossPayments(clock) {
 
     @Volatile var down = false
 
+    @Volatile var hideOrderLookup = false
+
     @Volatile var lookupDown = false
 
     fun inject(vararg injected: Fault): Boolean {
@@ -58,6 +60,7 @@ class FaultyTossPayments(clock: Clock) : FakeTossPayments(clock) {
         beforeLookupByOrderId = null
         loseNextCancelResponse = false
         down = false
+        hideOrderLookup = false
         lookupDown = false
     }
 
@@ -177,7 +180,7 @@ class FaultyTossPayments(clock: Clock) : FakeTossPayments(clock) {
         if (down || lookupDown) {
             throw PgTimeoutException()
         }
-        return super.getByOrderId(orderId)
+        return if (hideOrderLookup) null else super.getByOrderId(orderId)
     }
 
     override fun getByPaymentKey(paymentKey: String): PaymentLookupResponse? {
