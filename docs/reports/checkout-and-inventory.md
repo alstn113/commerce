@@ -84,7 +84,7 @@ erDiagram
 
 ## 주문서에서 주문으로
 
-재고 확보를 PG 승인 뒤까지 미루면 돈을 받은 뒤에야 품절을 알게 될 수 있다. 주문 서비스는 고객이 **결제하기**를 누르면 판매 조건을 다시 확인하고 주문을 만들면서 재고를 확보한다. 새 결제를 시작할 수 있는 기한과 주문 이행 기한은 모두 재고를 확보한 시점부터 센다.
+빨강 M의 판매 가능 수량이 5장이라고 하자. 두 장을 담은 주문서를 열어도 다른 고객은 여전히 5장을 살 수 있다. **결제하기**를 누르면 주문 생성과 함께 판매 가능 수량을 3장으로 줄인다. 이렇게 두 장을 미리 확보했으므로 PG 승인에 성공하면 결제 결과만 반영하고 재고를 다시 차감하지 않는다.
 
 ```mermaid
 ---
@@ -97,6 +97,7 @@ config:
     text.actor, text.actor tspan { fill: #1e293b !important; }
     rect.actor[name="C"] { fill: #ffedd5 !important; stroke: #ea580c !important; stroke-width: 1.5px; }
     rect.actor[name="O"] { fill: #dcfce7 !important; stroke: #16a34a !important; stroke-width: 1.5px; }
+    rect.actor[name="PG"] { fill: #f3e8ff !important; stroke: #9333ea !important; }
     rect.actor[name="CP"] { fill: #dcfce7 !important; stroke: #16a34a !important; stroke-width: 1.5px; }
     rect.actor[name="DB"] { fill: #dbeafe !important; stroke: #3b82f6 !important; stroke-width: 1.5px; }
     rect.activation0, rect.activation1, rect.activation2 { fill: #fbcfe8 !important; stroke: #a23a67 !important; }
@@ -104,28 +105,31 @@ config:
 sequenceDiagram
     participant C as 고객
     participant O as 주문 API
-    participant DB as 주문 DB<br/>(MySQL)
+    participant DB as 주문 DB
     participant CP as 쿠폰 서비스
-    C->>O: 빨강 M 두 장으로 주문서 열기
-    O->>DB: 당시 상품명과 단가·수량 저장
+    participant PG as PG사
+    C->>O: 장바구니에서 빨강 M 두 장을 골라 구매하기
+    O->>DB: 선택한 SKU의 단가와 수량으로 주문서 생성
+    Note over DB: 판매 가능 수량 5장
     O-->>C: 주문서와 결제 예정 금액
-    C->>O: 같은 주문서로 결제하기
+    C->>O: 결제하기
     activate O
-    O->>DB: 주문서·SKU 잠금 뒤 금액·판매·재고 확인
-    alt 판매 조건이 맞음
-        O->>DB: 주문 생성·재고 확보·주문서 완료 기록
-        DB-->>O: 커밋
-    else 단가 변경 또는 품절
-        DB-->>O: 변경 없이 트랜잭션 종료
+    O->>DB: 주문서와 SKU를 잠그고 가격과 재고 재확인
+    break 단가 변경 또는 재고 부족
+        O-->>C: 주문 생성 없이 변경 안내
     end
+    O->>DB: 주문 생성과 판매 가능 수량 차감 (5장 → 3장)
+    DB-->>O: 커밋
     deactivate O
-    break 주문을 만들지 못한 경우
-        O-->>C: 단가 변경 또는 품절 안내
-    end
-    opt 주문서에서 쿠폰을 선택한 경우
+    opt 쿠폰을 선택한 경우
         O->>CP: 쿠폰 사용 예약
     end
-    O-->>C: 결제 준비 결과
+    O-->>C: 결제 준비 완료
+    C->>O: 카드 인증 후 승인 요청
+    O->>PG: 결제 승인 요청
+    PG-->>O: 승인 성공
+    O->>DB: 결제 결과 기록
+    Note over DB: 판매 가능 수량 3장 유지 (추가 차감 없음)
 ```
 
 분홍색 막대는 주문 API가 주문서와 SKU를 다시 확인하고 주문을 만드는 트랜잭션이다. 주문 서비스는 주문서 행을 먼저 잠근다. 같은 주문서로 결제하기를 다시 요청하면 이미 만든 주문을 사용한다. 동시에 결제하기를 두 번 누른 시험에서도 주문 한 건만 남고 재고는 한 번만 줄었다.
@@ -148,11 +152,9 @@ sequenceDiagram
 
 ### 여러 SKU를 잠그는 순서
 
-새 주문과 부분 취소가 모두 빨강 M과 파랑 M의 재고를 바꾼다고 가정한다. 새 주문은 빨강 M부터, 부분 취소는 파랑 M부터 잠그면 각자 다음 행을 잠그려 할 때 서로 기다리는 교착이 생길 수 있다. 주문 서비스는 여러 SKU를 함께 주문할 때 SKU ID가 작은 행부터 잠근다. 부분 취소로 재고를 돌려줄 때도 같은 순서로 갱신해 교착 가능성을 줄인다.
+여러 옵션을 한 번에 주문하면 주문 서비스는 SKU ID가 작은 행부터 잠근다. 두 고객이 같은 옵션들을 서로 다른 순서로 장바구니에 담아도 재고 행을 잠그는 순서는 같다.
 
 주문한 옵션 중 하나라도 품절이면 재고 확보와 주문 생성이 모두 롤백된다. 통합 테스트에서 재고가 5개인 상품과 품절 상품을 하나씩 함께 주문했다. 주문은 품절로 거절됐고 첫 상품의 재고는 5개 그대로였다.
-
-새 주문과 부분 취소를 겹친 시험은 교착 오류 없이 끝났다. 잠금 순서를 없앤 조건은 시험하지 않았다.
 
 **확인한 값**은 성공·품절 건수, 남은 재고, 서로 다른 SKU의 주문이 끝난 순서다. 인기 옵션 하나에 주문이 몰릴 때의 초당 처리량과 장시간 부하에서의 주문 처리량은 측정하지 않았다. 부하 시험을 한다면 같은 SKU와 여러 SKU 조건을 나누고, 잠금 대기 p95, 교착 재시도 수, DB 커넥션 획득 시간을 함께 확인한다.
 
