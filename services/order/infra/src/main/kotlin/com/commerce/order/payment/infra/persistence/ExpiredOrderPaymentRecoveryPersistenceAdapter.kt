@@ -107,6 +107,26 @@ class ExpiredOrderPaymentRecoveryPersistenceAdapter(private val jdbc: JdbcClient
             .update()
     }
 
+    override fun recordBalance(
+        attemptId: String,
+        leaseUntil: Instant,
+        balance: Long,
+        now: Instant,
+    ): Boolean {
+        return jdbc
+            .sql(
+                """
+            UPDATE expired_order_payment_recoveries
+            SET observed_balance = :balance, balance_checked_at = :now
+            WHERE attempt_id = :attemptId AND next_check_at = :leaseUntil
+            """,
+            ).param("balance", balance)
+            .param("now", Timestamp.from(now))
+            .param("attemptId", attemptId)
+            .param("leaseUntil", Timestamp.from(leaseUntil))
+            .update() == 1
+    }
+
     override fun complete(attemptId: String) {
         jdbc
             .sql(

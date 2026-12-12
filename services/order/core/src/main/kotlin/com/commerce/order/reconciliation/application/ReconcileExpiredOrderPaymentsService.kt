@@ -69,7 +69,7 @@ class ReconcileExpiredOrderPaymentsService(
         val request = transactionTemplate.execute {
             val order = checkNotNull(orderRepository.lock(recovery.orderId))
             check(order.status == OrderStatus.EXPIRED && order.activeAttemptId == attemptId)
-            decide(attemptId, payment)
+            decide(attemptId, payment, leaseUntil)
         }
         if (request != null) {
             pgCancelHandler.send(request)
@@ -94,7 +94,7 @@ class ReconcileExpiredOrderPaymentsService(
         }
     }
 
-    private fun decide(attemptId: String, payment: PgPayment): PgCancelRequest? {
+    private fun decide(attemptId: String, payment: PgPayment, leaseUntil: Instant): PgCancelRequest? {
         if (payment.status == PgPayment.Status.DECLINED) {
             val recovery = checkNotNull(expiredOrderPaymentRecoveryRepository.find(attemptId))
             check(recovery.approvedAt == null) {
@@ -110,6 +110,9 @@ class ReconcileExpiredOrderPaymentsService(
         val balance = payment.totalAmount - payment.canceledAmount
         val key = "void:$attemptId"
         check(balance in 0..payment.totalAmount)
+        if (!expiredOrderPaymentRecoveryRepository.recordBalance(attemptId, leaseUntil, balance, now)) {
+            return null
+        }
         expiredOrderPaymentRecoveryRepository.recordApproval(attemptId, now, expedite = false)
         if (balance == 0L) {
             check(payment.status == PgPayment.Status.CANCELED)
@@ -124,8 +127,14 @@ class ReconcileExpiredOrderPaymentsService(
             amount = balance,
             reason = PgCancelHandler.NET_CANCEL_REASON,
         )
-        check(request.amount == balance && request.paymentKey == payment.paymentKey) {
-            "종료 주문의 PG 취소 잔액이 기존 요청과 다릅니다. 시도 ID $attemptId"
+        if (request.amount != balance || request.paymentKey != payment.paymentKey) {
+            log.error(
+                "ALERT 종료 주문의 취소 요청과 PG 조회 결과를 대조해야 합니다. attempt={} requested={} balance={}",
+                attemptId,
+                request.amount,
+                balance,
+            )
+            return null
         }
         return request
     }

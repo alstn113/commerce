@@ -21,5 +21,12 @@ interface ExpiredOrderPaymentRecoveryRepository {
 
     fun recordApproval(attemptId: String, now: Instant, expedite: Boolean = true)
 
+    fun recordBalance(
+        attemptId: String,
+        leaseUntil: Instant,
+        balance: Long,
+        now: Instant,
+    ): Boolean
+
     fun complete(attemptId: String)
 }

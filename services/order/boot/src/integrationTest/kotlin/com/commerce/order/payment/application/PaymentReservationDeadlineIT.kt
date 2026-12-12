@@ -308,6 +308,47 @@ class PaymentReservationDeadlineIT : OrderIntegrationTest() {
     }
 
     @Test
+    fun `기존 취소 요청과 PG 잔액이 다르면 잔액을 남기고 추가 취소를 보내지 않는다`() {
+        val orderId = orderOf(1, product(20_000, availableQuantity = 1) to 1)
+        fakeTossPayments.inject(Fault.TIMEOUT_AFTER_APPROVE)
+        val attemptId = checkNotNull(pay(orderId = orderId, userId = 1).attemptId)
+        TestClock.advance(Duration.ofMinutes(30))
+        expireUnpaidOrdersService() shouldBe 1
+
+        val paymentKey = orderDatabase
+            .sql("SELECT payment_key FROM payment_attempts WHERE id = ?")
+            .param(attemptId)
+            .query(String::class.java)
+            .single()
+        orderDatabase
+            .sql(
+                """
+            INSERT INTO pg_cancel_requests (idempotency_key, attempt_id, payment_key, amount, reason, requested_at)
+            VALUES (?, ?, ?, 20000, '주문 종료', ?)
+            """,
+            ).params("void:$attemptId", attemptId, paymentKey, Timestamp.from(TestClock.instant()))
+            .update()
+        fakeTossPayments.cancel(paymentKey, "고객 요청", 5_000, "external-cancel")
+
+        repeat(2) {
+            reconcileExpiredOrderPaymentsService() shouldBe 1
+            TestClock.advance(Duration.ofMinutes(2))
+        }
+
+        fakeTossPayments.cancelCalls.get() shouldBe 1
+        cancelRequests(attemptId, completed = false) shouldBe 1
+        orderDatabase
+            .sql(
+                """
+            SELECT observed_balance FROM expired_order_payment_recoveries
+            WHERE attempt_id = ? AND next_check_at IS NOT NULL AND balance_checked_at IS NOT NULL
+            """,
+            ).param(attemptId)
+            .query(Long::class.java)
+            .single() shouldBe 15_000L
+    }
+
+    @Test
     fun `종료 주문이 쌓여도 한 번에 열 건만 조회하고 나머지는 다음 실행에서 처리한다`() {
         val productId = product(20_000, availableQuantity = 11)
         for (userId in 1L..11L) {

@@ -151,6 +151,8 @@ erDiagram
         bigint order_id
         datetime next_check_at
         int missing_checks
+        bigint observed_balance
+        datetime balance_checked_at
         datetime approved_at
     }
 ```

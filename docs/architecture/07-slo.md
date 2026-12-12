@@ -19,6 +19,32 @@ SLO는 정해진 기간 동안 지키려는 서비스 품질 목표입니다. �
 
 `payment-safety`는 진행 중인 결제 재조회와 거래 대사를 봅니다. 종료된 주문에 남은 확인·취소 작업은 `expired_order_payment_recoveries`에서 `next_check_at`이 있는 행으로 확인합니다. 이 중 `missing_checks >= 6`인 행은 담당자가 PG 거래 내역과 대조할 대상입니다. PG에 기록이 없다는 이유만으로 완료 처리하지 않으며, 확인 중에도 자동 조회는 계속합니다.
 
+### 종료 주문과 미처리 쿠폰 해제 확인
+
+주문 DB에서 아래 두 조회를 실행합니다. PG 연결 오류는 미발견 횟수를 늘리지 않으므로 미확인 기간도 봅니다. 첫 조회의 잔액과 시각은 승인된 거래를 마지막으로 조회한 결과입니다. NULL은 아직 확인하지 못했다는 뜻입니다. 현시점의 승인 잔액은 PG에서 확인합니다.
+
+```sql
+SELECT r.attempt_id, r.order_id, r.missing_checks, r.observed_balance,
+       r.balance_checked_at, c.amount AS requested_cancel_amount,
+       a.created_at AS attempt_started_at, r.next_check_at
+FROM expired_order_payment_recoveries r
+JOIN payment_attempts a ON a.id = r.attempt_id
+LEFT JOIN pg_cancel_requests c ON c.idempotency_key = CONCAT('void:', r.attempt_id)
+WHERE r.next_check_at IS NOT NULL
+ORDER BY a.created_at, r.attempt_id
+LIMIT 50;
+```
+
+기존 취소 요청 금액과 확인된 양수 잔액이 다르면 같은 결제 시도의 PG 취소 내역을 대조합니다. 자동 조회는 계속됩니다. 미완료 쿠폰 해제는 아래에서 가장 오래된 명령부터 확인합니다. FAILED는 담당자가 원인을 확인할 대상입니다.
+
+```sql
+SELECT order_id, usage_id, status, attempts, created_at, last_result
+FROM coupon_usage_commands
+WHERE command = 'release' AND status IN ('PENDING', 'SENDING', 'FAILED')
+ORDER BY created_at, id
+LIMIT 50;
+```
+
 ## 소진 속도 알림
 
 오류 예산은 `1 − 목표`이고, 소진 속도는 관측 오류율을 허용 오류율로 나눈 값입니다.
