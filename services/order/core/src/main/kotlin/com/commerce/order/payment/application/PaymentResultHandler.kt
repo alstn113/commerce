@@ -81,7 +81,7 @@ class PaymentResultHandler(
         )
     }
 
-    fun maySendApproval(orderId: Long, attemptId: String): Boolean {
+    fun maySendApproval(orderId: Long, attemptId: String, retryBefore: Instant): Boolean {
         return checkNotNull(
             transactionTemplate.execute {
                 val order = checkNotNull(orderRepository.lock(orderId))
@@ -89,7 +89,7 @@ class PaymentResultHandler(
                 order.status == OrderStatus.PAYING &&
                     order.activeAttemptId == attemptId &&
                     attempt.status in AttemptStatus.RECONCILABLE &&
-                    clock.instant().isBefore(order.reservationDeadline)
+                    clock.instant().isBefore(minOf(order.reservationDeadline, retryBefore))
             },
         )
     }
@@ -105,7 +105,7 @@ class PaymentResultHandler(
                 }
                 val reverted = paymentAttemptRepository.revertUnsent(
                     id = attemptId,
-                    untouchedBefore = startedAt.plus(paymentPolicy.reconcileAfter),
+                    untouchedBefore = startedAt.plus(paymentPolicy.payingReconcileAfter),
                     now = now,
                 )
                 if (reverted) {

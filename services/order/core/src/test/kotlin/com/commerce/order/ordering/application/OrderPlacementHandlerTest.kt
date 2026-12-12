@@ -35,7 +35,8 @@ class OrderPlacementHandlerTest :
             orderExpiryHandler = orderExpiryHandler,
             paymentPolicy = PaymentPolicy(
                 payLimit = Duration.ofMinutes(15),
-                reconcileAfter = Duration.ofMinutes(5),
+                payingReconcileAfter = Duration.ofSeconds(90),
+                unknownReconcileAfter = Duration.ofMinutes(1),
                 manualReviewAfter = Duration.ofHours(1),
             ),
             clock = Clock.fixed(now, ZoneOffset.UTC),

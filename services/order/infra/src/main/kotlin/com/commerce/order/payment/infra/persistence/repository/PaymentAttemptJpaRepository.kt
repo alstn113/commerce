@@ -21,11 +21,15 @@ interface PaymentAttemptJpaRepository : JpaRepository<PaymentAttemptEntity, Stri
 
     fun findAllByOrderIdAndStatusIn(orderId: Long, statuses: Collection<AttemptStatus>): List<PaymentAttemptEntity>
 
-    fun findAllByStatusInAndUpdatedAtLessThanEqualOrderByUpdatedAt(
-        statuses: Collection<AttemptStatus>,
-        updatedBefore: Instant,
-        limit: Limit,
-    ): List<PaymentAttemptEntity>
+    @Query(
+        """
+        select a from PaymentAttemptEntity a
+        where (a.status = com.commerce.order.payment.domain.AttemptStatus.PAYING and a.updatedAt <= :payingBefore)
+           or (a.status = com.commerce.order.payment.domain.AttemptStatus.UNKNOWN and a.updatedAt <= :unknownBefore)
+        order by a.updatedAt, a.id
+        """,
+    )
+    fun findStuck(payingBefore: Instant, unknownBefore: Instant, limit: Limit): List<PaymentAttemptEntity>
 
     @Query(
         """
@@ -53,8 +57,13 @@ interface PaymentAttemptJpaRepository : JpaRepository<PaymentAttemptEntity, Stri
         update PaymentAttemptEntity attempt
         set attempt.updatedAt = :now
         where attempt.id = :id
-          and attempt.status in :statuses
+          and attempt.status = :status and attempt.updatedAt = :updatedAt
         """,
     )
-    fun touch(id: String, statuses: Collection<AttemptStatus>, now: Instant): Int
+    fun claim(
+        id: String,
+        status: AttemptStatus,
+        updatedAt: Instant,
+        now: Instant,
+    ): Int
 }

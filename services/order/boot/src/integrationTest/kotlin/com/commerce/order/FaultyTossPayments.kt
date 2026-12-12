@@ -25,6 +25,10 @@ class FaultyTossPayments(clock: Clock) : FakeTossPayments(clock) {
     val lookups = AtomicInteger()
     val cancelCalls = AtomicInteger()
 
+    @Volatile var beforeConfirm: (() -> Unit)? = null
+
+    @Volatile var beforePaymentLookup: (() -> Unit)? = null
+
     @Volatile var afterConfirm: (() -> Unit)? = null
 
     @Volatile var beforeLookupByOrderId: (() -> Unit)? = null
@@ -48,6 +52,8 @@ class FaultyTossPayments(clock: Clock) : FakeTossPayments(clock) {
         faults.clear()
         lookups.set(0)
         cancelCalls.set(0)
+        beforeConfirm = null
+        beforePaymentLookup = null
         afterConfirm = null
         beforeLookupByOrderId = null
         loseNextCancelResponse = false
@@ -61,6 +67,7 @@ class FaultyTossPayments(clock: Clock) : FakeTossPayments(clock) {
         amount: Long,
         idempotencyKey: String,
     ): PaymentLookupResponse {
+        beforeConfirm?.invoke()
         val response = super.confirm(paymentKey, orderId, amount, idempotencyKey)
         afterConfirm?.invoke()
         return response
@@ -174,6 +181,7 @@ class FaultyTossPayments(clock: Clock) : FakeTossPayments(clock) {
     }
 
     override fun getByPaymentKey(paymentKey: String): PaymentLookupResponse? {
+        beforePaymentLookup?.invoke()
         lookups.incrementAndGet()
         if (down || lookupDown) {
             throw PgTimeoutException()

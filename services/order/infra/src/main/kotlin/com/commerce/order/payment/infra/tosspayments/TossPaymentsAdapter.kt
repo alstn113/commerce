@@ -8,6 +8,7 @@ import com.commerce.order.payment.domain.PgSettlement
 import com.commerce.order.payment.domain.PgTransaction
 import com.commerce.order.payment.infra.tosspayments.dto.PaymentLookupResponse
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException
+import io.github.resilience4j.circuitbreaker.CircuitBreaker
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
@@ -21,6 +22,7 @@ class TossPaymentsAdapter(
 ) : PaymentGateway {
     private val log = LoggerFactory.getLogger(javaClass)
     private val circuitBreaker = circuitBreakerRegistry.circuitBreaker(CIRCUIT_BREAKER)
+    private val lookupBreaker = circuitBreakerRegistry.circuitBreaker("tosspayments-lookup")
 
     override fun confirm(paymentKey: String, attemptId: String, amount: Long): PaymentOutcome {
         return try {
@@ -35,14 +37,27 @@ class TossPaymentsAdapter(
             payment.outcomeFor(paymentKey = paymentKey, attemptId = attemptId, amount = amount)
                 ?: PaymentOutcome.UNKNOWN
         } catch (exception: TossPaymentsApiException) {
+            if (exception.code == "ALREADY_PROCESSED_PAYMENT" && exception.httpStatus in setOf(400, 409)) {
+                return confirmedApproval(paymentKey, attemptId, amount)
+            }
             outcomeOfFailure(attemptId, exception)
         } catch (ignored: PgTimeoutException) {
             PaymentOutcome.UNKNOWN
         }
     }
 
+    private fun confirmedApproval(paymentKey: String, attemptId: String, amount: Long): PaymentOutcome {
+        // 이미 보낸 승인의 후속 조회가 서킷에 막혀도 미전송으로 되돌릴 수 없습니다.
+        return try {
+            outcomeOf(paymentKey, attemptId, amount)?.takeIf { it == PaymentOutcome.APPROVED } ?: PaymentOutcome.UNKNOWN
+        } catch (exception: RuntimeException) {
+            log.warn("승인 재조회에 실패했습니다. attempt={} cause={}", attemptId, exception.javaClass.simpleName)
+            PaymentOutcome.UNKNOWN
+        }
+    }
+
     private fun outcomeOfFailure(attemptId: String, exception: TossPaymentsApiException): PaymentOutcome {
-        if (exception.code in FINAL_FAILURE) {
+        if (FINAL_FAILURE[exception.code] == exception.httpStatus) {
             return PaymentOutcome.DECLINED
         }
         log.warn(
@@ -55,12 +70,12 @@ class TossPaymentsAdapter(
     }
 
     override fun outcomeOf(paymentKey: String, attemptId: String, amount: Long): PaymentOutcome? {
-        val payment = tossPaymentsClient.getByPaymentKey(paymentKey) ?: return null
+        val payment = guarded(lookupBreaker) { tossPaymentsClient.getByPaymentKey(paymentKey) } ?: return null
         return payment.outcomeFor(paymentKey = paymentKey, attemptId = attemptId, amount = amount)
     }
 
     private fun PaymentLookupResponse.outcomeFor(paymentKey: String, attemptId: String, amount: Long): PaymentOutcome? {
-        if (orderId != attemptId || this.paymentKey != paymentKey) {
+        if (orderId != attemptId || this.paymentKey != paymentKey || totalAmount != amount) {
             return PaymentOutcome.UNKNOWN
         }
         return toPgPayment().outcomeFor(amount)
@@ -105,16 +120,16 @@ class TossPaymentsAdapter(
             latest.refundableAmount == payment.balanceAmount
     }
 
-    private fun <T> guarded(call: () -> T): T {
+    private fun <T> guarded(breaker: CircuitBreaker = circuitBreaker, call: () -> T): T {
         try {
-            return circuitBreaker.executeSupplier { call() }
+            return breaker.executeSupplier { call() }
         } catch (exception: CallNotPermittedException) {
             throw PgUnavailableException(exception)
         }
     }
 
     override fun snapshot(attemptId: String): PgPayment? {
-        val payment = tossPaymentsClient.getByOrderId(attemptId) ?: return null
+        val payment = guarded(lookupBreaker) { tossPaymentsClient.getByOrderId(attemptId) } ?: return null
         check(payment.orderId == attemptId) { "PG 거래 조회 응답의 주문 ID가 결제 시도 ID와 다릅니다." }
         return payment.toPgPayment()
     }
@@ -176,11 +191,11 @@ class TossPaymentsAdapter(
         const val CIRCUIT_BREAKER = "tosspayments"
         const val DONE = "DONE"
         const val ALREADY_CANCELED_PAYMENT = "ALREADY_CANCELED_PAYMENT"
-        val FINAL_FAILURE = setOf(
-            "REJECT_CARD_PAYMENT",
-            "REJECT_CARD_COMPANY",
-            "INVALID_REJECT_CARD",
-            "NOT_FOUND_PAYMENT_SESSION",
+        private val FINAL_FAILURE = mapOf(
+            "REJECT_CARD_PAYMENT" to 403,
+            "REJECT_CARD_COMPANY" to 403,
+            "INVALID_REJECT_CARD" to 400,
+            "NOT_FOUND_PAYMENT_SESSION" to 404,
         )
     }
 }

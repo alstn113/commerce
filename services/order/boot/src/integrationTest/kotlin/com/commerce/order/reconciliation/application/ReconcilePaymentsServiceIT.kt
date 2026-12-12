@@ -2,6 +2,8 @@ package com.commerce.order.reconciliation.application
 
 import com.commerce.order.FaultyTossPayments.Fault
 import com.commerce.order.OrderIntegrationTest
+import com.commerce.order.payment.application.PaymentAttemptRepository
+import com.commerce.order.payment.domain.AttemptStatus
 import com.commerce.order.reconciliation.domain.ReconciliationIssue
 import com.commerce.support.TestClock
 import io.kotest.matchers.shouldBe
@@ -11,6 +13,96 @@ import java.time.Duration
 
 class ReconcilePaymentsServiceIT : OrderIntegrationTest() {
     @Autowired lateinit var reconcileTransactionsService: ReconcileTransactionsService
+
+    @Autowired lateinit var paymentAttemptRepository: PaymentAttemptRepository
+
+    @Test
+    fun `결과 불명은 60초에 진행 중은 90초에 선점하고 같은 후보를 두 번 선점하지 않는다`() {
+        val productId = product(20_000, availableQuantity = 2)
+        val paying = orderOf(1, productId to 1)
+        val unknown = orderOf(2, productId to 1)
+        fakeTossPayments.inject(Fault.TIMEOUT_AFTER_APPROVE, Fault.TIMEOUT_AFTER_APPROVE)
+        val attemptId = pay(orderId = paying, userId = 1).attemptId!!
+        pay(orderId = unknown, userId = 2)
+        orderDatabase.sql("UPDATE payment_attempts SET status = 'PAYING' WHERE id = ?").param(attemptId).update()
+
+        TestClock.advance(Duration.ofSeconds(59))
+        reconcilePaymentsService() shouldBe 0
+        TestClock.advance(Duration.ofSeconds(1))
+        reconcilePaymentsService() shouldBe 1
+        orderStatus(unknown) shouldBe "PAID"
+        TestClock.advance(Duration.ofSeconds(29))
+        reconcilePaymentsService() shouldBe 0
+        TestClock.advance(Duration.ofSeconds(1))
+        val now = TestClock.instant()
+        val candidate = paymentAttemptRepository.findStuck(now.minusSeconds(90), now.minusSeconds(60), 1).single()
+        candidate.id shouldBe attemptId
+        val stale = candidate.copy(status = AttemptStatus.UNKNOWN)
+        paymentAttemptRepository.claim(stale, now) shouldBe false
+        paymentAttemptRepository.claim(candidate, now) shouldBe true
+        paymentAttemptRepository.claim(candidate, now.plusSeconds(1)) shouldBe false
+        TestClock.advance(Duration.ofSeconds(89))
+        reconcilePaymentsService() shouldBe 0
+        TestClock.advance(Duration.ofSeconds(1))
+        reconcilePaymentsService() shouldBe 1
+        orderStatus(paying) shouldBe "PAID"
+    }
+
+    @Test
+    fun `조회가 실패하면 재전송하지 않고 10분부터는 처리 중이어도 조회만 한다`() {
+        val orderId = orderOf(1, product(20_000) to 1)
+        fakeTossPayments.inject(Fault.CARD_COMPANY_TIMEOUT)
+        val attemptId = pay(orderId = orderId, userId = 1).attemptId!!
+        fakeTossPayments.lookupDown = true
+        TestClock.advance(Duration.ofMinutes(9))
+        reconcilePaymentsService() shouldBe 1
+        fakeTossPayments.lookupDown = false
+        TestClock.advance(Duration.ofMinutes(1))
+        reconcilePaymentsService() shouldBe 1
+        fakeTossPayments.confirmCalls.get() shouldBe 1
+        orderStatus(orderId) shouldBe "PAYING"
+        fakeTossPayments.resolveCardCompany(attemptId, approved = true)
+        TestClock.advance(Duration.ofMinutes(1))
+        reconcilePaymentsService() shouldBe 1
+        orderStatus(orderId) shouldBe "PAID"
+    }
+
+    @Test
+    fun `최초 승인과 같은 키로 재전송한 요청이 처리 중이면 최초 승인만 반영한다`() {
+        val userCouponId = issued(templateId = template(), userId = 1)
+        val orderId = orderOf(1, product(20_000) to 1)
+        val start = TestClock.instant()
+        fakeTossPayments.beforeConfirm = {
+            fakeTossPayments.beforeConfirm = null
+            TestClock.advance(Duration.ofSeconds(90))
+            fakeTossPayments.inject(Fault.PROCESSING)
+            reconcilePaymentsService() shouldBe 1
+            orderStatus(orderId) shouldBe "PAYING"
+            couponStatus(userCouponId) shouldBe "RESERVED"
+            outboxRows() shouldBe emptyList()
+        }
+
+        val payment = pay(orderId, 1, userCouponId)
+        payment.code shouldBe "PAID"
+        fakeTossPayments.confirmCalls.get() shouldBe 2
+        val transaction = fakeTossPayments.transactions(start, TestClock.instant().plusSeconds(1)).single()
+        transaction.orderId shouldBe payment.attemptId
+        orderEventData(orderId, "ORDER_PAID").size shouldBe 1
+        outboxRows().map { row -> row.first } shouldBe listOf("confirm")
+    }
+
+    @Test
+    fun `조회 중 재전송 상한에 도달하면 다시 승인하지 않는다`() {
+        val orderId = orderOf(1, product(20_000) to 1)
+        fakeTossPayments.inject(Fault.TIMEOUT_BEFORE)
+        pay(orderId, 1).code shouldBe "PAYMENT_UNKNOWN"
+        TestClock.advance(Duration.ofSeconds(599))
+        fakeTossPayments.beforePaymentLookup = { TestClock.advance(Duration.ofSeconds(1)) }
+
+        reconcilePaymentsService() shouldBe 1
+        fakeTossPayments.confirmCalls.get() shouldBe 1
+        orderStatus(orderId) shouldBe "PAYING"
+    }
 
     @Test
     fun `PG에서 이미 전액 취소한 결제는 웹훅과 대사를 거쳐도 주문을 승인하지 않는다`() {

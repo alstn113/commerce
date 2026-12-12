@@ -6,7 +6,7 @@ import com.commerce.order.payment.application.dto.PayOutcome
 import com.commerce.order.payment.application.dto.PayResult
 import com.commerce.order.payment.application.exception.AttemptNotFoundException
 import com.commerce.order.payment.application.exception.PgUnavailableException
-import com.commerce.order.payment.domain.PaymentOutcome
+import com.commerce.order.payment.domain.PaymentAttempt
 import com.commerce.order.payment.domain.service.DiscountAllocator
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionTemplate
@@ -26,15 +26,12 @@ class ConfirmPaymentService(
         var startedAt = clock.instant()
         val notStarted = transactionTemplate.execute {
             val order = orderRepository.lock(command.orderId, command.userId) ?: throw AttemptNotFoundException()
+            val attempt = paymentAttemptRepository.lock(command.attemptId)
             startedAt = clock.instant()
-            startPaying(command, startedAt, order.reservationDeadline)
+            startPaying(command, attempt, startedAt, order.reservationDeadline)
         }
         if (notStarted != null) {
             return notStarted
-        }
-        if (!paymentResultHandler.maySendApproval(command.orderId, command.attemptId)) {
-            val result = paymentResultHandler.applyOutcome(command.orderId, command.attemptId, PaymentOutcome.UNKNOWN)
-            return resultOf(command, result)
         }
         val outcome = try {
             paymentGateway.confirm(
@@ -58,8 +55,12 @@ class ConfirmPaymentService(
         )
     }
 
-    private fun startPaying(command: ConfirmPaymentCommand, now: Instant, reservationDeadline: Instant): PayResult? {
-        val attempt = paymentAttemptRepository.lock(command.attemptId)
+    private fun startPaying(
+        command: ConfirmPaymentCommand,
+        attempt: PaymentAttempt?,
+        now: Instant,
+        reservationDeadline: Instant,
+    ): PayResult? {
         if (attempt == null || attempt.orderId != command.orderId) {
             throw AttemptNotFoundException()
         }

@@ -46,4 +46,4 @@ flowchart LR
 |---|---|---|
 | 바깥 → 안 | gateway만 열고, `/internal/**`·`/dev/**`·`/actuator/**`는 라우팅하지 않음(404) | `services/gateway/boot/src/main/resources/application.yml`, `PathGuardFilter` |
 | 서비스 → 서비스 | `/internal/**`은 `X-Internal-Service-Token`으로 보호합니다. 로컬 Kafka 메시지는 서명 없이 전달합니다. | [인증](../../.claude/rules/architecture-edge.md#인증), [Kafka 메시지 발행 방식](../adr/0008-broker-auth-instead-of-message-signing.md) |
-| 안 → PG·업체 | 결과 불명을 실패로 보지 않음. 서킷 `tosspayments`·`message-vendor` | [ADR 0002](../adr/0002-payment-result-unknown.md) |
+| 안 → PG·업체 | 결과 불명을 실패로 보지 않음. 서킷 `tosspayments`·`tosspayments-lookup`·`message-vendor` | [ADR 0002](../adr/0002-payment-result-unknown.md) |

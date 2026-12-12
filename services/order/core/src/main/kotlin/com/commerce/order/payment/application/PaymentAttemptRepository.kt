@@ -41,9 +41,9 @@ interface PaymentAttemptRepository {
 
     fun startPaying(id: String, paymentKey: String, now: Instant)
 
-    fun findStuck(updatedBefore: Instant, limit: Int): List<StuckAttempt>
+    fun findStuck(payingBefore: Instant, unknownBefore: Instant, limit: Int): List<StuckAttempt>
 
-    fun touch(id: String, now: Instant): Boolean
+    fun claim(candidate: StuckAttempt, now: Instant): Boolean
 
     fun revertUnsent(id: String, untouchedBefore: Instant, now: Instant): Boolean
 

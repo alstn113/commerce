@@ -112,7 +112,8 @@ sequenceDiagram
     O->>O: 시도 UNKNOWN · 주문 PAYING 유지
     deactivate O
     O-->>C: 202 PAYMENT_UNKNOWN
-    loop 10초마다, 1분 넘은 PAYING·UNKNOWN 시도
+    loop 실행 종료 10초 뒤 재개, PAYING 90초·UNKNOWN 60초 이상
+        R->>R: 상태·갱신 시각이 그대로인 시도만 선점
         R->>PG: paymentKey로 조회
         Note over R,PG: 응답의 orderId와 우리 attemptId 대조
         alt 주문 이행 기한 내 전액 승인 · 취소 없음
@@ -121,8 +122,13 @@ sequenceDiagram
             Note over R: DB 트랜잭션 · 조회한 승인 반영
             R->>R: 주문 PAID + 승인 결과 + outbox 기록
             deactivate R
-        else 기한 내에 PG 기록 없음 또는 승인 전
-            R->>PG: 같은 attemptId로 승인 재전송
+        else 조회 404 NOT_FOUND_PAYMENT 또는 승인 전
+            R->>R: 활성 시도와 주문 기한, 시도 생성 후 10분 미만 확인
+            opt 모든 조건 충족
+                R->>PG: 같은 attemptId로 승인 재전송
+            end
+        else 조회 실패 또는 재전송 기한 경과
+            Note over R: 재전송 없이 다음 조회 대기
         else 금액 불일치 또는 취소 이력
             Note over R,O: 주문은 PAYING 유지<br/>거래 대사에서 불일치 기록
         else 최종 거절

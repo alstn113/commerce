@@ -1,5 +1,6 @@
 package com.commerce.order.payment.infra
 
+import com.commerce.order.payment.infra.tosspayments.PgTimeoutException
 import com.commerce.order.payment.infra.tosspayments.RestTossPaymentsClient
 import com.commerce.order.payment.infra.tosspayments.TossPaymentsApiException
 import com.sun.net.httpserver.HttpExchange
@@ -11,6 +12,8 @@ import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.net.InetSocketAddress
 import java.time.Instant
 import java.time.LocalDate
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 class RestTossPaymentsClientTest : FunSpec() {
     private val mapper = jacksonObjectMapper()
@@ -45,15 +48,34 @@ class RestTossPaymentsClientTest : FunSpec() {
                 mapper.readTree("""{"cancelReason":"부분 취소","cancelAmount":400}""")
         }
 
+        test("단건 조회 응답이 멈추면 서버가 응답하기 전에 읽기 제한으로 중단한다") {
+            val release = CountDownLatch(1)
+            withServer({ exchange ->
+                if (!release.await(10, TimeUnit.SECONDS)) {
+                    exchange.send(200, PAYMENT)
+                }
+            }) { client ->
+                try {
+                    shouldThrow<PgTimeoutException> { client.getByPaymentKey("key") }
+                } finally {
+                    release.countDown()
+                }
+            }
+        }
+
         test("조회 404 중 결제 없음만 빈 결과로 반환하고 429 및 비정상 본문을 보존한다") {
             withServer({ exchange ->
                 when (exchange.requestURI.path.substringAfterLast('/')) {
                     "missing" -> exchange.send(404, """{"code":"NOT_FOUND_PAYMENT"}""")
+                    "expired" -> exchange.send(404, """{"code":"NOT_FOUND_PAYMENT_SESSION"}""")
                     "wrong" -> exchange.send(404, """{"code":"NO_ROUTE"}""")
                     else -> exchange.send(429, "Too many requests")
                 }
             }) { client ->
                 client.getByOrderId("missing") shouldBe null
+                client.getByPaymentKey("missing") shouldBe null
+                shouldThrow<TossPaymentsApiException> { client.getByPaymentKey("expired") }.code shouldBe
+                    "NOT_FOUND_PAYMENT_SESSION"
                 shouldThrow<TossPaymentsApiException> { client.getByPaymentKey("wrong") }.code shouldBe "NO_ROUTE"
                 shouldThrow<TossPaymentsApiException> { client.confirm("key", "id", 100, "idem") }.httpStatus shouldBe
                     429

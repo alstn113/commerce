@@ -14,6 +14,7 @@ import com.commerce.support.eventually
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
+import java.sql.Timestamp
 import java.time.Duration
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -25,6 +26,42 @@ class PaymentReservationDeadlineIT : OrderIntegrationTest() {
     @Autowired lateinit var reconcileExpiredOrderPaymentsScheduler: ReconcileExpiredOrderPaymentsScheduler
 
     @Autowired lateinit var reconcilePaymentsScheduler: ReconcilePaymentsScheduler
+
+    @Test
+    fun `승인 시작 커밋 직후 주문이 만료되면 늦은 승인을 기록하고 잔액을 한 번만 취소한다`() {
+        val productId = product(20_000, availableQuantity = 1)
+        val userCouponId = issued(templateId = template(), userId = 1)
+        val orderId = orderOf(1, productId to 1)
+        orderDatabase
+            .sql("UPDATE orders SET reservation_deadline = ? WHERE id = ?")
+            .params(Timestamp.from(TestClock.instant().plusSeconds(1)), orderId)
+            .update()
+        fakeTossPayments.beforeConfirm = {
+            orderStatus(orderId) shouldBe "PAYING"
+            TestClock.advance(Duration.ofSeconds(1))
+            expireUnpaidOrdersService() shouldBe 1
+        }
+
+        val payment = pay(orderId, 1, userCouponId)
+        payment.code shouldBe "ORDER_EXPIRED"
+        val attemptId = checkNotNull(payment.attemptId)
+        orderDatabase
+            .sql("SELECT approved_at IS NOT NULL FROM expired_order_payment_recoveries WHERE attempt_id = ?")
+            .param(attemptId)
+            .query(Int::class.java)
+            .single() shouldBe 1
+        reconcileExpiredOrderPaymentsService() shouldBe 1
+        TestClock.advance(Duration.ofSeconds(89))
+        reconcileExpiredOrderPaymentsService() shouldBe 0
+        TestClock.advance(Duration.ofSeconds(1))
+        reconcileExpiredOrderPaymentsService() shouldBe 1
+        fakeTossPayments.cancelCalls.get() shouldBe 1
+        fakeTossPayments.canceledAmount(attemptId) shouldBe 17_000L
+        orderStatus(orderId) shouldBe "EXPIRED"
+        availableQuantity(productId) shouldBe 1
+        orderEventData(orderId, "ORDER_PAID") shouldBe emptyList()
+        outboxRows().map { row -> row.first } shouldBe listOf("release")
+    }
 
     @Test
     fun `PG 승인 응답을 돌려주기 전에 주문을 닫으면 승인 API도 만료를 반환한다`() {

@@ -57,7 +57,8 @@ commerce:
   pay-limit: 15m          # 결제 승인 시작 기한
   reservation-limit: ${COMMERCE_RESERVATION_LIMIT:30m}  # 재고 확보부터 주문 이행을 확정할 수 있는 최대 시간
   checkout-ttl: 30m       # 주문서(checkout) 유효 시간
-  reconcile-after: 1m     # PAYING/UNKNOWN 시도를 이만큼 지나면 PG에 대조
+  paying-reconcile-after: 90s # 최초 승인 응답을 기다리는 PAYING 시도
+  unknown-reconcile-after: 1m # 결과가 불명확한 UNKNOWN 시도
   manual-review-after: 30m
   jobs-enabled: true
   internal-service-token: ${INTERNAL_SERVICE_TOKEN:}
@@ -80,6 +81,9 @@ resilience4j:
         record-exceptions:
           - com.commerce.order.outbox.infra.coupon.CouponUnavailableException
         record-result-predicate: com.commerce.order.outbox.infra.coupon.CouponFailurePredicate
+      tosspayments-lookup:
+        base-config: default
+        record-failure-predicate: com.commerce.order.payment.infra.tosspayments.TossPaymentsFailurePredicate
       tosspayments:
         base-config: default
         record-failure-predicate: com.commerce.order.payment.infra.tosspayments.TossPaymentsFailurePredicate

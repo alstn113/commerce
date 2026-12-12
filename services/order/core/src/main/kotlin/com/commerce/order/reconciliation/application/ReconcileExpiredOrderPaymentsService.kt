@@ -3,7 +3,6 @@ package com.commerce.order.reconciliation.application
 import com.commerce.order.cancel.application.PgCancelHandler
 import com.commerce.order.cancel.application.PgCancelRequestRepository
 import com.commerce.order.cancel.application.dto.PgCancelRequest
-import com.commerce.order.common.application.PaymentPolicy
 import com.commerce.order.ordering.application.OrderRepository
 import com.commerce.order.ordering.domain.OrderStatus
 import com.commerce.order.payment.application.ExpiredOrderPaymentRecoveryRepository
@@ -15,6 +14,7 @@ import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
+import java.time.Duration
 
 @Service
 class ReconcileExpiredOrderPaymentsService(
@@ -24,7 +24,6 @@ class ReconcileExpiredOrderPaymentsService(
     private val pgCancelRequestRepository: PgCancelRequestRepository,
     private val paymentGateway: PaymentGateway,
     private val pgCancelHandler: PgCancelHandler,
-    private val paymentPolicy: PaymentPolicy,
     private val clock: Clock,
     private val transactionTemplate: TransactionTemplate,
 ) {
@@ -49,7 +48,7 @@ class ReconcileExpiredOrderPaymentsService(
     private fun reconcile(recovery: ExpiredOrderPaymentRecovery) {
         val attemptId = recovery.attemptId
         val now = clock.instant()
-        if (!expiredOrderPaymentRecoveryRepository.claim(attemptId, now, now.plus(paymentPolicy.reconcileAfter))) {
+        if (!expiredOrderPaymentRecoveryRepository.claim(attemptId, now, now.plus(CLAIM_LEASE))) {
             return
         }
         val payment = paymentGateway.snapshot(attemptId) ?: return
@@ -108,5 +107,6 @@ class ReconcileExpiredOrderPaymentsService(
 
     companion object {
         private const val BATCH_SIZE = 10
+        private val CLAIM_LEASE = Duration.ofSeconds(90)
     }
 }

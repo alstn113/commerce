@@ -27,7 +27,7 @@
 | `hot-product-lock.sh` (옛 E3) | 상품 하나에 몰릴 때 상품 행 잠금 보유 시간을 MySQL `performance_schema`로 잽니다 | `tests/load/checks/hot-product-lock.sh` | 아직 없음(이 README 「다음에 바꿀 것」의 「잠금 시간 실측」이 기다림) |
 | `first-come-coupon.sh`, `first-come-coupon.js`, `first-come-coupon-summary.py` (옛 E4) | 선착순 쿠폰 응모를 초당 500회 20초 보내 소비자의 발급 속도 상한을 잽니다 | `tests/load/checks/first-come-coupon.sh` | [ADR 0003](../../docs/adr/0003-first-come-coupon-loss.md)(별도 묶음 발급 비교) |
 | `old-claim-query.sh` (옛 E5) | outbox 집기 쿼리의 옛 모양·새 모양을 쌓인 행 1만·10만 뒤에서 `EXPLAIN ANALYZE`로 비교합니다(MySQL만 씀) | `tests/load/checks/old-claim-query.sh` | `docs/adr/0005`(결과 없음) |
-| `reconcile-unknown.sh`, `reconcile-unknown.js`, `reconcile-unknown-summary.py` (옛 E6) | 결과 불명(PAYING) 200건을 대사가 한 회차에 처리하는 시간을 잽니다 | `tests/load/checks/reconcile-unknown.sh reconcile-unknown 200` | `docs/adr/0002`(결과 없음) |
+| `reconcile-unknown.sh`, `reconcile-unknown.js`, `reconcile-unknown-summary.py` (옛 E6) | 주문 서버만 재시작한 뒤 PAYING·UNKNOWN 합계가 0이 될 때까지 관측합니다. 두 대기 시간은 시험용 5초이며 모의 PG 장부를 유지합니다 | `tests/load/checks/reconcile-unknown.sh reconcile-unknown 200` | `docs/adr/0002`(결과 없음) |
 | `lib.sh`, `summarize.py` | 공용: 컨테이너·앱 기동과 정리, 1초 표본 수집(`lib.sh`), 표본에서 부하 구간 평균·흐름당 증분 계산(`summarize.py`) | 각 스크립트가 부름(직접 실행하지 않음) | – |
 
 ### `search/` 상품 검색 (OpenSearch와 DB 기준선)

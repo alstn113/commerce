@@ -107,10 +107,11 @@ class PaymentAttemptPersistenceAdapter(
         )
     }
 
-    override fun touch(id: String, now: Instant): Boolean {
-        return paymentAttemptJpaRepository.touch(
-            id = id,
-            statuses = AttemptStatus.RECONCILABLE,
+    override fun claim(candidate: StuckAttempt, now: Instant): Boolean {
+        return paymentAttemptJpaRepository.claim(
+            id = candidate.id,
+            status = candidate.status,
+            updatedAt = candidate.updatedAt,
             now = now,
         ) == 1
     }
@@ -123,11 +124,11 @@ class PaymentAttemptPersistenceAdapter(
         )
     }
 
-    override fun findStuck(updatedBefore: Instant, limit: Int): List<StuckAttempt> {
+    override fun findStuck(payingBefore: Instant, unknownBefore: Instant, limit: Int): List<StuckAttempt> {
         return paymentAttemptJpaRepository
-            .findAllByStatusInAndUpdatedAtLessThanEqualOrderByUpdatedAt(
-                statuses = AttemptStatus.RECONCILABLE,
-                updatedBefore = updatedBefore,
+            .findStuck(
+                payingBefore = payingBefore,
+                unknownBefore = unknownBefore,
                 limit = Limit.of(limit),
             ).map { attempt ->
                 StuckAttempt(
@@ -136,6 +137,8 @@ class PaymentAttemptPersistenceAdapter(
                     paymentKey = checkNotNull(attempt.paymentKey),
                     amount = checkNotNull(attempt.amount),
                     createdAt = attempt.createdAt,
+                    status = attempt.status,
+                    updatedAt = attempt.updatedAt,
                 )
             }
     }

@@ -14,14 +14,6 @@ class ReconcilePaymentsScheduler(private val reconcilePaymentsService: Reconcile
         lockAtLeastFor = "\${commerce.job-lock-at-least:PT5S}",
     )
     fun run() {
-        repeat(MAX_ROUNDS) {
-            if (reconcilePaymentsService() < ReconcilePaymentsService.BATCH_SIZE) {
-                return
-            }
-        }
-    }
-
-    companion object {
-        const val MAX_ROUNDS = 10
+        reconcilePaymentsService()
     }
 }

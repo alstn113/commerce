@@ -22,7 +22,8 @@ class JobScheduleSettingsTest :
         val required = mapOf(
             "commerce.coupon-base-url" to "http://coupon",
             "commerce.pay-limit" to "15m",
-            "commerce.reconcile-after" to "1m",
+            "commerce.paying-reconcile-after" to "90s",
+            "commerce.unknown-reconcile-after" to "1m",
             "commerce.manual-review-after" to "30m",
             "commerce.internal-service-token" to "token",
         )
@@ -56,6 +57,12 @@ class JobScheduleSettingsTest :
         }
 
         describe("릴레이 임대와 배치 주기 설정") {
+            it("진행 중 승인과 결과 불명의 복구 대기 시간을 따로 바꾼다") {
+                val settings = propertiesOf(mapOf("commerce.unknown-reconcile-after" to "2s"))
+                settings.payingReconcileAfter shouldBe Duration.ofSeconds(90)
+                settings.unknownReconcileAfter shouldBe Duration.ofSeconds(2)
+            }
+
             it("주문 이벤트 복구 조회 주기는 기본 2초이고 독립적으로 바꿀 수 있다") {
                 val scheduler = RelayOrderEventsScheduler::class.java
                 intervalOf(scheduler, environmentOf(emptyMap())) shouldBe Duration.ofSeconds(2)

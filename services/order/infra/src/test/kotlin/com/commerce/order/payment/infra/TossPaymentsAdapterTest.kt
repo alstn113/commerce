@@ -88,9 +88,23 @@ class TossPaymentsAdapterTest :
                     confirm() shouldBe PaymentOutcome.DECLINED
                 }
             }
+            it("이미 처리한 승인은 즉시 조회하고 조회 실패나 상충하는 결과는 보류한다") {
+                listOf(400, 409).forEach { status ->
+                    failConfirm(TossPaymentsApiException(status, "ALREADY_PROCESSED_PAYMENT"))
+                    every { tossPaymentsClient.getByPaymentKey("pk") } returns payment("DONE")
+                    confirm() shouldBe PaymentOutcome.APPROVED
+                    every { tossPaymentsClient.getByPaymentKey("pk") } returns payment("EXPIRED")
+                    confirm() shouldBe PaymentOutcome.UNKNOWN
+                    every { tossPaymentsClient.getByPaymentKey("pk") } throws PgTimeoutException()
+                    confirm() shouldBe PaymentOutcome.UNKNOWN
+                }
+            }
             it("그 밖의 오류와 타임아웃은 결과 불명으로 본다") {
                 listOf(
-                    "ALREADY_PROCESSED_PAYMENT" to 400,
+                    "NOT_FOUND_PAYMENT" to 404,
+                    "NOT_FOUND_PAYMENT_SESSION" to 409,
+                    "REJECT_CARD_PAYMENT" to 409,
+                    "UNKNOWN_ERROR" to 409,
                     "IDEMPOTENT_REQUEST_PROCESSING" to 409,
                     "PROVIDER_ERROR" to 400,
                     "FAILED_INTERNAL_SYSTEM_PROCESSING" to 500,
@@ -115,6 +129,8 @@ class TossPaymentsAdapterTest :
                 done.copy(status = "CANCELED", balanceAmount = 0),
                 done.copy(paymentKey = "other-key"),
                 done.copy(orderId = "other-attempt"),
+                done.copy(status = "IN_PROGRESS", totalAmount = 500),
+                done.copy(status = "EXPIRED", totalAmount = 500),
             )
             inconsistent.forEach { observed ->
                 every { tossPaymentsClient.confirm("pk", "a1", 1_000, "a1") } returns observed

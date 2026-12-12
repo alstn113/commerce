@@ -16,6 +16,7 @@ import java.time.format.DateTimeFormatter
 
 class RestTossPaymentsClient(baseUrl: String, secretKey: String) : TossPaymentsClient {
     private val restClient = httpClient(baseUrl, secretKey)
+    private val lookupClient = httpClient(baseUrl, secretKey, Duration.ofSeconds(5))
 
     override fun confirm(
         paymentKey: String,
@@ -55,7 +56,7 @@ class RestTossPaymentsClient(baseUrl: String, secretKey: String) : TossPaymentsC
 
     private fun lookup(path: String, key: String): PaymentLookupResponse? {
         try {
-            return restClient.get().uri(path, key).read(PaymentLookupResponse::class.java)
+            return lookupClient.get().uri(path, key).read(PaymentLookupResponse::class.java)
         } catch (exception: TossPaymentsApiException) {
             if (exception.httpStatus == 404 && exception.code == "NOT_FOUND_PAYMENT") {
                 return null
@@ -157,7 +158,11 @@ class RestTossPaymentsClient(baseUrl: String, secretKey: String) : TossPaymentsC
             .ofPattern("yyyy-MM-dd'T'HH:mm:ss")
             .withZone(ZoneId.of("Asia/Seoul"))
 
-        internal fun httpClient(baseUrl: String, secretKey: String): RestClient {
+        internal fun httpClient(
+            baseUrl: String,
+            secretKey: String,
+            readTimeout: Duration = Duration.ofSeconds(60),
+        ): RestClient {
             val client = HttpClient
                 .newBuilder()
                 .version(HttpClient.Version.HTTP_1_1)
@@ -167,7 +172,7 @@ class RestTossPaymentsClient(baseUrl: String, secretKey: String) : TossPaymentsC
                 .builder()
                 .baseUrl(baseUrl)
                 .defaultHeaders { it.setBasicAuth(secretKey, "") }
-                .requestFactory(JdkClientHttpRequestFactory(client).apply { setReadTimeout(Duration.ofSeconds(60)) })
+                .requestFactory(JdkClientHttpRequestFactory(client).apply { setReadTimeout(readTimeout) })
                 .build()
         }
     }

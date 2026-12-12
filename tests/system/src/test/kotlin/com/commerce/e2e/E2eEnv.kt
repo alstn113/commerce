@@ -211,7 +211,8 @@ object E2eEnv {
             "--spring.kafka.bootstrap-servers=${kafka.bootstrapServers}",
             "--commerce.coupon-base-url=$couponUrl",
             "--commerce.toss-base-url=$tossUrl",
-            "--commerce.reconcile-after=2s",
+            "--commerce.paying-reconcile-after=2s",
+            "--commerce.unknown-reconcile-after=2s",
             "--commerce.relay-workers=2",
             "--spring.security.oauth2.resourceserver.jwt.jwk-set-uri=$jwkSetUri",
             // 둘째는 동시 주문 시험이 HTTP로만 부르므로 배치·소비자를 꺼 첫째의 파티션·대사를 가져가지 않게 함

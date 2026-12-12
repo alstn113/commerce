@@ -3,6 +3,7 @@ package com.commerce.order.payment.infra
 import com.commerce.order.FaultyTossPayments.Fault
 import com.commerce.order.OrderIntegrationTest
 import com.commerce.order.cancel.application.dto.CancelOrderCommand
+import com.commerce.order.common.application.MonotonicClock
 import com.commerce.order.common.application.PaymentPolicy
 import com.commerce.order.common.domain.CancelFault
 import com.commerce.order.ordering.application.OrderRepository
@@ -15,6 +16,7 @@ import com.commerce.order.payment.application.dto.PayOutcome
 import com.commerce.order.payment.application.dto.PreparePaymentCommand
 import com.commerce.order.payment.application.exception.PgUnavailableException
 import com.commerce.order.payment.domain.PaymentOutcome
+import com.commerce.order.payment.infra.tosspayments.PgTimeoutException
 import com.commerce.order.reconciliation.application.ReconcilePaymentsService
 import com.commerce.support.TestClock
 import io.github.resilience4j.circuitbreaker.CircuitBreaker
@@ -22,7 +24,6 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
-import java.time.Duration
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -37,12 +38,27 @@ class TossPaymentsCircuitBreakerIT : OrderIntegrationTest() {
 
     @Autowired lateinit var paymentResultHandler: PaymentResultHandler
 
+    @Autowired lateinit var monotonicClock: MonotonicClock
+
     @Autowired lateinit var paymentPolicy: PaymentPolicy
 
     private val tossPaymentsCircuitBreaker: CircuitBreaker
         get() {
             return circuitBreakerRegistry.circuitBreaker("tosspayments")
         }
+
+    @Test
+    fun `조회 타임아웃이 쌓이면 승인 회로와 별개로 조회만 차단한다`() {
+        fakeTossPayments.lookupDown = true
+        repeat(FAILURES_TO_OPEN) {
+            shouldThrow<PgTimeoutException> {
+                paymentGateway.outcomeOf("key", "attempt", 1000)
+            }
+        }
+        shouldThrow<PgUnavailableException> { paymentGateway.outcomeOf("key", "attempt", 1000) }
+        fakeTossPayments.lookups.get() shouldBe FAILURES_TO_OPEN
+        tossPaymentsCircuitBreaker.state shouldBe CircuitBreaker.State.CLOSED
+    }
 
     @Test
     fun `승인 타임아웃이 쌓이면 회로가 열려 PG를 부르지 않고 주문을 PENDING으로 되돌리고 반열림에서 같은 시도로 결제된다`() {
@@ -129,13 +145,14 @@ class TossPaymentsCircuitBreakerIT : OrderIntegrationTest() {
             },
             paymentResultHandler = paymentResultHandler,
             paymentPolicy = paymentPolicy,
+            monotonicClock = monotonicClock,
             clock = TestClock,
         )
         val pool = Executors.newFixedThreadPool(2)
         try {
             val userResult = pool.submit<PayOutcome> { pausedUserService(command).outcome }
             userCommitted.await(WAIT_SECONDS, TimeUnit.SECONDS) shouldBe true
-            TestClock.advance(paymentPolicy.reconcileAfter.plus(Duration.ofMinutes(1)))
+            TestClock.advance(paymentPolicy.payingReconcileAfter)
             val reconciled = pool.submit<Int> { pausedReconciler() }
             reconcilerApproved.await(WAIT_SECONDS, TimeUnit.SECONDS) shouldBe true
             tossPaymentsCircuitBreaker.transitionToOpenState()

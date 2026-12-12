@@ -44,7 +44,8 @@ class OrderConfig {
         return PaymentPolicy(
             payLimit = commerceProperties.payLimit,
             reservationLimit = commerceProperties.reservationLimit,
-            reconcileAfter = commerceProperties.reconcileAfter,
+            payingReconcileAfter = commerceProperties.payingReconcileAfter,
+            unknownReconcileAfter = commerceProperties.unknownReconcileAfter,
             manualReviewAfter = commerceProperties.manualReviewAfter,
         )
     }
