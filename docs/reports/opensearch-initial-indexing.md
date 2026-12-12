@@ -9,7 +9,7 @@
 
 첫 적재가 끝날 때까지 인덱스는 공개하지 않는다. 시험에서 두 번째 페이지 조회에 실패하자 첫 페이지만 담긴 인덱스에는 검색 별칭이 붙지 않았다.
 
-전체 상품을 적재해도 변경 이벤트가 반영되기 전까지는 검색 문서의 가격이 주문 DB와 다를 수 있다. 고객이 결제하기를 누르면 주문 서비스가 주문 DB의 가격을 다시 확인한다. [주문서와 가격 확인](checkout-and-inventory.md#주문서에서-주문으로)
+전체 상품을 적재해도 변경 이벤트가 반영되기 전까지는 검색 문서의 가격이 주문 DB와 다를 수 있다. 고객이 결제하기를 누르면 주문 서비스가 주문 DB의 가격을 다시 확인한다.
 
 ## 처음 검색에 연결하는 과정
 
@@ -80,12 +80,16 @@ sequenceDiagram
 
 실제 시험에서는 **첫 색인을 시작하기 전에 25,000원에서 20,000원으로 바뀌는 이벤트를 Kafka에 보냈다.** 초기 적재에는 25,000원인 상품을 사용하고 별칭을 연결한 뒤에 모의 주문 서비스의 가격도 새 값으로 바꿨다. 22,000원 이하로 검색하자 해당 상품이 20,000원으로 나왔다. 검색은 OpenSearch가 처리했고 주문 서비스의 DB 검색으로 우회하지 않았다.
 
-이렇게 별칭을 연결하기 전에 도착한 변경이 반영되는지는 확인했지만 그림처럼 적재 도중 원본을 수정하지는 않았다. 별도의 색인 검증에서는 먼저 버전 3을 기록하고 뒤늦게 버전 2를 보냈을 때 버전 3의 가격이 유지됐다. [버전이 뒤바뀐 경우의 검증](../../services/catalog/boot/src/integrationTest/kotlin/com/commerce/catalog/indexing/application/ProductIndexingIT.kt)
-
-[GitHub 실험 브랜치](https://github.com/alstn113/commerce/tree/experiment/catalog-initial-indexing) · [재현 방법](https://github.com/alstn113/commerce/blob/experiment/catalog-initial-indexing/docs/experiments/catalog-initial-indexing.md#%EC%8B%A4%ED%96%89) · [실행 결과](https://github.com/alstn113/commerce/blob/experiment/catalog-initial-indexing/docs/experiments/catalog-initial-indexing.md#%EA%B2%B0%EA%B3%BC)
+이렇게 별칭을 연결하기 전에 도착한 변경이 반영되는지는 확인했지만 그림처럼 적재 도중 원본을 수정하지는 않았다. 별도의 색인 검증에서는 먼저 버전 3을 기록하고 뒤늦게 버전 2를 보냈을 때 버전 3의 가격이 유지됐다.
 
 첫 색인과 달리 재색인에서는 검색에 쓰는 기존 인덱스가 있다. 교체할 인덱스를 만드는 동안에도 기존 인덱스에 변경을 계속 쓰고 새 인덱스에도 같은 변경을 반영한다.
 
-[주문 알림 보고서](notification-dispatch.md)에서는 같은 주문 이벤트를 다시 받아도 발송 작업이 중복으로 생기지 않도록 이벤트 ID를 기록한다. 상품 색인에서는 같은 이벤트를 거르는 것만으로는 부족하다. 서로 다른 가격 변경이 순서대로 도착한다는 보장이 없기 때문이다. 이때는 문서에 저장한 상품 버전으로 어느 가격이 더 최신인지 판단한다.
+같은 가격 변경을 두 번 받는 경우에는 중복만 걸러도 된다. 하지만 가격을 두 번 바꿨다면 두 이벤트 모두 유효하다. 먼저 바꾼 가격이 늦게 도착해도 새 가격을 덮어쓰지 않도록 상품 버전을 비교한다.
 
 상품 수가 적은 환경에서 최종 가격과 검색 경로를 확인했다. 변경된 가격이 고객 검색에 보이기까지 걸리는 시간과 전체 초기 적재의 처리량은 측정하지 않았다. 운영에서는 초기 적재 시간, 인덱싱 오류율, 가장 오래 반영되지 않은 상품 변경의 경과 시간을 본다. Kafka lag와 상품 아웃박스 대기를 함께 봐야 변경이 어느 단계에서 멈췄는지 알 수 있다.
+
+## 관련 자료
+
+- [주문서 설계와 재고 동시성 제어](checkout-and-inventory.md)
+- [버전이 뒤바뀐 경우의 검증](../../services/catalog/boot/src/integrationTest/kotlin/com/commerce/catalog/indexing/application/ProductIndexingIT.kt)
+- [실험 재현 방법과 실행 결과](https://github.com/alstn113/commerce/blob/experiment/catalog-initial-indexing/docs/experiments/catalog-initial-indexing.md)

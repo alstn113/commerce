@@ -16,7 +16,7 @@ PG가 17,000원을 승인한 직후 주문 서버가 멈췄다고 가정한다. 
 
 승인 API는 PG 호출 전에 **결제 시도에 결제 키를 저장하고 진행 중 상태를 커밋**한다. 이 기록은 PG에 요청을 보내기 전에 서버가 멈춰도, 승인이 끝난 뒤 응답을 잃어도 남는다. 복구 작업은 저장된 결제 키로 PG에 처리 결과를 조회한다.
 
-[주문 한 건의 결제 흐름](order-payment-and-compensation.md)에서 고객은 재고 확보와 쿠폰 예약을 마친 뒤 카드를 인증하고 PG에서 결제 키를 받는다. 쇼핑몰 주문 번호는 구매 한 건을, 결제 시도 ID는 그 주문에서 한 번의 결제 시도를 가리킨다. 카드가 거절돼 다른 카드로 다시 결제하면 주문 번호는 유지하고 결제 시도 ID는 새로 만든다.
+고객은 재고 확보와 쿠폰 예약을 마친 뒤 카드를 인증하고 PG에서 결제 키를 받는다. 쇼핑몰 주문 번호는 구매 한 건을, 결제 시도 ID는 그 주문에서 한 번의 결제 시도를 가리킨다. 카드가 거절돼 다른 카드로 다시 결제하면 주문 번호는 유지하고 결제 시도 ID는 새로 만든다.
 
 ```mermaid
 erDiagram
@@ -143,7 +143,7 @@ sequenceDiagram
 
 12:00에 재고를 확보하고 12:14에 승인 응답을 잃었다고 가정한다. 결제 시작 기한인 **12:15**가 지나면 새 결제를 시작할 수 없다. 주문 이행 기한인 **12:30**까지는 재고와 쿠폰을 유지하며 진행 중인 승인을 확인한다. 이행 기한이 지나면 주문을 종료하면서 재고를 반환하고, 쿠폰 해제 요청과 결제 복구 작업을 기록한다.
 
-결제 시작 기한 15분과 주문 이행 기한 30분은 프로젝트에서 정한 정책값이다. 고객이 카드를 인증하거나 다시 시도할 시간과 이미 보낸 승인을 확인할 시간을 구분하되 두 기한 모두 재고를 확보한 시각부터 센다. 운영 데이터로 기한을 조정하려면 고객이 승인 요청을 보내기까지 걸리는 시간, 미확인 승인 해소 시간, 재고 점유로 다른 주문이 막힌 정도를 함께 본다. [주문 이행 기한 설계](../adr/0002-payment-result-unknown.md#재고를-확보한-시각과-결제-준비-기한)
+결제 시작 기한 15분과 주문 이행 기한 30분은 프로젝트에서 정한 정책값이다. 고객이 카드를 인증하거나 다시 시도할 시간과 이미 보낸 승인을 확인할 시간을 구분하되 두 기한 모두 재고를 확보한 시각부터 센다. 운영 데이터로 기한을 조정하려면 고객이 승인 요청을 보내기까지 걸리는 시간, 미확인 승인 해소 시간, 재고 점유로 다른 주문이 막힌 정도를 함께 본다.
 
 ```mermaid
 flowchart LR
@@ -167,8 +167,13 @@ flowchart LR
 
 모의 PG의 승인 응답을 보류한 채 주문을 먼저 만료시켰다. 뒤늦게 응답이 도착해도 결제 완료 이벤트는 생기지 않았다.
 
-별도 실행에서는 20,000원 주문을 먼저 종료한 뒤 늦은 승인을 확인했다. PG에 취소가 반영된 직후 응답까지 끊었지만 다음 PG 조회에서 취소 완료를 확인했다. 이미 정상 완료된 거래의 장부 차이는 [PG 거래 대사](payment-reconciliation.md)가 별도로 찾는다.
-
-[GitHub 실험 브랜치](https://github.com/alstn113/commerce/tree/experiment/payment-approval-recovery) · [재현 방법](https://github.com/alstn113/commerce/blob/experiment/payment-approval-recovery/docs/experiments/payment-approval-recovery.md#%EC%8B%A4%ED%96%89) · [실행 결과](https://github.com/alstn113/commerce/blob/experiment/payment-approval-recovery/docs/experiments/payment-approval-recovery.md#%EA%B2%B0%EA%B3%BC)
+별도 실행에서는 20,000원 주문을 먼저 종료한 뒤 늦은 승인을 확인했다. PG에 취소가 반영된 직후 응답까지 끊었지만 다음 PG 조회에서 취소 완료를 확인했다. 이미 정상 완료된 거래의 장부 차이는 PG 거래 대사가 별도로 찾는다.
 
 실제 PG의 응답 지연과 웹훅 도착 순서, 재고와 쿠폰이 반환되기까지 걸리는 운영 시간은 측정하지 않았다. 운영에서는 승인 미확인 건수와 경과 시간, PG 조회 실패율, 주문 종료 뒤 취소가 지연된 건수를 함께 본다.
+
+## 관련 자료
+
+- [주문·결제의 분산 트랜잭션과 보상 처리](order-payment-and-compensation.md)
+- [주문 이행 기한 설계](../adr/0002-payment-result-unknown.md#재고를-확보한-시각과-결제-준비-기한)
+- [PG 거래 대사를 통한 승인·취소 불일치 탐지](payment-reconciliation.md)
+- [실험 재현 방법과 실행 결과](https://github.com/alstn113/commerce/blob/experiment/payment-approval-recovery/docs/experiments/payment-approval-recovery.md)

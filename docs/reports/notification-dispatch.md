@@ -13,7 +13,7 @@
 
 주문 서비스는 결제 상태와 이벤트를 함께 커밋한다. 릴레이가 아웃박스에 남은 이벤트를 Kafka로 보내면 컨슈머는 이벤트 ID로 중복을 걸러 발송 작업을 알림 DB에 등록한다. 같은 이벤트를 세 번 보내도 작업은 한 건만 생겼다.
 
-Kafka 컨슈머는 발송 작업을 알림 DB에 저장하면 다음 이벤트를 처리할 수 있다. 업체 응답은 별도 발송 워커가 기다린다. 워커를 늘려도 업체의 발송 한도는 그대로이므로 Valkey에서 모든 워커가 직전 1초 동안 확보한 슬롯을 합산한다. 주문의 결제·취소 이벤트가 만들어지는 시점은 [주문 한 건의 성공과 보상](order-payment-and-compensation.md)에서 다룬다.
+Kafka 컨슈머는 발송 작업을 알림 DB에 저장하면 다음 이벤트를 처리할 수 있다. 업체 응답은 별도 발송 워커가 기다린다. 워커를 늘려도 업체의 발송 한도는 그대로이므로 Valkey에서 모든 워커가 직전 1초 동안 확보한 슬롯을 합산한다. 주문 서비스는 결제나 취소를 확정할 때 같은 트랜잭션에 이벤트를 남긴다. 알림 서비스는 이 이벤트를 받아 발송을 시작한다.
 
 ## 알림 발송 아키텍처
 
@@ -139,6 +139,10 @@ sequenceDiagram
 
 배포 설정의 Amazon SES 메일 경로에는 같은 키로 접수 여부를 확인하는 절차가 없다. 응답을 잃으면 결과를 미확인으로 남기고 자동 재발송을 멈춘다. 모의 알림톡에서 확인한 완료 상태는 업체 접수까지다. 고객 기기의 실제 수신은 별도로 확인해야 한다.
 
-[GitHub 실험 브랜치](https://github.com/alstn113/commerce/tree/experiment/notification-dispatch) · [재현 방법](https://github.com/alstn113/commerce/blob/experiment/notification-dispatch/docs/experiments/notification-dispatch.md#%EC%8B%A4%ED%96%89) · [실행 결과](https://github.com/alstn113/commerce/blob/experiment/notification-dispatch/docs/experiments/notification-dispatch.md#%EA%B2%B0%EA%B3%BC)
+프로젝트에서는 주문 이벤트와 알림 작업이 각각 얼마나 오래 밀렸는지 매분 확인한다. 28일 동안 전체 측정 구간의 99% 이상에서 두 대기 시간이 모두 60초 이하여야 한다. 이번 실험에서는 이 목표의 달성 여부를 측정하지 않았다. 업체가 429를 보내기 시작하면 발송 대기 시간과 429 비율을 함께 본다. 결과 미확인 작업은 발송 대기 건수에 잡히지 않아 별도로 센다.
 
-프로젝트에서는 주문 이벤트와 알림 작업이 각각 얼마나 오래 밀렸는지 매분 확인한다. 28일 동안 전체 측정 구간의 99% 이상에서 두 대기 시간이 모두 60초 이하여야 한다. 이번 실험에서는 이 목표의 달성 여부를 측정하지 않았다. 업체가 429를 보내기 시작하면 발송 대기 시간과 429 비율을 함께 본다. 결과 미확인 작업은 발송 대기 건수에 잡히지 않아 별도로 센다. [알림 신선도 목표](../architecture/07-slo.md#slo-정의)
+## 관련 자료
+
+- [주문·결제의 분산 트랜잭션과 보상 처리](order-payment-and-compensation.md)
+- [실험 재현 방법과 실행 결과](https://github.com/alstn113/commerce/blob/experiment/notification-dispatch/docs/experiments/notification-dispatch.md)
+- [알림 신선도 목표](../architecture/07-slo.md#slo-정의)

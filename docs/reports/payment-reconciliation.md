@@ -8,7 +8,7 @@
 
 월요일에 고객이 10,000원짜리 상품 두 개를 결제했다. 이후 상담 담당자가 PG 관리자 화면에서 10,000원을 부분 취소했다고 가정한다. PG에는 순액 10,000원이 남지만 주문 DB에는 20,000원 결제와 취소 0원이 남는다. **대사**는 이렇게 따로 기록된 두 장부를 비교해 차이를 찾는 작업이다.
 
-[승인 복구](payment-approval-recovery.md)는 승인 결과를 모르는 결제 시도를 PG에 다시 조회한다. 월요일 결제는 양쪽에 승인이 기록돼 있어 복구 대상에서 빠진다. 거래 대사는 이런 결제도 승인 금액과 취소 누계를 각각 대조한다. 취소 금액만으로는 어느 품목을 취소했는지 알 수 없어 차이를 기록하고 주문은 그대로 둔다.
+승인 복구는 승인 결과를 모르는 결제 시도를 PG에 다시 조회한다. 월요일 결제는 양쪽에 승인이 기록돼 있어 복구 대상에서 빠진다. 거래 대사는 이런 결제도 승인 금액과 취소 누계를 각각 대조한다. 취소 금액만으로는 어느 품목을 취소했는지 알 수 없어 차이를 기록하고 주문은 그대로 둔다.
 
 ## 최근 승인과 취소 내역의 비교
 
@@ -70,7 +70,7 @@ flowchart LR
 
 가격이 같은 두 상품 중 어느 쪽의 재고를 돌려놓을지, 쿠폰과 배송은 어떻게 처리할지 판단하려면 취소한 품목을 따로 확인해야 한다. 이 경우 대사는 결제 시도와 양쪽 금액을 남기고 주문 상태는 그대로 둔다. 현재는 DB와 로그에서 불일치를 확인한다. 운영에서 미조치 규모를 파악하려면 남은 건수와 금액을 함께 봐야 한다.
 
-쇼핑몰이 승인 결과를 기다리는 동안 PG에서 승인이 확인되면 금액과 취소 내역, 주문 이행 기한을 확인해 주문에 승인을 반영할 수 있다. 주문이 종료된 뒤 확인된 승인은 취소 경로에서 처리한다. [결제 승인 응답 유실과 복구 전략](payment-approval-recovery.md)
+쇼핑몰이 승인 결과를 기다리는 동안 PG에서 승인이 확인되면 금액과 취소 내역, 주문 이행 기한을 확인해 주문에 승인을 반영할 수 있다. 주문이 종료된 뒤 확인된 승인은 취소 경로에서 처리한다.
 
 별도 검증에서는 쇼핑몰에만 승인이 남은 결제를 담당자가 확인하도록 기록했다. 이미 종료한 주문에 PG 승인만 남아 있으면 승인 잔액을 취소했다. 대사를 다시 실행해도 같은 금액이 중복 취소되지 않았다.
 
@@ -78,4 +78,7 @@ flowchart LR
 
 정산 대사는 매출일별로 쇼핑몰의 결제 순액을 PG 정산 자료와 비교한다. 모의 PG가 거래 두 건 중 한 건만 반환하자 첫 실행은 빠진 한 건을 불일치로 남기고 그날을 완료 처리했다. 누락된 내역이 나중에 도착해도 자동 대사는 완료한 날짜를 건너뛰었다. **날짜를 지정해 다시 실행하자 불일치가 1건에서 0건으로 줄었다.** 새 환경에서 세 번 반복해 같은 결과를 확인했다.
 
-[GitHub 실험 브랜치](https://github.com/alstn113/commerce/tree/experiment/pg-settlement-reconciliation) · [재현 방법](https://github.com/alstn113/commerce/blob/experiment/pg-settlement-reconciliation/docs/experiments/pg-settlement-reconciliation.md#%EC%8B%A4%ED%96%89) · [실행 결과](https://github.com/alstn113/commerce/blob/experiment/pg-settlement-reconciliation/docs/experiments/pg-settlement-reconciliation.md#%EA%B2%B0%EA%B3%BC)
+## 관련 자료
+
+- [결제 승인 응답 유실과 복구 전략](payment-approval-recovery.md)
+- [실험 재현 방법과 실행 결과](https://github.com/alstn113/commerce/blob/experiment/pg-settlement-reconciliation/docs/experiments/pg-settlement-reconciliation.md)
