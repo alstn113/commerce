@@ -2,7 +2,7 @@
 
 [← 아키텍처 안내](README.md) · [서비스 간 호출과 이벤트](02-containers.md) · [다음: 04 데이터 →](04-data.md)
 
-주문·결제, 승인 결과 대사, 선착순 쿠폰, 검색 색인이 서비스와 저장소를 거치는 순서를 보여 줍니다. 고객 요청은 모두 gateway를 지납니다. 그림에서 gateway를 표시한 곳은 요청 제한을 다루는 선착순 쿠폰 흐름뿐입니다.
+주문·결제, 승인 복구, 선착순 쿠폰, 검색 색인이 서비스와 저장소를 거치는 순서를 보여 줍니다. 고객 요청은 모두 gateway를 지납니다. 그림에서 gateway를 표시한 곳은 요청 제한을 다루는 선착순 쿠폰 흐름뿐입니다.
 
 ## 1. 주문·결제 — 의도를 먼저 커밋하고 밖을 부른다
 
@@ -98,7 +98,7 @@ sequenceDiagram
     actor C as 구매자
     participant O as order
     participant PG as 결제 PG
-    participant R as 대사 배치
+    participant R as 승인 복구 배치
 
     C->>O: POST …/payments/confirm
     activate O
@@ -130,7 +130,7 @@ sequenceDiagram
         else 조회 실패 또는 재전송 기한 경과
             Note over R: 재전송 없이 다음 조회 대기
         else 금액 불일치 또는 취소 이력
-            Note over R,O: 주문은 PAYING 유지<br/>거래 대사에서 불일치 기록
+            Note over R,O: 주문은 PAYING 유지<br/>최근 거래 점검에서<br/>불일치 기록
         else 최종 거절
             PG-->>R: 거절
             activate R
@@ -143,7 +143,7 @@ sequenceDiagram
     Note over O: 본문을 믿지 않고<br/>PG를 다시 조회해 반영
 ```
 
-- 서킷이 열려 호출 자체를 안 한 경우는 「모름」과 구분해, 대사가 건드리지 않은 시도만 `READY`·주문 `PENDING`으로 되돌립니다.
+- 서킷이 열려 호출 자체를 안 한 경우는 「모름」과 구분해, 승인 복구가 건드리지 않은 시도만 `READY`·주문 `PENDING`으로 되돌립니다.
 - 기본 30분의 주문 이행 기한은 주문을 생성하고 재고를 확보할 때부터 셉니다. 만료 배치와 승인 반영 모두 주문 행을 잠근 뒤 같은 기한을 확인합니다. 진행 중이던 승인 호출의 결과가 기한 뒤에 도착하면 승인 API는 `409 ORDER_EXPIRED`를 반환합니다. [기한의 기준과 검증](../adr/0002-payment-result-unknown.md)
 
 ```mermaid
@@ -211,9 +211,9 @@ stateDiagram-v2
         READY --> PAYING: confirm
         PAYING --> APPROVED: 승인
         PAYING --> UNKNOWN: 응답 유실
-        UNKNOWN --> APPROVED: 대사·웹훅이 승인 확인
+        UNKNOWN --> APPROVED: 승인 복구·최근 거래 점검·웹훅이 승인 확인
         PAYING --> RELEASING: 거절
-        UNKNOWN --> RELEASING: 대사가 최종 거절 확인
+        UNKNOWN --> RELEASING: 승인 복구가 최종 거절 확인
         RELEASING --> CLOSED: 쿠폰 해제 결과 도착
         RESERVING --> CLOSED: 쿠폰 예약 거절
     }
@@ -330,7 +330,7 @@ sequenceDiagram
 - 한도와 1인 1장의 최종 판정은 MySQL입니다. Valkey의 접수 기록이 과거로 돌아가 추가 요청을 받아도 MySQL에서 발급을 한도로 제한합니다.
 - 행사 화면은 Valkey의 남은 접수 자리를 읽습니다. 행사 키가 없어지면 접수가 닫힌 것으로 보고, 데모에서 해당 카드를 숨깁니다. 조회와 신청 사이 수량은 바뀔 수 있어서 신청할 때 다시 판정합니다.
 - 행사 화면은 내 발급 결과를 Valkey에서만 조회합니다. 캐시에 결과가 없으면 `NONE`을 반환합니다. 내 쿠폰함의 보유 쿠폰은 MySQL에서 조회합니다.
-- 한 행사의 요청은 한 파티션에서 소비합니다. 워커는 받아 온 요청을 묶어 MySQL 커밋 횟수를 줄입니다. 묶음이 찰 때까지 기다리지 않습니다.
+- 한 행사의 요청은 한 파티션에서 소비합니다. 워커는 받아 온 요청을 배치로 모아 MySQL 커밋 횟수를 줄입니다. 배치가 찰 때까지 기다리지 않습니다.
 - gateway 요청 제한은 초당 20·버스트 40이고 넘으면 429입니다. 접수 요청과 복구 워커는 모두 `templateId`를 키로 발행합니다. `user_coupons`의 `UNIQUE(issue_key)`가 중복 발급을 막습니다.
 - API가 자리 확보 직후 중단돼도 Stream에 남은 요청은 복구 워커가 다시 보낼 수 있습니다. 기록된 지 10초가 지난 항목을 5초 고정 지연으로 조회합니다. ACK 뒤 삭제에 실패하면 재발행될 수 있습니다. 세부 기준은 [ADR 0003](../adr/0003-first-come-coupon-loss.md)에 있습니다.
 
@@ -392,7 +392,7 @@ sequenceDiagram
 | 흐름 | 누가 | 언제(트리거·주기) | 왜 |
 |---|---|---|---|
 | 1 주문·결제 | 구매자 → order → coupon·PG → Kafka → coupon·notification·catalog | 주문 이벤트·쿠폰 사용 명령은 커밋 직후 릴레이를 깨우고, 복구 조회는 각각 기본 2초 | 돈과 쿠폰이 어긋나지 않게 |
-| 2 결과 불명·대사 | order 만료·대사 배치, PG 웹훅 | 주기적 재확인, 주문 이행 기한 도달, 웹훅 도착 시 | 주문 이행 여부를 정하고 끝까지 결제 결과를 확인 |
+| 2 결과 불명·승인 복구 | order 만료·승인 복구 배치, PG 웹훅 | 주기적 재확인, 주문 이행 기한 도달, 웹훅 도착 시 | 주문 이행 여부를 정하고 끝까지 결제 결과를 확인 |
 | 3 선착순 쿠폰 | 구매자 → coupon → Redis·DB·Kafka | 이벤트 시작 직후 접수, Kafka ACK 뒤 202 | 몰려도 한도·1인 1장이 깨지지 않게 |
 | 4 상품 → 색인·검색 | 관리자 → order → catalog | 상품 변경 커밋 직후 릴레이 실행 요청, 복구 조회 기본 5초 | 검색은 후보, 가격·재고 판정은 order DB |
 

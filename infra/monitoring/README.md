@@ -8,7 +8,7 @@ SLO 6개, 알림 4개, 대시보드 2장이 전부입니다(SLO의 정의와 오
 
 추적을 보낼 OTLP 수신 주소와 agent JAR를 준비한 뒤 각 서비스 JVM에 `-javaagent:<JAR 경로>`를 전달합니다. `OTEL_SERVICE_NAME`에는 서비스 이름을, `OTEL_EXPORTER_OTLP_ENDPOINT`에는 수신 주소를 지정합니다. 추적만 도입하는 동안에는 `OTEL_METRICS_EXPORTER=none`과 `OTEL_LOGS_EXPORTER=none`으로 중복 전송을 피합니다. [Java SDK 설정](https://opentelemetry.io/docs/languages/java/configuration/)
 
-결제 장애 때는 `payment-recheck`와 `reconcile`을 함께 봅니다. 전자는 자동 복구 대상의 가장 오래된 갱신 시각, 후자는 마지막으로 끝낸 거래 대사 구간을 기준으로 계산합니다. 수동 검토로 넘어간 결제는 두 지표가 정상이어도 남을 수 있으므로 `payment_attempts`의 `MANUAL_REVIEW`를 별도로 확인합니다.
+결제 장애 때는 `payment-recheck`와 `reconcile`을 함께 봅니다. 전자는 자동 복구 대상의 가장 오래된 갱신 시각, 후자는 최근 거래 점검(`ReconcileTransactionsService`)이 마지막으로 끝낸 구간을 기준으로 계산합니다. 수동 검토로 넘어간 결제는 두 지표가 정상이어도 남을 수 있으므로 `payment_attempts`의 `MANUAL_REVIEW`를 별도로 확인합니다.
 
 ## 기동
 

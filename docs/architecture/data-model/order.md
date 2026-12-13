@@ -228,7 +228,7 @@ erDiagram
     }
 ```
 
-- `reconciliation_runs`는 거래 또는 정산을 대조한 실행과 범위를, `reconciliation_items`는 차이가 난 항목과 양쪽 기록, 후속 조치를 보관합니다. PG 쪽에만 있는 결제도 기록하므로 `attempt_id` 값이 있어도 대응하는 내부 시도 행이 없을 수 있습니다. [거래 대사 코드](../../../services/order/core/src/main/kotlin/com/commerce/order/reconciliation/application/ReconcileTransactionsService.kt) · [정산 대사 코드](../../../services/order/core/src/main/kotlin/com/commerce/order/reconciliation/application/ReconcileSettlementsService.kt)
+- `reconciliation_runs`는 최근 거래 점검(`ReconcileTransactionsService`, `kind`=`TRANSACTION`)과 거래대사(`SETTLEMENT`)의 실행과 범위를, `reconciliation_items`는 차이가 난 항목과 양쪽 기록, 후속 조치를 보관합니다. PG 쪽에만 있는 결제도 기록하므로 `attempt_id` 값이 있어도 대응하는 내부 시도 행이 없을 수 있습니다. [최근 거래 점검 코드](../../../services/order/core/src/main/kotlin/com/commerce/order/reconciliation/application/ReconcileTransactionsService.kt) · [거래대사 코드](../../../services/order/core/src/main/kotlin/com/commerce/order/reconciliation/application/ReconcileSettlementsService.kt)
 - `shedlock`은 배치 중복 실행을 막는 운영 테이블입니다. 작업 이름 `name`이 기본 키이고, `lock_until`과 `locked_by`로 잠금 기한과 소유 인스턴스를 추적합니다. 개별 아웃박스 행의 `lease_until`은 릴레이에서 맡은 작업을 회수하기 위한 값입니다.
 
 ## 다른 서비스에서 가져온 식별자

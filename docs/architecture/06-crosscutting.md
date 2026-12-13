@@ -28,7 +28,7 @@
 |---|---|---|---|---|
 | 외부 호출 | 실패 때 할 일을 먼저 정하고, 모자란 곳에만 서킷을 둔다 | `리뷰` | order·notification·catalog·display | [외부 호출 장애 처리](../../.claude/rules/architecture.md#외부-호출-장애-처리) |
 | 트랜잭션·잠금 | 경합은 조건부 UPDATE·잠금으로, 잠금은 PK 순, 외래 키 없음 | `리뷰` | order·coupon(DB를 쓰는 서비스) | [트랜잭션과 영속성](../../.claude/rules/architecture.md#트랜잭션과-영속성), [잠금 순서](../../.claude/rules/architecture.md#도메인-이벤트와-잠금-순서) |
-| 시간 | 시각은 주입한 UTC `Clock`으로 읽고, 경과는 `nanoTime()`으로 잰다 | `빌드 실패` | 모든 서비스(정산 대사 크론만 `Asia/Seoul` 07:00) | [시간·경합·공유 상태](../../.claude/rules/testing.md#시간경합공유-상태) |
+| 시간 | 시각은 주입한 UTC `Clock`으로 읽고, 경과는 `nanoTime()`으로 잰다 | `빌드 실패` | 모든 서비스(거래대사 크론만 `Asia/Seoul` 07:00) | [시간·경합·공유 상태](../../.claude/rules/testing.md#시간경합공유-상태) |
 
 ### 1.4 운영 — 보고, 설정하고, 나눠 띄우기
 
