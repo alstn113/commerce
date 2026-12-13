@@ -1,5 +1,6 @@
 package com.commerce.order.reconciliation.application
 
+import com.commerce.order.FaultyTossPayments.Fault
 import com.commerce.order.OrderIntegrationTest
 import com.commerce.order.cancel.application.dto.CancelOrderCommand
 import com.commerce.order.common.domain.CancelFault
@@ -65,6 +66,29 @@ class ReconcileSettlementsServiceIT : OrderIntegrationTest() {
             .sql("SELECT issue FROM reconciliation_items")
             .query(String::class.java)
             .single() shouldBe "SETTLEMENT_MISMATCH"
+    }
+
+    @Test
+    fun `PG에서만 승인된 결제는 결제 원장 순액 0원과 달라 불일치로 남긴다`() {
+        val day = today
+        val orderId = orderOf(1, product(10_000) to 1)
+        fakeTossPayments.inject(Fault.TIMEOUT_AFTER_APPROVE)
+        val paid = pay(
+            orderId = orderId,
+            userId = 1,
+        )
+        TestClock.advance(Duration.ofDays(1))
+        reconcileSettlementsService(ReconcileSettlementsCommand(day)).single().mismatched shouldBe 1
+        orderDatabase
+            .sql("SELECT attempt_id, issue, internal_snapshot, pg_snapshot FROM reconciliation_items")
+            .query { resultSet, _ ->
+                listOf(
+                    resultSet.getString("attempt_id"),
+                    resultSet.getString("issue"),
+                    resultSet.getString("internal_snapshot"),
+                    resultSet.getString("pg_snapshot"),
+                )
+            }.single() shouldBe listOf(paid.attemptId, "SETTLEMENT_MISMATCH", "0", "10000")
     }
 
     @Test
