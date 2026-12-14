@@ -2,184 +2,119 @@
 
 ## 목차
 
-- [재고 확보에서 결제 승인까지](#재고-확보에서-결제-승인까지)
-  - [쿠폰 예약에서 응답을 잃은 경우](#쿠폰-예약에서-응답을-잃은-경우)
-- [승인 뒤 쿠폰 확정과 알림](#승인-뒤-쿠폰-확정과-알림)
-- [승인 뒤 보상이 필요한 경우](#승인-뒤-보상이-필요한-경우)
-  - [취소 응답을 잃은 뒤의 재처리](#취소-응답을-잃은-뒤의-재처리)
+- [문제](#문제)
+- [설계·해결](#설계해결)
+- [결제 흐름](#결제-흐름)
+- [순서와 전송 방식의 이유](#순서와-전송-방식의-이유)
+- [장애가 났을 때](#장애가-났을-때)
+- [관련 자료](#관련-자료)
 
-고객이 20,000원 상품에 3,000원 쿠폰을 적용해 17,000원을 결제한다. 주문 서비스는 재고를 확보하고 쿠폰을 예약한 뒤 결제대행사(PG)에 승인을 요청한다. 승인을 확인하면 주문을 결제 완료로 바꾸고 쿠폰 서비스에 사용 확정을 요청한다.
+## 문제
 
-카드 승인이 거절되면 쿠폰 예약을 풀고 다른 카드로 다시 결제할 수 있도록 재고는 남겨 둔다. PG 승인 뒤에 쿠폰 사용 확정이 거절되면 할인을 적용할 수 없는데도 17,000원 승인은 남는다. 주문 DB의 트랜잭션을 롤백해도 PG 승인이나 쿠폰 예약은 되돌릴 수 없다. 이때는 별도로 승인을 취소하고 재고와 쿠폰을 돌려준다.
+고객이 20,000원 상품에 3,000원 쿠폰을 적용해 17,000원을 결제한다. 재고·결제 상태는 주문 DB에, 쿠폰 상태는 쿠폰 서비스에, 승인은 PG에 있어 한 트랜잭션으로 묶을 수 없다. 주문 DB를 롤백해도 받은 PG 승인이나 쿠폰 예약은 되돌아가지 않으므로, 단계의 순서와 호출 방식, 실패했을 때 되돌리는 방법을 정해야 한다.
+
+## 설계·해결
+
+1. 재고 확보 → 쿠폰 예약 → PG 승인 순으로, 되돌리기 쉬운 것부터 진행한다. 앞 단계가 실패하면 결제 전에 멈춘다.
+2. 결과가 바로 필요한 쿠폰 예약과 PG 승인은 HTTP로, 쿠폰 해제와 사용 확정은 Kafka로 보낸다.
+3. 카드 승인이 거절되면 쿠폰을 해제하고, 결제 시작 기한(기본 15분)까지 재고를 유지한다.
+4. 승인 결과와 쿠폰 확정 요청을 한 트랜잭션으로 아웃박스에 기록해 쿠폰 서비스가 멈춰도 요청을 잃지 않는다.
 
 ```mermaid
+---
+config:
+  flowchart:
+    nodeSpacing: 30
+    rankSpacing: 70
+---
 flowchart LR
-    %% 보고서에서 역할 색을 지정함
-    C["고객"] -->|"결제하기와 승인"| O["주문 서비스"]
-    O --> DB["주문 DB(MySQL)<br/>재고·결제 상태·아웃박스"]
-    O -->|"예약 결과를 기다림"| CP["쿠폰 서비스"]
-    O -->|"결제 승인·취소"| PG["결제대행사"]
-    DB --> R["릴레이"] --> K["Kafka"]
-    K -->|"쿠폰 확정·해제 명령"| CP
-    CP -->|"쿠폰 처리 결과"| K
-    K -->|"처리 결과 소비"| O
-    K -->|"결제·취소 이벤트"| N["알림 서비스"]
+    orderDb[("order-db<br/>재고·결제·아웃박스")]
+    orders["order-service"]
+    kafka@{ shape: h-cyl, label: "Kafka<br/>coupon-usage-commands<br/>coupon-usage-results" }
+    coupons["coupon-service"]
+    couponDb[("coupon-db<br/>쿠폰·사용 기록")]
+    pg["PG(토스페이먼츠)"]
 
-    classDef customer fill:#ffedd5,color:#7c2d12,stroke:#ea580c,stroke-width:1.5px
+    orderDb --- orders
+    orders <-.->|"명령 발행<br/>결과 소비"| kafka
+    kafka <-.->|"명령 소비<br/>결과 발행"| coupons
+    coupons --- couponDb
+    orders -->|"HTTP 쿠폰 예약 (3초 타임아웃)"| coupons
+    orders -->|"HTTP 결제 승인·취소"| pg
+
     classDef service fill:#dcfce7,color:#14532d,stroke:#16a34a,stroke-width:1.5px
     classDef infra fill:#dbeafe,color:#1e3a8a,stroke:#3b82f6,stroke-width:1.5px
     classDef external fill:#f3e8ff,color:#581c87,stroke:#9333ea,stroke-width:1.5px,stroke-dasharray:4 2
-    class C customer
-    class O,CP,R,N service
-    class DB,K infra
-    class PG external
+    class orders,coupons service
+    class orderDb,couponDb,kafka infra
+    class pg external
 ```
 
-고객이 주문서에서 결제하기를 누르면 주문 서비스가 주문과 재고 변경을 같은 DB에 저장한다. 결제 시도와 다른 서비스에 보낼 메시지도 주문 DB에 남긴다. 쿠폰의 사용 상태는 쿠폰 서비스가 바꾸고 결제 승인·취소는 PG가 처리한다.
+실선은 응답을 기다리는 HTTP, 점선은 Kafka다. 명령은 상태 변경과 같은 트랜잭션으로 아웃박스에 먼저 기록하고 릴레이가 Kafka로 보낸다. 각 서비스가 자기 DB에 커밋하고 실패하면 앞 단계를 취소·해제하는 이 방식을 Saga라고 한다.
 
-각 서비스가 자기 DB에 변경을 커밋하고 이후 단계에서 실패가 확정되면 앞서 처리한 결제나 예약을 취소·해제한다. 이런 보상 절차로 여러 서비스의 상태를 맞추는 방식을 **Saga**라고 한다. 이 방식에서는 주문이 결제 완료여도 쿠폰은 아직 예약 상태일 수 있다. 주문 서비스는 후속 작업을 아웃박스에 기록해 전송에 실패하면 다시 보낸다.
-
-## 재고 확보에서 결제 승인까지
-
-```mermaid
-flowchart LR
-    %% 보고서에서 역할 색을 지정함
-    A["결제하기"] --> B["주문 생성과 재고 확보"]
-    B --> C["쿠폰 예약<br/>3,000원"]
-    C --> D["PG에 결제 승인 요청<br/>17,000원"]
-    D -->|"승인 성공"| E["주문 결제 완료<br/>쿠폰 확정 요청과 결제 알림 이벤트"]
-    D -->|"승인 거절"| F["쿠폰 예약 해제 요청<br/>주문은 결제 대기"]
-    F -->|"결제 기한 내 재시도"| C
-    F -->|"주문 기한 만료"| G["주문 종료와 재고 반환"]
-
-    classDef customer fill:#ffedd5,color:#7c2d12,stroke:#ea580c,stroke-width:1.5px
-    classDef service fill:#dcfce7,color:#14532d,stroke:#16a34a,stroke-width:1.5px
-    classDef external fill:#f3e8ff,color:#581c87,stroke:#9333ea,stroke-width:1.5px,stroke-dasharray:4 2
-    class A customer
-    class B,C,E,F,G service
-    class D external
-```
-
-주문 서비스는 재고를 확보한 뒤 쿠폰 예약 결과를 기다린다. 할인 3,000원을 적용해 먼저 17,000원을 승인받았다가 쿠폰 예약이 거절되면 그 금액으로 주문을 이행할 근거가 없어진다. 예약에 성공하면 할인액을 뺀 금액으로 PG에 승인을 요청한다.
-
-카드 승인이 거절되면 해당 시도에서 예약한 쿠폰의 해제를 요청한다. 고객이 결제 시작 기한 안에 다른 카드로 다시 결제할 수 있도록 재고는 주문에 남겨 둔다. 같은 쿠폰을 쓰려면 새 결제 시도에서 다시 예약한다.
-
-재결제 테스트에서는 첫 카드가 거절돼 쿠폰이 풀린 뒤 같은 주문과 쿠폰으로 다시 결제했다. 결제 시도 ID는 바뀌었고 두 번째 결제가 끝나자 쿠폰은 사용 상태가 됐다.
-
-승인 응답만 끊겼다면 이미 결제됐을 수 있어 쿠폰 예약을 유지한다.
-
-### 쿠폰 예약에서 응답을 잃은 경우
-
-주문 서비스는 결제 시도를 먼저 기록하고 그 시도의 ID로 쿠폰을 예약한다. 쿠폰 서비스가 명시적으로 거절하면 예약을 해제할 필요가 없어 해당 시도만 닫는다. 응답을 잃었다면 쿠폰 서비스에 예약이 남았을 수 있다. 이때는 같은 시도의 예약을 해제하라는 명령도 기록한다.
-
-예약 결과를 모르는 단계에서는 아직 PG에 승인을 요청하지 않았다. 이미 PG에 승인을 요청했다면 복구 작업이 저장된 결제 키로 결과를 먼저 조회한다. 응답이 없다는 이유만으로 재고나 쿠폰을 풀면, 실제로 결제한 고객의 예약이 사라질 수 있다.
-
-## 승인 뒤 쿠폰 확정과 알림
-
-PG 승인을 확인하면 주문 서비스는 주문을 결제 완료로 바꾸면서 **쿠폰 확정 요청과 결제 완료 이벤트**를 같은 트랜잭션에 저장한다. 이렇게 보낼 메시지를 남기는 곳이 아웃박스다. 커밋 뒤 릴레이가 두 메시지를 Kafka로 보내면 쿠폰 서비스와 알림 서비스가 각각 처리한다.
-
-결제 완료 이벤트는 PG 승인과 주문 DB 반영이 끝난 시점에 발생한다. 쿠폰 확정까지 기다렸다가 알림을 보내면 나중에 취소될 주문에 결제 완료 알림이 먼저 갈 가능성은 줄지만 쿠폰 처리가 밀릴 때마다 알림도 늦어진다. 현재는 두 작업이 서로를 기다리지 않아 쿠폰 사용이 확정되기 전에 결제 완료 알림이 나갈 수 있다.
-
-```mermaid
----
-config:
-  sequence:
-    mirrorActors: false
-  themeCSS: |
-    line.actor-line { stroke: #94a3b8; }
-    rect.actor[name="O"], rect.actor[name="C"], rect.actor[name="N"] { fill: #dcfce7 !important; stroke: #16a34a !important; }
-    rect.actor[name="K"] { fill: #dbeafe !important; stroke: #3b82f6 !important; }
----
-sequenceDiagram
-    participant O as 주문 서비스
-    participant K as Kafka
-    participant C as 쿠폰 서비스
-    participant N as 알림 서비스
-    O-)K: 승인 커밋 뒤 쿠폰 확정 명령과 결제 이벤트 발행
-    par 쿠폰 사용 확정
-        K-)C: 쿠폰 확정 명령
-        C-)K: 확정 결과
-        K-)O: 확정 결과 전달
-    and 결제 알림
-        K-)N: 결제 이벤트 전달
-        N->>N: 결제 알림 작업 생성
-    end
-    opt 쿠폰 확정 최종 거절
-        O->>O: 주문 보류 후 결제 취소 처리
-        O-)K: 취소 커밋 뒤 취소 이벤트 발행
-        K-)N: 취소 이벤트 전달
-    end
-```
-
-쿠폰 확정이 최종 거절돼 주문을 취소하면 취소를 커밋한 뒤 별도의 알림 작업이 생긴다. 알림 서비스는 이벤트 ID로 중복을 걸러낸다. 결제와 취소는 서로 다른 이벤트여서 각각 발송 작업이 생긴다.
-
-## 승인 뒤 보상이 필요한 경우
-
-쿠폰 서비스의 응답이 늦는 동안에는 주문 서비스가 확정 명령을 다시 보낼 수 있다. 쿠폰 서비스가 할인액 불일치로 사용 확정을 최종 거절하면 같은 요청을 반복해도 해결되지 않는다. 주문 서비스는 주문을 보류하고 남은 승인 금액을 취소한다.
+## 결제 흐름
 
 ```mermaid
 ---
 config:
   themeCSS: |
+    .activation0 { fill: #bbf7d0 !important; stroke: #16a34a !important; stroke-width: 1.5px; }
     line.actor-line { stroke: #94a3b8; stroke-width: 1px; opacity: 0.7; }
     rect.labelBox, rect.note { fill: rgba(100,116,139,0.10); stroke: #94a3b8; }
     rect.note { filter: none; }
-    .loopLine { stroke: #94a3b8; }
     text.actor, text.actor tspan { fill: #1e293b !important; }
-    rect.actor[name="O"] { fill: #dcfce7 !important; stroke: #16a34a !important; stroke-width: 1.5px; }
-    rect.actor[name="DB"], rect.actor[name="K"] { fill: #dbeafe !important; stroke: #3b82f6 !important; stroke-width: 1.5px; }
+    rect.actor[name="C"] { fill: #ffedd5 !important; stroke: #ea580c !important; stroke-width: 1.5px; }
+    rect.actor[name="O"], rect.actor[name="CP"] { fill: #dcfce7 !important; stroke: #16a34a !important; stroke-width: 1.5px; }
+    rect.actor[name="DB"] { fill: #dbeafe !important; stroke: #3b82f6 !important; stroke-width: 1.5px; }
     rect.actor[name="PG"] { fill: #f3e8ff !important; stroke: #9333ea !important; stroke-width: 1.5px; stroke-dasharray: 4 2; }
-    rect.activation0, rect.activation1, rect.activation2 { fill: #fbcfe8 !important; stroke: #a23a67 !important; }
 ---
 sequenceDiagram
-    participant O as 주문 보상 작업
-    participant DB as 주문 DB
-    participant PG as PG사
-    participant K as Kafka
+    participant C as 고객
+    participant O as 주문 서비스
+    participant DB as order-db
+    participant CP as 쿠폰 서비스
+    participant PG as PG(토스페이먼츠)
+    C->>O: 결제하기
     activate O
-    O->>DB: 보류 주문의 취소 요청과 멱등키 기록
-    DB-->>O: 취소 의도 커밋
+    O->>DB: 재고 차감, 주문 생성
+    DB-->>O: 커밋
     deactivate O
+    O->>CP: 쿠폰 예약 (HTTP)
+    CP-->>O: 3,000원 할인 예약
+    O->>PG: 17,000원 승인 요청 (HTTP)
+    PG-->>O: 승인 성공
     activate O
-    O->>DB: 보류 주문 행 잠금
-    O->>PG: 남은 승인 금액 취소 요청
-    alt 취소 확인
-        PG-->>O: 취소 완료
-        O->>DB: 주문 취소·재고 반환·Outbox 기록
-        DB-->>O: 커밋
-    else 취소 응답 유실
-        Note over O,PG: 취소 응답 유실
-        O->>DB: 롤백해 보류 상태 유지
-    end
+    O->>DB: 결제 완료 처리, 쿠폰 확정 명령·결제 이벤트를 아웃박스에 기록
+    DB-->>O: 커밋
     deactivate O
-    opt 취소를 커밋한 경우
-        O-)K: 릴레이를 통해 쿠폰 해제 명령과 취소 이벤트 발행
-    end
+    O-->>C: 결제 완료
 ```
 
-그림의 세로 막대는 주문 행을 잠그는 두 DB 트랜잭션이다. 첫 번째에서 취소 요청과 멱등키를 커밋한다. 두 번째에서는 주문을 다시 잠그고 PG 취소를 확인한 뒤 재고 반환과 주문 취소를 함께 커밋한다. 쿠폰은 해제 명령이 처리되면 다시 쓸 수 있다.
+1. 재고 차감과 주문 생성을 커밋한다. 재고가 모자라면 멈춘다.
+2. 쿠폰을 예약하고 할인액을 뺀 17,000원으로 PG에 승인을 요청한다. 예약이 거절되거나 응답이 없으면 PG를 부르지 않고 멈춘다.
+3. 승인이 성공하면 주문을 결제 완료로 바꾸고 쿠폰 확정 명령·결제 이벤트를 아웃박스에 기록한다. 거절되면 쿠폰 해제 명령을 기록하고 주문을 결제 대기로 되돌린다.
 
-두 번째 트랜잭션에서 주문 행을 잠근 채 PG를 호출하면 같은 주문의 다른 변경과 취소를 한 번에 하나씩 처리할 수 있다. 대신 PG가 느리면 다른 작업도 기다린다. PG 호출을 잠금 밖으로 옮기려면 취소 진행 중에 허용할 변경을 정하고 결과를 반영할 때 주문 상태를 다시 확인해야 한다.
+## 순서와 전송 방식의 이유
 
-### 취소 응답을 잃은 뒤의 재처리
+재고와 쿠폰 예약은 DB 갱신과 해제 명령으로 풀리지만, PG 승인은 돈이 움직여서 PG 취소와 멱등키 재시도 창(14일) 관리가 필요하다. Enterprise Integration Patterns의 Compensating Action도 되돌리기 가장 어려운 동작을 마지막에 두라고 한다. 이 순서면 앞 단계가 실패해도 PG 호출 전에 멈추므로 돌릴 것은 재고와 쿠폰 예약뿐이다. 쿠폰 예약을 승인보다 먼저 하는 것도 같은 이유다. 17,000원을 승인받은 뒤 예약이 거절되면 그 금액의 근거가 사라진다.
 
-취소 응답을 잃으면 두 번째 트랜잭션만 롤백돼 주문은 보류 상태로 남는다. 첫 번째 트랜잭션에서 저장한 키로 같은 취소를 다시 요청할 수 있다. PG가 이미 취소된 결제라고 응답하면 결제 상세를 조회해 전액 취소됐는지 확인한다.
+HTTP와 Kafka는 다음 단계로 가려면 결과를 알아야 하는가로 나눴다. 쿠폰 예약은 할인액이 있어야 승인 금액을 정하고 PG 승인은 결과가 있어야 주문을 결제 완료로 바꾸므로 HTTP다. 쿠폰 해제와 확정은 고객이 기다릴 이유가 없지만 하나라도 잃으면 쿠폰이 예약 상태로 남거나 결제한 주문의 쿠폰이 쓰이지 않는다. 그래서 상태를 바꾸는 트랜잭션에서 아웃박스에 기록하고 Kafka로 보내며, 같은 명령 ID로 다시 보내도 쿠폰 서비스는 한 번만 처리한다. 토스 SLASH 24 발표도 출금과 입금은 HTTP로, 출금 취소는 메시징으로 보내는 같은 판단을 했다.
 
-평소에는 예약 때 받은 할인액을 확정 요청에 그대로 쓴다. 검증에서는 결제 뒤에 쿠폰 확정이 거절되도록 **예약 할인 3,000원**과 **확정 요청 할인 2,999원**을 다르게 보냈다. 모의 PG가 취소를 반영한 직후 응답을 끊자 주문은 보류 상태에 남았다.
+## 장애가 났을 때
 
-**17,000원 취소 응답을 잃은 뒤 보상 작업을 다시 실행해도 취소액은 17,000원으로 유지됐다.** 재고와 쿠폰은 한 번씩 돌아왔고 주문 취소 이벤트도 한 건만 남았다.
+아래 경우는 통합 시험과 E2E에서 재현해 확인했다.
 
-이미 부분 취소한 주문에서는 남은 승인 금액만 취소하고 아직 취소하지 않은 수량만 재고에 더했다.
-
-쿠폰 서비스가 멈춘 동안에는 주문 쪽에 보낼 명령이 남는다. 이때의 전달 복구는 PG 취소 중복 방지와 별도로 검증했다. 쿠폰 서비스를 다시 띄우자 남아 있던 명령이 전달돼 후속 처리가 이어졌다.
-
-이미 만료된 주문에서 뒤늦게 승인을 확인한 경우에는 주문을 다시 이행하지 않는다. 이 경로에서는 주문 DB 트랜잭션 밖에서 PG 취소를 요청한다.
-
-검증에서는 **주문과 쿠폰 상태, 재고 반환, PG 취소 여부**를 확인했다. 보상 처리량과 결제 알림 및 취소 알림이 고객에게 도착하는 순서와 간격은 측정하지 않았다. 운영에서 보상 지연을 보려면 취소 확정부터 재고 반환과 쿠폰 해제가 끝날 때까지 걸린 시간, 가장 오래된 보상 작업의 대기 시간을 각각 본다.
+- **재고가 모자란 경우:** 주문을 만들지 않고 멈춘다. 재고가 돌아오면 같은 주문서로 다시 결제한다.
+- **쿠폰 서비스가 거절하거나 응답하지 않는 경우:** PG를 부르지 않고 멈추고 같은 주문으로 결제 준비를 다시 한다. 응답을 잃었다면 예약이 남았을 수 있어 같은 시도의 해제 명령을 기록하고, 해제가 먼저 닿으면 뒤늦은 예약을 거절한다. 서킷 브레이커가 열려 요청을 보내지 않았다면 해제 명령 없이 503이다.
+- **카드 승인이 거절된 경우:** 쿠폰 해제를 요청하고 재고는 결제 시작 기한까지 유지한다. 기한 안이면 새 시도로 다시 결제하고(같은 쿠폰은 해제가 확인된 뒤 다시 예약), 지나면 주문을 종료해 재고를 반환한다.
+- **승인 응답만 끊긴 경우:** PG가 이미 승인했을 수 있어 쿠폰 예약과 재고를 유지하고, 승인 복구가 저장한 결제 키로 PG에 조회한다.
+- **쿠폰 서비스가 멈춘 경우:** 명령은 아웃박스에 남았다가 서비스가 돌아오면 전달된다.
+- **쿠폰 확정이 거절된 경우:** 예약 때 받은 할인액을 그대로 쓰므로 드물다. 할인액이 달라 최종 거절되면 주문을 보류하고 보상 작업이 승인을 취소한다. 사용이 예약 상태가 아니라는 거절은 경보 로그(ALERT)만 남긴다.
+- **보류 주문의 취소:** 보상 작업(기본 10초 간격)이 취소 요청과 멱등키를 먼저 커밋하고, 다음 트랜잭션에서 주문 행을 다시 잠가 PG 취소를 확인한 뒤 주문 취소·재고 반환·쿠폰 해제 명령을 함께 커밋한다. 응답을 잃으면 보류가 남고 다음 주기에 같은 키로 다시 요청한다. 14일이 지나면 재전송을 멈추고 ALERT 로그로 사람이 확인한다.
 
 ## 관련 자료
 
 - [주문서 설계와 재고 동시성 제어](checkout-and-inventory.md)
 - [결제 승인 응답 유실과 복구 전략](payment-approval-recovery.md)
-- [주문 알림의 비동기 처리와 분산 발송 제어](notification-dispatch.md)
-- [실험 재현 방법과 실행 결과](https://github.com/alstn113/commerce/blob/experiment/order-compensation/docs/experiments/order-compensation.md)
+- [Enterprise Integration Patterns: Compensating Action](https://www.enterpriseintegrationpatterns.com/patterns/conversation/CompensatingAction.html)
+- [토스 SLASH 24: 보상 트랜잭션으로 분산 환경에서도 안전하게 환전하기](https://www.youtube.com/watch?v=xpwRTu47fqY)
